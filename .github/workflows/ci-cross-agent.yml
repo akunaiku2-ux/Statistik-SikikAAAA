@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      TARGET_SHA: ${{ github.event_name == 'pull_request' && '00106f7e17b25bd702e7384a80ca7d66c08b6c43' || inputs.commit_sha }}
+      TARGET_SHA: ${{ github.event_name == 'pull_request' && '78799d6eb2a608155477e4e464b52e73f04db106' || inputs.commit_sha }}
     steps:
       - name: Validate immutable target
         run: |
@@ -87,7 +87,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      TARGET_SHA: ${{ github.event_name == 'pull_request' && '26c3ec0a2d49e807ad3b32da4ef5495b5a228469' || inputs.commit_sha }}
+      TARGET_SHA: ${{ github.event_name == 'pull_request' && '8c12cfe598265cbe55037fe81a76631295696006' || inputs.commit_sha }}
     steps:
       - name: Validate immutable target
         run: |
@@ -135,7 +135,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      TARGET_SHA: ${{ github.event_name == 'pull_request' && '26c3ec0a2d49e807ad3b32da4ef5495b5a228469' || inputs.commit_sha }}
+      TARGET_SHA: ${{ github.event_name == 'pull_request' && '8c12cfe598265cbe55037fe81a76631295696006' || inputs.commit_sha }}
     steps:
       - name: Validate immutable target
         run: |
@@ -172,6 +172,56 @@ jobs:
             python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/catalog-check.log" CORE-catalog
             exit 1
           fi
+  core-oracle-ols:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'core' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TARGET_SHA: ${{ inputs.commit_sha }}
+      CARGO_TARGET_DIR: ${{ runner.temp }}/core-probe-target
+    steps:
+      - name: Validate immutable target
+        run: |
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'Expected a full lowercase commit SHA' >&2; exit 1; }
+          echo "OLS oracle tests CORE commit $TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Checkout PLATFORM oracle
+        uses: actions/checkout@v6
+        with:
+          path: control
+          persist-credentials: false
+      - name: Checkout CORE commit without credentials
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          path: candidate
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build real-engine oracle probe
+        run: |
+          test -f candidate/rust-core/stat-ffi/Cargo.toml || { echo '::error::stat-ffi absent; engine oracle was not run'; exit 1; }
+          mkdir -p candidate/qa
+          cp -R control/qa/engine-probe candidate/qa/engine-probe
+          cargo build --manifest-path candidate/qa/engine-probe/Cargo.toml
+      - name: Compare OLS job against R fixtures
+        run: |
+          set +e
+          python3 control/qa/engine-probe/check_ols.py "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" control/tools/oracle_r/fixtures/general.reg.ols --output "$RUNNER_TEMP/ols-report.json" > "$RUNNER_TEMP/ols-summary.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/ols-summary.log"
+          cat "$RUNNER_TEMP/ols-summary.log" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$status" -ne 0 ]]; then
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/ols-summary.log" OLS-oracle
+          fi
+          exit "$status"
+      - name: Upload differential report
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: core-ols-oracle-report
+          path: ${{ runner.temp }}/ols-report.json
+          if-no-files-found: warn
+          retention-days: 7
   publish-app-check:
     if: ${{ always() && !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     needs: [app-integration]
@@ -182,7 +232,7 @@ jobs:
       checks: write
     env:
       GH_TOKEN: ${{ github.token }}
-      TARGET_SHA: '00106f7e17b25bd702e7384a80ca7d66c08b6c43'
+      TARGET_SHA: '78799d6eb2a608155477e4e464b52e73f04db106'
       RESULT: ${{ needs.app-integration.result }}
     steps:
       - name: Publish APP result for the tested SHA
@@ -203,7 +253,7 @@ jobs:
       checks: write
     env:
       GH_TOKEN: ${{ github.token }}
-      TARGET_SHA: '26c3ec0a2d49e807ad3b32da4ef5495b5a228469'
+      TARGET_SHA: '8c12cfe598265cbe55037fe81a76631295696006'
       RESULT: ${{ needs.core-integration.result }}
     steps:
       - name: Publish CORE result for the tested SHA

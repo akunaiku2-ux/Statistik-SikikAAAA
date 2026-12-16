@@ -13,3 +13,14 @@ Checker membutuhkan `jsonschema` dan memvalidasi schema serta semua ID A.8.
 Ini bukan tes UniFFI/JNI dan belum menguji pekerjaan asinkron, dataset, atau
 perbandingan angka dengan oracle R. Jika crate/API belum tersedia, tes tidak
 boleh dilaporkan lulus; jika API berubah, perbaiki adaptor sesuai kontrak nyata.
+
+`check_ols.py` menjalankan setiap dari 12 fixture OLS R lewat dataset in-memory
+`stat-data` dan `Session::run_method`/`Job::poll` nyata. Adaptor secara eksplisit
+mengubah nama slot fixture `y`/`x` ke nama katalog CORE `dependent`/`predictors`
+dan opsi `intercept` ke `include_intercept`; data dan ekspektasi tidak diubah.
+Koefisien, derajat bebas, dan R² dipetakan dari tabel hasil berdasarkan ID dan
+label baris, lalu dibandingkan dengan toleransi fixture. Standard error tidak
+disimpulkan sendiri: bila tidak ada di keluaran, kasus dilaporkan **partial**
+dan pemeriksaan keluar nonzero. Ini bukan pengujian Android/UniFFI dan belum
+mengganti harness menyeluruh untuk semua metode. Job ini dipicu dispatch CORE,
+terpisah dari validasi katalog dan pemeriksaan fmt/clippy/test.

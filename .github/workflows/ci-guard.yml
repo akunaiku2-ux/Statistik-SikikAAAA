@@ -23,6 +23,8 @@ jobs:
         run: |
           python3 scripts/validate_workflows.py
           python3 -m unittest discover -s qa/workflows -v
+      - name: Test oracle probe comparator
+        run: python3 -m unittest discover -s qa/engine-probe -v
       - name: Test build diagnostics
         run: python3 -m unittest discover -s qa/diagnostics -v
       - name: Test ownership rules

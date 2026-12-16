@@ -9,3 +9,4 @@ publish = false
 
 [dependencies]
 stat-ffi = { path = "../../rust-core/stat-ffi" }
+stat-data = { path = "../../rust-core/stat-data" }
