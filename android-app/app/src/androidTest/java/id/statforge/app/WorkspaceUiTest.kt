@@ -3,6 +3,7 @@ package id.statforge.app
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,6 +20,8 @@ import id.statforge.datastudio.ColumnInspector
 import id.statforge.engine.api.parseColumnProfile
 import id.statforge.engine.api.ContractJson
 import id.statforge.engine.api.DatasetInfo
+import id.statforge.engine.api.EngineGateway
+import id.statforge.engine.api.EngineSession
 import id.statforge.engine.api.DatasetColumn
 import id.statforge.engine.api.RowsWindow
 import id.statforge.engine.api.WindowColumn
@@ -44,6 +47,43 @@ class WorkspaceUiTest {
         compose.onNodeWithContentDescription(context.getString(id.statforge.feature.data.studio.R.string.distribution_description)).assertDoesNotExist()
     }
 
+    @Test fun unknownProfileStatisticsAreNotSilentlyOmitted() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val column = DatasetColumn(0, "score", "Score", "f64", "scale", emptyMap(), emptyList(), 0)
+        val profile = parseColumnProfile("""{"stats":{"mean":2.5,"future":{"value":3}}}""")
+        compose.setContent { StatForgeTheme { ColumnInspector(column, profile, onDismiss = {}) } }
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.statistics_unsupported)).performScrollTo().assertExists()
+        compose.onNodeWithText("mean: 2.5").performScrollTo().assertExists()
+    }
+
+    @Test fun denseDistributionExplainsTextAlternative() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val column = DatasetColumn(0, "score", "Score", "f64", "scale", emptyMap(), emptyList(), 0)
+        val bins = (1..501).joinToString(",")
+        val profile = parseColumnProfile("""{"sparkline_bins":[$bins]}""")
+        compose.setContent { StatForgeTheme { ColumnInspector(column, profile, onDismiss = {}) } }
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_too_dense)).performScrollTo().assertExists()
+        compose.onNodeWithContentDescription(context.getString(id.statforge.feature.data.studio.R.string.distribution_description)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.show_distribution_values)).performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_bin_value, 1, "1")).performScrollTo().assertExists()
+    }
+
+    @Test fun inspectorShowsPagedLabelsAndUnknownMissingDefinitions() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val labels = (0..25).associate { it.toString() to "Label $it" }
+        val column = DatasetColumn(0, "score", "Score", "f64", "scale", labels,
+            listOf(JsonPrimitive(999), buildJsonObject { put("future_range", 1) }), 0)
+        val profile = parseColumnProfile("{}")
+        compose.setContent { StatForgeTheme { ColumnInspector(column, profile, onDismiss = {}) } }
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.show_value_labels, 26)).performScrollTo().performClick()
+        compose.onNodeWithText("0: Label 0").performScrollTo().assertExists()
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.next_metadata)).performScrollTo().performClick()
+        compose.onNodeWithText("25: Label 25").performScrollTo().assertExists()
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.show_user_missing, 2)).performScrollTo().performClick()
+        compose.onNodeWithText("999").performScrollTo().assertExists()
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.missing_definition_unsupported)).performScrollTo().assertExists()
+    }
+
     @Test fun distributionValuesHaveAccessiblePagedText() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val column = DatasetColumn(0, "score", "Score", "f64", "scale", emptyMap(), emptyList(), 0)
@@ -54,6 +94,21 @@ class WorkspaceUiTest {
         compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_bin_value, 1, "1")).performScrollTo().assertExists()
         compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.next_bins)).performScrollTo().performClick()
         compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_bin_value, 26, "26")).performScrollTo().assertExists()
+    }
+
+    @Test fun missingEngineOffersRetry() {
+        val controller = WorkspaceController(false) { null }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Missing && !controller.state.value.busy }
+            compose.onNodeWithTag("engine_missing").assertExists()
+            compose.onNodeWithTag("retry_engine").assertIsEnabled().performClick()
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Missing && !controller.state.value.busy }
+        } finally { compose.runOnIdle { controller.close() } }
     }
 
     @Test fun cancelIsVisibleBeforeFirstJobProgress() {
@@ -114,6 +169,66 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("engine_missing").assertExists()
         } finally { compose.runOnIdle { controller.close() } }
     }
+    @Test fun implementedMethodWithoutProfileIsNotADeadButton() {
+        val controller = WorkspaceController(false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val method = ContractJson.methods(FakeEngineGateway().listMethods()).methods.single().copy(profilesSupported = emptyList())
+        val dataset = DatasetInfo("d", "Data", 0, 0, 1, false, false, false, splitColumns = emptyList(), columns = emptyList())
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Analyze, dataset = dataset, methods = listOf(method)), controller, false) } }
+            compose.onNodeWithTag("method_${method.id}").assertIsNotEnabled()
+            compose.onNodeWithText(method.titleEn + " · " + context.getString(R.string.method_no_profile)).assertExists()
+            compose.onNodeWithText(method.descriptionEn).assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
+    @Test fun wideSlotPickerSearchAndPaginationPreserveSelection() {
+        val fake = FakeEngineGateway()
+        val columns = (0..60).joinToString(",") { """{"index":$it,"name":"c$it","label":"Column $it","dtype":"f64","measure":"scale","value_labels":{},"user_missing":[],"n_missing":0}""" }
+        val session = object : EngineSession by fake.session {
+            override fun loadSampleDataset(sampleId: String) = """{"dataset_id":"wide","name":"Wide","n_rows":1,"n_cols":61,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[$columns]}"""
+            override fun datasetRows(datasetId: String, offset: Long, limit: Int, cols: IntArray): String {
+                val window = cols.joinToString(",") { """{"index":$it,"name":"c$it","values":[1],"user_missing_flags":[false]}""" }
+                return """{"dataset_id":"wide","revision":1,"offset":0,"row_count":1,"columns":[$window]}"""
+            }
+        }
+        val gateway = object : EngineGateway by fake {
+            override fun newSession() = session
+        }
+        val controller = WorkspaceController(false) { gateway }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.runOnIdle { controller.loadSample("sample.test") }
+            compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
+            compose.runOnIdle { controller.chooseMethod(controller.state.value.methods.single()) }
+            compose.onNodeWithTag("slot_variables_0").performScrollTo().performClick()
+            compose.onNodeWithTag("slot_next_variables").performScrollTo().performClick()
+            compose.onNodeWithTag("slot_variables_30").performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithTag("slot_search_variables").performScrollTo().performTextInput("Column 60")
+            compose.onNodeWithTag("slot_variables_60").performScrollTo().assertExists()
+            compose.runOnIdle { check(controller.state.value.form?.roles?.get("variables") == listOf("c0")) }
+            compose.onNodeWithTag("slot_search_variables").performTextReplacement("")
+            compose.onNodeWithTag("slot_variables_0").performScrollTo().assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
+    @Test fun staleOutputExportErrorIsVisible() {
+        val controller = WorkspaceController(false) { null }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state.copy(connection = Connection.Ready), controller, false) }
+            }
+            compose.runOnIdle { controller.reportStaleOutputExport() }
+            compose.onNodeWithText("The result changed; start the export again.").assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun resultTableExplainsUnsupportedShapesAndValues() {
         val controller = WorkspaceController(false) { null }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
