@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- Memperketat pemeriksaan prasyarat bridge agar tidak menyatakan siap hanya karena UniFFI transitif ada di lockfile: `stat-ffi` harus menyatakan `cdylib` dan dependensi UniFFI langsung. Tiga tes unit lulus; ini masih sekadar pemeriksaan prasyarat, bukan validasi binding atau ABI. Checkout main belum menyediakan `rust-core/Cargo.lock`.
-- Menambah 12 referensi base-R deskriptif (nilai seri, panjang beragam, missing, quartile type 7) dan pembanding independen seluruh 11 statistik output engine. Fixture webR dan validasi aritmetika Python lulus lokal; comparator memiliki tes negatif, dan job CI PR serta dispatch CORE dipasang. Regenerasi native R dan perbandingan mesin nyata pada SHA baru masih menunggu CI; bukan JNI atau bukti semua kasus.
 - CI `49825683820` lulus regenerasi 120 fixture pada native R Linux dan perbandingan 12/12 kasus deskriptif pada engine nyata, termasuk missing/type-7. Ditambah guard cakupan agar setiap ID katalog `implemented` harus memiliki adaptor dan seluruh laporan fixture lulus; tes negatif lokal lulus, CI guard cakupan terbaru menunggu.
 - Main `aafb62d` menggabungkan CORE #23 dan APP #20 ke branch PLATFORM. Rust CI `49825683675` lulus fmt/Clippy/tests/NIST dan cargo-deny, tetapi checker metadata menolak `core_detect` dengan deklarasi lama `MIT/Apache-2.0`; anotasi `49825971307` mengidentifikasi penyebab. Cargo Book mendokumentasikan format slash lama sebagai deprecated. Checker kini menerima format slash hanya bila **setiap** komponen tepat berada dalam allowlist, menolak campuran GPL, sintaks kompleks dan nilai tak dikenal; enam tes lisensi lokal lulus, CI sesudah perubahan menunggu. Ini bukan audit teks/isi APK.
+- `49826308597` lulus guard cakupan serta 12/12 OLS dan 12/12 deskriptif pada PR tree; native R Linux meregenerasi 120 fixture. Exact main `aafb62d36dc3f51784b6fc9086a1f85982497599` juga lulus fmt/Clippy/workspace, seluruh probe kontrak/planned, OLS, deskriptif, dan guard cakupan di `49826495468`. Cakupan dimaksud adalah fixture yang tersedia untuk dua metode implemented, bukan semua profil/tepi/JNI.
+- Rust CI `49826308739` pada tree terbaru lulus metadata lisensi setelah penanganan terbatas format slash, serta cargo-deny, fmt, Clippy, workspace dan NIST; guard/YAML/actionlint `49826308450` lulus. Audit isi/teks lisensi APK dan kebijakan GPL proyek tetap terbuka.
 
 ## Katalog
 
