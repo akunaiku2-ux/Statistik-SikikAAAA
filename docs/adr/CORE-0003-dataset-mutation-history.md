@@ -1,6 +1,6 @@
 # CORE-0003: Atomic dataset mutation subset and reversible history
 
-- **Status:** accepted for the bounded C1 subset; exact-target host validation passed on CORE SHA `be66776104089adbc4d9356f73e8737decddaff4` (run `49856551214`). This does not complete C1/C2 or establish Android, JNI, or device support.
+- **Status:** accepted for the bounded C1 subset; exact-target host validation passed on CORE SHA `d5e03a2c7a47230989cdfbb414d13488ebb2d9cb` (run `49859177517`). This does not complete C1/C2 or establish Android, JNI, or device support.
 - **Date:** 2026-12-16 UTC.
 - **Scope:** Rust-owned `stat-data::DatasetHistory` and `stat-ffi::Session::{dataset_info,dataset_apply,dataset_undo,dataset_redo}`. This does not complete C1 or the broader C2 transformation engine.
 
@@ -52,4 +52,4 @@ The current `validate_request` fix allowlist is empty: every emitted `Validation
 
 ## Validation
 
-Exact-target host run `49856551214` against CORE code SHA `be66776104089adbc4d9356f73e8737decddaff4` passed `core-integration` (rustfmt, Clippy, and all workspace tests), `core-contract`, and `core-oracle-ols`. The workspace tests include the live `dataset_info`/undo-redo assertions, submission-time script provenance, read-only success/failure/cancellation and stable-poll checks, fixture-driven supported/unsupported operation cases, and the empty fix allowlist. Earlier formatting failures were corrected before this passing run. No Kotlin, JNI, Android, or device result is inferred from host Rust validation.
+Exact-target host run [`49859177517`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/49859177517) against CORE code SHA `d5e03a2c7a47230989cdfbb414d13488ebb2d9cb` passed `core-integration` (rustfmt, Clippy, and all workspace tests), `core-contract`, and `core-oracle-ols`. Tests cover the 32-operation cap directly in `DatasetHistory` and through `Session`, monotonic revisions across 33 applies plus 32 undos/redos, state stability after exhausted undo/redo, live `dataset_info`, script snapshot provenance, read-only success/failure/cancellation and stable polling, fixture-driven supported/unsupported operation cases, and the empty fix allowlist. Run `49858438052` had reported only two rustfmt layout differences; these were corrected before passing run `49858749330`, then the same gates passed again with the adopted lockfile at `49859177517`. No Kotlin, JNI, Android, or device result is inferred from host Rust validation.

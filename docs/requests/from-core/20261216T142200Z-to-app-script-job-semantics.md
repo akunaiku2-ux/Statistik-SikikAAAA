@@ -2,7 +2,7 @@
 
 - **Tanggal:** 2026-12-16 (UTC)
 - **Terkait:** APP request `docs/requests/from-app/20261216T132000Z-to-core-script-job-result.md`, APP request `docs/requests/from-app/20261216T130000Z-to-core-script-dataset-revision.md`, Issue #16, PR #19.
-- **Status:** bentuk batch satu Result, semantik read-only, snapshot provenance, dan metadata live lulus exact-target host run `49856551214` pada CORE code SHA `be66776104089adbc4d9356f73e8737decddaff4`. Ini validasi host terbatas; bukan full C1/C2 atau Android/JNI/device evidence.
+- **Status:** bentuk batch satu Result, semantik read-only, snapshot provenance, dan metadata live lulus exact-target host run `49859177517` pada CORE code SHA `d5e03a2c7a47230989cdfbb414d13488ebb2d9cb`. Ini validasi host terbatas; bukan full C1/C2 atau Android/JNI/device evidence.
 
 ## Bentuk hasil sukses
 
@@ -21,6 +21,6 @@ Follow-up CORE mempertahankan `dataset_id` dan `dataset_revision` di Result suks
 
 ## Verifikasi
 
-- Exact-target workflow run `49856551214` pada CORE code SHA `be66776104089adbc4d9356f73e8737decddaff4` lulus `core-integration` (rustfmt, Clippy, dan seluruh workspace tests), `core-contract`, serta `core-oracle-ols`. Ini mengompilasi dan menjalankan test provenance submission-time, live `dataset_info`, preflight, no-partial failure/cancellation, serta terminal poll stabil.
+- Exact-target workflow run [`49859177517`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/49859177517) pada CORE code SHA `d5e03a2c7a47230989cdfbb414d13488ebb2d9cb` lulus `core-integration` (rustfmt, Clippy, dan seluruh workspace tests), `core-contract`, serta `core-oracle-ols`. Ini mengompilasi dan menjalankan test provenance submission-time, live `dataset_info`, preflight, no-partial failure/cancellation, terminal poll stabil, dan penambahan uji batas history melalui facade. Hasil tidak membuktikan Kotlin/JNI/Android/device.
 - Run baseline mutation `49845184413` pada SHA `df4698e3825a3ac03fa484af6a22d69685bc1619` adalah bukti historis untuk perubahan sebelumnya, bukan pengganti exact-target run di atas.
 - Tidak ada hasil Kotlin, JNI, Android, atau perangkat yang disimpulkan dari bukti host CORE.
