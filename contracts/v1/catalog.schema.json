@@ -1,0 +1,239 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://statforge.invalid/contracts/v1/catalog.schema.json",
+  "type": "object",
+  "properties": {
+    "contract": {
+      "const": "1.0"
+    },
+    "methods": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tier": {
+            "enum": [
+              "general",
+              "econ",
+              "causal",
+              "sem",
+              "script"
+            ]
+          },
+          "family": {
+            "type": "string"
+          },
+          "title_id": {
+            "type": "string"
+          },
+          "title_en": {
+            "type": "string"
+          },
+          "description_id": {
+            "type": "string"
+          },
+          "description_en": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "implemented",
+              "planned"
+            ]
+          },
+          "profiles_supported": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "neutral",
+                "spss",
+                "stata",
+                "eviews",
+                "smartpls"
+              ]
+            }
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "label_id": {
+                  "type": "string"
+                },
+                "label_en": {
+                  "type": "string"
+                },
+                "accepts": {
+                  "type": "object",
+                  "properties": {
+                    "measures": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "nominal",
+                          "ordinal",
+                          "scale"
+                        ]
+                      }
+                    },
+                    "dtypes": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "f64",
+                          "i64",
+                          "str",
+                          "bool",
+                          "date",
+                          "datetime"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "measures",
+                    "dtypes"
+                  ]
+                },
+                "min": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "max": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "required": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "key",
+                "label_id",
+                "label_en",
+                "accepts",
+                "min",
+                "max",
+                "required"
+              ]
+            }
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "bool",
+                    "int",
+                    "float",
+                    "enum",
+                    "string"
+                  ]
+                },
+                "default": {},
+                "default_by_profile": {
+                  "type": "object"
+                },
+                "advanced": {
+                  "type": "boolean"
+                },
+                "choices": {
+                  "type": "array",
+                  "items": {}
+                },
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                },
+                "label_id": {
+                  "type": "string"
+                },
+                "label_en": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "type",
+                "default",
+                "advanced",
+                "label_id",
+                "label_en"
+              ]
+            }
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "citation_text": {
+                  "type": "string"
+                },
+                "doi": {},
+                "url": {},
+                "why_id": {
+                  "type": "string"
+                },
+                "why_en": {
+                  "type": "string"
+                },
+                "verified": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "citation_text",
+                "doi",
+                "url",
+                "why_id",
+                "why_en",
+                "verified"
+              ]
+            }
+          },
+          "supports_canvas": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "tier",
+          "family",
+          "title_id",
+          "title_en",
+          "description_id",
+          "description_en",
+          "status",
+          "profiles_supported",
+          "slots",
+          "options",
+          "references",
+          "supports_canvas"
+        ]
+      }
+    }
+  },
+  "required": [
+    "contract",
+    "methods"
+  ]
+}
