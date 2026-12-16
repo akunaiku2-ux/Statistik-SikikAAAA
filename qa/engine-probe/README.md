@@ -35,8 +35,9 @@ bukan JNI/Android.
 
 Mode `script-smoke` menjalankan skrip Stata `summarize x` pada dataset nyata dan
 mengeluarkan poll mentah. `check_script_poll.py` memvalidasinya terhadap schema
-job/result v1; job terpisah sengaja gagal bila engine mengembalikan array pada
-`result` (lihat issue #16), bukan memodifikasi schema untuk menyembunyikan celah.
+job/result v1; job terpisah menolak array pada `result`. CORE memperbaiki
+bentuknya pada PR #19 dan run `49821607046` lulus; issue #16 ditutup. Satu
+contoh skrip tidak membuktikan seluruh semantik bahasa skrip.
 
 Mode `planned-smoke` membaca seluruh status `planned` dari katalog nyata,
 memanggil validasi dan menjalankan setiap ID terhadap dataset in-memory, lalu

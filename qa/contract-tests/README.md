@@ -20,7 +20,8 @@ planned yang terdaftar, termasuk validasi, schema poll dan kode
 Uji retensi hasil pada poll berikutnya lulus pada run CORE `49821291082`. `qa/perf` memeriksa pembatalan job workload tertentu <=1 detik,
 bukan pembuktian semua jalur pembatalan.
 
-Job `script-contract` terpisah masih gagal: `run_script` mengembalikan array
-sementara schema v1 mensyaratkan objek Result (issue #16). Jangan melonggarkan
-skema atau menyebut seluruh kontrak lulus. Semua probe ini memakai API Rust
+Job `script-contract` terpisah memeriksa bahwa `run_script` mengembalikan
+objek Result, bukan array. Setelah perbaikan CORE #19, run `49821607046` lulus
+untuk satu skrip `summarize x` dan issue #16 ditutup; ini bukan bukti seluruh
+semantik skrip atau setiap kombinasi perintah. Semua probe ini memakai API Rust
 langsung, bukan JNI atau aplikasi Android; lihat `qa/engine-probe/README.md`.
