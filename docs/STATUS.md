@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- Setelah perubahan workflow, fork actionlint `actionlint.kjanat.dev 1.17.1` dari paket npm diperiksa lokal dan lulus. Ini berbeda dari actionlint upstream yang lulus pada CI sebelum perubahan; CI actionlint upstream untuk perubahan terbaru masih belum diverifikasi karena GitHub tidak terjangkau.
-- Audit Gradle kini diuji pula untuk penghapusan laporan usang saat resolusi gagal, escaping anotasi dari POM tak tepercaya, serta urutan gate sebelum signing. Total enam tes audit dan tiga tes validasi workflow lulus; 74 tes lokal lintas 12 suite lulus. Actionlint fork lokal tetap lulus. Audit POM Gradle nyata dan upstream CI masih belum dibuktikan karena GitHub terputus; alternatif npm WASM actionlint yang dicoba mengalami runtime trap dan tidak dihitung sebagai validasi.
 - GitHub pulih: commit lokal dipush, `origin/main` (`142b2739604221e5c085ba85c082d0bf16947760`) digabung tanpa konflik ke branch sesi. CORE sebelumnya lulus fmt/Clippy/workspace/contract dan 12/12 OLS untuk SHA `c311aff` di `49810878517`; hasil tersebut tidak otomatis membuktikan merge terbaru. Issue #14 untuk OLS SE telah ditutup; #9 masih tercatat terbuka.
 - Emulator software `49811219767` timeout saat boot; kompilasi APK instrumentasi dan audit debug lulus tetapi tes perangkat belum berjalan. Issue #12 diperbarui. POM Gradle audit pertama `49816489886/job/153487271765` gagal pada resolusi; penyebab belum diketahui karena API GitHub mengembalikan HTTP 403 rate limit. Menambahkan ringkasan error dan log artefak agar run berikutnya diagnostik, tanpa melonggarkan gate.
+- Memperbaiki PR cross-agent yang masih menguji SHA lama `c4740f4` sehingga melaporkan fmt lama meski CORE baru telah memperbaikinya: PR kini memakai SHA base dari event, dispatch tetap wajib SHA eksplisit. Menghapus job penerbit check yang tidak lagi diperlukan agar tidak menulis check ke base. Tes regresi lokal dan actionlint fork lulus; CI GitHub untuk perubahan ini belum dijalankan.
+- Pada tree `f8515c0`, run performa `49817301330` lulus perbandingan median dan guard `49817301776` lulus YAML serta actionlint upstream. Job kontrak skrip `49817301482` tetap gagal sah (`result` array vs object, issue #16). Audit POM pada run yang sama masih berjalan saat dicatat.
 
 ## Katalog
 

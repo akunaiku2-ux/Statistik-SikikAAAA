@@ -34,3 +34,13 @@ class WorkflowValidationTest(unittest.TestCase):
         self.assertNotEqual(steps[audit].get('continue-on-error'), 'true')
         self.assertNotIn('always()', steps[build].get('if', ''))
         self.assertNotIn('env', steps[audit])  # signing secrets must not reach the audit process
+
+    def test_cross_agent_uses_immutable_pr_base_and_never_publishes_to_base(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        for name in ('app-integration', 'core-integration', 'core-contract'):
+            target = data['jobs'][name]['env']['TARGET_SHA']
+            self.assertIn('github.event.pull_request.base.sha', target)
+            self.assertIn('inputs.commit_sha', target)
+        for job in data['jobs'].values():
+            self.assertNotEqual(job.get('permissions', {}).get('checks'), 'write')

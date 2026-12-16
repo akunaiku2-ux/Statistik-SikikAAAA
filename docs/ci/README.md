@@ -33,9 +33,9 @@ dan `docs/blockers/platform.md` untuk bukti dan keterbatasan terkini.
   ZIP alignment, signature, kualitas dan lisensi. Lihat `docs/release/README.md`.
 - **Uji lintas-agen** (`ci-cross-agent.yml`): `workflow_dispatch` menerima
   target `app`/`core` dan SHA penuh; kandidat di-checkout detached tanpa
-  kredensial, build hanya izin baca. SHA pin pada PR hanya merepresentasikan
-  commit yang dipilih, bukan head yang terus bergerak. Job penerbit check PR
-  dipisahkan dari kode kandidat; dispatch tidak menerbitkan check pada SHA.
+  kredensial, build hanya izin baca. Pada PR, kandidat adalah SHA base yang
+  tercatat pada event, bukan commit lama yang di-hardcode; dispatch menguji
+  SHA penuh yang diberikan. Tidak ada penerbitan check tambahan ke SHA base.
   APK debug standalone yang diunggah berlabel belum diverifikasi, bukan rilis;
   job audit terpisah memeriksa ABI/native ELF, ZIP alignment dan signature. `instrumentation=true` secara eksplisit mengaktifkan emulator x86_64; job ini tidak membuktikan JNI bila bridge belum ada.
 

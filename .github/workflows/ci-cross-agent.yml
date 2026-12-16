@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      TARGET_SHA: ${{ github.event_name == 'pull_request' && 'c4740f4e71dbdaabf61a5cebbcc61acdebc07c98' || inputs.commit_sha }}
+      TARGET_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || inputs.commit_sha }}
     steps:
       - name: Validate immutable target
         run: |
@@ -259,7 +259,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      TARGET_SHA: ${{ github.event_name == 'pull_request' && 'c4740f4e71dbdaabf61a5cebbcc61acdebc07c98' || inputs.commit_sha }}
+      TARGET_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || inputs.commit_sha }}
     steps:
       - name: Validate immutable target
         run: |
@@ -311,7 +311,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      TARGET_SHA: ${{ github.event_name == 'pull_request' && 'c4740f4e71dbdaabf61a5cebbcc61acdebc07c98' || inputs.commit_sha }}
+      TARGET_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || inputs.commit_sha }}
     steps:
       - name: Validate immutable target
         run: |
@@ -415,57 +415,3 @@ jobs:
           path: ${{ runner.temp }}/ols-report.json
           if-no-files-found: warn
           retention-days: 7
-  publish-app-check:
-    if: ${{ always() && !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha != 'c4740f4e71dbdaabf61a5cebbcc61acdebc07c98' }}
-    needs: [app-integration]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      checks: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TARGET_SHA: 'c4740f4e71dbdaabf61a5cebbcc61acdebc07c98'
-      BASE_SHA: ${{ github.event.pull_request.base.sha }}
-      RESULT: ${{ needs.app-integration.result }}
-    steps:
-      - name: Publish APP result for the tested SHA
-        run: |
-          relation="$(gh api "repos/$GITHUB_REPOSITORY/compare/$TARGET_SHA...$BASE_SHA" --jq .status)"
-          if [[ "$relation" == identical || "$relation" == ahead ]]; then
-            echo "Target is already on the base branch; do not publish a candidate check to main."
-            exit 0
-          fi
-          if [[ "$RESULT" == success ]]; then conclusion=success; else conclusion=failure; fi
-          gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" \
-            -f name='PLATFORM Android integration (pinned SHA)' -f head_sha="$TARGET_SHA" \
-            -f status=completed -f conclusion="$conclusion" \
-            -f 'output[title]=PLATFORM Android integration' \
-            -f "output[summary]=Tested $TARGET_SHA. Result: $RESULT. Workflow: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-  publish-core-check:
-    if: ${{ always() && !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha != 'c4740f4e71dbdaabf61a5cebbcc61acdebc07c98' }}
-    needs: [core-integration]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      checks: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TARGET_SHA: 'c4740f4e71dbdaabf61a5cebbcc61acdebc07c98'
-      BASE_SHA: ${{ github.event.pull_request.base.sha }}
-      RESULT: ${{ needs.core-integration.result }}
-    steps:
-      - name: Publish CORE result for the tested SHA
-        run: |
-          relation="$(gh api "repos/$GITHUB_REPOSITORY/compare/$TARGET_SHA...$BASE_SHA" --jq .status)"
-          if [[ "$relation" == identical || "$relation" == ahead ]]; then
-            echo "Target is already on the base branch; do not publish a candidate check to main."
-            exit 0
-          fi
-          if [[ "$RESULT" == success ]]; then conclusion=success; else conclusion=failure; fi
-          gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" \
-            -f name='PLATFORM Rust integration (pinned SHA)' -f head_sha="$TARGET_SHA" \
-            -f status=completed -f conclusion="$conclusion" \
-            -f 'output[title]=PLATFORM Rust integration' \
-            -f "output[summary]=Tested $TARGET_SHA. Result: $RESULT. Workflow: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

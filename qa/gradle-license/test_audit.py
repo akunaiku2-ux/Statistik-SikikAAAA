@@ -71,9 +71,11 @@ class GradleLicenseShellTest(unittest.TestCase):
             report = json.loads((output / 'gradle-license-report.json').read_text())
             self.assertFalse(report['complete_distribution_audit'])
             self.assertEqual(len(report['findings']), 1)
-            gradlew.write_text('#!/bin/sh\nexit 7\n')
-            run = subprocess.run(['bash', str(root / 'scripts/audit_gradle_licenses.sh'), str(output)], capture_output=True)
+            gradlew.write_text('#!/bin/sh\nprintf "* What went wrong:\nMissing runtime dependency\n* Try:\n"\nexit 7\n')
+            run = subprocess.run(['bash', str(root / 'scripts/audit_gradle_licenses.sh'), str(output)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 7)
+            self.assertIn('::error::APP: Missing runtime dependency', run.stdout)
+            self.assertIn('Missing runtime dependency', (output / 'gradle-license-gradle.log').read_text())
             self.assertFalse((output / 'gradle-license-report.json').exists())
             self.assertFalse((output / 'gradle-license-metadata.json').exists())
 
