@@ -312,10 +312,13 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                 Switch(checked = expert, onCheckedChange = { expert = it }, enabled = !state.busy)
             }
             Text(stringResource(R.string.defaults_used), style = MaterialTheme.typography.bodySmall)
-            form.method.options.filter { expert || !it.advanced }.forEach { option ->
+            if (!expert && (state.invalidOptions.isNotEmpty() || state.seedInvalid)) {
+                Text(stringResource(R.string.invalid_advanced_visible), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            form.method.options.filter { expert || !it.advanced || it.key in state.invalidOptions }.forEach { option ->
                 OptionEditor(option, form, state, controller, indonesian)
             }
-            if (expert) {
+            if (expert || state.seedInvalid) {
                 OutlinedTextField(
                     value = state.seedDraft, onValueChange = controller::editSeed,
                     label = { Text(stringResource(R.string.seed)) },
