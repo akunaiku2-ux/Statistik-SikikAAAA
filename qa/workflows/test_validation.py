@@ -22,3 +22,15 @@ class WorkflowValidationTest(unittest.TestCase):
             path.write_text('on: [unterminated\n')
             with self.assertRaises(module.yaml.YAMLError):
                 module.validate(path)
+
+    def test_release_license_gate_precedes_signing(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/release.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        steps = data['jobs']['release']['steps']
+        audit = next(i for i, step in enumerate(steps) if step.get('name') == 'Audit release runtime dependency POM licenses')
+        build = next(i for i, step in enumerate(steps) if step.get('name') == 'Build and verify arm64 candidate')
+        self.assertLess(audit, build)
+        self.assertIn('audit_gradle_licenses.sh', steps[audit]['run'])
+        self.assertNotEqual(steps[audit].get('continue-on-error'), 'true')
+        self.assertNotIn('always()', steps[build].get('if', ''))
+        self.assertNotIn('env', steps[audit])  # signing secrets must not reach the audit process

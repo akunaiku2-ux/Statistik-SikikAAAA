@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- APP `7654fd5` lulus kompilasi APK instrumentasi serta unit/lint/build, audit arm64 dan alur debug-signed (`49810146323`); job emulator semula gagal karena `/dev/kvm` tidak tersedia, bukan karena tes APP. Fallback software dicoba di `49811219767`: kompilasi instrumentasi, build APP, audit dan release-flow lulus; emulator masih berjalan, belum ada hasil tes. APP head `9179b48` tidak berbeda pada `android-app/` dari SHA teruji.
 - Guard `49811241151` lulus validasi YAML/invarian dan actionlint asli setelah perubahan emulator. Performance `49811241262` lulus, pelapor issue dilewati karena tidak ada regresi.
 - Menambahkan audit fail-closed deklarasi POM untuk graf Gradle `releaseRuntimeClasspath` transitif, penolakan POM hilang/tidak dikenal/opaque/GPL, laporan inventaris dan gate sebelum build kandidat di `release.yml`; lima tes unit/integrasi shell menggunakan Gradle palsu lulus, pemeriksaan YAML lokal lulus. Pemeriksaan ini belum pernah dijalankan pada Gradle nyata karena JDK/Gradle lokal tidak tersedia dan koneksi GitHub gagal; jangan mengklaim CI hijau. Ini bukan audit isi APK/teks lisensi atau `THIRD_PARTY_LICENSES` untuk distribusi.
 - Setelah perubahan workflow, fork actionlint `actionlint.kjanat.dev 1.17.1` dari paket npm diperiksa lokal dan lulus. Ini berbeda dari actionlint upstream yang lulus pada CI sebelum perubahan; CI actionlint upstream untuk perubahan terbaru masih belum diverifikasi karena GitHub tidak terjangkau.
+- Audit Gradle kini diuji pula untuk penghapusan laporan usang saat resolusi gagal, escaping anotasi dari POM tak tepercaya, serta urutan gate sebelum signing. Total enam tes audit dan tiga tes validasi workflow lulus; 74 tes lokal lintas 12 suite lulus. Actionlint fork lokal tetap lulus. Audit POM Gradle nyata dan upstream CI masih belum dibuktikan karena GitHub terputus; alternatif npm WASM actionlint yang dicoba mengalami runtime trap dan tidak dihitung sebagai validasi.
 
 ## Katalog
 

@@ -77,4 +77,21 @@ class GradleLicenseShellTest(unittest.TestCase):
             self.assertFalse((output / 'gradle-license-report.json').exists())
             self.assertFalse((output / 'gradle-license-metadata.json').exists())
 
+class GradleLicenseCliTest(unittest.TestCase):
+    def test_annotation_escapes_untrusted_license_text(self):
+        import json
+        import subprocess
+        import sys
+        import tempfile
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            source, report = directory / 'input.json', directory / 'report.json'
+            source.write_text(json.dumps(metadata(pom('unknown\n::warning::injected%payload'))))
+            script = Path(__file__).resolve().parents[2] / 'scripts/check_gradle_licenses.py'
+            result = subprocess.run([sys.executable, str(script), str(source), '--report', str(report)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(len(result.stdout.splitlines()), 1)
+            self.assertIn('%25payload', result.stdout)
+            self.assertFalse(json.loads(report.read_text())['complete_distribution_audit'])
+
 if __name__ == '__main__': unittest.main()
