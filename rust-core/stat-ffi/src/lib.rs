@@ -1834,7 +1834,10 @@ mod tests {
     #[test]
     fn every_catalog_entry_has_the_complete_v1_descriptor_shape() {
         let catalog = parse_json(&list_methods()).unwrap();
-        let methods = catalog.get("methods").and_then(JsonValue::as_array).unwrap();
+        let methods = catalog
+            .get("methods")
+            .and_then(JsonValue::as_array)
+            .unwrap();
         let mut ids = HashSet::new();
         let mut implemented = 0usize;
         let mut planned = 0usize;
@@ -1864,8 +1867,19 @@ mod tests {
                 other => panic!("invalid method status: {other:?}"),
             }
             for slot in method.get("slots").and_then(JsonValue::as_array).unwrap() {
-                for key in ["key", "label_id", "label_en", "accepts", "min", "max", "required"] {
-                    assert!(slot.get(key).is_some(), "slot is missing {key} for method {id}");
+                for key in [
+                    "key",
+                    "label_id",
+                    "label_en",
+                    "accepts",
+                    "min",
+                    "max",
+                    "required",
+                ] {
+                    assert!(
+                        slot.get(key).is_some(),
+                        "slot is missing {key} for method {id}"
+                    );
                 }
             }
         }
@@ -1880,14 +1894,23 @@ mod tests {
         let session = new_session();
         let info = parse_json(&session.register_dataset(demo_dataset()).unwrap()).unwrap();
         assert_eq!(info.get("n_rows").and_then(JsonValue::as_u64), Some(4));
-        assert_eq!(info.get("can_undo").and_then(JsonValue::as_bool), Some(false));
+        assert_eq!(
+            info.get("can_undo").and_then(JsonValue::as_bool),
+            Some(false)
+        );
         let rows = parse_json(&session.dataset_rows("d1", 1, 2, &[0, 2]).unwrap()).unwrap();
         assert_eq!(rows.get("offset").and_then(JsonValue::as_u64), Some(1));
         assert_eq!(rows.get("row_count").and_then(JsonValue::as_u64), Some(2));
         let missing_rows = parse_json(&session.dataset_rows("d1", 3, 1, &[2]).unwrap()).unwrap();
-        let missing_column = &missing_rows.get("columns").and_then(JsonValue::as_array).unwrap()[0];
+        let missing_column = &missing_rows
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0];
         assert!(matches!(
-            missing_column.get("values").and_then(JsonValue::as_array).unwrap()[0],
+            missing_column
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0],
             JsonValue::Null
         ));
         assert_eq!(
@@ -1900,7 +1923,10 @@ mod tests {
         );
         let profile = parse_json(&session.dataset_column_profile("d1", 2).unwrap()).unwrap();
         assert_eq!(profile.get("n_unique").and_then(JsonValue::as_u64), Some(2));
-        assert_eq!(profile.get("missing_count").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(
+            profile.get("missing_count").and_then(JsonValue::as_u64),
+            Some(1)
+        );
     }
 
     #[test]
@@ -1910,7 +1936,10 @@ mod tests {
         let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"d1","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
         let job = session.run_method(request).unwrap();
         let poll = await_job(&job);
-        assert_eq!(poll.get("state").and_then(JsonValue::as_str), Some("succeeded"));
+        assert_eq!(
+            poll.get("state").and_then(JsonValue::as_str),
+            Some("succeeded")
+        );
         let result = poll.get("result").unwrap();
         for key in [
             "contract",
@@ -1933,7 +1962,10 @@ mod tests {
 
         let planned = r#"{"contract":"1.0","method_id":"general.ttest.one_sample","dataset_id":"d1","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
         let failed = await_job(&session.run_method(planned).unwrap());
-        assert_eq!(failed.get("state").and_then(JsonValue::as_str), Some("failed"));
+        assert_eq!(
+            failed.get("state").and_then(JsonValue::as_str),
+            Some("failed")
+        );
         let error = failed.get("error").unwrap();
         for key in [
             "code",
@@ -1957,20 +1989,45 @@ mod tests {
         session.register_dataset(demo_dataset()).unwrap();
         let request = r#"{"contract":"1.0","method_id":"general.reg.ols","dataset_id":"d1","profile":"neutral","roles":{"dependent":["y"],"predictors":["x"]},"options":{"include_intercept":true},"seed":3}"#;
         let validation = parse_json(&session.validate_request(request)).unwrap();
-        assert_eq!(validation.get("ok").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            validation.get("ok").and_then(JsonValue::as_bool),
+            Some(true)
+        );
         let incompatible = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"d1","profile":"neutral","roles":{"variables":["group"]},"options":{},"seed":3}"#;
         let issue = parse_json(&session.validate_request(incompatible)).unwrap();
-        assert_eq!(issue.get("ok").and_then(JsonValue::as_bool), Some(false));
+        assert_eq!(
+            issue.get("ok").and_then(JsonValue::as_bool),
+            Some(false)
+        );
         let first_issue = issue.get("issues").and_then(JsonValue::as_array).unwrap()[0].clone();
-        assert_eq!(first_issue.get("slot").and_then(JsonValue::as_str), Some("variables"));
-        assert_eq!(first_issue.get("column").and_then(JsonValue::as_str), Some("group"));
+        assert_eq!(
+            first_issue.get("slot").and_then(JsonValue::as_str),
+            Some("variables")
+        );
+        assert_eq!(
+            first_issue.get("column").and_then(JsonValue::as_str),
+            Some("group")
+        );
         let missing_role = r#"{"contract":"1.0","method_id":"general.reg.ols","dataset_id":"d1","profile":"neutral","roles":{"dependent":["y"],"predictors":[]},"options":{},"seed":3}"#;
         let role_issue = parse_json(&session.validate_request(missing_role)).unwrap();
         let role_issue = &role_issue.get("issues").and_then(JsonValue::as_array).unwrap()[0];
-        assert_eq!(role_issue.get("slot").and_then(JsonValue::as_str), Some("predictors"));
+        assert_eq!(
+            role_issue.get("slot").and_then(JsonValue::as_str),
+            Some("predictors")
+        );
         assert!(matches!(role_issue.get("column"), Some(JsonValue::Null)));
-        assert!(role_issue.get("message_id").and_then(JsonValue::as_str).is_some());
-        assert!(role_issue.get("message_en").and_then(JsonValue::as_str).is_some());
+        assert!(
+            role_issue
+                .get("message_id")
+                .and_then(JsonValue::as_str)
+                .is_some()
+        );
+        assert!(
+            role_issue
+                .get("message_en")
+                .and_then(JsonValue::as_str)
+                .is_some()
+        );
         let table = r#"{"columns":[{"key":"value","label":"Value"}],"rows":[["<script>"]]}"#;
         let html = parse_json(&session.export_table(table, "html").unwrap()).unwrap();
         assert!(html
@@ -1988,8 +2045,17 @@ mod tests {
             .run_script("stata", "summarize x\nregress y x", "d1")
             .unwrap();
         let poll = await_job(&job);
-        assert_eq!(poll.get("state").and_then(JsonValue::as_str), Some("succeeded"));
-        assert_eq!(poll.get("result").and_then(JsonValue::as_array).unwrap().len(), 2);
+        assert_eq!(
+            poll.get("state").and_then(JsonValue::as_str),
+            Some("succeeded")
+        );
+        assert_eq!(
+            poll.get("result")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .len(),
+            2
+        );
     }
 
     #[test]
@@ -2007,7 +2073,10 @@ mod tests {
         barrier.wait();
         job.cancel();
         let poll = await_job(&job);
-        assert_eq!(poll.get("state").and_then(JsonValue::as_str), Some("cancelled"));
+        assert_eq!(
+            poll.get("state").and_then(JsonValue::as_str),
+            Some("cancelled")
+        );
         assert_eq!(
             poll.get("error")
                 .and_then(|error| error.get("code"))
