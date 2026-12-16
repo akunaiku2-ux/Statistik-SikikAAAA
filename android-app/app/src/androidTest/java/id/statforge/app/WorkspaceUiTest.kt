@@ -3,12 +3,15 @@ package id.statforge.app
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import id.statforge.engine.api.ContractJson
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,6 +46,11 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("run_analysis").performScrollTo().assertIsEnabled().performClick()
             compose.waitUntil(10_000) { controller.state.value.workspace == Workspace.Output && controller.state.value.result != null && !controller.state.value.busy }
             compose.onNodeWithTag("result_block_summary").assertExists()
+            compose.onNodeWithTag("result_table_content_summary").assertExists()
+            compose.onNodeWithTag("result_toggle_summary").performClick()
+            compose.onNodeWithTag("result_table_content_summary").assertDoesNotExist()
+            compose.onNodeWithTag("result_toggle_summary").performClick()
+            compose.onNodeWithTag("result_table_content_summary").assertExists()
         } finally {
             compose.runOnIdle { controller.close() }
             compose.waitUntil(10_000) { gateway.session.closed }
@@ -61,4 +69,20 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("engine_missing").assertExists()
         } finally { compose.runOnIdle { controller.close() } }
     }
+    @Test fun resultTablePagesWithoutLosingRows() {
+        val controller = WorkspaceController(indonesian = false) { null }
+        val rows = (1..60).joinToString(",") { "[$it]" }
+        val result = ContractJson.result("""{"contract":"1.0","method_id":"test","profile":"neutral","seed":0,"engine_version":"test","options_effective":{},"warnings":[],"blocks":[{"type":"table","id":"many","title":"Values","columns":[{"key":"value","label":"Value","align":"right","format":"int","decimals":0}],"rows":[$rows],"notes":[]}],"references":[]}""")
+        try {
+            compose.setContent {
+                StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Output, result = result), controller, indonesian = false) }
+            }
+            compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("50")
+            compose.onNodeWithTag("result_next_many").performScrollTo().performClick()
+            compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("51").assertTextContains("60")
+            compose.onNodeWithTag("result_previous_many").performScrollTo().performClick()
+            compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("50")
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
 }

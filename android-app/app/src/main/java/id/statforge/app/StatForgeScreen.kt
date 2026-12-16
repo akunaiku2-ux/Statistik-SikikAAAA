@@ -534,7 +534,7 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
       Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            TextButton(onClick = { expanded = !expanded }) { Text(stringResource(if (expanded) R.string.collapse_result else R.string.expand_result)) }
+            TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("result_toggle_$blockId")) { Text(stringResource(if (expanded) R.string.collapse_result else R.string.expand_result)) }
         }
         if (expanded) when (kind) {
             "text" -> Text(cellText(block["markdown"]))
@@ -542,7 +542,7 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
                 val columns = block["columns"] as? JsonArray
                 val rows = block["rows"] as? JsonArray
                 val range = resultRowWindow(rows?.size ?: 0, page)
-                Column(Modifier.horizontalScroll(rememberScrollState())) {
+                Column(Modifier.horizontalScroll(rememberScrollState()).testTag("result_table_content_$blockId")) {
                     Row { columns?.forEach { Text(cellText((it as? JsonObject)?.get("label")), Modifier.width(120.dp), style = MaterialTheme.typography.labelLarge) } }
                     range?.forEach { rowIndex ->
                         Row {
@@ -556,10 +556,10 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
                     }
                 }
                 if (range != null && rows != null && rows.size > 50) {
-                    Text(stringResource(R.string.result_row_range, range.first + 1, range.last + 1, rows.size), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.result_row_range, range.first + 1, range.last + 1, rows.size), Modifier.testTag("result_row_range_$blockId"), style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { page-- }, enabled = page > 0) { Text(stringResource(R.string.previous)) }
-                        OutlinedButton(onClick = { page++ }, enabled = range.last + 1 < rows.size) { Text(stringResource(R.string.next)) }
+                        OutlinedButton(onClick = { page-- }, enabled = page > 0, modifier = Modifier.testTag("result_previous_$blockId")) { Text(stringResource(R.string.previous)) }
+                        OutlinedButton(onClick = { page++ }, enabled = range.last + 1 < rows.size, modifier = Modifier.testTag("result_next_$blockId")) { Text(stringResource(R.string.next)) }
                     }
                 }
                 (block["notes"] as? JsonArray)?.forEach { note -> Text(cellText(note), style = MaterialTheme.typography.bodySmall) }
