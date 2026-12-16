@@ -19,8 +19,8 @@ android {
     defaultConfig { minSdk = providers.gradleProperty("statforge.minSdk").get().toInt() }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     if (nativeEnabled) {
-        sourceSets.getByName("main").java.srcDirs("src/native/kotlin", generatedKotlin)
-        sourceSets.getByName("main").jniLibs.srcDir(generatedJni)
+        sourceSets.getByName("main").java.srcDirs("src/native/kotlin", generatedKotlin.get().asFile)
+        sourceSets.getByName("main").jniLibs.srcDir(generatedJni.get().asFile)
     } else {
         sourceSets.getByName("test").java.setSrcDirs(emptyList<String>())
     }
