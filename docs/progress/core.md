@@ -1,13 +1,13 @@
 # Progres CORE
 
 **Diperbarui:** 2026-12-16 (UTC)
-**Fase aktif:** C1 — lima crate, registry 121 ID, kalkulasi summary/OLS, facade JSON/job, dan jalur cancellation kooperatif; **belum selesai atau terverifikasi Rust**.
+**Fase aktif:** C1 — lima crate, registry 121 ID, kalkulasi summary/OLS, facade JSON/job, jalur cancellation kooperatif, metadata lisensi, dan tes pembatalan FFI; **belum selesai atau terverifikasi Rust**.
 **Status keseluruhan:** belum selesai. Tidak ada klaim bahwa compiler, tes unit Rust, UniFFI, build Android, atau alignment `.so` lulus.
 
 ## Ruang kerja dan hasil saat ini
 
-- Branch wajib sesi: `arena/d83567af-statistik-sikikaaaa`. Kode C1 ada pada commit `bbe6035`; pembaruan terakhir saat ini `ba640f5`. Branch berbasis `origin/main=190bb7d`, dipush, dan PR #11 terbuka pada head aktif.
-- `git fetch --all --prune` menyelaraskan ref remote; `origin/main` `190bb7d`, yang memuat merge PR CORE #5. PR CORE #11 terbuka; run terbaru `49797955213` pada head `ba640f5` lulus `guard`, `ownership`, dan `actionlint`, tetapi tidak ada job Rust/format. Issue #9 tetap terbuka karena koreksi arm `VectorLengthMismatch` pada PR #11 belum diverifikasi dengan rustfmt. Issue #10 melaporkan metadata lisensi crate; seluruh lima manifest kini menyatakan SPDX `GPL-3.0-only` mengikuti teks LICENSE akar dan arahan PLATFORM. Percobaan `cargo deny check` berhenti exit 127 karena `cargo` tidak tersedia.
+- Branch wajib sesi: `arena/d83567af-statistik-sikikaaaa`. Kode C1 ada pada commit `bbe6035`; unit lanjutan terbaru `0c6af4d`. Branch berbasis `origin/main=190bb7d`, dipush, dan PR #11 terbuka pada head aktif.
+- `git fetch --all --prune` menyelaraskan ref remote; `origin/main` `190bb7d`, yang memuat merge PR CORE #5. PR CORE #11 terbuka; run `49799201886` pada head `0c6af4d` lulus `guard`, `ownership`, dan `actionlint`, tetapi tidak ada job Rust/format/license. Issue #9 tetap terbuka karena koreksi arm `VectorLengthMismatch` pada PR #11 belum diverifikasi dengan rustfmt. Issue #10 melaporkan metadata lisensi crate; seluruh lima manifest kini menyatakan SPDX `GPL-3.0-only` mengikuti teks LICENSE akar dan arahan PLATFORM. Percobaan `cargo deny check` berhenti exit 127 karena `cargo` tidak tersedia.
 - `docs/progress/core-master-prompt.md` tetap salinan master prompt; SHA-256 sumber/lampiran dan file tersimpan: `48e9ce5685f4dc250273d828ecdfd9af36fdec7ec128d1de531f5b448ff1b42e`.
 - `rust-core/Cargo.toml` kini menyatakan lima anggota wajib: `stat-linalg`, `stat-data`, `stat-engine`, `stat-lang`, `stat-ffi`; semua lima manifest dan jalur dependency lokal terparse oleh Python `tomllib`.
 - `stat-data`: penyimpanan kolom bertipe (`f64`, `i64`, teks, bool, date/datetime), metadata measure/label, system-missing dan user-missing terpisah, validasi finite/tipe/baris/nama, metadata dataset, lookup kolom, dan row window selektif.
@@ -52,6 +52,6 @@
 ## Publikasi Git dan urutan lanjut
 
 - Commit CORE awal `e4e00f9`, `0df90ca`, `0c7cf7b`, `d782824` berada di riwayat branch aktif. PR #1 dan PR #5 sudah merged; PR PLATFORM #8 masih terbuka pada branch terpisah.
-- Commit C1 `bbe6035` berisi lima crate, kontrak/tes, pembetulan format `VectorLengthMismatch` dan cancellation kooperatif. Commit `ba640f5` menambahkan request Rust CI dan pembaruan bukti; run `49797955213` lulus `guard`, `ownership`, `actionlint` saja. Kelima manifest kini menyatakan `GPL-3.0-only` untuk mencerminkan LICENSE akar tanpa relisensi; pemeriksaan `cargo deny` belum tersedia. Workflow Rust belum ada; request fallback PLATFORM ada di `docs/requests/from-core/20261216T123335Z-to-platform-rust-ci-for-core.md`. Jangan menyatakan CI sebagai pengganti Rust tests.
+- Commit C1 `bbe6035` berisi lima crate dan cancellation kooperatif; `ba640f5` menambahkan request Rust CI; `0c6af4d` menambahkan SPDX `GPL-3.0-only` pada kelima manifest dan tes sumber pembatalan summary melalui Job FFI. Run `49799201886` lulus `guard`, `ownership`, `actionlint` saja; Cargo-deny dan Rust gates belum dijalankan. Workflow Rust belum ada; request fallback PLATFORM ada di `docs/requests/from-core/20261216T123335Z-to-platform-rust-ci-for-core.md`. Jangan menyatakan CI sebagai pengganti Rust tests.
 - Lanjutkan C1: review statis seluruh jalur, tambah uji kontrak pada boundary, catat/atasi semua kekurangan yang dapat dikerjakan tanpa toolchain; jangan menyebut C1 selesai sampai UniFFI, Rust gate, cancellation, dan Android alignment memiliki bukti nyata.
 - Setelah C1 benar-benar lolos, lanjutkan C2–C7 berurutan, perbarui traceability dan blocker per unit, serta jangan mengubah area milik APP/PLATFORM.
