@@ -40,4 +40,21 @@ class WindowPagingTest {
         assertThrows(IllegalArgumentException::class.java) { WindowPaging().page(session, dataset, 100001, listOf(0)) }
         assertEquals(0, calls)
     }
+    @Test fun normalizesColumnOrderAndRejectsIncorrectNames() {
+        val metadata = dataset.copy(rowCount = 2, columnCount = 2, columns = listOf(column, column.copy(index = 1, name = "y")))
+        var wrongName = false
+        val gateway = Proxy.newProxyInstance(EngineSession::class.java.classLoader, arrayOf(EngineSession::class.java)) { _, method, _ ->
+            require(method.name == "datasetRows")
+            val name = if (wrongName) "wrong" else "y"
+            """{"dataset_id":"d","revision":5,"offset":0,"row_count":2,"columns":[{"index":1,"name":"$name","values":[3,4],"user_missing_flags":[false,false]},{"index":0,"name":"x","values":[1,2],"user_missing_flags":[false,false]}]}"""
+        } as EngineSession
+        val paging = WindowPaging()
+        assertEquals(listOf(0, 1), paging.page(gateway, metadata, 0, listOf(0, 1)).columns.map { it.index })
+        paging.clear()
+        wrongName = true
+        assertThrows(IllegalArgumentException::class.java) { paging.page(gateway, metadata, 0, listOf(0, 1)) }
+        wrongName = false
+        assertEquals(listOf(1, 0), paging.page(gateway, metadata, 0, listOf(1, 0)).columns.map { it.index })
+    }
+
 }
