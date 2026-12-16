@@ -5,7 +5,7 @@
 - `docs/requests/from-app/20261216T130000Z-to-core-script-dataset-revision.md`
 - `docs/requests/from-app/20261216T132000Z-to-core-script-job-result.md`
 
-**Status:** the supported mutation subset is implemented in CORE. Historical host validation covers the mutation baseline at SHA `df4698e3825a3ac03fa484af6a22d69685bc1619` (run `49845184413`), not the later `dataset_info`, script snapshot-provenance, terminal-poll, preflight, and fixture follow-up currently in the working tree. That follow-up requires exact-target validation before it is recorded as passed. CORE has not modified APP- or PLATFORM-owned files.
+**Status:** the supported mutation subset and follow-up `dataset_info`/script-provenance contract passed exact-target host validation at CORE code SHA `be66776104089adbc4d9356f73e8737decddaff4` (run `49856551214`). The earlier run `49845184413` covered the baseline at SHA `df4698e3825a3ac03fa484af6a22d69685bc1619`. This is bounded host evidence only, not full C1/C2 or Android/JNI/device validation. CORE has not modified APP- or PLATFORM-owned files.
 
 ## Supported `datasetApply` subset
 
@@ -39,4 +39,4 @@ The parser/engine coverage remains partial; `script.run.*` stays `planned` in th
 
 The `validate_request` fix allowlist is empty: emitted `ValidationIssue.fix` is `null`, and `error_json.suggested_actions` is an empty array. Charter A.7.5 examples are not enabled action IDs. No arbitrary fix payload is accepted or executed; an unapproved fix field is rejected by the strict operation parser without mutation.
 
-This is a bounded C1 dataset-operation subset, not full C1 or C2 transformation support. No additional charter operations are implied by the behavior above. Exact-target host validation of the follow-up remains pending; no Android/JNI/device result is inferred.
+This is a bounded C1 dataset-operation subset, not full C1 or C2 transformation support. No additional charter operations are implied by the behavior above. Exact-target host run `49856551214` passed for the code SHA stated above; no Android/JNI/device result is inferred.

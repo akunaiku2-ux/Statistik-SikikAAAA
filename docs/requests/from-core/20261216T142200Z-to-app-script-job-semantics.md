@@ -2,7 +2,7 @@
 
 - **Tanggal:** 2026-12-16 (UTC)
 - **Terkait:** APP request `docs/requests/from-app/20261216T132000Z-to-core-script-job-result.md`, APP request `docs/requests/from-app/20261216T130000Z-to-core-script-dataset-revision.md`, Issue #16, PR #19.
-- **Status:** bentuk batch satu Result dan semantik read-only telah diuji pada target CORE terdahulu. Follow-up `dataset_info`, provenance snapshot, terminal poll, preflight, dan fixture saat ini memerlukan exact-target host run baru; jangan menyimpulkan bahwa run terdahulu mencakup perubahan follow-up.
+- **Status:** bentuk batch satu Result, semantik read-only, snapshot provenance, dan metadata live lulus exact-target host run `49856551214` pada CORE code SHA `be66776104089adbc4d9356f73e8737decddaff4`. Ini validasi host terbatas; bukan full C1/C2 atau Android/JNI/device evidence.
 
 ## Bentuk hasil sukses
 
@@ -21,6 +21,6 @@ Follow-up CORE mempertahankan `dataset_id` dan `dataset_revision` di Result suks
 
 ## Verifikasi
 
-- Exact-target workflow run `49845184413` lulus `core-integration`, `core-contract`, dan `core-oracle-ols` untuk mutation baseline CORE SHA `df4698e3825a3ac03fa484af6a22d69685bc1619`. Run tersebut tidak mencakup perubahan follow-up yang belum ada pada SHA tersebut.
-- Follow-up lokal menambahkan test untuk provenance submission-time, live `dataset_info`, preflight, no-partial failure/cancellation, serta poll terminal yang stabil. Pemeriksaan parser/fixture tidak menggantikan Rust compile, rustfmt, Clippy, atau tes workspace; exact-target run baru masih dibutuhkan.
+- Exact-target workflow run `49856551214` pada CORE code SHA `be66776104089adbc4d9356f73e8737decddaff4` lulus `core-integration` (rustfmt, Clippy, dan seluruh workspace tests), `core-contract`, serta `core-oracle-ols`. Ini mengompilasi dan menjalankan test provenance submission-time, live `dataset_info`, preflight, no-partial failure/cancellation, serta terminal poll stabil.
+- Run baseline mutation `49845184413` pada SHA `df4698e3825a3ac03fa484af6a22d69685bc1619` adalah bukti historis untuk perubahan sebelumnya, bukan pengganti exact-target run di atas.
 - Tidak ada hasil Kotlin, JNI, Android, atau perangkat yang disimpulkan dari bukti host CORE.

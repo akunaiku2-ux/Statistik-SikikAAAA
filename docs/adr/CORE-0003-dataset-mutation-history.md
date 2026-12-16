@@ -1,6 +1,6 @@
 # CORE-0003: Atomic dataset mutation subset and reversible history
 
-- **Status:** accepted for the initial C1 subset; exact-target host validation passed on CORE SHA `df4698e3825a3ac03fa484af6a22d69685bc1619` (run `49845184413`). Follow-up script snapshot/terminal and fixture work is in progress and requires a new exact-target run.
+- **Status:** accepted for the bounded C1 subset; exact-target host validation passed on CORE SHA `be66776104089adbc4d9356f73e8737decddaff4` (run `49856551214`). This does not complete C1/C2 or establish Android, JNI, or device support.
 - **Date:** 2026-12-16 UTC.
 - **Scope:** Rust-owned `stat-data::DatasetHistory` and `stat-ffi::Session::{dataset_info,dataset_apply,dataset_undo,dataset_redo}`. This does not complete C1 or the broader C2 transformation engine.
 
@@ -52,4 +52,4 @@ The current `validate_request` fix allowlist is empty: every emitted `Validation
 
 ## Validation
 
-Exact-target hosted Rust formatting, Clippy, workspace tests, contract checks, and OLS oracle results will be recorded here only after running them against the commit containing this implementation. No Kotlin, JNI, Android, or device result is inferred from host Rust validation.
+Exact-target host run `49856551214` against CORE code SHA `be66776104089adbc4d9356f73e8737decddaff4` passed `core-integration` (rustfmt, Clippy, and all workspace tests), `core-contract`, and `core-oracle-ols`. The workspace tests include the live `dataset_info`/undo-redo assertions, submission-time script provenance, read-only success/failure/cancellation and stable-poll checks, fixture-driven supported/unsupported operation cases, and the empty fix allowlist. Earlier formatting failures were corrected before this passing run. No Kotlin, JNI, Android, or device result is inferred from host Rust validation.
