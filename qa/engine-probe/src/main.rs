@@ -54,6 +54,28 @@ fn contract_smoke() -> Result<(), Box<dyn Error>> {
 }
 
 
+fn planned_smoke() -> Result<(), Box<dyn Error>> {
+    let session = new_session();
+    let column = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(4.0)]))?;
+    session.register_dataset(Dataset::new("fixture", "Planned probe", 3, vec![column])?)?;
+    let catalog = parse_json_value(&statforge::list_methods())?;
+    let methods = catalog.get("methods").and_then(|v| v.as_array()).ok_or("catalog methods missing")?;
+    let mut records = Vec::new();
+    for method in methods {
+        if method.get("status").and_then(|v| v.as_str()) != Some("planned") { continue; }
+        let id = method.get("id").and_then(|v| v.as_str()).ok_or("planned method ID missing")?;
+        let encoded = statforge::BridgeJsonValue::string(id).to_json();
+        let request = format!(r#"{{"contract":"1.0","method_id":{encoded},"dataset_id":"fixture","profile":"neutral","roles":{{}},"options":{{}},"seed":10}}"#);
+        let validation = session.validate_request(&request);
+        let job = session.run_method(&request)?;
+        let poll = await_job(job.as_ref())?;
+        records.push(format!(r#"{{"id":{encoded},"validation":{validation},"poll":{poll}}}"#));
+    }
+    println!("[{}]", records.join(","));
+    Ok(())
+}
+
+
 fn script_smoke() -> Result<(), Box<dyn Error>> {
     let session = new_session();
     let column = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(4.0)]))?;
@@ -114,6 +136,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     if args.len() == 2 && args[1] == "contract-smoke" { return contract_smoke(); }
     if args.len() == 2 && args[1] == "script-smoke" { return script_smoke(); }
+    if args.len() == 2 && args[1] == "planned-smoke" { return planned_smoke(); }
     if args.len() == 2 && args[1] == "performance" { return performance_probe(); }
     if args.len() != 3 || args[1] != "run-fixture" {
         return Err("usage: statforge-catalog-probe [run-fixture FIXTURE]".into());

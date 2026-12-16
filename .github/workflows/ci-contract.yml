@@ -59,6 +59,18 @@ jobs:
             python3 scripts/annotate_failure.py "$RUNNER_TEMP/core-smoke-check.log" CORE-contract
             exit 1
           fi
+      - name: Check every planned method on real engine
+        if: steps.engine.outputs.present == 'true'
+        run: |
+          cargo run --quiet --manifest-path qa/engine-probe/Cargo.toml -- planned-smoke > "$RUNNER_TEMP/planned-smoke.json"
+          if python3 qa/contract-tests/check_planned.py "$RUNNER_TEMP/core-catalog.json" "$RUNNER_TEMP/planned-smoke.json" > "$RUNNER_TEMP/planned-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/planned-check.log"
+            cat "$RUNNER_TEMP/planned-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/planned-check.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/planned-check.log" CORE-planned
+            exit 1
+          fi
   script-contract:
     runs-on: ubuntu-latest
     timeout-minutes: 10

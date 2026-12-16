@@ -37,3 +37,11 @@ Mode `script-smoke` menjalankan skrip Stata `summarize x` pada dataset nyata dan
 mengeluarkan poll mentah. `check_script_poll.py` memvalidasinya terhadap schema
 job/result v1; job terpisah sengaja gagal bila engine mengembalikan array pada
 `result` (lihat issue #16), bukan memodifikasi schema untuk menyembunyikan celah.
+
+Mode `planned-smoke` membaca seluruh status `planned` dari katalog nyata,
+memanggil validasi dan menjalankan setiap ID terhadap dataset in-memory, lalu
+`check_planned.py` memvalidasi schema, cakupan ID, dan kode
+`E_METHOD_NOT_IMPLEMENTED` pada setiap poll. Jika tidak ada metode planned,
+angka nol dilaporkan sebagai nol, bukan bukti ada metode yang diperiksa.
+Ini tetap API Rust langsung, bukan JNI; perubahan belum terbukti sampai CI
+menjalankan probe terhadap SHA tertentu.
