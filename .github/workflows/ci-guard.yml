@@ -17,10 +17,18 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      - name: Install YAML parser
+        run: python3 -m pip install 'PyYAML==6.0.2'
+      - name: Validate YAML and workflow invariants
+        run: |
+          python3 scripts/validate_workflows.py
+          python3 -m unittest discover -s qa/workflows -v
       - name: Test ownership rules
         run: python3 -m unittest discover -s qa/guard -p 'test_*.py' -v
       - name: Test bridge readiness checks
         run: python3 -m unittest discover -s qa/bridge -v
+      - name: Test APK ABI guard
+        run: python3 -m unittest discover -s qa/release -v
       - name: Test ELF alignment checker
         run: python3 -m unittest discover -s qa/elf -v
       - name: Check tracked file sizes and common credential formats

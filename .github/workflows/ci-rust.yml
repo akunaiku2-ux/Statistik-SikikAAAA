@@ -2,10 +2,10 @@ name: Rust checks
 on:
   push:
     branches: [main]
-    paths: ['rust-core/**', 'qa/**', 'tools/oracle_r/nist/**', 'scripts/check_cargo_licenses.py', 'scripts/annotate_failure.py', '.github/workflows/ci-rust.yml']
+    paths: ['rust-core/**', 'qa/**', 'tools/oracle_r/nist/**', 'scripts/check_cargo_licenses.py', 'scripts/annotate_failure.py', 'deny.toml', '.github/workflows/ci-rust.yml']
   pull_request:
     branches: [main]
-    paths: ['rust-core/**', 'qa/**', 'tools/oracle_r/nist/**', 'scripts/check_cargo_licenses.py', 'scripts/annotate_failure.py', '.github/workflows/ci-rust.yml']
+    paths: ['rust-core/**', 'qa/**', 'tools/oracle_r/nist/**', 'scripts/check_cargo_licenses.py', 'scripts/annotate_failure.py', 'deny.toml', '.github/workflows/ci-rust.yml']
 permissions:
   contents: read
 concurrency:
@@ -71,4 +71,11 @@ jobs:
         run: |
           cargo metadata --all-features --format-version 1 > "$RUNNER_TEMP/cargo-metadata.json"
           python3 ../scripts/check_cargo_licenses.py "$RUNNER_TEMP/cargo-metadata.json"
-          echo 'Metadata SPDX check ran; cargo-deny, license-text audit, Gradle and APK audits remain required.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Metadata SPDX check ran; license-text, Gradle and APK audits remain required.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Audit advisories and licenses with cargo-deny
+        if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.toolchain.outcome == 'success' }}
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: rust-core/Cargo.toml
+          arguments: --all-features
+          command: check

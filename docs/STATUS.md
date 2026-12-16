@@ -24,10 +24,10 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 [Progres lengkap](progress/platform.md)
 
-- CI `49792143755` kembali memvalidasi oracle Linux dan upload artifact v6; CI `49792143769` kembali lulus clippy, tes workspace, tiga NIST dan audit metadata, tetapi gagal format CORE. Agar temuan lintas-agen dapat didiagnosis meski sandbox tidak dapat mengunduh log, CI sekarang menerbitkan hingga 30 baris output rustfmt sebagai anotasi error dan tetap mengembalikan exit code gagal.
-- Menyiapkan `ci-nist.yml` untuk mengunduh Longley dari URL primer NIST pada CI dan membandingkan 16 observasi serta tujuh koefisien/standard error dengan salinan dipin. Dua tes parser/negatif lulus lokal, termasuk data rusak dan file terpotong; koneksi sumber primer belum dapat diuji di sandbox dan hasil CI belum diketahui.
-- GitHub Actions `49792877324` berhasil mengunduh Longley dari sumber primer NIST dan mencocokkan secara numerik 16 observasi serta tujuh koefisien/standard error dengan salinan; byte dan statistik lain tidak diperbandingkan. Run Rust `49792877078` kembali lulus clippy, tes workspace, tiga tes NIST dan pemeriksaan metadata; hanya format CORE yang gagal.
-- Diagnosis rinci issue #9: anotasi rustfmt menunjukkan `rust-core/stat-linalg/src/lib.rs:62`, cabang `VectorLengthMismatch`; issue telah diperbarui dengan lokasi dan perintah perbaikan. Wilayah CORE tidak diubah oleh PLATFORM.
+- `git fetch --all`: main pada `190bb7d`; `rust-core/Cargo.toml` ada, Android Gradle lengkap dan `stat-ffi` belum ada. PR #8 masih terbuka; issue #9 untuk format CORE masih terbuka. Tidak mengubah wilayah CORE.
+- Menambah `ci-android.yml` bersyarat: cache Gradle setup v5 diaktifkan hanya jika wrapper/settings benar-benar ada; tes/lint/debug menggunakan wrapper, release dipisahkan supaya tidak dibangun dua kali. `release.yml` disiapkan untuk kandidat arm64 debug-signed bila secret kosong atau release-signed jika semua secret ada; verifikasi ABI, ELF, ZIP alignment dan tanda tangan diwajibkan. Tanpa proyek nyata, tidak ada klaim build APK atau signing nyata.
+- Menambahkan `deny.toml` dan langkah `cargo deny check`; pengecualian lisensi untuk nama crate proyek dipasangkan dengan pemeriksa metadata yang membatasi path dan menolak lisensi tidak permisif pada dependensi lain. Cargo-deny dan tindakan Android/release bersyarat masih menunggu hasil CI aktual; audit Gradle/APK dan kewajiban distribusi belum selesai.
+- Guard ditambah validasi YAML dan invarian anti-run-ganda; `PYTHONPATH=/tmp/statforge-yaml python3 scripts/validate_workflows.py` membaca 7 workflow, dan dua tes validasi lulus lokal. Tes alur release memakai tool palsu: `python3 -m unittest discover -s qa/release -v` menghasilkan 5 tes lulus, bukan uji signing kriptografis. Alur menolak secret parsial dan tidak meneruskan secret ke Gradle.
 
 ## Katalog
 

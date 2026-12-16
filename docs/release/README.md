@@ -1,10 +1,13 @@
-# Rencana rilis Android
+# Kandidat build Android
 
-**Belum ada pipeline atau APK rilis.** Sebelum rilis, proyek APP dan mesin CORE harus ada dan dibangun bersama bridge; seluruh hasil berikut harus diperiksa pada artefak yang benar-benar akan didistribusikan:
+`release.yml` dipicu oleh perubahan terkait pada `main` dan tag `v*`; run rilis yang sedang berjalan tidak dibatalkan oleh commit baru. Jika proyek Gradle belum lengkap, workflow secara eksplisit melewati build. **Belum ada APK nyata atau rilis produksi yang dibuktikan.**
 
-1. Jalankan tes mesin, aplikasi, kontrak, oracle dan emulator yang relevan; jangan menafsirkan fixture oracle saja sebagai hasil mesin.
-2. Periksa tiap `.so` menggunakan `scripts/verify_elf_alignment.sh APK` dan verifikasi juga alignment entri ZIP APK memakai Android build tools yang sesuai. Pemeriksa ELF yang ada **tidak** memverifikasi ZIP alignment.
-3. Audit lisensi Cargo dan Gradle, hasilkan atribusi dan penuhi kewajiban distribusi proyek GPL-3.0 serta lisensi pihak ketiga; jangan membundel R ke APK. Kebijakan lisensi proyek tidak diganti oleh daftar lisensi dependensi yang diizinkan.
-4. Verifikasi tanda tangan, versi, varian dan ABI APK; sertakan checksum dan catatan rilis. Kunci signing harus dikelola sebagai secret dan tidak boleh di-commit. APK debug-signed hanya artefak pengujian yang diberi label jelas, bukan pengganti rilis produksi.
+Bila proyek tersedia, `scripts/release_apk.sh` membuat satu kandidat arm64, memeriksa semua segmen ELF 16 KB, ZIP alignment dengan `zipalign -c -P 16`, tanda tangan menggunakan `apksigner verify`, dan SHA-256. Artefak serta catatan dari tiga file progres disimpan tujuh hari. Tanpa secret, yang dibangun hanya APK **debug-signed** berlabel pengujian. Dengan keempat secret, workflow membangun release, melakukan zipalign, menandatangani kandidat, dan menghapus keystore sementara. Konfigurasi secret parsial gagal; secret tidak diteruskan ke proses Gradle.
 
-Nama secret dan konfigurasi penandatanganan belum ditetapkan atau diperiksa; tidak ada klaim bahwa rilis siap didistribusikan.
+Secret repositori yang diperlukan untuk kandidat release-signed:
+- `STATFORGE_KEYSTORE_BASE64`: isi berkas keystore yang dienkode base64.
+- `STATFORGE_KEY_ALIAS`: alias kunci.
+- `STATFORGE_STORE_PASSWORD`: kata sandi keystore.
+- `STATFORGE_KEY_PASSWORD`: kata sandi kunci.
+
+Jangan masukkan secret ke Git. Nama secret ini belum diuji dengan keystore nyata. Tes lokal menggunakan alat signing/zipalign palsu untuk memeriksa alur dan pembersihan, **bukan** menguji kriptografi atau APK nyata. Workflow mengunggah kandidat sebagai artefak Actions, tidak otomatis mempublikasikan GitHub Release. Sebelum distribusi: selesaikan tes mesin/aplikasi/kontrak/oracle/emulator, audit Cargo dan Gradle, hasilkan `THIRD_PARTY_LICENSES`, serta penuhi kewajiban GPL dan lisensi pihak ketiga. R atau pustakanya tidak boleh masuk APK.

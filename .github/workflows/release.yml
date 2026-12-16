@@ -1,0 +1,47 @@
+name: Android release candidate
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['android-app/**', 'rust-core/**', 'scripts/release_apk.sh', 'scripts/check_apk_abi.py', 'scripts/verify_elf_alignment.*', '.github/workflows/release.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - name: Detect Android project
+        id: project
+        shell: bash
+        run: |
+          if [[ -f android-app/gradlew && ( -f android-app/settings.gradle.kts || -f android-app/settings.gradle ) ]]; then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::No complete Android Gradle project; no APK was built or released.'
+            echo 'No APK built: Android project is incomplete.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Configure Gradle cache
+        if: steps.project.outputs.present == 'true'
+        uses: gradle/actions/setup-gradle@v5
+      - name: Build and verify arm64 candidate
+        if: steps.project.outputs.present == 'true'
+        env:
+          STATFORGE_KEYSTORE_BASE64: ${{ secrets.STATFORGE_KEYSTORE_BASE64 }}
+          STATFORGE_KEY_ALIAS: ${{ secrets.STATFORGE_KEY_ALIAS }}
+          STATFORGE_STORE_PASSWORD: ${{ secrets.STATFORGE_STORE_PASSWORD }}
+          STATFORGE_KEY_PASSWORD: ${{ secrets.STATFORGE_KEY_PASSWORD }}
+        run: scripts/release_apk.sh
+      - name: Upload verified candidate and notes
+        if: steps.project.outputs.present == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: statforge-android-candidate
+          path: ${{ runner.temp }}/statforge-release/
+          if-no-files-found: error
+          retention-days: 7

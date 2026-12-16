@@ -1,0 +1,40 @@
+name: Android checks
+on:
+  push:
+    branches: [main]
+    paths: ['android-app/**', '.github/workflows/ci-android.yml']
+  pull_request:
+    branches: [main]
+    paths: ['android-app/**', '.github/workflows/ci-android.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+      - name: Detect Android project
+        id: project
+        shell: bash
+        run: |
+          if [[ -f android-app/gradlew && ( -f android-app/settings.gradle.kts || -f android-app/settings.gradle ) ]]; then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::Android Gradle project is incomplete; no Android build was run.'
+            echo 'Android project incomplete: tests, lint and APK builds were not run.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Show runner Java version
+        if: steps.project.outputs.present == 'true'
+        run: java -version
+      - name: Configure Gradle cache
+        if: steps.project.outputs.present == 'true'
+        uses: gradle/actions/setup-gradle@v5
+      - name: Test, lint and build debug
+        if: steps.project.outputs.present == 'true'
+        working-directory: android-app
+        run: bash ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
