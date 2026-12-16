@@ -1,6 +1,6 @@
 # Bahasa desain StatForge — rancangan awal
 
-Dokumen ini adalah spesifikasi awal, **belum diterapkan atau diaudit pada UI**. StatForge memprioritaskan keterbacaan tabel, status perhitungan yang jujur, dan navigasi yang dapat dipakai dengan satu tangan. Identitas visualnya editorial dan akademik, bukan dekorasi yang menyaingi data.
+Dokumen ini adalah spesifikasi desain; sebagian diterapkan pada UI awal tetapi **belum dibangun atau diaudit pada perangkat**. StatForge memprioritaskan keterbacaan tabel, status perhitungan yang jujur, dan navigasi yang dapat dipakai dengan satu tangan. Identitas visualnya editorial dan akademik, bukan dekorasi yang menyaingi data.
 
 ## Sintesis dan atribusi
 
@@ -23,3 +23,7 @@ Pengkajian langsung atas struktur UI, tema, motion dan adaptasi setiap sumber ma
 - HP: navigasi pill, sheet untuk pemetaan variabel; tablet: rail dan panel berdampingan. Kartu hasil memiliki hierarki judul, ringkasan dan rincian; chip status menyediakan teks, bukan hanya warna.
 
 Rancangan harus divalidasi dengan pengujian kontras, TalkBack, ukuran font besar, perangkat kecil, dan tablet; belum ada klaim kelulusan.
+
+## Penerapan awal dan batasnya
+
+Tema sekarang menggunakan `MaterialExpressiveTheme` dan `MotionScheme.expressive()` berdasarkan sumber AndroidX resmi yang dirujuk ADR APP-0001. Skema warna dinamis dan fallback dasar digunakan; kanvas sketsa lokal menampilkan konstruk serta arah panah dan memiliki undo/redo. Ini **bukan** bukti aksesibilitas, ketepatan M3 artefak, split-pane, animasi atau kesesuaian produk: build dan uji perangkat belum berjalan. Rincian M3 Expressive lain, persistensi draft, haptik, grafik, semua ruang kerja dan audit referensi penuh tetap pekerjaan terbuka.

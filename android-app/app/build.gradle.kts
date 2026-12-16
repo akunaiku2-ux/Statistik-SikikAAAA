@@ -17,6 +17,12 @@ android {
 }
 dependencies {
     implementation(project(":engine-api"))
+    implementation(project(":core-common"))
+    implementation(project(":core-designsystem"))
+    implementation(project(":feature-data-studio"))
+    implementation(project(":feature-analyze"))
+    implementation(project(":feature-canvas"))
+    implementation(project(":feature-output"))
     if (findProject(":engine-bridge") != null) implementation(project(":engine-bridge"))
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.material3:material3")

@@ -1,0 +1,11 @@
+<resources>
+    <string name="canvas_title">Kanvas model</string>
+    <string name="canvas_notice">Sketsa lokal saja. Model ini belum disimpan atau dikirim ke mesin.</string>
+    <string name="construct_name">Nama konstruk</string>
+    <string name="add_construct">Tambah konstruk</string>
+    <string name="connect_help">Pilih sumber lalu tujuan untuk menggambar jalur.</string>
+    <string name="undo">Urungkan</string>
+    <string name="redo">Ulangi</string>
+    <string name="clear_selection">Batalkan pilihan</string>
+    <string name="diagram_description">Konstruk dan jalur berarah dalam sketsa model lokal.</string>
+</resources>

@@ -1,0 +1,11 @@
+<resources>
+    <string name="canvas_title">Model canvas</string>
+    <string name="canvas_notice">Local sketch only. This model is not yet saved or sent to the engine.</string>
+    <string name="construct_name">Construct name</string>
+    <string name="add_construct">Add construct</string>
+    <string name="connect_help">Select a source and then a target to draw a path.</string>
+    <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
+    <string name="clear_selection">Clear selection</string>
+    <string name="diagram_description">Constructs and directional paths in the local model sketch.</string>
+</resources>

@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -20,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import id.statforge.engine.api.*
+import id.statforge.canvas.ModelSketch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -29,6 +31,7 @@ import kotlinx.serialization.json.intOrNull
 
 @Composable
 fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
+    val workspaceStateHolder = rememberSaveableStateHolder()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
         Scaffold(
@@ -85,11 +88,13 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                         Connection.Loading -> Text(stringResource(R.string.loading))
                         Connection.Missing -> Text(stringResource(R.string.engine_missing))
                         Connection.Failed -> Text(stringResource(R.string.engine_failed))
-                        Connection.Ready -> when (state.workspace) {
-                            Workspace.Data -> DataScreen(state, controller, indonesian)
-                            Workspace.Analyze -> AnalyzeScreen(state, controller, indonesian)
-                            Workspace.Canvas -> Text(stringResource(R.string.canvas_unavailable), Modifier.padding(vertical = 24.dp))
-                            Workspace.Output -> OutputScreen(state, indonesian)
+                        Connection.Ready -> workspaceStateHolder.SaveableStateProvider(state.workspace.name) {
+                            when (state.workspace) {
+                                Workspace.Data -> DataScreen(state, controller, indonesian)
+                                Workspace.Analyze -> AnalyzeScreen(state, controller, indonesian)
+                                Workspace.Canvas -> ModelSketch()
+                                Workspace.Output -> OutputScreen(state, indonesian)
+                            }
                         }
                     }
                 }

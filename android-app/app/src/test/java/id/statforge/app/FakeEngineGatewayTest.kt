@@ -1,0 +1,22 @@
+package id.statforge.app
+
+import id.statforge.engine.api.ContractJson
+import org.junit.Assert.*
+import org.junit.Test
+
+class FakeEngineGatewayTest {
+    @Test fun exposesAnImplementedCatalogSampleAndResult() {
+        val gateway = FakeEngineGateway()
+        val method = ContractJson.methods(gateway.listMethods()).methods.single()
+        assertEquals("implemented", method.status)
+        val sample = ContractJson.samples(gateway.listSampleDatasets()).single()
+        assertTrue(method.id in sample.suitableFor)
+        val dataset = ContractJson.dataset(gateway.session.loadSampleDataset(sample.id))
+        assertEquals(2L, dataset.rowCount)
+        val rows = ContractJson.rows(gateway.session.datasetRows(dataset.datasetId, 0, 50, intArrayOf(0)))
+        assertEquals(2, rows.rowCount)
+        val result = ContractJson.job(gateway.session.runMethod("{}").poll())
+        assertEquals("succeeded", result.state)
+        assertEquals(1, result.result?.knownBlocks()?.size)
+    }
+}
