@@ -193,7 +193,9 @@ fn summarize_numeric_inner(
     let q3 = quantile_type7(&observed, 0.75);
     let iqr = q3 - q1;
     if !iqr.is_finite() {
-        return Err(EngineError::NonFiniteIntermediate { index: observed.len() });
+        return Err(EngineError::NonFiniteIntermediate {
+            index: observed.len(),
+        });
     }
 
     let sample_std_dev = if observed.len() > 1 {
