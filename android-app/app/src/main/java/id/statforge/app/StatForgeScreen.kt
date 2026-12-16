@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import id.statforge.engine.api.*
@@ -467,7 +468,7 @@ private fun ReferenceCard(reference: JournalReference, indonesian: Boolean) {
 
 @Composable
 private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> Unit, onExport: (String) -> Unit) {
-    val locale = LocalContext.current.resources.configuration.locales[0]
+    val locale = LocalConfiguration.current.locales[0]
     val kind = cellText(block["type"])
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         (block["title"] as? JsonPrimitive)?.content?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
