@@ -117,6 +117,19 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("engine_missing").assertExists()
         } finally { compose.runOnIdle { controller.close() } }
     }
+    @Test fun implementedMethodWithoutProfileIsNotADeadButton() {
+        val controller = WorkspaceController(false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val method = ContractJson.methods(FakeEngineGateway().listMethods()).methods.single().copy(profilesSupported = emptyList())
+        val dataset = DatasetInfo("d", "Data", 0, 0, 1, false, false, false, splitColumns = emptyList(), columns = emptyList())
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Analyze, dataset = dataset, methods = listOf(method)), controller, false) } }
+            compose.onNodeWithTag("method_${method.id}").assertIsNotEnabled()
+            compose.onNodeWithText(method.titleEn + " · " + context.getString(R.string.method_no_profile)).assertExists()
+            compose.onNodeWithText(method.descriptionEn).assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun wideSlotPickerSearchAndPaginationPreserveSelection() {
         val fake = FakeEngineGateway()
         val columns = (0..60).joinToString(",") { """{"index":$it,"name":"c$it","label":"Column $it","dtype":"f64","measure":"scale","value_labels":{},"user_missing":[],"n_missing":0}""" }

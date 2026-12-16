@@ -116,4 +116,5 @@
     <string name="no_slot_columns">No compatible columns match.</string>
     <string name="slot_column_range">Columns %1$d–%2$d of %3$d</string>
     <string name="slot_selection_limit">Deselect a column before choosing another.</string>
+    <string name="method_no_profile">No supported profile available</string>
 </resources>

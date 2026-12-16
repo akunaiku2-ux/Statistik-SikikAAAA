@@ -204,7 +204,7 @@ class WorkspaceController(
     }
 
     fun chooseMethod(method: Method) {
-        if (closing || mutable.value.busy || method.status != "implemented") return
+        if (closing || mutable.value.busy || !isMethodSelectable(method)) return
         val dataset = mutable.value.dataset ?: return
         val profile = method.profilesSupported.firstOrNull { it == "neutral" } ?: method.profilesSupported.firstOrNull() ?: return
         mutable.update { it.copy(form = AnalysisForm(method, dataset, profile), validation = null, optionDrafts = emptyMap(), invalidOptions = emptySet(), seedDraft = "0", seedInvalid = false, workspace = Workspace.Analyze) }

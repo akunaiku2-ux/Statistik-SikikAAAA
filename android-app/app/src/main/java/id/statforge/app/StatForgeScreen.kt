@@ -367,9 +367,16 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                 items(filtered, key = { it.id }) { method ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         Text("${method.tier} / ${method.family}", style = MaterialTheme.typography.labelSmall)
-                        TextButton(onClick = { controller.chooseMethod(method) }, enabled = !state.busy && method.status == "implemented", modifier = Modifier.testTag("method_${method.id}")) {
-                            Text((if (indonesian) method.titleId else method.titleEn) + if (method.status != "implemented") " · ${stringResource(R.string.coming_soon)}" else "")
+                        TextButton(onClick = { controller.chooseMethod(method) }, enabled = !state.busy && isMethodSelectable(method), modifier = Modifier.testTag("method_${method.id}")) {
+                            val availability = when {
+                                method.status != "implemented" -> " · ${stringResource(R.string.coming_soon)}"
+                                method.profilesSupported.isEmpty() -> " · ${stringResource(R.string.method_no_profile)}"
+                                else -> ""
+                            }
+                            Text((if (indonesian) method.titleId else method.titleEn) + availability)
                         }
+                        val description = if (indonesian) method.descriptionId else method.descriptionEn
+                        if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 if (filtered.isEmpty()) item { Text(stringResource(R.string.no_methods)) }
@@ -378,6 +385,8 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
     } else {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (indonesian) form.method.titleId else form.method.titleEn, style = MaterialTheme.typography.titleLarge)
+            val description = if (indonesian) form.method.descriptionId else form.method.descriptionEn
+            if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodyMedium)
             TextButton(onClick = { controller.clearMethod() }, enabled = !state.busy) { Text(stringResource(R.string.change_method)) }
             Text(stringResource(R.string.profile))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
