@@ -709,6 +709,10 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
             "table" -> {
                 val columns = block["columns"] as? JsonArray
                 val rows = block["rows"] as? JsonArray
+                val unsupportedShape = remember(block) { hasUnsupportedTableShape(block) }
+                if (unsupportedShape) {
+                    Text(stringResource(R.string.table_shape_unsupported), color = MaterialTheme.colorScheme.error)
+                }
                 val range = resultRowWindow(rows?.size ?: 0, page)
                 Column(Modifier.horizontalScroll(rememberScrollState()).testTag("result_table_content_$blockId")) {
                     Row { columns?.forEach { Text(cellText((it as? JsonObject)?.get("label")), Modifier.width(120.dp), style = MaterialTheme.typography.labelLarge) } }
@@ -718,7 +722,7 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
                                 val spec = columns?.getOrNull(index) as? JsonObject
                                 val format = (spec?.get("format") as? JsonPrimitive)?.content
                                 val decimals = (spec?.get("decimals") as? JsonPrimitive)?.intOrNull
-                                Text(formatResultCell(cell, format, decimals, locale), Modifier.width(120.dp), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
+                                Text(formatResultCell(cell, format, decimals, locale, stringResource(R.string.result_cell_unsupported)), Modifier.width(120.dp), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
                             }
                         }
                     }
@@ -732,9 +736,9 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
                 }
                 (block["notes"] as? JsonArray)?.forEach { note -> Text(cellText(note), style = MaterialTheme.typography.bodySmall) }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onExport("csv") }, enabled = !busy) { Text(stringResource(R.string.export_table_csv)) }
-                    OutlinedButton(onClick = { onExport("html") }, enabled = !busy) { Text(stringResource(R.string.export_table_html)) }
-                    OutlinedButton(onClick = { onExport("latex_booktabs") }, enabled = !busy) { Text(stringResource(R.string.export_table_latex)) }
+                    OutlinedButton(onClick = { onExport("csv") }, enabled = !busy && !unsupportedShape) { Text(stringResource(R.string.export_table_csv)) }
+                    OutlinedButton(onClick = { onExport("html") }, enabled = !busy && !unsupportedShape) { Text(stringResource(R.string.export_table_html)) }
+                    OutlinedButton(onClick = { onExport("latex_booktabs") }, enabled = !busy && !unsupportedShape) { Text(stringResource(R.string.export_table_latex)) }
                 }
             }
             "model_result" -> ModelResultContent(block, blockId)

@@ -20,6 +20,13 @@ class ResultFormattingTest {
         assertEquals("12,35", formatResultCell(JsonPrimitive(12.345), "num", 2, Locale("id", "ID")))
         assertEquals("2", formatResultCell(JsonPrimitive(2), "p", 3, Locale.US))
     }
+    @Test fun unsupportedValuesCanBeDistinguishedFromMissing() {
+        val label = "unsupported"
+        assertEquals("—", formatResultCell(JsonNull, "num", 2, Locale.US, label))
+        assertEquals(label, formatResultCell(Json.parseToJsonElement("{\"unexpected\":1}"), "num", 2, Locale.US, label))
+        assertEquals(label, formatResultCell(Json.parseToJsonElement("1e-999999"), "num", 2, Locale.US, label))
+        assertEquals("5", formatResultCell(JsonPrimitive(5), "int", 0, Locale.US, label))
+    }
     @Test fun rejectsNumbersOutsideFiniteDoubleRangeWithoutFabricatingZero() {
         assertEquals("—", formatResultCell(Json.parseToJsonElement("1e999999"), "num", 2, Locale.US))
         assertEquals("—", formatResultCell(Json.parseToJsonElement("1".repeat(5000)), "num", 2, Locale.US))

@@ -125,9 +125,10 @@ class WorkspaceController(
     /** Export the exact selected table through the engine into a user-chosen document. */
     fun exportTableDocument(resolver: ContentResolver, uri: Uri, tableJson: String, format: String) = perform {
         require(format in setOf("latex_booktabs", "csv", "html"))
-        require(mutable.value.result?.knownBlocks()?.any {
+        val table = requireNotNull(mutable.value.result?.knownBlocks()?.firstOrNull {
             (it["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "table" && it.toString() == tableJson
-        } == true)
+        })
+        if (hasUnsupportedTableShape(table)) throw InputProblem(if (indonesian) "Tabel tidak lengkap atau belum didukung untuk ekspor." else "This incomplete or unsupported table cannot be exported.")
         val response = requireNotNull(session).exportTable(tableJson, format)
         val contents = decodeTableExport(response, format)
         val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())

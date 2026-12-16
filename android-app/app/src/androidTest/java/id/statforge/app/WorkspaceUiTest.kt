@@ -114,6 +114,17 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("engine_missing").assertExists()
         } finally { compose.runOnIdle { controller.close() } }
     }
+    @Test fun resultTableExplainsUnsupportedShapesAndValues() {
+        val controller = WorkspaceController(false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val result = ContractJson.result("""{"contract":"1.0","method_id":"test","profile":"neutral","seed":0,"engine_version":"test","options_effective":{},"warnings":[],"blocks":[{"type":"table","id":"bad","columns":[{"key":"v","label":"Value","format":"num"}],"rows":[[{"unknown":1}],[]],"notes":[]}],"references":[]}""")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Output, result = result), controller, false) } }
+            compose.onNodeWithText(context.getString(R.string.table_shape_unsupported)).performScrollTo().assertExists()
+            compose.onNodeWithText(context.getString(R.string.result_cell_unsupported)).performScrollTo().assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun resultTablePagesWithoutLosingRows() {
         val controller = WorkspaceController(indonesian = false) { null }
         val rows = (1..60).joinToString(",") { "[$it]" }
