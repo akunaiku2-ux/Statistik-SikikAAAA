@@ -231,7 +231,10 @@ fn parse_stata_command(statement: &str, line: usize) -> Result<ScriptCommand, Sc
         }
         Some("regress") | Some("reg") => {
             if tokens.len() < 3 {
-                return Err(invalid(line, "regress requires a dependent variable and predictor"));
+                return Err(invalid(
+                    line,
+                    "regress requires a dependent variable and predictor",
+                ));
             }
             let dependent = checked_variable(&tokens[1], line)?;
             let predictors = checked_variables(&tokens[2..], line)?;
@@ -288,7 +291,10 @@ fn parse_spss_command(statement: &str, line: usize) -> Result<ScriptCommand, Scr
         }
         let dependent = parse_spss_variable_list(clauses[1], "DEPENDENT", line)?;
         if dependent.len() != 1 {
-            return Err(invalid(line, "REGRESSION requires exactly one DEPENDENT variable"));
+            return Err(invalid(
+                line,
+                "REGRESSION requires exactly one DEPENDENT variable",
+            ));
         }
         let predictors = parse_spss_variable_list(clauses[2], "METHOD", line)?;
         let mut roles = BTreeMap::new();
@@ -341,7 +347,10 @@ fn parse_spss_variable_list(
     let tokens = words(list);
     if marker.eq_ignore_ascii_case("METHOD") {
         if tokens.is_empty() {
-            return Err(invalid(line, "METHOD clause must name ENTER and at least one predictor"));
+            return Err(invalid(
+                line,
+                "METHOD clause must name ENTER and at least one predictor",
+            ));
         }
         if !tokens[0].eq_ignore_ascii_case("ENTER") {
             return Err(invalid(line, "only REGRESSION METHOD=ENTER is supported"));
@@ -351,7 +360,10 @@ fn parse_spss_variable_list(
             predictors.push(checked_variable(token, line)?);
         }
         if predictors.is_empty() {
-            return Err(invalid(line, "METHOD=ENTER requires at least one predictor"));
+            return Err(invalid(
+                line,
+                "METHOD=ENTER requires at least one predictor",
+            ));
         }
         return Ok(predictors);
     }
@@ -374,7 +386,10 @@ fn parse_eviews_command(statement: &str, line: usize) -> Result<ScriptCommand, S
     {
         let dependent_index = equation_index + 1;
         if tokens.len() <= dependent_index + 1 {
-            return Err(invalid(line, "equation.ls requires a dependent variable and predictor"));
+            return Err(invalid(
+                line,
+                "equation.ls requires a dependent variable and predictor",
+            ));
         }
         let dependent = checked_variable(&tokens[dependent_index], line)?;
         let mut include_intercept = false;
@@ -382,7 +397,10 @@ fn parse_eviews_command(statement: &str, line: usize) -> Result<ScriptCommand, S
         for token in &tokens[dependent_index + 1..] {
             if token.eq_ignore_ascii_case("c") {
                 if include_intercept {
-                    return Err(invalid(line, "equation.ls accepts at most one constant term"));
+                    return Err(invalid(
+                        line,
+                        "equation.ls accepts at most one constant term",
+                    ));
                 }
                 include_intercept = true;
             } else {
@@ -405,9 +423,15 @@ fn parse_eviews_command(statement: &str, line: usize) -> Result<ScriptCommand, S
             source_line: line,
         });
     }
-    if tokens.first().is_some_and(|token| token.eq_ignore_ascii_case("show")) {
+    if tokens
+        .first()
+        .is_some_and(|token| token.eq_ignore_ascii_case("show"))
+    {
         if tokens.len() != 2 || !tokens[1].to_ascii_lowercase().ends_with(".stats") {
-            return Err(invalid(line, "show supports exactly one variable.stats target"));
+            return Err(invalid(
+                line,
+                "show supports exactly one variable.stats target",
+            ));
         }
         let variable_end = tokens[1]
             .len()
@@ -451,18 +475,18 @@ fn checked_variables(values: &[String], line: usize) -> Result<Vec<String>, Scri
 }
 
 fn checked_variable(value: &str, line: usize) -> Result<String, ScriptError> {
-    let valid = value
-        .chars()
-        .enumerate()
-        .all(|(index, character)| {
-            if index == 0 {
-                character == '_' || character.is_ascii_alphabetic()
-            } else {
-                character == '_' || character.is_ascii_alphanumeric()
-            }
-        });
+    let valid = value.chars().enumerate().all(|(index, character)| {
+        if index == 0 {
+            character == '_' || character.is_ascii_alphabetic()
+        } else {
+            character == '_' || character.is_ascii_alphanumeric()
+        }
+    });
     if value.is_empty() || !valid {
-        return Err(invalid(line, "variable names must use ASCII letters, digits, and underscores"));
+        return Err(invalid(
+            line,
+            "variable names must use ASCII letters, digits, and underscores",
+        ));
     }
     Ok(value.to_owned())
 }
@@ -470,7 +494,13 @@ fn checked_variable(value: &str, line: usize) -> Result<String, ScriptError> {
 fn words(statement: &str) -> Vec<String> {
     statement
         .split_whitespace()
-        .map(|token| token.trim_matches(|character: char| character == '.' || character == ',' || character == ';').to_owned())
+        .map(|token| {
+            token
+                .trim_matches(|character: char| {
+                    character == '.' || character == ',' || character == ';'
+                })
+                .to_owned()
+        })
         .filter(|token| !token.is_empty())
         .collect()
 }
@@ -520,7 +550,10 @@ mod tests {
         let plan = parse_script("eviews", "equation eq1.ls y c x1 x2\nshow y.stats").unwrap();
         assert_eq!(plan.commands.len(), 2);
         assert_eq!(plan.commands[0].roles["predictors"], vec!["x1", "x2"]);
-        assert_eq!(plan.commands[0].options["include_intercept"], super::ScriptOption::Boolean(true));
+        assert_eq!(
+            plan.commands[0].options["include_intercept"],
+            super::ScriptOption::Boolean(true)
+        );
         assert_eq!(plan.commands[1].roles["variables"], vec!["y"]);
 
         let no_constant = parse_script("eviews", "eq2.ls y x1").unwrap();

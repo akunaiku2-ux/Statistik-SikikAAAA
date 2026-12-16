@@ -19,14 +19,13 @@ use stat_data::{Column, ColumnData, DataError, Dataset, DatasetInfo, Measure, Ro
 use stat_engine::{
     method_catalog, method_descriptor, run_method_cancellable as execute_method_cancellable,
     summarize_column, CompatibilityProfile, EngineError, MethodDescriptor, MethodOptionKind,
-    MethodOptionValue,
-    MethodRequest, MethodResult, MethodStatus, ResultBlock, TableBlock, TableCell, ENGINE_VERSION,
+    MethodOptionValue, MethodRequest, MethodResult, MethodStatus, ResultBlock, TableBlock,
+    TableCell, ENGINE_VERSION,
 };
 use stat_lang::{parse_script, ScriptOption};
 
 pub use json::{
-    parse_json as parse_json_value, JsonError as BridgeJsonError,
-    JsonValue as BridgeJsonValue,
+    parse_json as parse_json_value, JsonError as BridgeJsonError, JsonValue as BridgeJsonValue,
 };
 
 /// String-only error wrapper expected by the future UniFFI adapter.
@@ -54,8 +53,14 @@ impl BridgeError {
         parse_json(&self.error_json).unwrap_or_else(|_| {
             object(vec![
                 ("code", JsonValue::string("E_INTERNAL")),
-                ("message_id", JsonValue::string("Terjadi kesalahan internal.")),
-                ("message_en", JsonValue::string("An internal error occurred.")),
+                (
+                    "message_id",
+                    JsonValue::string("Terjadi kesalahan internal."),
+                ),
+                (
+                    "message_en",
+                    JsonValue::string("An internal error occurred."),
+                ),
                 ("suggested_actions", JsonValue::array()),
                 ("details", JsonValue::object()),
                 ("technical", JsonValue::string("error serialization failed")),
@@ -264,7 +269,9 @@ impl Session {
                 dataset.dataset_id(),
             ));
         }
-        state.datasets.insert(dataset.dataset_id().to_owned(), dataset);
+        state
+            .datasets
+            .insert(dataset.dataset_id().to_owned(), dataset);
         Ok(dataset_info_value(&info).to_json())
     }
 
@@ -290,7 +297,12 @@ impl Session {
                 "The file format is not supported.",
             ),
         };
-        Err(BridgeError::new(message.0, message.1, message.2, &normalized))
+        Err(BridgeError::new(
+            message.0,
+            message.1,
+            message.2,
+            &normalized,
+        ))
     }
 
     pub fn load_sample_dataset(&self, sample_id: &str) -> Result<String, BridgeError> {
@@ -436,7 +448,12 @@ impl Session {
                 "The export format is not supported.",
             ),
         };
-        Err(BridgeError::new(message.0, message.1, message.2, &normalized))
+        Err(BridgeError::new(
+            message.0,
+            message.1,
+            message.2,
+            &normalized,
+        ))
     }
 
     pub fn validate_request(&self, request_json: &str) -> String {
@@ -645,7 +662,9 @@ impl Session {
                 .as_array()
                 .ok_or_else(|| invalid_export_error("each row must be an array"))?;
             if cells.len() != columns.len() {
-                return Err(invalid_export_error("row width does not match table columns"));
+                return Err(invalid_export_error(
+                    "row width does not match table columns",
+                ));
             }
         }
         let content = match format.as_str() {
@@ -905,7 +924,9 @@ fn parse_method_request(input: &str) -> Result<MethodRequest, BridgeError> {
         let value = match option {
             JsonValue::Boolean(value) => MethodOptionValue::Boolean(*value),
             JsonValue::Number(value) => match value.parse::<i64>() {
-                Ok(integer) if !value.contains('.') && !value.contains('e') && !value.contains('E') => {
+                Ok(integer)
+                    if !value.contains('.') && !value.contains('e') && !value.contains('E') =>
+                {
                     MethodOptionValue::Integer(integer)
                 }
                 _ => MethodOptionValue::Number(option.as_f64().ok_or_else(|| {
@@ -953,15 +974,19 @@ fn method_descriptor_value(method: &MethodDescriptor) -> JsonValue {
                     object(vec![
                         (
                             "measures",
-                            JsonValue::array_from(slot.measures.iter().map(|measure| {
-                                JsonValue::string(measure_name(*measure))
-                            })),
+                            JsonValue::array_from(
+                                slot.measures
+                                    .iter()
+                                    .map(|measure| JsonValue::string(measure_name(*measure))),
+                            ),
                         ),
                         (
                             "dtypes",
-                            JsonValue::array_from(slot.data_types.iter().map(|data_type| {
-                                JsonValue::string(data_type.to_string())
-                            })),
+                            JsonValue::array_from(
+                                slot.data_types
+                                    .iter()
+                                    .map(|data_type| JsonValue::string(data_type.to_string())),
+                            ),
                         ),
                     ]),
                 ),
@@ -991,7 +1016,10 @@ fn method_descriptor_value(method: &MethodDescriptor) -> JsonValue {
         .map(|reference| {
             object(vec![
                 ("id", JsonValue::string(reference.id.clone())),
-                ("citation_text", JsonValue::string(reference.citation_text.clone())),
+                (
+                    "citation_text",
+                    JsonValue::string(reference.citation_text.clone()),
+                ),
                 ("doi", optional_string(reference.doi.as_deref())),
                 ("url", optional_string(reference.url.as_deref())),
                 ("why_id", JsonValue::string(reference.why_id.clone())),
@@ -1006,19 +1034,31 @@ fn method_descriptor_value(method: &MethodDescriptor) -> JsonValue {
         ("family", JsonValue::string(method.family.clone())),
         ("title_id", JsonValue::string(method.title_id.clone())),
         ("title_en", JsonValue::string(method.title_en.clone())),
-        ("description_id", JsonValue::string(method.description_id.clone())),
-        ("description_en", JsonValue::string(method.description_en.clone())),
+        (
+            "description_id",
+            JsonValue::string(method.description_id.clone()),
+        ),
+        (
+            "description_en",
+            JsonValue::string(method.description_en.clone()),
+        ),
         ("status", JsonValue::string(method.status.as_str())),
         (
             "profiles_supported",
-            JsonValue::array_from(method.profiles_supported.iter().map(|profile| {
-                JsonValue::string(profile.as_str())
-            })),
+            JsonValue::array_from(
+                method
+                    .profiles_supported
+                    .iter()
+                    .map(|profile| JsonValue::string(profile.as_str())),
+            ),
         ),
         ("slots", JsonValue::Array(slots)),
         ("options", JsonValue::Array(options)),
         ("references", JsonValue::Array(references)),
-        ("supports_canvas", JsonValue::Boolean(method.supports_canvas)),
+        (
+            "supports_canvas",
+            JsonValue::Boolean(method.supports_canvas),
+        ),
     ])
 }
 
@@ -1073,37 +1113,43 @@ fn dataset_info_value(info: &DatasetInfo) -> JsonValue {
         ),
         (
             "split_cols",
-            JsonValue::array_from(info.split_cols.iter().map(|value| {
-                JsonValue::number_u64(u64::from(*value))
-            })),
+            JsonValue::array_from(
+                info.split_cols
+                    .iter()
+                    .map(|value| JsonValue::number_u64(u64::from(*value))),
+            ),
         ),
         ("columns", JsonValue::Array(columns)),
     ])
 }
 
 fn rows_window_value(window: &RowsWindow) -> JsonValue {
-    let columns = window
-        .columns
-        .iter()
-        .map(|column| {
-            object(vec![
-                ("index", JsonValue::number_u64(u64::from(column.index))),
-                ("name", JsonValue::string(column.name.clone())),
-                (
-                    "values",
-                    JsonValue::array_from(column.values.iter().map(|value| {
-                        value.as_ref().map(value_json).unwrap_or(JsonValue::Null)
-                    })),
-                ),
-                (
-                    "user_missing_flags",
-                    JsonValue::array_from(column.user_missing_flags.iter().map(|flag| {
-                        JsonValue::Boolean(*flag)
-                    })),
-                ),
-            ])
-        })
-        .collect::<Vec<_>>();
+    let columns =
+        window
+            .columns
+            .iter()
+            .map(|column| {
+                object(vec![
+                    ("index", JsonValue::number_u64(u64::from(column.index))),
+                    ("name", JsonValue::string(column.name.clone())),
+                    (
+                        "values",
+                        JsonValue::array_from(column.values.iter().map(|value| {
+                            value.as_ref().map(value_json).unwrap_or(JsonValue::Null)
+                        })),
+                    ),
+                    (
+                        "user_missing_flags",
+                        JsonValue::array_from(
+                            column
+                                .user_missing_flags
+                                .iter()
+                                .map(|flag| JsonValue::Boolean(*flag)),
+                        ),
+                    ),
+                ])
+            })
+            .collect::<Vec<_>>();
     object(vec![
         ("dataset_id", JsonValue::string(window.dataset_id.clone())),
         ("revision", JsonValue::number_u64(window.revision)),
@@ -1138,7 +1184,10 @@ fn method_result_value(result: &MethodResult) -> JsonValue {
         .map(|reference| {
             object(vec![
                 ("id", JsonValue::string(reference.id.clone())),
-                ("citation_text", JsonValue::string(reference.citation_text.clone())),
+                (
+                    "citation_text",
+                    JsonValue::string(reference.citation_text.clone()),
+                ),
                 ("doi", optional_string(reference.doi.as_deref())),
                 ("url", optional_string(reference.url.as_deref())),
                 ("why_id", JsonValue::string(reference.why_id.clone())),
@@ -1177,7 +1226,10 @@ fn table_value(table: &TableBlock) -> JsonValue {
                 ("label", JsonValue::string(column.label.clone())),
                 ("align", JsonValue::string(column.align.clone())),
                 ("format", JsonValue::string(column.format.clone())),
-                ("decimals", JsonValue::number_u64(u64::from(column.decimals))),
+                (
+                    "decimals",
+                    JsonValue::number_u64(u64::from(column.decimals)),
+                ),
             ])
         })
         .collect::<Vec<_>>();
@@ -1194,7 +1246,12 @@ fn table_value(table: &TableBlock) -> JsonValue {
         ("rows", JsonValue::Array(rows)),
         (
             "notes",
-            JsonValue::array_from(table.notes.iter().map(|note| JsonValue::string(note.clone()))),
+            JsonValue::array_from(
+                table
+                    .notes
+                    .iter()
+                    .map(|note| JsonValue::string(note.clone())),
+            ),
         ),
     ])
 }
@@ -1497,10 +1554,7 @@ fn validation_issue(
     if let JsonValue::Array(values) = &mut issues {
         values.push(issue);
     }
-    object(vec![
-        ("ok", JsonValue::Boolean(false)),
-        ("issues", issues),
-    ])
+    object(vec![("ok", JsonValue::Boolean(false)), ("issues", issues)])
 }
 
 fn validation_issue_from_error(error: &BridgeError) -> JsonValue {
@@ -1577,14 +1631,22 @@ fn render_html(labels: &[String], rows: &[JsonValue]) -> String {
 fn render_latex(labels: &[String], rows: &[JsonValue], columns: &[JsonValue]) -> String {
     let alignment = columns
         .iter()
-        .map(|column| match column.get("align").and_then(JsonValue::as_str) {
-            Some("right") => 'r',
-            Some("center") => 'c',
-            _ => 'l',
-        })
+        .map(
+            |column| match column.get("align").and_then(JsonValue::as_str) {
+                Some("right") => 'r',
+                Some("center") => 'c',
+                _ => 'l',
+            },
+        )
         .collect::<String>();
     let mut output = format!("\\begin{{tabular}}{{{alignment}}}\n\\toprule\n");
-    output.push_str(&labels.iter().map(|label| latex_escape(label)).collect::<Vec<_>>().join(" & "));
+    output.push_str(
+        &labels
+            .iter()
+            .map(|label| latex_escape(label))
+            .collect::<Vec<_>>()
+            .join(" & "),
+    );
     output.push_str(" \\\\");
     output.push('\n');
     output.push_str("\\midrule\n");
@@ -1675,7 +1737,9 @@ fn cancelled_error() -> BridgeError {
 }
 
 fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 fn object(fields: Vec<(&str, JsonValue)>) -> JsonValue {
@@ -1737,7 +1801,10 @@ mod tests {
     #[test]
     fn catalog_and_engine_info_are_valid_json_and_cover_all_registered_ids() {
         let info = parse_json(&engine_info()).unwrap();
-        assert_eq!(info.get("contract_version").and_then(JsonValue::as_str), Some("1.0"));
+        assert_eq!(
+            info.get("contract_version").and_then(JsonValue::as_str),
+            Some("1.0")
+        );
         assert_eq!(
             info.get("methods_implemented")
                 .and_then(JsonValue::as_array)
@@ -1746,14 +1813,31 @@ mod tests {
             2
         );
         let catalog = parse_json(&list_methods()).unwrap();
-        assert_eq!(catalog.get("methods").and_then(JsonValue::as_array).unwrap().len(), 121);
-        assert_eq!(parse_json(&list_sample_datasets()).unwrap().as_array().unwrap().len(), 0);
+        assert_eq!(
+            catalog
+                .get("methods")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .len(),
+            121
+        );
+        assert_eq!(
+            parse_json(&list_sample_datasets())
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .len(),
+            0
+        );
     }
 
     #[test]
     fn every_catalog_entry_has_the_complete_v1_descriptor_shape() {
         let catalog = parse_json(&list_methods()).unwrap();
-        let methods = catalog.get("methods").and_then(JsonValue::as_array).unwrap();
+        let methods = catalog
+            .get("methods")
+            .and_then(JsonValue::as_array)
+            .unwrap();
         let mut ids = HashSet::new();
         let mut implemented = 0usize;
         let mut planned = 0usize;
@@ -1783,8 +1867,13 @@ mod tests {
                 other => panic!("invalid method status: {other:?}"),
             }
             for slot in method.get("slots").and_then(JsonValue::as_array).unwrap() {
-                for key in ["key", "label_id", "label_en", "accepts", "min", "max", "required"] {
-                    assert!(slot.get(key).is_some(), "slot is missing {key} for method {id}");
+                for key in [
+                    "key", "label_id", "label_en", "accepts", "min", "max", "required",
+                ] {
+                    assert!(
+                        slot.get(key).is_some(),
+                        "slot is missing {key} for method {id}"
+                    );
                 }
             }
         }
@@ -1799,14 +1888,23 @@ mod tests {
         let session = new_session();
         let info = parse_json(&session.register_dataset(demo_dataset()).unwrap()).unwrap();
         assert_eq!(info.get("n_rows").and_then(JsonValue::as_u64), Some(4));
-        assert_eq!(info.get("can_undo").and_then(JsonValue::as_bool), Some(false));
+        assert_eq!(
+            info.get("can_undo").and_then(JsonValue::as_bool),
+            Some(false)
+        );
         let rows = parse_json(&session.dataset_rows("d1", 1, 2, &[0, 2]).unwrap()).unwrap();
         assert_eq!(rows.get("offset").and_then(JsonValue::as_u64), Some(1));
         assert_eq!(rows.get("row_count").and_then(JsonValue::as_u64), Some(2));
         let missing_rows = parse_json(&session.dataset_rows("d1", 3, 1, &[2]).unwrap()).unwrap();
-        let missing_column = &missing_rows.get("columns").and_then(JsonValue::as_array).unwrap()[0];
+        let missing_column = &missing_rows
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0];
         assert!(matches!(
-            missing_column.get("values").and_then(JsonValue::as_array).unwrap()[0],
+            missing_column
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0],
             JsonValue::Null
         ));
         assert_eq!(
@@ -1819,7 +1917,10 @@ mod tests {
         );
         let profile = parse_json(&session.dataset_column_profile("d1", 2).unwrap()).unwrap();
         assert_eq!(profile.get("n_unique").and_then(JsonValue::as_u64), Some(2));
-        assert_eq!(profile.get("missing_count").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(
+            profile.get("missing_count").and_then(JsonValue::as_u64),
+            Some(1)
+        );
     }
 
     #[test]
@@ -1829,7 +1930,10 @@ mod tests {
         let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"d1","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
         let job = session.run_method(request).unwrap();
         let poll = await_job(&job);
-        assert_eq!(poll.get("state").and_then(JsonValue::as_str), Some("succeeded"));
+        assert_eq!(
+            poll.get("state").and_then(JsonValue::as_str),
+            Some("succeeded")
+        );
         let result = poll.get("result").unwrap();
         for key in [
             "contract",
@@ -1852,7 +1956,10 @@ mod tests {
 
         let planned = r#"{"contract":"1.0","method_id":"general.ttest.one_sample","dataset_id":"d1","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
         let failed = await_job(&session.run_method(planned).unwrap());
-        assert_eq!(failed.get("state").and_then(JsonValue::as_str), Some("failed"));
+        assert_eq!(
+            failed.get("state").and_then(JsonValue::as_str),
+            Some("failed")
+        );
         let error = failed.get("error").unwrap();
         for key in [
             "code",
@@ -1876,20 +1983,41 @@ mod tests {
         session.register_dataset(demo_dataset()).unwrap();
         let request = r#"{"contract":"1.0","method_id":"general.reg.ols","dataset_id":"d1","profile":"neutral","roles":{"dependent":["y"],"predictors":["x"]},"options":{"include_intercept":true},"seed":3}"#;
         let validation = parse_json(&session.validate_request(request)).unwrap();
-        assert_eq!(validation.get("ok").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            validation.get("ok").and_then(JsonValue::as_bool),
+            Some(true)
+        );
         let incompatible = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"d1","profile":"neutral","roles":{"variables":["group"]},"options":{},"seed":3}"#;
         let issue = parse_json(&session.validate_request(incompatible)).unwrap();
         assert_eq!(issue.get("ok").and_then(JsonValue::as_bool), Some(false));
         let first_issue = issue.get("issues").and_then(JsonValue::as_array).unwrap()[0].clone();
-        assert_eq!(first_issue.get("slot").and_then(JsonValue::as_str), Some("variables"));
-        assert_eq!(first_issue.get("column").and_then(JsonValue::as_str), Some("group"));
+        assert_eq!(
+            first_issue.get("slot").and_then(JsonValue::as_str),
+            Some("variables")
+        );
+        assert_eq!(
+            first_issue.get("column").and_then(JsonValue::as_str),
+            Some("group")
+        );
         let missing_role = r#"{"contract":"1.0","method_id":"general.reg.ols","dataset_id":"d1","profile":"neutral","roles":{"dependent":["y"],"predictors":[]},"options":{},"seed":3}"#;
         let role_issue = parse_json(&session.validate_request(missing_role)).unwrap();
-        let role_issue = &role_issue.get("issues").and_then(JsonValue::as_array).unwrap()[0];
-        assert_eq!(role_issue.get("slot").and_then(JsonValue::as_str), Some("predictors"));
+        let role_issue = &role_issue
+            .get("issues")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0];
+        assert_eq!(
+            role_issue.get("slot").and_then(JsonValue::as_str),
+            Some("predictors")
+        );
         assert!(matches!(role_issue.get("column"), Some(JsonValue::Null)));
-        assert!(role_issue.get("message_id").and_then(JsonValue::as_str).is_some());
-        assert!(role_issue.get("message_en").and_then(JsonValue::as_str).is_some());
+        assert!(role_issue
+            .get("message_id")
+            .and_then(JsonValue::as_str)
+            .is_some());
+        assert!(role_issue
+            .get("message_en")
+            .and_then(JsonValue::as_str)
+            .is_some());
         let table = r#"{"columns":[{"key":"value","label":"Value"}],"rows":[["<script>"]]}"#;
         let html = parse_json(&session.export_table(table, "html").unwrap()).unwrap();
         assert!(html
@@ -1907,8 +2035,17 @@ mod tests {
             .run_script("stata", "summarize x\nregress y x", "d1")
             .unwrap();
         let poll = await_job(&job);
-        assert_eq!(poll.get("state").and_then(JsonValue::as_str), Some("succeeded"));
-        assert_eq!(poll.get("result").and_then(JsonValue::as_array).unwrap().len(), 2);
+        assert_eq!(
+            poll.get("state").and_then(JsonValue::as_str),
+            Some("succeeded")
+        );
+        assert_eq!(
+            poll.get("result")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .len(),
+            2
+        );
     }
 
     #[test]
@@ -1926,7 +2063,10 @@ mod tests {
         barrier.wait();
         job.cancel();
         let poll = await_job(&job);
-        assert_eq!(poll.get("state").and_then(JsonValue::as_str), Some("cancelled"));
+        assert_eq!(
+            poll.get("state").and_then(JsonValue::as_str),
+            Some("cancelled")
+        );
         assert_eq!(
             poll.get("error")
                 .and_then(|error| error.get("code"))
@@ -1943,8 +2083,7 @@ mod tests {
             .map(|value| Some(value as f64))
             .collect::<Vec<_>>();
         let column = Column::new("x", ColumnData::F64(values)).unwrap();
-        let dataset =
-            Dataset::new("large", "Cancellation test", row_count, vec![column]).unwrap();
+        let dataset = Dataset::new("large", "Cancellation test", row_count, vec![column]).unwrap();
         let session = new_session();
         session.register_dataset(dataset).unwrap();
         let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"large","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
@@ -1959,7 +2098,10 @@ mod tests {
                     panic!("large summary job completed before cancellation: {poll:?}");
                 }
                 _ => {
-                    assert!(Instant::now() < running_deadline, "job never started running");
+                    assert!(
+                        Instant::now() < running_deadline,
+                        "job never started running"
+                    );
                     std::thread::yield_now();
                 }
             }
@@ -1985,7 +2127,10 @@ mod tests {
                     panic!("summary job did not cancel: {poll:?}");
                 }
                 _ => {
-                    assert!(Instant::now() < cancel_deadline, "cancellation exceeded one second");
+                    assert!(
+                        Instant::now() < cancel_deadline,
+                        "cancellation exceeded one second"
+                    );
                     std::thread::yield_now();
                 }
             }
@@ -1996,7 +2141,10 @@ mod tests {
     fn engine_cancellation_uses_the_canonical_bridge_error_code() {
         let error = BridgeError::from(EngineError::Cancelled);
         let value = parse_json(&error.error_json).unwrap();
-        assert_eq!(value.get("code").and_then(JsonValue::as_str), Some("E_CANCELLED"));
+        assert_eq!(
+            value.get("code").and_then(JsonValue::as_str),
+            Some("E_CANCELLED")
+        );
         assert_eq!(
             value.get("message_id").and_then(JsonValue::as_str),
             Some("Analisis dibatalkan.")
@@ -2033,10 +2181,15 @@ mod tests {
             );
         }
         assert_eq!(
-            parse_json(&session.load_sample_dataset("sample.survey_likert_pls").unwrap_err().error_json)
-                .unwrap()
-                .get("code")
-                .and_then(JsonValue::as_str),
+            parse_json(
+                &session
+                    .load_sample_dataset("sample.survey_likert_pls")
+                    .unwrap_err()
+                    .error_json,
+            )
+            .unwrap()
+            .get("code")
+            .and_then(JsonValue::as_str),
             Some("E_METHOD_NOT_IMPLEMENTED")
         );
     }

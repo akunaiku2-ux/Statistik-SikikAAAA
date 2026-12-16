@@ -358,7 +358,10 @@ impl Parser<'_> {
                             return Err(JsonError::new(self.position, "invalid string escape"));
                         }
                         None => {
-                            return Err(JsonError::new(self.position, "unterminated string escape"));
+                            return Err(JsonError::new(
+                                self.position,
+                                "unterminated string escape",
+                            ));
                         }
                     };
                     output.push(escaped);
@@ -408,10 +411,7 @@ impl Parser<'_> {
             self.position += 2;
             let second = self.parse_hex_quad()?;
             if !(0xdc00..=0xdfff).contains(&second) {
-                return Err(JsonError::new(
-                    self.position - 4,
-                    "invalid low surrogate",
-                ));
+                return Err(JsonError::new(self.position - 4, "invalid low surrogate"));
             }
             0x10000 + (((first as u32 - 0xd800) << 10) | (second as u32 - 0xdc00))
         } else if (0xdc00..=0xdfff).contains(&first) {
@@ -474,7 +474,10 @@ impl Parser<'_> {
                 self.position += 1;
             }
             if self.position == fraction_start {
-                return Err(JsonError::new(self.position, "fraction requires at least one digit"));
+                return Err(JsonError::new(
+                    self.position,
+                    "fraction requires at least one digit",
+                ));
             }
         }
         if matches!(self.input.get(self.position).copied(), Some(b'e' | b'E')) {
@@ -487,7 +490,10 @@ impl Parser<'_> {
                 self.position += 1;
             }
             if self.position == exponent_start {
-                return Err(JsonError::new(self.position, "exponent requires at least one digit"));
+                return Err(JsonError::new(
+                    self.position,
+                    "exponent requires at least one digit",
+                ));
             }
         }
         let number = std::str::from_utf8(&self.input[start..self.position])
@@ -506,7 +512,10 @@ impl Parser<'_> {
     }
 
     fn skip_whitespace(&mut self) {
-        while matches!(self.input.get(self.position).copied(), Some(b' ' | b'\n' | b'\r' | b'\t')) {
+        while matches!(
+            self.input.get(self.position).copied(),
+            Some(b' ' | b'\n' | b'\r' | b'\t')
+        ) {
             self.position += 1;
         }
     }
@@ -529,7 +538,10 @@ mod tests {
     fn parses_and_round_trips_nested_json_and_unicode_surrogate_pairs() {
         let source = r#"{"label":"Aceh \uD83C\uDDEE\uD83C\uDDE9","values":[null,true,-1.25e2]}"#;
         let value = parse_json(source).unwrap();
-        assert_eq!(value.get("label").and_then(JsonValue::as_str), Some("Aceh 🇮🇩"));
+        assert_eq!(
+            value.get("label").and_then(JsonValue::as_str),
+            Some("Aceh 🇮🇩")
+        );
         let round_trip = parse_json(&value.to_json()).unwrap();
         assert_eq!(round_trip, value);
     }
