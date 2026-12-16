@@ -6,6 +6,11 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class NumbersTest {
+    @Test fun nativeErrorPayloadIsForwardedWithoutModification() {
+        val payload = "{\"code\":\"E_INVALID_REQUEST\",\"detail\":\"é\"}"
+        val error = assertThrows(EngineException::class.java) { nativeCall<Unit> { throw BridgeException.Json(payload) } }
+        assertEquals(payload, error.errorJson)
+    }
     @Test fun unsignedConversionsAreChecked() {
         assertEquals(0u, checkedIndex(0))
         assertEquals(Int.MAX_VALUE.toUInt(), checkedIndex(Int.MAX_VALUE))

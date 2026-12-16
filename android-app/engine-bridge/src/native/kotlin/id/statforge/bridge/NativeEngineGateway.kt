@@ -13,9 +13,9 @@ class NativeEngineGateway : EngineGateway {
     override fun newSession(): EngineSession = nativeCall { NativeSession(id.statforge.bridge.newSession()) }
 }
 
-private inline fun <T> nativeCall(block: () -> T): T = try {
+internal inline fun <T> nativeCall(block: () -> T): T = try {
     block()
-} catch (error: BridgeError.Json) {
+} catch (error: BridgeException.Json) {
     throw EngineException(error.errorJson)
 }
 
