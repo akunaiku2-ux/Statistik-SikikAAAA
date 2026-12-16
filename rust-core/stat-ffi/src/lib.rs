@@ -1867,15 +1867,7 @@ mod tests {
                 other => panic!("invalid method status: {other:?}"),
             }
             for slot in method.get("slots").and_then(JsonValue::as_array).unwrap() {
-                for key in [
-                    "key",
-                    "label_id",
-                    "label_en",
-                    "accepts",
-                    "min",
-                    "max",
-                    "required",
-                ] {
+                for key in ["key", "label_id", "label_en", "accepts", "min", "max", "required"] {
                     assert!(
                         slot.get(key).is_some(),
                         "slot is missing {key} for method {id}"
@@ -1995,10 +1987,7 @@ mod tests {
         );
         let incompatible = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"d1","profile":"neutral","roles":{"variables":["group"]},"options":{},"seed":3}"#;
         let issue = parse_json(&session.validate_request(incompatible)).unwrap();
-        assert_eq!(
-            issue.get("ok").and_then(JsonValue::as_bool),
-            Some(false)
-        );
+        assert_eq!(issue.get("ok").and_then(JsonValue::as_bool), Some(false));
         let first_issue = issue.get("issues").and_then(JsonValue::as_array).unwrap()[0].clone();
         assert_eq!(
             first_issue.get("slot").and_then(JsonValue::as_str),
@@ -2010,24 +1999,23 @@ mod tests {
         );
         let missing_role = r#"{"contract":"1.0","method_id":"general.reg.ols","dataset_id":"d1","profile":"neutral","roles":{"dependent":["y"],"predictors":[]},"options":{},"seed":3}"#;
         let role_issue = parse_json(&session.validate_request(missing_role)).unwrap();
-        let role_issue = &role_issue.get("issues").and_then(JsonValue::as_array).unwrap()[0];
+        let role_issue = &role_issue
+            .get("issues")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0];
         assert_eq!(
             role_issue.get("slot").and_then(JsonValue::as_str),
             Some("predictors")
         );
         assert!(matches!(role_issue.get("column"), Some(JsonValue::Null)));
-        assert!(
-            role_issue
-                .get("message_id")
-                .and_then(JsonValue::as_str)
-                .is_some()
-        );
-        assert!(
-            role_issue
-                .get("message_en")
-                .and_then(JsonValue::as_str)
-                .is_some()
-        );
+        assert!(role_issue
+            .get("message_id")
+            .and_then(JsonValue::as_str)
+            .is_some());
+        assert!(role_issue
+            .get("message_en")
+            .and_then(JsonValue::as_str)
+            .is_some());
         let table = r#"{"columns":[{"key":"value","label":"Value"}],"rows":[["<script>"]]}"#;
         let html = parse_json(&session.export_table(table, "html").unwrap()).unwrap();
         assert!(html
@@ -2093,8 +2081,7 @@ mod tests {
             .map(|value| Some(value as f64))
             .collect::<Vec<_>>();
         let column = Column::new("x", ColumnData::F64(values)).unwrap();
-        let dataset =
-            Dataset::new("large", "Cancellation test", row_count, vec![column]).unwrap();
+        let dataset = Dataset::new("large", "Cancellation test", row_count, vec![column]).unwrap();
         let session = new_session();
         session.register_dataset(dataset).unwrap();
         let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"large","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
@@ -2109,7 +2096,10 @@ mod tests {
                     panic!("large summary job completed before cancellation: {poll:?}");
                 }
                 _ => {
-                    assert!(Instant::now() < running_deadline, "job never started running");
+                    assert!(
+                        Instant::now() < running_deadline,
+                        "job never started running"
+                    );
                     std::thread::yield_now();
                 }
             }
@@ -2135,7 +2125,10 @@ mod tests {
                     panic!("summary job did not cancel: {poll:?}");
                 }
                 _ => {
-                    assert!(Instant::now() < cancel_deadline, "cancellation exceeded one second");
+                    assert!(
+                        Instant::now() < cancel_deadline,
+                        "cancellation exceeded one second"
+                    );
                     std::thread::yield_now();
                 }
             }
@@ -2146,7 +2139,10 @@ mod tests {
     fn engine_cancellation_uses_the_canonical_bridge_error_code() {
         let error = BridgeError::from(EngineError::Cancelled);
         let value = parse_json(&error.error_json).unwrap();
-        assert_eq!(value.get("code").and_then(JsonValue::as_str), Some("E_CANCELLED"));
+        assert_eq!(
+            value.get("code").and_then(JsonValue::as_str),
+            Some("E_CANCELLED")
+        );
         assert_eq!(
             value.get("message_id").and_then(JsonValue::as_str),
             Some("Analisis dibatalkan.")
