@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- CI `49829838111` pada `754cc86` lulus empat probe batas summary nyata, pembanding R dan snapshot status. Ditambah empat probe OLS langsung (listwise deletion/warning, singular, observasi kurang dan semua missing); tes negatif lokal dan validasi workflow/actionlint lulus, hasil aktual engine untuk probe baru menunggu CI.
 - CI oracle `49830201227` pada `7f2f26c` lulus pembanding R, empat kasus batas summary dan empat kasus batas OLS melalui job engine langsung, guard cakupan serta snapshot status; ini bukan cakupan JNI atau seluruh edge-case. Guard `49830200914`, Rust `49830201142`, kontrak `49830201088` dan Android `49830201051` juga lulus pada tree tersebut. Main maju ke `c33ec1f` (APP #25) dan digabung tanpa konflik; bukti Android pada head APP terdahulu tidak otomatis membuktikan SHA terakhir.
 - Exact APP main `c33ec1fa339423b694a7f5edfcf77747134cbec8` lulus unit/lint/debug, audit ABI/ELF 16 KiB/zipalign/signature dan release-flow debug-signed pada dispatch `49831175068`; instrumen/emulator tidak dijalankan dan tidak ada klaim bridge atau rilis produksi. Hasil dibagikan pada issue #12.
 - CORE #27 bergabung main `f000e09` dengan facade UniFFI 0.33.0; lockfile reproducible masih belum tersedia. Menambahkan CI prasyarat bridge untuk menghasilkan lockfile sementara sebagai artefak, menghasilkan Kotlin dari metadata cdylib dan membangun serta menguji ELF Android arm64 16 KiB; hasil CI baru belum diketahui dan ini bukan tes JNI, gateway, APK, atau lisensi distribusi.
+- CI bridge `49833110957` berhasil membangun `.so` Android arm64 dan memverifikasi alignment ELF 16 KiB menggunakan lockfile sementara; pembangkitan Kotlin gagal karena CLI dipanggil di luar workspace dan memakai format konfigurasi lama. Workflow diperbaiki agar membaca metadata dari workspace dan config per-crate; hasil perbaikan belum diketahui. Belum ada APK/JNI/emulator.
 
 ## Katalog
 
@@ -39,7 +39,8 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 ## Issue terbuka
 
-- for:core: 1 (maksimum 100 issue terbaru diperiksa)
+- for:core: 2 (maksimum 100 issue terbaru diperiksa)
+  - [\[APP→CORE\] Optional sample quick-template role mappings](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/28)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
 - for:app: 0 (maksimum 100 issue terbaru diperiksa)
 - for:platform: 1 (maksimum 100 issue terbaru diperiksa)
