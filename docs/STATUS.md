@@ -24,10 +24,10 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 [Progres lengkap](progress/platform.md)
 
-- Perbandingan teks `docs/CHARTER.md` dengan Bagian A master prompt: identik. Tes integrasi guard rename diperluas untuk menolak pelanggaran pada ketiga prefix agen; `python3 -m unittest discover -s qa/guard -v` lulus 10 tes. Validasi ini berjalan pada repositori uji sementara, bukan PR uji GitHub dengan branch baru (dilarang aturan sesi).
-- Verifikasi terbaru `49797706769` pada commit `b04d1c8`: guard, YAML/invarian dan actionlint semuanya lulus pada GitHub Actions; tes ELF dan kontrol ownership juga lulus. `49797706952` lulus tes alur release dengan tool pengujian, sedangkan job release nyata dilewati pada PR. Status Android hijau berarti deteksi proyek selesai, bukan build: wrapper dan settings belum tersedia.
-- Run Rust `49797706852`: clippy, tes workspace dan NIST lulus; format CORE dan `cargo deny check` gagal. Kode 4 cargo-deny menunjukkan pemeriksaan lisensi gagal, dan run sebelumnya menunjukkan metadata lisensi `stat-linalg` hilang; issue #9/#10 sudah dibuat tanpa mengubah wilayah CORE. PR #8 tetap merah dan belum di-merge.
 - Audit fase: P0 audit dasar tersedia; P1 belum tuntas karena PR belum hijau/merged dan build Android/cache Gradle serta APK release nyata belum dapat diuji; P2 guard dan tes lokal/CI lulus, tetapi uji PR pelanggaran pada branch prefix khusus tidak dilakukan karena aturan sesi melarang membuat atau berpindah branch lain. Tidak mengklaim ketiga fase selesai penuh.
+- `git fetch --all`: main masih `190bb7d`. APP PR #13 head `47fe430aad07400eb4bd90f8f77ba53dde417b76` memiliki proyek Gradle; CORE PR #11 head `ba640f51440f8b7e2224e594bbc6a01f76c0071b` memiliki workspace baru. Tidak berpindah branch sesi atau mengubah file milik agen lain.
+- Menyiapkan workflow uji silang: checkout commit SHA sebagai checkout detached di runner sementara dengan `persist-credentials: false`, hanya izin baca saat menjalankan kode; uji APP dengan JDK 21, Gradle cache, unit/lint/debug, dan uji CORE fmt/clippy/test. Pada PR ini SHA tersebut dipin untuk satu siklus diagnostik; `workflow_dispatch` menerima target dan SHA 40 digit untuk penggunaan setelah workflow tersedia pada main. Job publikasi check terpisah dan tidak menjalankan kode kandidat; statusnya hanya merujuk SHA yang diuji.
+- Validasi YAML lokal dan dua tes kebijakan workflow lulus. Hasil build nyata, publikasi check dan ketersediaan dependensi Android masih menunggu CI; belum ada klaim lulus.
 
 ## Katalog
 
