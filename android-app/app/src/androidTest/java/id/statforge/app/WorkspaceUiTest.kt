@@ -3,6 +3,7 @@ package id.statforge.app
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -142,7 +143,7 @@ class WorkspaceUiTest {
             compose.runOnIdle { controller.chooseMethod(controller.state.value.methods.single()) }
             compose.onNodeWithTag("slot_variables_0").performScrollTo().performClick()
             compose.onNodeWithTag("slot_next_variables").performScrollTo().performClick()
-            compose.onNodeWithTag("slot_variables_30").performScrollTo().assertExists()
+            compose.onNodeWithTag("slot_variables_30").performScrollTo().assertIsNotEnabled()
             compose.onNodeWithTag("slot_search_variables").performScrollTo().performTextInput("Column 60")
             compose.onNodeWithTag("slot_variables_60").performScrollTo().assertExists()
             compose.runOnIdle { check(controller.state.value.form?.roles?.get("variables") == listOf("c0")) }

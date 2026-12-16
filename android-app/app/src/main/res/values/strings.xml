@@ -111,8 +111,9 @@
     <string name="cell_unsupported_user_missing">Unsupported cell value; marked user-defined missing</string>
     <string name="result_cell_unsupported">Unsupported value</string>
     <string name="table_shape_unsupported">This table has unsupported or incomplete rows or columns.</string>
-    <string name="slot_selected_count">Selected: %1$d</string>
+    <string name="slot_selected_count">Selected: %1$d · required %2$d–%3$d</string>
     <string name="search_slot_columns">Search columns for %1$s</string>
     <string name="no_slot_columns">No compatible columns match.</string>
     <string name="slot_column_range">Columns %1$d–%2$d of %3$d</string>
+    <string name="slot_selection_limit">Deselect a column before choosing another.</string>
 </resources>

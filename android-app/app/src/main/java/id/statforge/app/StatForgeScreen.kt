@@ -443,7 +443,9 @@ private fun SlotColumnPicker(form: AnalysisForm, slot: MethodSlot, busy: Boolean
     val range = slotColumnRange(matches.size, page)
     val currentPage = range?.first?.div(SLOT_COLUMN_PAGE_SIZE) ?: 0
     Text(slotLabel, style = MaterialTheme.typography.titleMedium)
-    Text(stringResource(R.string.slot_selected_count, form.roles[slot.key].orEmpty().size), style = MaterialTheme.typography.bodySmall)
+    val selected = form.roles[slot.key].orEmpty()
+    Text(stringResource(R.string.slot_selected_count, selected.size, maxOf(slot.min, if (slot.required) 1 else 0), slot.max), style = MaterialTheme.typography.bodySmall)
+    if (selected.size >= slot.max && slot.max > 0) Text(stringResource(R.string.slot_selection_limit), style = MaterialTheme.typography.bodySmall)
     OutlinedTextField(value = search, onValueChange = { if (it.length <= 200) { search = it; page = 0 } },
         label = { Text(stringResource(R.string.search_slot_columns, slotLabel)) }, enabled = !busy, singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("slot_search_${slot.key}"))
@@ -454,7 +456,8 @@ private fun SlotColumnPicker(form: AnalysisForm, slot: MethodSlot, busy: Boolean
             val columnLabel = column.label?.takeIf { it.isNotBlank() } ?: column.name
             val accessibleLabel = "$slotLabel: $columnLabel" + if (columnLabel != column.name) " (${column.name})" else ""
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                Checkbox(checked = column.name in form.roles[slot.key].orEmpty(), onCheckedChange = { controller.toggleColumn(slot.key, column.name) }, enabled = !busy,
+                Checkbox(checked = column.name in selected, onCheckedChange = { controller.toggleColumn(slot.key, column.name) },
+                    enabled = !busy && (column.name in selected || selected.size < slot.max),
                     modifier = Modifier.testTag("slot_${slot.key}_${column.index}").semantics { contentDescription = accessibleLabel })
                 Text(columnLabel, Modifier.padding(top = 12.dp))
             }

@@ -23,4 +23,19 @@ class SlotColumnsTest {
         assertEquals((Int.MAX_VALUE - 1)..(Int.MAX_VALUE - 1), slotColumnRange(Int.MAX_VALUE, Int.MAX_VALUE, 1))
         assertThrows(IllegalArgumentException::class.java) { slotColumnRange(1, 0, 0) }
     }
+    @Test fun toggleRejectsUnknownIncompatibleAndExcessButAllowsRemoval() {
+        val columns = listOf(column(0, "a"), column(1, "b"), column(2, "bad", dtype = "str"))
+        val data = DatasetInfo("d", "Dataset", 1, 3, 1, false, false, false, splitColumns = emptyList(), columns = columns)
+        val single = slot.copy(max = 1)
+        val method = Method("m", "general", "test", "Metode", "Method", "", "", "implemented", listOf("neutral"), listOf(single), emptyList())
+        val initial = AnalysisForm(method, data, "neutral")
+        assertEquals(initial, toggleSlotColumn(initial, "unknown", "a"))
+        assertEquals(initial, toggleSlotColumn(initial, "x", "bad"))
+        assertEquals(initial, toggleSlotColumn(initial, "x", "absent"))
+        val selected = toggleSlotColumn(initial, "x", "a")
+        assertEquals(listOf("a"), selected.roles["x"])
+        assertEquals(selected, toggleSlotColumn(selected, "x", "b"))
+        assertTrue(toggleSlotColumn(selected, "x", "a").roles["x"].orEmpty().isEmpty())
+    }
+
 }

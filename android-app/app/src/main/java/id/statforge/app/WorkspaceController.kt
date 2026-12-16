@@ -223,11 +223,7 @@ class WorkspaceController(
     }
 
     fun toggleColumn(slot: String, column: String) {
-        editForm { form ->
-            val assigned = form.roles[slot].orEmpty()
-            val next = if (column in assigned) assigned - column else assigned + column
-            form.copy(roles = form.roles + (slot to next))
-        }
+        editForm { form -> toggleSlotColumn(form, slot, column) }
     }
 
     fun editOption(option: MethodOption, input: String) {

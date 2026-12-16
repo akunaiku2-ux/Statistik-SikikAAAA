@@ -20,3 +20,13 @@ fun slotColumnRange(count: Int, page: Int, pageSize: Int = SLOT_COLUMN_PAGE_SIZE
     val end = start + minOf(pageSize, count - start)
     return start until end
 }
+
+/** Refuse unknown/incompatible columns and overfilling; removing an existing selection remains possible. */
+fun toggleSlotColumn(form: AnalysisForm, slotKey: String, columnName: String): AnalysisForm {
+    val slot = form.method.slots.firstOrNull { it.key == slotKey } ?: return form
+    val assigned = form.roles[slotKey].orEmpty()
+    if (columnName in assigned) return form.copy(roles = form.roles + (slotKey to (assigned - columnName)))
+    val column = form.dataset.columns.firstOrNull { it.name == columnName } ?: return form
+    if (column.dtype !in slot.accepts.dtypes || column.measure !in slot.accepts.measures || assigned.size >= slot.max) return form
+    return form.copy(roles = form.roles + (slotKey to (assigned + columnName)))
+}
