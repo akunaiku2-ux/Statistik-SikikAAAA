@@ -110,8 +110,13 @@ class WorkspaceController(
 
     private fun showDataset(dataset: DatasetInfo) {
         paging.clear()
-        val rows = if (dataset.rowCount > 0) paging.page(requireNotNull(session), dataset, 0, dataset.columns.map { it.index }) else null
-        mutable.update { it.copy(dataset = dataset, rows = rows, inspectedColumn = null, form = null, validation = null, result = null, optionDrafts = emptyMap(), invalidOptions = emptySet(), seedDraft = "0", seedInvalid = false, workspace = Workspace.Data) }
+        // Dataset operations have already committed in the engine. Never keep metadata for
+        // the old dataset if fetching the first window fails after the commit.
+        mutable.update { it.copy(dataset = dataset, rows = null, columnOffset = 0, inspectedColumn = null, form = null, validation = null, result = null, optionDrafts = emptyMap(), invalidOptions = emptySet(), seedDraft = "0", seedInvalid = false, workspace = Workspace.Data) }
+        if (dataset.rowCount > 0) {
+            val rows = paging.page(requireNotNull(session), dataset, 0, columnWindow(dataset.columns, 0).map { it.index })
+            mutable.update { it.copy(rows = rows) }
+        }
     }
 
     fun undo() = perform {
@@ -135,8 +140,18 @@ class WorkspaceController(
 
     fun showPage(row: Long) = perform {
         val dataset = requireNotNull(mutable.value.dataset)
-        val rows = paging.page(requireNotNull(session), dataset, row, dataset.columns.map { it.index })
+        val rows = paging.page(requireNotNull(session), dataset, row, columnWindow(dataset.columns, mutable.value.columnOffset).map { it.index })
         mutable.update { it.copy(rows = rows) }
+    }
+
+    fun showColumns(offset: Int) = perform {
+        val current = mutable.value
+        val dataset = requireNotNull(current.dataset)
+        require(offset >= 0 && offset < dataset.columns.size && offset % COLUMN_WINDOW_SIZE == 0)
+        val columns = columnWindow(dataset.columns, offset)
+        val rows = if (dataset.rowCount > 0) paging.page(requireNotNull(session), dataset,
+            (current.rows?.offset ?: 0).coerceAtMost(dataset.rowCount - 1), columns.map { it.index }) else null
+        mutable.update { it.copy(columnOffset = offset, rows = rows) }
     }
 
     fun navigate(workspace: Workspace) {
@@ -265,7 +280,7 @@ class WorkspaceController(
                 // Do not present stale rows or allow a request against stale dataset metadata.
                 if (datasetId != null) {
                     paging.clear()
-                    mutable.update { it.copy(dataset = null, rows = null, inspectedColumn = null, form = null, validation = null,
+                    mutable.update { it.copy(dataset = null, rows = null, columnOffset = 0, inspectedColumn = null, form = null, validation = null,
                         optionDrafts = emptyMap(), invalidOptions = emptySet(), seedDraft = "0", seedInvalid = false,
                         notice = if (indonesian) "Buka ulang dataset setelah menjalankan skrip." else "Reopen the dataset after running a script.") }
                 }
@@ -344,6 +359,7 @@ data class WorkspaceState(
     val methods: List<Method> = emptyList(),
     val dataset: DatasetInfo? = null,
     val rows: RowsWindow? = null,
+    val columnOffset: Int = 0,
     val inspectedColumn: InspectedColumn? = null,
     val form: AnalysisForm? = null,
     val optionDrafts: Map<String, String> = emptyMap(),

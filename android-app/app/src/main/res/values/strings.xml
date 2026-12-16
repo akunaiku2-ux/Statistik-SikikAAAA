@@ -48,4 +48,10 @@
     <string name="script_unavailable">This script language is not implemented by the current engine.</string>
     <string name="script_source">Script source</string>
     <string name="insert_snippet">Insert: %1$s</string>
+    <string name="previous_columns">Previous columns</string>
+    <string name="next_columns">Next columns</string>
+    <string name="column_range">Columns %1$d–%2$d of %3$d</string>
+    <string name="row_number">Row number</string>
+    <string name="go_to_row">Go</string>
+    <string name="retry_rows">Retry loading rows</string>
 </resources>

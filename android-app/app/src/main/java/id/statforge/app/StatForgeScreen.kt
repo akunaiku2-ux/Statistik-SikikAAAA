@@ -158,10 +158,20 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                     OutlinedButton(onClick = controller::redo, enabled = !state.busy && dataset.canRedo) { Text(stringResource(R.string.redo)) }
                 }
             }
+            if (dataset.columns.size > COLUMN_WINDOW_SIZE) item {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { controller.showColumns(state.columnOffset - COLUMN_WINDOW_SIZE) },
+                        enabled = !state.busy && state.columnOffset > 0) { Text(stringResource(R.string.previous_columns)) }
+                    Text(stringResource(R.string.column_range, state.columnOffset + 1,
+                        minOf(state.columnOffset + COLUMN_WINDOW_SIZE, dataset.columns.size), dataset.columns.size), Modifier.padding(top = 12.dp))
+                    OutlinedButton(onClick = { controller.showColumns(state.columnOffset + COLUMN_WINDOW_SIZE) },
+                        enabled = !state.busy && state.columnOffset + COLUMN_WINDOW_SIZE < dataset.columns.size) { Text(stringResource(R.string.next_columns)) }
+                }
+            }
             item {
                 Row(Modifier.horizontalScroll(horizontal)) {
                     Text("#", Modifier.width(64.dp), style = MaterialTheme.typography.labelLarge)
-                    val headers = state.rows?.columns?.map { it.index to it.name } ?: dataset.columns.map { it.index to it.name }
+                    val headers = state.rows?.columns?.map { it.index to it.name } ?: columnWindow(dataset.columns, state.columnOffset).map { it.index to it.name }
                     headers.forEach { (index, name) ->
                         TextButton(onClick = { controller.inspectColumn(index) }, enabled = !state.busy, modifier = Modifier.width(140.dp)) {
                             Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
@@ -170,6 +180,19 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 }
             }
             val rows = state.rows
+            if (dataset.rowCount > 0) item {
+                var rowInput by rememberSaveable(dataset.datasetId) { mutableStateOf("") }
+                val target = rowInput.toLongOrNull()
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = rowInput, onValueChange = { if (it.length <= 19) rowInput = it },
+                        label = { Text(stringResource(R.string.row_number)) }, modifier = Modifier.weight(1f),
+                        singleLine = true, enabled = !state.busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = rowInput.isNotEmpty() && (target == null || target !in 1..dataset.rowCount))
+                    OutlinedButton(onClick = { target?.let { controller.showPage(it - 1) } },
+                        enabled = !state.busy && target != null && target in 1..dataset.rowCount) { Text(stringResource(R.string.go_to_row)) }
+                }
+                if (rows == null) TextButton(onClick = { controller.showPage(0) }, enabled = !state.busy) { Text(stringResource(R.string.retry_rows)) }
+            }
             if (rows != null) {
                 items(rows.rowCount) { index ->
                     Row(Modifier.horizontalScroll(horizontal)) {

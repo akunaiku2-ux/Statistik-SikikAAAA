@@ -1,0 +1,82 @@
+package id.statforge.app
+
+import id.statforge.engine.api.EngineGateway
+import id.statforge.engine.api.EngineSession
+import java.util.concurrent.Executors
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class DatasetWindowControllerTest {
+    @Test fun boundsColumnRequestsAndAllowsRowJump() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        val requests = mutableListOf<Pair<Long, List<Int>>>()
+        val dataset = buildJsonObject {
+            put("dataset_id", "wide"); put("name", "Wide"); put("n_rows", 100_001); put("n_cols", 23); put("revision", 1)
+            put("can_undo", false); put("can_redo", false); put("filter_active", false); put("weight_col", JsonNull); put("split_cols", buildJsonArray {})
+            put("columns", buildJsonArray { repeat(23) { i -> add(buildJsonObject {
+                put("index", i); put("name", "v$i"); put("dtype", "f64"); put("measure", "scale"); put("n_missing", 0)
+            }) } })
+        }.toString()
+        val session = object : EngineSession by fake.session {
+            override fun loadSampleDataset(sampleId: String) = dataset
+            override fun datasetRows(datasetId: String, offset: Long, limit: Int, cols: IntArray): String {
+                requests.add(offset to cols.toList())
+                val count = minOf(limit.toLong(), 100_001L - offset).toInt()
+                return buildJsonObject {
+                    put("dataset_id", datasetId); put("revision", 1); put("offset", offset); put("row_count", count)
+                    put("columns", buildJsonArray { cols.forEach { i -> add(buildJsonObject {
+                        put("index", i); put("name", "v$i"); put("values", buildJsonArray { repeat(count) { add(JsonPrimitive(it)) } })
+                        put("user_missing_flags", buildJsonArray { repeat(count) { add(JsonPrimitive(false)) } })
+                    }) } })
+                }.toString()
+            }
+        }
+        val gateway = object : EngineGateway by fake { override fun newSession() = session }
+        val c = WorkspaceController(false, dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { c.start() }; withTimeout(5000) { c.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { c.loadSample("wide") }; withTimeout(5000) { c.state.first { it.rows != null && !it.busy } }
+            assertEquals(0L to (0..9).toList(), requests.last())
+            withContext(dispatcher) { c.showColumns(20) }; withTimeout(5000) { c.state.first { it.columnOffset == 20 && !it.busy } }
+            assertEquals(0L to (20..22).toList(), requests.last())
+            withContext(dispatcher) { c.showPage(100_000) }; val end = withTimeout(5000) { c.state.first { it.rows?.offset == 100_000L && !it.busy } }
+            assertEquals(100_000L to (20..22).toList(), requests.last())
+            assertEquals(1, end.rows?.rowCount)
+        } finally {
+            withContext(dispatcher) { c.close() }; withTimeout(5000) { while (!fake.session.closed) delay(10) }; dispatcher.close()
+        }
+    }
+
+    @Test fun metadataChangesEvenIfFirstWindowFails() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        val session = object : EngineSession by fake.session {
+            override fun loadSampleDataset(sampleId: String): String = fake.session.loadSampleDataset("sample.test").replace("test-dataset", if (sampleId == "new") "new-dataset" else "test-dataset")
+            override fun datasetRows(datasetId: String, offset: Long, limit: Int, cols: IntArray): String {
+                if (datasetId == "new-dataset") throw IllegalStateException("unavailable")
+                return fake.session.datasetRows(datasetId, offset, limit, cols)
+            }
+        }
+        val gateway = object : EngineGateway by fake { override fun newSession() = session }
+        val c = WorkspaceController(false, dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { c.start() }; withTimeout(5000) { c.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { c.loadSample("old") }; withTimeout(5000) { c.state.first { it.rows != null && !it.busy } }
+            withContext(dispatcher) { c.loadSample("new") }; val failed = withTimeout(5000) { c.state.first { it.error != null && !it.busy } }
+            assertEquals("new-dataset", failed.dataset?.datasetId)
+            assertNull(failed.rows)
+            assertNull(failed.form)
+            assertNull(failed.result)
+        } finally {
+            withContext(dispatcher) { c.close() }; withTimeout(5000) { while (!fake.session.closed) delay(10) }; dispatcher.close()
+        }
+    }
+}
