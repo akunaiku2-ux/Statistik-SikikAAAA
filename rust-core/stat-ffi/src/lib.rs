@@ -2161,7 +2161,7 @@ mod tests {
         session.register_dataset(demo_dataset()).unwrap();
         let before = parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1, 2]).unwrap()).unwrap();
         let job = session
-            .run_script("stata", "summarize x\nregress y x", "d1")
+            .run_script("stata", "summarize x\n\nregress y x", "d1")
             .unwrap();
         let poll = await_job(&job);
         assert_eq!(
@@ -2218,6 +2218,12 @@ mod tests {
         );
         assert_eq!(
             command_metadata[1]
+                .get("source_line")
+                .and_then(JsonValue::as_u64),
+            Some(3)
+        );
+        assert_eq!(
+            command_metadata[1]
                 .get("options_effective")
                 .and_then(|options| options.get("include_intercept"))
                 .and_then(JsonValue::as_bool),
@@ -2237,9 +2243,10 @@ mod tests {
             assert!(command_index >= last_command_index);
             last_command_index = command_index;
             commands_with_blocks.insert(command_index);
+            let expected_source_line = if command_index == 1 { 1 } else { 3 };
             assert_eq!(
                 block.get("source_line").and_then(JsonValue::as_u64),
-                Some(command_index)
+                Some(expected_source_line)
             );
             assert!(block
                 .get("id")
@@ -2255,6 +2262,93 @@ mod tests {
             parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1, 2]).unwrap()).unwrap(),
             before,
             "read-only script commands must not mutate the dataset"
+        );
+    }
+
+    #[test]
+    fn script_result_flattens_output_categories_in_source_order() {
+        let first = parse_json(
+            r#"{
+                "options_effective": {"include_intercept": true},
+                "warnings": [{"code": "W_FIRST", "message_id": "first", "message_en": "first"}],
+                "blocks": [{"type": "text", "id": "block_first", "markdown": "first"}],
+                "references": [{"id": "ref_first"}]
+            }"#,
+        )
+        .unwrap();
+        let second = parse_json(
+            r#"{
+                "options_effective": {"include_intercept": false},
+                "warnings": [{"code": "W_SECOND", "message_id": "second", "message_en": "second"}],
+                "blocks": [{"type": "text", "id": "block_second", "markdown": "second"}],
+                "references": [{"id": "ref_second"}]
+            }"#,
+        )
+        .unwrap();
+        let result = super::script_result_value(
+            super::ScriptLanguage::Stata,
+            vec![
+                (
+                    1,
+                    2,
+                    "general.descriptives.summary".to_owned(),
+                    first,
+                ),
+                (2, 5, "general.reg.ols".to_owned(), second),
+            ],
+        )
+        .unwrap();
+
+        let warnings = result.get("warnings").and_then(JsonValue::as_array).unwrap();
+        assert_eq!(warnings.len(), 2);
+        assert_eq!(
+            warnings[0].get("code").and_then(JsonValue::as_str),
+            Some("W_FIRST")
+        );
+        assert_eq!(
+            warnings[0].get("command_index").and_then(JsonValue::as_u64),
+            Some(1)
+        );
+        assert_eq!(
+            warnings[0].get("source_line").and_then(JsonValue::as_u64),
+            Some(2)
+        );
+        assert_eq!(
+            warnings[0].get("method_id").and_then(JsonValue::as_str),
+            Some("general.descriptives.summary")
+        );
+        assert_eq!(
+            warnings[1].get("code").and_then(JsonValue::as_str),
+            Some("W_SECOND")
+        );
+        assert_eq!(
+            warnings[1].get("source_line").and_then(JsonValue::as_u64),
+            Some(5)
+        );
+
+        let blocks = result.get("blocks").and_then(JsonValue::as_array).unwrap();
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(
+            blocks[0].get("id").and_then(JsonValue::as_str),
+            Some("block_first")
+        );
+        assert_eq!(
+            blocks[1].get("command_index").and_then(JsonValue::as_u64),
+            Some(2)
+        );
+
+        let references = result
+            .get("references")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        assert_eq!(references.len(), 2);
+        assert_eq!(
+            references[0].get("id").and_then(JsonValue::as_str),
+            Some("ref_first")
+        );
+        assert_eq!(
+            references[1].get("method_id").and_then(JsonValue::as_str),
+            Some("general.reg.ols")
         );
     }
 
