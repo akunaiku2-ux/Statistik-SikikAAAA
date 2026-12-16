@@ -1002,10 +1002,7 @@ fn has_numeric_leading_zero(value: &str) -> bool {
         .strip_prefix('-')
         .or_else(|| value.strip_prefix('+'))
         .unwrap_or(value);
-    let integer_part = unsigned
-        .split(['.', 'e', 'E'])
-        .next()
-        .unwrap_or_default();
+    let integer_part = unsigned.split(['.', 'e', 'E']).next().unwrap_or_default();
     integer_part.len() > 1 && integer_part.starts_with('0')
 }
 
