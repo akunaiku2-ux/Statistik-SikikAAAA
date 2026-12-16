@@ -12,7 +12,8 @@ dijalankan bergantian pada runner yang sama dan median waktu/puncak RSS
 kandidat gagal bila naik >25% dibanding baseline. Bila engine base tidak ada,
 regression comparison dinyatakan **NOT RUN**, bukan lulus. Perubahan API yang
 mencegah kompilasi probe pada base menggagalkan job dan perlu penyesuaian probe;
-jangan membuat baseline palsu. Runner bersama tetap bervariasi: investigasi
+jangan membuat baseline palsu. Pada push main, regresi >25% juga dibuka sebagai issue `for:core` oleh job
+terpisah tanpa mengeksekusi kode kandidat. Runner bersama tetap bervariasi: investigasi
 regresi, ulangi pengukuran dan laporkan konteks sebelum menyimpulkan.
 
 Hasil JSON mentah/median disimpan tujuh hari. Comparator mandiri tersedia via

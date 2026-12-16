@@ -16,6 +16,8 @@ jobs:
   performance:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      regressions: ${{ steps.measure.outputs.regressions }}
     env:
       BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before || '' }}
     steps:
@@ -61,6 +63,7 @@ jobs:
             echo '::notice::No baseline engine; regression comparison will not run.'
           fi
       - name: Measure and compare median on the same runner
+        id: measure
         run: |
           args=(qa/engine-probe/target/release/statforge-catalog-probe --output "$RUNNER_TEMP/performance.json")
           if [[ "${{ steps.baseline.outputs.present }}" == true ]]; then
@@ -73,6 +76,9 @@ jobs:
           cat "$RUNNER_TEMP/performance-summary.txt"
           cat "$RUNNER_TEMP/performance-summary.txt" >> "$GITHUB_STEP_SUMMARY"
           if [[ "$status" -ne 0 ]]; then
+            if [[ -s "$RUNNER_TEMP/performance.json" ]]; then
+              python3 -c 'import json,os; d=json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "performance.json"))); r=d.get("regressions", {}); allowed={k: round(float(v), 6) for k,v in r.items() if k in ("duration_ms", "peak_rss_kib") and isinstance(v,(int,float)) and not isinstance(v,bool) and 0.25 < v < 1000000}; print("regressions=" + json.dumps(allowed, separators=(",", ":")) if allowed else "regressions=")' >> "$GITHUB_OUTPUT"
+            fi
             python3 scripts/summarize_rust_check.py "$RUNNER_TEMP/performance-summary.txt" performance
             exit "$status"
           fi
@@ -88,3 +94,24 @@ jobs:
             ${{ runner.temp }}/perf-baseline-build.log
           if-no-files-found: warn
           retention-days: 7
+  report-regression:
+    if: ${{ always() && !cancelled() && github.event_name == 'push' && needs.performance.outputs.regressions != '' }}
+    needs: [performance]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REGRESSIONS: ${{ needs.performance.outputs.regressions }}
+    steps:
+      - name: Report regression without running candidate code
+        run: |
+          title="[PERF] Engine regression on ${GITHUB_SHA:0:12}"
+          if gh issue list --repo "$GITHUB_REPOSITORY" --state open --label for:core --limit 100 --json title --jq '.[].title' | grep -Fxq "$title"; then
+            echo 'Regression issue already exists.'
+            exit 0
+          fi
+          body="Same-runner median regression >25% on commit $GITHUB_SHA. Relative increases: $REGRESSIONS. Details and samples: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Runner noise is possible; reproduce before interpreting as a product regression."
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label for:core --body "$body"

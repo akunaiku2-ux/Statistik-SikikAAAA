@@ -24,7 +24,7 @@ dan `docs/blockers/platform.md` untuk bukti dan keterbatasan terkini.
   `ci-cross-agent.yml` memiliki job dispatch CORE terpisah untuk membandingkan
   OLS hasil `run_method`/`poll` dengan 12 fixture R, termasuk status partial
   saat standard error tidak ada. Lihat `qa/engine-probe/README.md`.
-- **Performa** (`ci-performance.yml`): probe release memproses 100.000 × 30 dan mengukur pembatalan; hasil tersimpan sebagai artefak. Tanpa baseline tepercaya, perbandingan regresi tidak dijalankan; bootstrap 5.000× belum tersedia. Lihat `qa/perf/README.md`.
+- **Performa** (`ci-performance.yml`): probe release memproses 100.000 × 30 dan mengukur pembatalan; median tiga sampel kandidat/base dibandingkan pada runner yang sama dan hasil disimpan sebagai artefak. Tanpa baseline, perbandingan tidak dijalankan; bootstrap 5.000× belum tersedia. Regresi >25% pada push main dilaporkan oleh job terpisah yang tidak menjalankan kode kandidat. Lihat `qa/perf/README.md`.
 - **NIST** (`ci-nist.yml`): memeriksa observasi, koefisien dan standard error
   Longley terhadap sumber primer; koneksi ke situs NIST adalah ketergantungan
   eksternal. Dataset Norris/NoInt1 juga digunakan oleh tes Rust terpisah.
