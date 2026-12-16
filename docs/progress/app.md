@@ -148,3 +148,8 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 - Workflow yang dijalankan APP untuk SHA `d8a82c4` (run 49806876571) mencapai `compileDebugUnitTestKotlin` dan gagal: `FakeEngineGateway` tidak ditemukan dari direktori `sharedTest` yang didaftarkan sebagai Java source di konfigurasi AGP/Kotlin saat ini. Pemeriksaan JVM langsung tidak menangkap masalah konfigurasi Gradle ini. Fake dikembalikan ke `src/test` dan disalin secara identik ke `src/androidTest`; keduanya tetap di luar produksi. Salinan harus dijaga identik sampai mekanisme source set Kotlin bersama diverifikasi dengan build nyata.
 - Job release-flow pada run yang sama berhasil `assembleDebug`, tetapi audit ABI gagal karena build debug default multi-ABI dan script PLATFORM belum meneruskan properti kandidat `-Pstatforge.arm64Only=true`. Request koordinasi sudah dikirim; ini bukan kegagalan algoritma ELF/signature yang terbukti, dan bukan audit kandidat yang lolos. Semua perbaikan perlu CI ulang pada SHA baru.
+
+## 2026-12-16 — batas numerik tampilan dan opsi
+
+- Parser opsi float menolak bilangan nonzero yang underflow menjadi nol pada konversi `Double`, serta membatasi panjang input numerik; angka nol yang memang nol tetap diterima. Formatter tabel menolak angka JSON di luar rentang finite double dan underflow nonzero, menghindari tampilan nol palsu atau alokasi formatter akibat eksponen tak terbatas. Ini perlindungan UI, bukan perubahan hasil statistik engine.
+- Sebanyak 51 tes JUnit non-Android lulus secara langsung dengan runtime JSON yang dikompilasi dari source, termasuk uji eksponen ekstrem dan nilai subnormal. Build/tes Gradle SHA baru dan integrasi engine masih perlu CI; 9 tes guard PLATFORM lulus.

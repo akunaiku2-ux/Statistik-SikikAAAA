@@ -13,6 +13,10 @@ fun formatResultCell(value: JsonElement?, format: String?, decimals: Int?, local
     val primitive = value as? JsonPrimitive ?: return "—"
     if (primitive.isString || format !in setOf("num", "int", "p")) return primitive.content
     val number = primitive.content.toBigDecimalOrNull() ?: return primitive.content
+    // The bridge promises finite f64 values. Do not format unbounded JSON exponents:
+    // NumberFormat could allocate enormous strings or silently round underflow to zero.
+    val finite = primitive.content.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return "—"
+    if (finite == 0.0 && number.signum() != 0) return "—"
     val digits = when (format) { "int" -> 0; "p" -> (decimals ?: 3).coerceIn(1, 12); else -> (decimals ?: 2).coerceIn(0, 12) }
     if (format == "p" && (number.signum() < 0 || number > java.math.BigDecimal.ONE)) return primitive.content
     val formatter = NumberFormat.getNumberInstance(locale).apply {
