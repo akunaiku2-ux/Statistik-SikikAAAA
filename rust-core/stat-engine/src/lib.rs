@@ -246,9 +246,7 @@ fn summarize_column_inner(
             let values = numeric_values(column, cancelled)?;
             summarize_numeric_inner(&values, cancelled)
         }
-        _ => Err(EngineError::NumericColumnRequired(
-            column.name().to_owned(),
-        )),
+        _ => Err(EngineError::NumericColumnRequired(column.name().to_owned())),
     }
 }
 
