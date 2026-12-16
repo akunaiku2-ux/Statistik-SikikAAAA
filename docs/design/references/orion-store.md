@@ -5,3 +5,5 @@ Sumber: https://github.com/RookieEnough/Orion-Store, commit `2f6ad989af397c4a2e3
 Pemeriksaan tambahan `ui/Common.kt` menunjukkan modifier respons tekan berbasis spring dan komponen ber-bentuk bulat. Ini menguatkan arah umpan balik taktil; kode GPL tidak disalin.
 
 Telaah tambahan `StoreScreen.kt` pada commit yang sama: daftar beralih ke grid adaptif sesuai lebar, membatasi lebar konten dan mempertahankan posisi scroll yang terpisah untuk konteks berbeda. Implikasi desain StatForge: state scroll per workspace dan batas lebar bacaan perlu direncanakan; implementasi APP belum memenuhi pola tersebut sepenuhnya. Inspirasi perilaku saja; kode GPL tidak disalin.
+
+Telaah `ui/Theme.kt` pada commit yang sama menemukan cabang warna dinamis, tipografi terskala dan pilihan motion instan ketika animasi dinonaktifkan. Keputusan StatForge: pengurangan gerak harus menjadi persyaratan eksplisit dan konten/status tidak bergantung pada animasi. Ini belum bukti pengaturan reduced-motion StatForge berfungsi; kode dan font Orion tidak disalin.

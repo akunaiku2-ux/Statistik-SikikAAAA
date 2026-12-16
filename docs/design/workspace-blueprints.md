@@ -41,3 +41,7 @@ Ini keputusan desain APP, **bukan** pernyataan bahwa semuanya telah diimplementa
 - Minimum 48dp untuk target interaktif, urutan fokus logis, label per kontrol yang mengidentifikasi konteks, dan status yang tidak bergantung pada warna. Grafik harus memiliki alternatif teks/nilai; diagram kanvas memiliki daftar konstruksi/jalur yang dapat dioperasikan tanpa gestur.
 - Uji kombinasi HP kecil, tablet, mode gelap/dinamis, RTL bila didukung, skala font dan TalkBack; uji picker, rotasi, tombol batal, pemulihan kesalahan dan teks panjang. Tidak satu pun pemeriksaan ini boleh dianggap lulus dari inspeksi source atau kompilasi semata.
 - Periksa kontras setiap pasangan aktual dan dynamic color; empat pasangan fallback yang telah dihitung tertera di `design-language.md`. Pengukuran UI/frame rate dan aksesibilitas perangkat masih diperlukan.
+
+### Motion dan state kosong
+
+Animasi adalah umpan balik sekunder, bukan syarat memahami operasi. Target implementasi adalah menghormati preferensi pengurangan gerak, mempertahankan label dan status ketika motion dimatikan, serta menghindari progress palsu. Inspirasi pilihan motion instan dicatat di referensi Orion. Untuk state kosong dan loading, ikon dekoratif tidak boleh menjadi satu-satunya penjelasan; teks menyatakan konteks dan aksi berikutnya. Inspirasi contoh Rhythm/Jetcaster dicatat beserta lisensinya. Pengujian reduced motion dan pembaca layar APP masih terbuka.
