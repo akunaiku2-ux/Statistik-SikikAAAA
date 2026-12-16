@@ -19,6 +19,8 @@ import id.statforge.datastudio.ColumnInspector
 import id.statforge.engine.api.parseColumnProfile
 import id.statforge.engine.api.ContractJson
 import id.statforge.engine.api.DatasetInfo
+import id.statforge.engine.api.EngineGateway
+import id.statforge.engine.api.EngineSession
 import id.statforge.engine.api.DatasetColumn
 import id.statforge.engine.api.RowsWindow
 import id.statforge.engine.api.WindowColumn
@@ -114,6 +116,41 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("engine_missing").assertExists()
         } finally { compose.runOnIdle { controller.close() } }
     }
+    @Test fun wideSlotPickerSearchAndPaginationPreserveSelection() {
+        val fake = FakeEngineGateway()
+        val columns = (0..60).joinToString(",") { """{"index":$it,"name":"c$it","label":"Column $it","dtype":"f64","measure":"scale","value_labels":{},"user_missing":[],"n_missing":0}""" }
+        val session = object : EngineSession by fake.session {
+            override fun loadSampleDataset(sampleId: String) = """{"dataset_id":"wide","name":"Wide","n_rows":1,"n_cols":61,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[$columns]}"""
+            override fun datasetRows(datasetId: String, offset: Long, limit: Int, cols: IntArray): String {
+                val window = cols.joinToString(",") { """{"index":$it,"name":"c$it","values":[1],"user_missing_flags":[false]}""" }
+                return """{"dataset_id":"wide","revision":1,"offset":0,"row_count":1,"columns":[$window]}"""
+            }
+        }
+        val gateway = object : EngineGateway by fake {
+            override fun newSession() = session
+        }
+        val controller = WorkspaceController(false) { gateway }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.runOnIdle { controller.loadSample("sample.test") }
+            compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
+            compose.runOnIdle { controller.chooseMethod(controller.state.value.methods.single()) }
+            compose.onNodeWithTag("slot_variables_0").performScrollTo().performClick()
+            compose.onNodeWithTag("slot_next_variables").performScrollTo().performClick()
+            compose.onNodeWithTag("slot_variables_30").performScrollTo().assertExists()
+            compose.onNodeWithTag("slot_search_variables").performScrollTo().performTextInput("Column 60")
+            compose.onNodeWithTag("slot_variables_60").performScrollTo().assertExists()
+            compose.runOnIdle { check(controller.state.value.form?.roles?.get("variables") == listOf("c0")) }
+            compose.onNodeWithTag("slot_search_variables").performTextReplacement("")
+            compose.onNodeWithTag("slot_variables_0").performScrollTo().assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun resultTableExplainsUnsupportedShapesAndValues() {
         val controller = WorkspaceController(false) { null }
         val context = InstrumentationRegistry.getInstrumentation().targetContext

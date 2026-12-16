@@ -386,17 +386,7 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                 }
             }
             form.method.slots.forEach { slot ->
-                val slotLabel = if (indonesian) slot.labelId else slot.labelEn
-                Text(slotLabel, style = MaterialTheme.typography.titleMedium)
-                dataset.columns.filter { it.measure in slot.accepts.measures && it.dtype in slot.accepts.dtypes }.forEach { column ->
-                    val columnLabel = column.label?.takeIf { it.isNotBlank() } ?: column.name
-                    val accessibleLabel = "$slotLabel: $columnLabel" + if (columnLabel != column.name) " (${column.name})" else ""
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                        Checkbox(checked = column.name in form.roles[slot.key].orEmpty(), onCheckedChange = { controller.toggleColumn(slot.key, column.name) }, enabled = !state.busy,
-                            modifier = Modifier.testTag("slot_${slot.key}_${column.index}").semantics { contentDescription = accessibleLabel })
-                        Text(columnLabel, Modifier.padding(top = 12.dp))
-                    }
-                }
+                SlotColumnPicker(form, slot, state.busy, controller, indonesian)
             }
             val expertLabel = stringResource(R.string.expert_mode)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -438,6 +428,45 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                 Button(onClick = controller::run, enabled = !state.busy && !state.validating && state.validation?.ok == true && state.validation.issues.none { it.severity == "error" }, modifier = Modifier.testTag("run_analysis")) { Text(stringResource(R.string.run)) }
             }
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+/** A bounded page avoids composing every column of a wide dataset at once. */
+@Composable
+private fun SlotColumnPicker(form: AnalysisForm, slot: MethodSlot, busy: Boolean, controller: WorkspaceController, indonesian: Boolean) {
+    val dataset = form.dataset
+    val slotLabel = if (indonesian) slot.labelId else slot.labelEn
+    var search by rememberSaveable(dataset.datasetId, dataset.revision, form.method.id, slot.key) { mutableStateOf("") }
+    var page by rememberSaveable(dataset.datasetId, dataset.revision, form.method.id, slot.key) { mutableIntStateOf(0) }
+    val matches = remember(dataset.columns, slot.accepts, search) { matchingSlotColumns(dataset.columns, slot, search) }
+    val range = slotColumnRange(matches.size, page)
+    val currentPage = range?.first?.div(SLOT_COLUMN_PAGE_SIZE) ?: 0
+    Text(slotLabel, style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.slot_selected_count, form.roles[slot.key].orEmpty().size), style = MaterialTheme.typography.bodySmall)
+    OutlinedTextField(value = search, onValueChange = { if (it.length <= 200) { search = it; page = 0 } },
+        label = { Text(stringResource(R.string.search_slot_columns, slotLabel)) }, enabled = !busy, singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("slot_search_${slot.key}"))
+    if (range == null) Text(stringResource(R.string.no_slot_columns), style = MaterialTheme.typography.bodySmall)
+    else {
+        range.forEach { index ->
+            val column = matches[index]
+            val columnLabel = column.label?.takeIf { it.isNotBlank() } ?: column.name
+            val accessibleLabel = "$slotLabel: $columnLabel" + if (columnLabel != column.name) " (${column.name})" else ""
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                Checkbox(checked = column.name in form.roles[slot.key].orEmpty(), onCheckedChange = { controller.toggleColumn(slot.key, column.name) }, enabled = !busy,
+                    modifier = Modifier.testTag("slot_${slot.key}_${column.index}").semantics { contentDescription = accessibleLabel })
+                Text(columnLabel, Modifier.padding(top = 12.dp))
+            }
+        }
+        if (matches.size > SLOT_COLUMN_PAGE_SIZE) {
+            Text(stringResource(R.string.slot_column_range, range.first + 1, range.last + 1, matches.size), style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { page = currentPage - 1 }, enabled = !busy && currentPage > 0,
+                    modifier = Modifier.testTag("slot_previous_${slot.key}")) { Text(stringResource(R.string.previous)) }
+                OutlinedButton(onClick = { page = currentPage + 1 }, enabled = !busy && range.last + 1 < matches.size,
+                    modifier = Modifier.testTag("slot_next_${slot.key}")) { Text(stringResource(R.string.next)) }
+            }
         }
     }
 }
