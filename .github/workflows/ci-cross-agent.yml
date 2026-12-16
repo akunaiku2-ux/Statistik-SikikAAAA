@@ -17,7 +17,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.target || 'pr' }}-${{ inputs.commit_sha || 'head' }}
   cancel-in-progress: true
 jobs:
   app-integration:
@@ -130,6 +130,48 @@ jobs:
             cat "$RUNNER_TEMP/core-$check.log"
           done
           exit "$status"
+  core-contract:
+    if: ${{ github.event_name == 'pull_request' || inputs.target == 'core' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TARGET_SHA: ${{ github.event_name == 'pull_request' && '26c3ec0a2d49e807ad3b32da4ef5495b5a228469' || inputs.commit_sha }}
+    steps:
+      - name: Validate immutable target
+        run: |
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'Expected a full lowercase commit SHA' >&2; exit 1; }
+          echo "Catalog contract tests CORE commit $TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Checkout PLATFORM tests
+        uses: actions/checkout@v6
+        with:
+          path: control
+          persist-credentials: false
+      - name: Checkout CORE commit without credentials
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          path: candidate
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: candidate/rust-core
+      - name: Install contract validator
+        run: python3 -m pip install 'jsonschema==4.23.0'
+      - name: Probe and validate actual catalog
+        run: |
+          test -f candidate/rust-core/stat-ffi/Cargo.toml || { echo '::error::stat-ffi absent; catalog was not tested'; exit 1; }
+          mkdir -p candidate/qa
+          cp -R control/qa/engine-probe candidate/qa/engine-probe
+          cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml > "$RUNNER_TEMP/core-catalog.json"
+          if python3 control/qa/contract-tests/check_catalog.py "$RUNNER_TEMP/core-catalog.json" > "$RUNNER_TEMP/catalog-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/catalog-check.log"
+            cat "$RUNNER_TEMP/catalog-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/catalog-check.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/catalog-check.log" CORE-catalog
+            exit 1
+          fi
   publish-app-check:
     if: ${{ always() && !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     needs: [app-integration]

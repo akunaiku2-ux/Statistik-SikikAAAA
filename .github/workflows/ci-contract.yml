@@ -2,10 +2,10 @@ name: Contract schema checks
 on:
   push:
     branches: [main]
-    paths: ['contracts/v1/**', 'qa/contract-tests/**', '.github/workflows/ci-contract.yml']
+    paths: ['contracts/v1/**', 'qa/contract-tests/**', 'qa/engine-probe/**', 'rust-core/**', '.github/workflows/ci-contract.yml']
   pull_request:
     branches: [main]
-    paths: ['contracts/v1/**', 'qa/contract-tests/**', '.github/workflows/ci-contract.yml']
+    paths: ['contracts/v1/**', 'qa/contract-tests/**', 'qa/engine-probe/**', 'rust-core/**', '.github/workflows/ci-contract.yml']
 permissions:
   contents: read
 concurrency:
@@ -21,3 +21,24 @@ jobs:
         run: python3 -m pip install 'jsonschema==4.23.0'
       - name: Test schema definitions and examples
         run: python3 -m unittest discover -s qa/contract-tests -v
+      - name: Detect real engine entry point
+        id: engine
+        run: |
+          if [[ -f rust-core/stat-ffi/Cargo.toml ]]; then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::stat-ffi absent; actual engine catalog was not tested.'
+            echo 'Engine catalog not tested: stat-ffi absent.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.engine.outputs.present == 'true'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.engine.outputs.present == 'true'
+        with:
+          workspaces: rust-core
+      - name: Validate real engine catalog
+        if: steps.engine.outputs.present == 'true'
+        run: |
+          cargo run --quiet --manifest-path qa/engine-probe/Cargo.toml > "$RUNNER_TEMP/core-catalog.json"
+          python3 qa/contract-tests/check_catalog.py "$RUNNER_TEMP/core-catalog.json"
