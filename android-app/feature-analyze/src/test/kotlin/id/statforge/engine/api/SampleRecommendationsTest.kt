@@ -11,4 +11,12 @@ class SampleRecommendationsTest {
         assertTrue(recommendedSampleMethods(null, catalog).isEmpty())
         assertTrue(recommendedSampleMethods(sample, emptyList()).isEmpty())
     }
+    @Test fun methodRequiresAnImplementedStatusAndAProfile() {
+        val available = catalog.first()
+        assertTrue(isMethodSelectable(available))
+        assertFalse(isMethodSelectable(available.copy(status = "planned")))
+        assertFalse(isMethodSelectable(available.copy(profilesSupported = emptyList())))
+        assertTrue(recommendedSampleMethods(sample, listOf(available.copy(profilesSupported = emptyList()))).isEmpty())
+    }
+
 }

@@ -16,6 +16,7 @@ data class ColumnProfile(
     val sparkline: List<Double>,
     val unsupportedSparkline: Boolean = false,
     val sparklineValues: List<String> = sparkline.map { it.toString() },
+    val unsupportedStats: Boolean = false,
 )
 
 fun parseColumnProfile(source: String): ColumnProfile {
@@ -24,7 +25,11 @@ fun parseColumnProfile(source: String): ColumnProfile {
         val value = obj[key] as? JsonPrimitive ?: return null
         return if (value.isString) null else value.longOrNull?.takeIf { it >= 0 }
     }
-    val stats = (obj["stats"] as? JsonObject).orEmpty().mapNotNull { (key, value) ->
+    val rawStats = obj["stats"]
+    val statsObject = rawStats as? JsonObject
+    val unsupportedStats = (rawStats != null && rawStats !is JsonNull && statsObject == null) ||
+        statsObject?.values?.any { it !is JsonPrimitive || it is JsonNull } == true
+    val stats = statsObject.orEmpty().mapNotNull { (key, value) ->
         val primitive = value as? JsonPrimitive
         if (primitive == null || primitive is JsonNull) null else key to primitive.content
     }.toMap()
@@ -41,5 +46,10 @@ fun parseColumnProfile(source: String): ColumnProfile {
     // Dropping individual invalid bins would change their positions and misrepresent the distribution.
     val bins = if (unsupported) emptyList() else parsed.orEmpty().filterNotNull()
     val originalValues = if (unsupported) emptyList() else array.orEmpty().map { (it as JsonPrimitive).content }
-    return ColumnProfile(count("missing_count"), count("n_unique"), stats, bins, unsupported, originalValues)
+    return ColumnProfile(count("missing_count"), count("n_unique"), stats, bins, unsupported, originalValues, unsupportedStats)
 }
+
+/** Avoid overlapping dense bars and unbounded drawing work; exact values remain available as text. */
+const val MAX_PROFILE_CHART_BINS = 500
+fun canDrawProfileDistribution(profile: ColumnProfile): Boolean =
+    !profile.unsupportedSparkline && profile.sparkline.isNotEmpty() && profile.sparkline.size <= MAX_PROFILE_CHART_BINS

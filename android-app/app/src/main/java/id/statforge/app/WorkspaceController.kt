@@ -50,20 +50,24 @@ class WorkspaceController(
     /** Called after Activity recreation so future errors use the current UI language. */
     fun updateLanguage(indonesian: Boolean) { this.indonesian = indonesian }
 
-    fun start() = perform {
-        val gateway = gatewayLoader()
-        if (gateway == null) {
-            mutable.update { it.copy(connection = Connection.Missing) }
-        } else {
-            val opened = gateway.newSession()
-            try {
-                val methods = ContractJson.methods(gateway.listMethods()).methods
-                val samples = ContractJson.samples(gateway.listSampleDatasets())
-                session = opened
-                mutable.update { it.copy(connection = Connection.Ready, methods = methods, samples = samples) }
-            } catch (failure: Throwable) {
-                opened.close()
-                throw failure
+    fun start() {
+        if (closing || mutable.value.busy || mutable.value.connection == Connection.Ready) return
+        mutable.update { it.copy(connection = Connection.Loading) }
+        perform {
+            val gateway = gatewayLoader()
+            if (gateway == null) {
+                mutable.update { it.copy(connection = Connection.Missing) }
+            } else {
+                val opened = gateway.newSession()
+                try {
+                    val methods = ContractJson.methods(gateway.listMethods()).methods
+                    val samples = ContractJson.samples(gateway.listSampleDatasets())
+                    session = opened
+                    mutable.update { it.copy(connection = Connection.Ready, methods = methods, samples = samples) }
+                } catch (failure: Throwable) {
+                    opened.close()
+                    throw failure
+                }
             }
         }
     }
@@ -101,11 +105,7 @@ class WorkspaceController(
 
     /** Engine saves into a private temporary file; bytes are then written to the selected SAF URI. */
     fun exportCsv(resolver: ContentResolver, uri: Uri, cacheDir: File, expectedId: String?, expectedRevision: Long?) {
-        if (closing) return
-        if (mutable.value.busy) {
-            mutable.update { it.copy(error = if (indonesian) "Operasi lain sedang berjalan; pilih ulang ekspor." else "Another operation is running; start the export again.") }
-            return
-        }
+        if (!readyForExport()) return
         perform {
             val dataset = mutable.value.dataset
             if (!datasetSnapshotMatches(dataset, expectedId, expectedRevision)) {
@@ -123,28 +123,48 @@ class WorkspaceController(
     }
 
     /** Export the exact selected table through the engine into a user-chosen document. */
-    fun exportTableDocument(resolver: ContentResolver, uri: Uri, tableJson: String, format: String) = perform {
-        require(format in setOf("latex_booktabs", "csv", "html"))
-        val table = requireNotNull(mutable.value.result?.knownBlocks()?.firstOrNull {
-            (it["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "table" && it.toString() == tableJson
-        })
-        if (hasUnsupportedTableShape(table)) throw InputProblem(if (indonesian) "Tabel tidak lengkap atau belum didukung untuk ekspor." else "This incomplete or unsupported table cannot be exported.")
-        val response = requireNotNull(session).exportTable(tableJson, format)
-        val contents = decodeTableExport(response, format)
-        val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
-        output.use { it.write(contents.toByteArray(Charsets.UTF_8)) }
-        mutable.update { it.copy(notice = if (indonesian) "Tabel diekspor." else "Table exported.") }
+    fun exportTableDocument(resolver: ContentResolver, uri: Uri, tableJson: String, format: String) {
+        if (!readyForExport()) return
+        perform {
+            require(format in setOf("latex_booktabs", "csv", "html"))
+            val table = requireNotNull(mutable.value.result?.knownBlocks()?.firstOrNull {
+                (it["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "table" && it.toString() == tableJson
+            })
+            if (hasUnsupportedTableShape(table)) throw InputProblem(if (indonesian) "Tabel tidak lengkap atau belum didukung untuk ekspor." else "This incomplete or unsupported table cannot be exported.")
+            val response = requireNotNull(session).exportTable(tableJson, format)
+            val contents = decodeTableExport(response, format)
+            val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
+            output.use { it.write(contents.toByteArray(Charsets.UTF_8)) }
+            mutable.update { it.copy(notice = if (indonesian) "Tabel diekspor." else "Table exported.") }
+        }
     }
 
     /** The chart must still belong to the active result when the document picker returns. */
-    fun exportChartSvg(resolver: ContentResolver, uri: Uri, chartJson: String) = perform {
-        val chart = requireNotNull(mutable.value.result?.knownBlocks()?.firstOrNull {
-            (it["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "chart" && it.toString() == chartJson
-        })
-        val svg = chartToSvg(chart) ?: throw InputProblem(if (indonesian) "Grafik tidak dapat diekspor." else "This chart cannot be exported.")
-        val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
-        output.use { it.write(svg.toByteArray(Charsets.UTF_8)) }
-        mutable.update { it.copy(notice = if (indonesian) "Grafik SVG diekspor." else "SVG chart exported.") }
+    fun exportChartSvg(resolver: ContentResolver, uri: Uri, chartJson: String) {
+        if (!readyForExport()) return
+        perform {
+            val chart = requireNotNull(mutable.value.result?.knownBlocks()?.firstOrNull {
+                (it["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "chart" && it.toString() == chartJson
+            })
+            val svg = chartToSvg(chart) ?: throw InputProblem(if (indonesian) "Grafik tidak dapat diekspor." else "This chart cannot be exported.")
+            val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
+            output.use { it.write(svg.toByteArray(Charsets.UTF_8)) }
+            mutable.update { it.copy(notice = if (indonesian) "Grafik SVG diekspor." else "SVG chart exported.") }
+        }
+    }
+
+    /** Picker callbacks must explain why no bytes were written when the result changed. */
+    fun reportStaleOutputExport() {
+        if (!closing) mutable.update { it.copy(error = if (indonesian) "Hasil berubah; pilih ulang ekspor." else "The result changed; start the export again.", errorActions = emptyList()) }
+    }
+
+    private fun readyForExport(): Boolean {
+        if (closing) return false
+        if (mutable.value.busy) {
+            mutable.update { it.copy(error = if (indonesian) "Operasi lain sedang berjalan; pilih ulang ekspor." else "Another operation is running; start the export again.", errorActions = emptyList()) }
+            return false
+        }
+        return true
     }
 
     private fun showDataset(dataset: DatasetInfo, sampleId: String? = null) {
@@ -204,7 +224,7 @@ class WorkspaceController(
     }
 
     fun chooseMethod(method: Method) {
-        if (closing || mutable.value.busy || method.status != "implemented") return
+        if (closing || mutable.value.busy || !isMethodSelectable(method)) return
         val dataset = mutable.value.dataset ?: return
         val profile = method.profilesSupported.firstOrNull { it == "neutral" } ?: method.profilesSupported.firstOrNull() ?: return
         mutable.update { it.copy(form = AnalysisForm(method, dataset, profile), validation = null, optionDrafts = emptyMap(), invalidOptions = emptySet(), seedDraft = "0", seedInvalid = false, workspace = Workspace.Analyze) }
@@ -223,11 +243,7 @@ class WorkspaceController(
     }
 
     fun toggleColumn(slot: String, column: String) {
-        editForm { form ->
-            val assigned = form.roles[slot].orEmpty()
-            val next = if (column in assigned) assigned - column else assigned + column
-            form.copy(roles = form.roles + (slot to next))
-        }
+        editForm { form -> toggleSlotColumn(form, slot, column) }
     }
 
     fun editOption(option: MethodOption, input: String) {

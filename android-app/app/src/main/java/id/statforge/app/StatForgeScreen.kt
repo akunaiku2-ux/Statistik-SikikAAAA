@@ -113,8 +113,14 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                     }
                     when (state.connection) {
                         Connection.Loading -> Text(stringResource(R.string.loading))
-                        Connection.Missing -> Text(stringResource(R.string.engine_missing), Modifier.testTag("engine_missing"))
-                        Connection.Failed -> Text(stringResource(R.string.engine_failed))
+                        Connection.Missing -> Column {
+                            Text(stringResource(R.string.engine_missing), Modifier.testTag("engine_missing"))
+                            OutlinedButton(onClick = controller::start, enabled = !state.busy, modifier = Modifier.testTag("retry_engine")) { Text(stringResource(R.string.retry_engine)) }
+                        }
+                        Connection.Failed -> Column {
+                            Text(stringResource(R.string.engine_failed))
+                            OutlinedButton(onClick = controller::start, enabled = !state.busy, modifier = Modifier.testTag("retry_engine")) { Text(stringResource(R.string.retry_engine)) }
+                        }
                         Connection.Ready -> workspaceStateHolder.SaveableStateProvider(state.workspace.name) {
                             when (state.workspace) {
                                 Workspace.Data -> DataScreen(state, controller, indonesian)
@@ -367,9 +373,16 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                 items(filtered, key = { it.id }) { method ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         Text("${method.tier} / ${method.family}", style = MaterialTheme.typography.labelSmall)
-                        TextButton(onClick = { controller.chooseMethod(method) }, enabled = !state.busy && method.status == "implemented", modifier = Modifier.testTag("method_${method.id}")) {
-                            Text((if (indonesian) method.titleId else method.titleEn) + if (method.status != "implemented") " · ${stringResource(R.string.coming_soon)}" else "")
+                        TextButton(onClick = { controller.chooseMethod(method) }, enabled = !state.busy && isMethodSelectable(method), modifier = Modifier.testTag("method_${method.id}")) {
+                            val availability = when {
+                                method.status != "implemented" -> " · ${stringResource(R.string.coming_soon)}"
+                                method.profilesSupported.isEmpty() -> " · ${stringResource(R.string.method_no_profile)}"
+                                else -> ""
+                            }
+                            Text((if (indonesian) method.titleId else method.titleEn) + availability)
                         }
+                        val description = if (indonesian) method.descriptionId else method.descriptionEn
+                        if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 if (filtered.isEmpty()) item { Text(stringResource(R.string.no_methods)) }
@@ -378,6 +391,8 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
     } else {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (indonesian) form.method.titleId else form.method.titleEn, style = MaterialTheme.typography.titleLarge)
+            val description = if (indonesian) form.method.descriptionId else form.method.descriptionEn
+            if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodyMedium)
             TextButton(onClick = { controller.clearMethod() }, enabled = !state.busy) { Text(stringResource(R.string.change_method)) }
             Text(stringResource(R.string.profile))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -386,17 +401,7 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                 }
             }
             form.method.slots.forEach { slot ->
-                val slotLabel = if (indonesian) slot.labelId else slot.labelEn
-                Text(slotLabel, style = MaterialTheme.typography.titleMedium)
-                dataset.columns.filter { it.measure in slot.accepts.measures && it.dtype in slot.accepts.dtypes }.forEach { column ->
-                    val columnLabel = column.label?.takeIf { it.isNotBlank() } ?: column.name
-                    val accessibleLabel = "$slotLabel: $columnLabel" + if (columnLabel != column.name) " (${column.name})" else ""
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                        Checkbox(checked = column.name in form.roles[slot.key].orEmpty(), onCheckedChange = { controller.toggleColumn(slot.key, column.name) }, enabled = !state.busy,
-                            modifier = Modifier.testTag("slot_${slot.key}_${column.index}").semantics { contentDescription = accessibleLabel })
-                        Text(columnLabel, Modifier.padding(top = 12.dp))
-                    }
-                }
+                SlotColumnPicker(form, slot, state.busy, controller, indonesian)
             }
             val expertLabel = stringResource(R.string.expert_mode)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -438,6 +443,48 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                 Button(onClick = controller::run, enabled = !state.busy && !state.validating && state.validation?.ok == true && state.validation.issues.none { it.severity == "error" }, modifier = Modifier.testTag("run_analysis")) { Text(stringResource(R.string.run)) }
             }
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+/** A bounded page avoids composing every column of a wide dataset at once. */
+@Composable
+private fun SlotColumnPicker(form: AnalysisForm, slot: MethodSlot, busy: Boolean, controller: WorkspaceController, indonesian: Boolean) {
+    val dataset = form.dataset
+    val slotLabel = if (indonesian) slot.labelId else slot.labelEn
+    var search by rememberSaveable(dataset.datasetId, dataset.revision, form.method.id, slot.key) { mutableStateOf("") }
+    var page by rememberSaveable(dataset.datasetId, dataset.revision, form.method.id, slot.key) { mutableIntStateOf(0) }
+    val matches = remember(dataset.columns, slot.accepts, search) { matchingSlotColumns(dataset.columns, slot, search) }
+    val range = slotColumnRange(matches.size, page)
+    val currentPage = range?.first?.div(SLOT_COLUMN_PAGE_SIZE) ?: 0
+    Text(slotLabel, style = MaterialTheme.typography.titleMedium)
+    val selected = form.roles[slot.key].orEmpty()
+    Text(stringResource(R.string.slot_selected_count, selected.size, maxOf(slot.min, if (slot.required) 1 else 0), slot.max), style = MaterialTheme.typography.bodySmall)
+    if (selected.size >= slot.max && slot.max > 0) Text(stringResource(R.string.slot_selection_limit), style = MaterialTheme.typography.bodySmall)
+    OutlinedTextField(value = search, onValueChange = { if (it.length <= 200) { search = it; page = 0 } },
+        label = { Text(stringResource(R.string.search_slot_columns, slotLabel)) }, enabled = !busy, singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("slot_search_${slot.key}"))
+    if (range == null) Text(stringResource(R.string.no_slot_columns), style = MaterialTheme.typography.bodySmall)
+    else {
+        range.forEach { index ->
+            val column = matches[index]
+            val columnLabel = column.label?.takeIf { it.isNotBlank() } ?: column.name
+            val accessibleLabel = "$slotLabel: $columnLabel" + if (columnLabel != column.name) " (${column.name})" else ""
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                Checkbox(checked = column.name in selected, onCheckedChange = { controller.toggleColumn(slot.key, column.name) },
+                    enabled = !busy && (column.name in selected || selected.size < slot.max),
+                    modifier = Modifier.testTag("slot_${slot.key}_${column.index}").semantics { contentDescription = accessibleLabel })
+                Text(columnLabel, Modifier.padding(top = 12.dp))
+            }
+        }
+        if (matches.size > SLOT_COLUMN_PAGE_SIZE) {
+            Text(stringResource(R.string.slot_column_range, range.first + 1, range.last + 1, matches.size), style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { page = currentPage - 1 }, enabled = !busy && currentPage > 0,
+                    modifier = Modifier.testTag("slot_previous_${slot.key}")) { Text(stringResource(R.string.previous)) }
+                OutlinedButton(onClick = { page = currentPage + 1 }, enabled = !busy && range.last + 1 < matches.size,
+                    modifier = Modifier.testTag("slot_next_${slot.key}")) { Text(stringResource(R.string.next)) }
+            }
         }
     }
 }
@@ -558,8 +605,9 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
         tableIndex = null
         tableDigest = null
         val block = index?.let { state.result?.blocks?.getOrNull(it) }
-        if (uri != null && block != null && digest != null && blockDigest(block) == digest) {
-            controller.exportTableDocument(context.contentResolver, uri, block.toString(), format)
+        if (uri != null) {
+            if (block != null && digest != null && blockDigest(block) == digest) controller.exportTableDocument(context.contentResolver, uri, block.toString(), format)
+            else controller.reportStaleOutputExport()
         }
     }
     var chartIndex by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -570,8 +618,9 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
         chartIndex = null
         chartDigest = null
         val block = index?.let { state.result?.blocks?.getOrNull(it) }
-        if (uri != null && block != null && digest != null && blockDigest(block) == digest) {
-            controller.exportChartSvg(context.contentResolver, uri, block.toString())
+        if (uri != null) {
+            if (block != null && digest != null && blockDigest(block) == digest) controller.exportChartSvg(context.contentResolver, uri, block.toString())
+            else controller.reportStaleOutputExport()
         }
     }
     val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
