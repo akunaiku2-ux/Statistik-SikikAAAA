@@ -10,8 +10,11 @@ def extract(text):
     indices = [i for i, line in enumerate(lines) if re.search(r'\berror(?:\[[^\]]+\])?:|^\s*thread .* panicked at', line, re.I)]
     if indices:
         sections = []
-        for index in indices[:4]:
-            sections.append(' '.join(line.strip() for line in lines[index:index + 12] if line.strip()))
+        for index in indices[:12]:
+            sections.append(lines[index].strip())
+            # Include a following location when cargo uses the long diagnostic format.
+            if index + 1 < len(lines) and lines[index + 1].lstrip().startswith('-->'):
+                sections.append(lines[index + 1].strip())
         return ' | '.join(sections)
     return ' '.join(line.strip() for line in lines[-12:] if line.strip()) or 'check failed without output'
 

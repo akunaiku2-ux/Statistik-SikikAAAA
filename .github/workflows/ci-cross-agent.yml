@@ -163,7 +163,7 @@ jobs:
           for check in fmt clippy test; do
             case "$check" in
               fmt) command=(cargo fmt --all -- --check);;
-              clippy) command=(cargo clippy --workspace --all-targets -- -D warnings);;
+              clippy) command=(cargo clippy --workspace --all-targets --message-format=short -- -D warnings);;
               test) command=(cargo test --workspace);;
             esac
             if "${command[@]}" > "$RUNNER_TEMP/core-$check.log" 2>&1; then
