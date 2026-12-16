@@ -6,9 +6,13 @@ import androidx.lifecycle.ViewModel
 class WorkspaceViewModel : ViewModel() {
     private var retainedController: WorkspaceController? = null
 
-    fun controller(indonesian: Boolean): WorkspaceController = retainedController ?: WorkspaceController(indonesian).also {
-        retainedController = it
-        it.start()
+    fun controller(indonesian: Boolean): WorkspaceController {
+        val controller = retainedController ?: WorkspaceController(indonesian).also {
+            retainedController = it
+            it.start()
+        }
+        controller.updateLanguage(indonesian)
+        return controller
     }
 
     override fun onCleared() {

@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
 
 /** ViewModel-owned coordinator; synchronous engine calls are serialized on IO. */
 class WorkspaceController(
-    private val indonesian: Boolean,
+    @Volatile private var indonesian: Boolean,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val gatewayLoader: () -> EngineGateway? = EngineGatewayLoader::load,
 ) {
@@ -39,6 +39,9 @@ class WorkspaceController(
     @Volatile private var closing = false
     private val mutable = MutableStateFlow(WorkspaceState())
     val state: StateFlow<WorkspaceState> = mutable.asStateFlow()
+
+    /** Called after Activity recreation so future errors use the current UI language. */
+    fun updateLanguage(indonesian: Boolean) { this.indonesian = indonesian }
 
     fun start() = perform {
         val gateway = gatewayLoader()

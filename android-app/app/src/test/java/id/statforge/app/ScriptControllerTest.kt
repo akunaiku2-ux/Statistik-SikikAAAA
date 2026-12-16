@@ -81,4 +81,17 @@ class ScriptControllerTest {
         }
     }
 
+    @Test fun updatesLanguageForErrorsAfterRecreation() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val controller = WorkspaceController(indonesian = false, dispatcher = dispatcher) { error("private diagnostic") }
+        try {
+            withContext(dispatcher) { controller.updateLanguage(true); controller.start() }
+            val failed = withTimeout(5000) { controller.state.first { it.error != null && !it.busy } }
+            assertEquals("Operasi tidak dapat diselesaikan. Silakan coba lagi.", failed.error)
+        } finally {
+            withContext(dispatcher) { controller.close() }
+            dispatcher.close()
+        }
+    }
+
 }

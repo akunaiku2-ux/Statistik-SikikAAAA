@@ -27,3 +27,9 @@ Rancangan harus divalidasi dengan pengujian kontras, TalkBack, ukuran font besar
 ## Penerapan awal dan batasnya
 
 Tema sekarang menggunakan `MaterialExpressiveTheme` dan `MotionScheme.expressive()` berdasarkan sumber AndroidX resmi yang dirujuk ADR APP-0001. Skema warna dinamis dan fallback dasar digunakan; kanvas sketsa lokal menampilkan konstruk serta arah panah dan memiliki undo/redo. Ini **bukan** bukti aksesibilitas, ketepatan M3 artefak, split-pane, animasi atau kesesuaian produk: build dan uji perangkat belum berjalan. Rincian M3 Expressive lain, persistensi draft, haptik, grafik, semua ruang kerja dan audit referensi penuh tetap pekerjaan terbuka.
+
+## Status implementasi 2026-12-16
+
+Aplikasi kini memiliki draf lokal sketsa (ADR APP-0002), renderer grafik dan ekspor SVG generik awal, serta daftar teks paginasi untuk nilai grafik. Ini menggantikan pernyataan historis di paragraf sebelumnya bahwa fitur-fitur tersebut belum ada; daftar teks belum diuji dengan TalkBack, dan grafik belum memenuhi seluruh jenis/anotasi, SVG belum diuji melalui SAF perangkat, PNG belum ada. Data Studio memakai jendela baris dan kolom, bukan grid dua dimensi tervirtualisasi penuh. Navigasi masih bottom bar/rail, bukan pill toolbar dan split-pane. Tema fallback hitam saat ini memakai permukaan `#101820`, bukan hitam murni yang direncanakan; token, dynamic color, kontras aktual, motion dan target sentuh masih memerlukan audit implementasi/perangkat.
+
+CI Android berhasil menyelesaikan resolusi artefak dan mencapai lint pada runner jarak jauh setelah compile SDK 37.1 digunakan, dan kemudian tes/lint/assemble standalone lulus pada SHA 4433107; ini bukan bukti pengujian pada perangkat, aksesibilitas atau seluruh penerimaan produk.
