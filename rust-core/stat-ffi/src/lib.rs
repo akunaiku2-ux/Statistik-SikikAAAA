@@ -414,14 +414,9 @@ impl Session {
         })?;
         let dataset_id = self.allocate_dataset_id()?;
         let name = dataset_name_from_path(path);
-        let dataset = Dataset::from_delimited_text(
-            dataset_id,
-            name,
-            &contents,
-            delimiter,
-            has_header,
-        )
-        .map_err(BridgeError::from)?;
+        let dataset =
+            Dataset::from_delimited_text(dataset_id, name, &contents, delimiter, has_header)
+                .map_err(BridgeError::from)?;
         self.register_dataset(dataset)
     }
 
@@ -2474,7 +2469,10 @@ mod tests {
         );
         assert_eq!(saved.get("format").and_then(JsonValue::as_str), Some("tsv"));
         let saved_contents = std::fs::read_to_string(&output_path).unwrap();
-        assert_eq!(saved.get("bytes_written").and_then(JsonValue::as_u64), Some(saved_contents.len() as u64));
+        assert_eq!(
+            saved.get("bytes_written").and_then(JsonValue::as_u64),
+            Some(saved_contents.len() as u64)
+        );
         assert_eq!(saved_contents, "x\ty\r\n1\t2.5\r\n2\t3.5\r\n");
 
         assert_eq!(
@@ -3217,7 +3215,9 @@ mod tests {
     fn unfinished_codecs_mutations_history_and_samples_return_explicit_errors() {
         let session = new_session();
         session.register_dataset(demo_dataset()).unwrap();
-        let error = session.dataset_open("data.csv", "csv", "{}").unwrap_err();
+        let error = session
+            .dataset_open("data.parquet", "parquet", "{}")
+            .unwrap_err();
         assert_eq!(
             parse_json(&error.error_json)
                 .unwrap()

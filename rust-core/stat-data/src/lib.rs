@@ -719,7 +719,10 @@ impl Display for DataError {
                 record,
                 field,
                 reason,
-            } => write!(f, "malformed delimited input at record {record}, field {field}: {reason}"),
+            } => write!(
+                f,
+                "malformed delimited input at record {record}, field {field}: {reason}"
+            ),
             Self::InvalidDelimitedUtf8 { record, field } => {
                 write!(f, "invalid UTF-8 at record {record}, field {field}")
             }
@@ -878,12 +881,11 @@ fn push_delimited_field(
 ) -> Result<(), DataError> {
     row.try_reserve(1)
         .map_err(|_| DataError::AllocationFailed)?;
-    let value = String::from_utf8(std::mem::take(field)).map_err(|_| {
-        DataError::InvalidDelimitedUtf8 {
+    let value =
+        String::from_utf8(std::mem::take(field)).map_err(|_| DataError::InvalidDelimitedUtf8 {
             record,
             field: field_number,
-        }
-    })?;
+        })?;
     row.push(DelimitedField {
         value,
         quoted: *quoted,
@@ -892,11 +894,10 @@ fn push_delimited_field(
     Ok(())
 }
 
-fn infer_delimited_column(
-    name: String,
-    fields: Vec<DelimitedField>,
-) -> Result<Column, DataError> {
-    let quoted_empty = fields.iter().any(|field| field.quoted && field.value.is_empty());
+fn infer_delimited_column(name: String, fields: Vec<DelimitedField>) -> Result<Column, DataError> {
+    let quoted_empty = fields
+        .iter()
+        .any(|field| field.quoted && field.value.is_empty());
     let has_values = fields.iter().any(|field| !is_delimited_missing(field));
     let all_boolean = has_values
         && !quoted_empty
@@ -1002,7 +1003,7 @@ fn has_numeric_leading_zero(value: &str) -> bool {
         .or_else(|| value.strip_prefix('+'))
         .unwrap_or(value);
     let integer_part = unsigned
-        .split(|character| matches!(character, '.' | 'e' | 'E'))
+        .split(['.', 'e', 'E'])
         .next()
         .unwrap_or_default();
     integer_part.len() > 1 && integer_part.starts_with('0')
@@ -1147,8 +1148,8 @@ mod tests {
     #[test]
     fn imports_and_exports_csv_with_quotes_missing_values_and_conservative_inference() {
         let source = "\u{feff}id,score,note,enabled,empty\r\n0012,1.5,\"a, \"\"quoted\"\" value\",true,\"\"\r\n0003,,\"line 1\nline 2\",false,\"\"\r\n";
-        let dataset = Dataset::from_delimited_text("loaded", "Roundtrip", source, ',', true)
-            .unwrap();
+        let dataset =
+            Dataset::from_delimited_text("loaded", "Roundtrip", source, ',', true).unwrap();
         assert_eq!(dataset.row_count(), 2);
         assert_eq!(dataset.columns()[0].name(), "id");
         assert_eq!(
@@ -1179,8 +1180,7 @@ mod tests {
         assert!(serialized.starts_with("id,score,note,enabled,empty\r\n"));
         assert!(serialized.contains("\"a, \"\"quoted\"\" value\""));
         let roundtrip =
-            Dataset::from_delimited_text("reloaded", "Roundtrip", &serialized, ',', true)
-                .unwrap();
+            Dataset::from_delimited_text("reloaded", "Roundtrip", &serialized, ',', true).unwrap();
         assert_eq!(roundtrip.row_count(), dataset.row_count());
         for (actual, expected) in roundtrip.columns().iter().zip(dataset.columns()) {
             assert_eq!(actual.name(), expected.name());
@@ -1190,14 +1190,9 @@ mod tests {
 
     #[test]
     fn imports_headerless_tsv_and_generates_stable_column_names() {
-        let dataset = Dataset::from_delimited_text(
-            "loaded",
-            "Headerless",
-            "1\t2.5\r\n3\t4.0",
-            '\t',
-            false,
-        )
-        .unwrap();
+        let dataset =
+            Dataset::from_delimited_text("loaded", "Headerless", "1\t2.5\r\n3\t4.0", '\t', false)
+                .unwrap();
         assert_eq!(dataset.row_count(), 2);
         assert_eq!(dataset.columns()[0].name(), "column_1");
         assert_eq!(dataset.columns()[1].name(), "column_2");
