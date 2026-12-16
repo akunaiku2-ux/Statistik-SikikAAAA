@@ -1867,7 +1867,15 @@ mod tests {
                 other => panic!("invalid method status: {other:?}"),
             }
             for slot in method.get("slots").and_then(JsonValue::as_array).unwrap() {
-                for key in ["key", "label_id", "label_en", "accepts", "min", "max", "required"] {
+                for key in [
+                    "key",
+                    "label_id",
+                    "label_en",
+                    "accepts",
+                    "min",
+                    "max",
+                    "required",
+                ] {
                     assert!(
                         slot.get(key).is_some(),
                         "slot is missing {key} for method {id}"
@@ -2186,8 +2194,8 @@ mod tests {
                     .error_json,
             )
             .unwrap()
-                .get("code")
-                .and_then(JsonValue::as_str),
+            .get("code")
+            .and_then(JsonValue::as_str),
             Some("E_METHOD_NOT_IMPLEMENTED")
         );
     }
