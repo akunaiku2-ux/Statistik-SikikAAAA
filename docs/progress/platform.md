@@ -22,3 +22,24 @@ Tambah pengujian guard integrasi dan penegakan dari sumber tepercaya; lengkapi a
 - `python3 -m unittest discover -s qa/guard -v` — 4 tes lulus, termasuk integrasi git rename dan kebijakan cabang manusia. `yaml.safe_load` membaca kedua workflow tanpa error; actionlint belum tersedia.
 - Permintaan lisensi dari CORE dijawab di `docs/requests/from-platform/20261216-to-core-license-policy.md`; tidak mengasumsikan izin relisensi. GPL root dan lisensi dependensi pihak ketiga harus ditinjau terpisah sebelum distribusi.
 - Berikutnya: validasi skema terhadap implementasi sebenarnya dan konvensi tipe yang masih ambigu, bangun oracle dan harness, toolchain/build, release, tes lisensi dan guard dari sumber tepercaya. Pekerjaan masih jauh dari DoD.
+
+## 2026-12-16 — oracle, guard, dan verifikasi lanjutan
+
+- Menambahkan generator oracle R berbasis `stats` untuk 36 kasus deterministik OLS, t satu sampel, dan ANOVA satu arah beserta validator dan workflow `ci-oracle.yml`. Belum ada pemanggilan mesin atau referensi profil selain neutral; slot/opsi dan pemetaan hasil masih usulan yang harus diperiksa terhadap katalog.
+- R native tidak tersedia. Sebagai alternatif, memasang `webr@0.6.1` sementara di `/tmp` melalui npm dan menjalankan generator dalam R WebAssembly 4.6.0: 36 fixture dihasilkan. `python3 qa/oracle/test_fixtures.py /tmp/statforge-fixtures` memvalidasi seluruh fixture dan rumus dasar independen OLS, t dan F; 36 request juga lulus skema. R pada GitHub Actions Linux masih perlu dibuktikan.
+- `python3 -m unittest discover -s qa/oracle-harness -v`: 5 tes lulus untuk pembanding numerik awal; ini belum harness Rust dan tidak memanggil mesin. Status kosong dilaporkan `not_run` dan bukan sukses.
+- `python3 -m unittest discover -s qa/guard -v`: 7 tes lulus; tambah pemindai sederhana ukuran berkas dan pola kredensial dengan nilai disamarkan. Ini bukan pemindai secret lengkap. `python3 -m unittest discover -s qa/elf -v`: 2 tes integrasi lulus dengan GCC/readelf; memeriksa ELF dan APK campuran.
+- Ditambahkan job actionlint menggunakan Go; action dan prosedur `go install` diperiksa melalui GitHub API. `actionlint` lokal belum dijalankan: unduh aset rilis terhalang host release-assets. Menunggu hasil CI aktual; jangan menganggap lint telah lulus sampai ada bukti.
+- Setelah push `74c81b4`, GitHub Actions run `49788822659` gagal karena kesalahan sintaks YAML pada baris pemanggilan actionlint. Diperbaiki dengan block scalar dan ketiga workflow dibaca ulang menggunakan PyYAML; hasil CI perbaikan masih perlu diperiksa.
+- GitHub Actions PR #6 pada commit `3fbce0e`: run guard `49788945912` sukses untuk job guard dan actionlint; run oracle `49788945931` sukses untuk pembuatan fixture, tes pembanding, validasi dan upload artefak. Ini tidak membuktikan kesesuaian mesin.
+- Toleransi fixture deterministik dipersempit menjadi absolut `1e-10`, relatif `0` sesuai batas Charter. Generator diulang pada webR dan 36 fixture lulus validator.
+- `scripts/status.sh --github-issues` menghasilkan status dari progres lokal dan issue terbuka; katalog/laporan mesin yang tidak diberikan dilaporkan tidak tersedia. `python3 -m unittest discover -s qa/guard -v`: 9 tes lulus termasuk dua tes status. Issue dibatasi ke 100 terbaru dan diberi label demikian di hasil.
+
+## 2026-12-16 — prasyarat bridge dan rilis
+
+- PR #6 di-merge ke main setelah GitHub Actions pada commit `a7f9c6f`: guard, actionlint dan generator oracle sukses. Ini menyelesaikan unit kerja, bukan seluruh DoD.
+- `python3 scripts/check_bridge_readiness.py` melaporkan `ready: false`: antarmuka engine-api ada, tetapi manifest workspace/FFI, lock UniFFI, wrapper dan konfigurasi Gradle lengkap belum ada pada main yang diperiksa. `python3 -m unittest discover -s qa/bridge -v`: 2 tes lulus, termasuk versi UniFFI ambigu dan TOML tidak valid.
+- Tidak membuat direktori `android-app/engine-bridge` placeholder, karena itu dapat memicu include modul yang tidak bisa dibangun oleh APP. Rencana dan batas pemeriksaan ada di `qa/bridge/README.md` dan `docs/release/README.md`. Rilis dan APK tetap belum ada.
+- Memisahkan job ownership agar mengambil skrip dan peta dari commit base, bukan checkout head PR, dan mengambil ref PR untuk diff. Ini mengurangi risiko PR mengubah aturan evaluasi sendiri, tetapi belum merupakan batas keamanan penuh karena definisi workflow PR masih dapat diubah; ruleset/workflow wajib yang tepercaya tetap diperlukan. Perubahan job harus diuji pada Actions.
+- GitHub Actions `49789628593` pada commit `a599775`: guard, actionlint dan job ownership menggunakan base policy lulus. Job ownership pada PR sesi ini memeriksa branch tanpa prefix agen, sehingga hasil ini belum membuktikan penolakan PR yang melanggar prefix.
+- Runner memberi peringatan deprecation Node 20 untuk checkout v4. Tag `actions/checkout@v6` dan `actions/setup-go@v6` serta runtime Node 24 diverifikasi melalui GitHub API; workflow diperbarui, menunggu hasil CI ulang.
