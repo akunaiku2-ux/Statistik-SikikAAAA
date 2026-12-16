@@ -49,7 +49,9 @@ class WorkflowValidationTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         data = module.yaml.load((root / '.github/workflows/ci-e2e.yml').read_text(), Loader=module.yaml.BaseLoader)
         self.assertIn('schedule', data['on'])
-        self.assertNotIn('pull_request', data['on'])
+        self.assertIn('pull_request', data['on'])
+        self.assertEqual(data['jobs']['native-engine']['if'], "github.event_name != 'pull_request'")
+        self.assertEqual(data['jobs']['compile-test']['if'], "github.event_name == 'pull_request'")
         steps = data['jobs']['native-engine']['steps']
         self.assertTrue(any('engine-bridge' in step.get('run', '') for step in steps))
         self.assertTrue(any('KVM' in step.get('name', '') for step in steps))

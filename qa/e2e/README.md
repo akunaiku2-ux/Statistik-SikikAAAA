@@ -1,6 +1,7 @@
 # Native bridge instrumentation smoke
 
-Pada push main yang relevan, jadwal mingguan, atau dispatch manual,
+Pada PR terkait, job terpisah mengompilasi APK tes tanpa menjalankan emulator
+atau mengklaim tes perangkat. Pada push main yang relevan, jadwal mingguan, atau dispatch manual,
 `ci-e2e.yml` menyalin tes independen ke source set test Android dan menjalankannya
 pada emulator x86_64. Tes memuat `EngineGatewayLoader` nyata, memeriksa katalog,
 memuat sample tertanam, memvalidasi dan menjalankan deskriptif, lalu memeriksa
