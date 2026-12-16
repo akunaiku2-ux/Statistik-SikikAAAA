@@ -476,11 +476,55 @@ impl Matrix {
         self.solve_least_squares_inner(rhs, Some(cancelled))
     }
 
+    /// Solves a least-squares system and returns the per-coefficient factors
+    /// `sqrt(diag((AᵀA)⁻¹))` used to scale residual standard errors.
+    ///
+    /// The factors are computed from the triangular `R` factor, not normal
+    /// equations. They align with the returned coefficient vector.
+    pub fn solve_least_squares_with_standard_error_factors(
+        &self,
+        rhs: &[f64],
+    ) -> Result<(Vec<f64>, Vec<f64>), LinalgError> {
+        self.solve_least_squares_with_standard_error_factors_inner(rhs, None)
+    }
+
+    /// Cancellable version of
+    /// [`solve_least_squares_with_standard_error_factors`].
+    pub fn solve_least_squares_with_standard_error_factors_cancellable(
+        &self,
+        rhs: &[f64],
+        cancelled: &AtomicBool,
+    ) -> Result<(Vec<f64>, Vec<f64>), LinalgError> {
+        self.solve_least_squares_with_standard_error_factors_inner(rhs, Some(cancelled))
+    }
+
     fn solve_least_squares_inner(
         &self,
         rhs: &[f64],
         cancelled: Option<&AtomicBool>,
     ) -> Result<Vec<f64>, LinalgError> {
+        self.validate_rhs(rhs, cancelled)?;
+        let qr = self.qr_decompose_inner(cancelled)?;
+        Self::solve_from_qr(&qr, rhs, cancelled)
+    }
+
+    fn solve_least_squares_with_standard_error_factors_inner(
+        &self,
+        rhs: &[f64],
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<(Vec<f64>, Vec<f64>), LinalgError> {
+        self.validate_rhs(rhs, cancelled)?;
+        let qr = self.qr_decompose_inner(cancelled)?;
+        let coefficients = Self::solve_from_qr(&qr, rhs, cancelled)?;
+        let standard_error_factors = Self::standard_error_factors(&qr.r, cancelled)?;
+        Ok((coefficients, standard_error_factors))
+    }
+
+    fn validate_rhs(
+        &self,
+        rhs: &[f64],
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<(), LinalgError> {
         check_cancellation(cancelled)?;
         if rhs.len() != self.rows {
             return Err(LinalgError::VectorLengthMismatch {
@@ -496,9 +540,16 @@ impl Matrix {
                 return Err(LinalgError::NonFiniteInput { row, col: 0 });
             }
         }
+        Ok(())
+    }
 
-        let qr = self.qr_decompose_inner(cancelled)?;
-        let mut projected = zero_vector(self.cols, cancelled)?;
+    fn solve_from_qr(
+        qr: &QrDecomposition,
+        rhs: &[f64],
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<Vec<f64>, LinalgError> {
+        let columns = qr.r.cols;
+        let mut projected = zero_vector(columns, cancelled)?;
         for (col, projected_value) in projected.iter_mut().enumerate() {
             check_cancellation(cancelled)?;
             let mut value = 0.0;
@@ -506,7 +557,7 @@ impl Matrix {
                 if row & 1023 == 0 {
                     check_cancellation(cancelled)?;
                 }
-                value += qr.q.data[row * self.cols + col] * rhs_value;
+                value += qr.q.data[row * columns + col] * rhs_value;
             }
             if !value.is_finite() {
                 return Err(LinalgError::NonFiniteIntermediate { row: 0, col });
@@ -514,17 +565,17 @@ impl Matrix {
             *projected_value = value;
         }
 
-        let mut solution = zero_vector(self.cols, cancelled)?;
-        for row in (0..self.cols).rev() {
+        let mut solution = zero_vector(columns, cancelled)?;
+        for row in (0..columns).rev() {
             check_cancellation(cancelled)?;
             let mut value = projected[row];
-            for col in row + 1..self.cols {
+            for col in row + 1..columns {
                 if col & 1023 == 0 {
                     check_cancellation(cancelled)?;
                 }
-                value -= qr.r.data[row * self.cols + col] * solution[col];
+                value -= qr.r.data[row * columns + col] * solution[col];
             }
-            let diagonal = qr.r.data[row * self.cols + row];
+            let diagonal = qr.r.data[row * columns + row];
             if !diagonal.is_finite() || diagonal == 0.0 {
                 return Err(LinalgError::RankDeficient {
                     column: row,
@@ -538,6 +589,57 @@ impl Matrix {
         }
         check_cancellation(cancelled)?;
         Ok(solution)
+    }
+
+    fn standard_error_factors(
+        r: &Self,
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<Vec<f64>, LinalgError> {
+        let order = r.rows;
+        let mut inverse_r = Self::zeros_cancellable(order, order, cancelled)?;
+        for column in 0..order {
+            check_cancellation(cancelled)?;
+            for row in (0..order).rev() {
+                check_cancellation(cancelled)?;
+                let mut value = if row == column { 1.0 } else { 0.0 };
+                for upper_col in row + 1..order {
+                    if upper_col & 1023 == 0 {
+                        check_cancellation(cancelled)?;
+                    }
+                    value -= r.data[row * order + upper_col]
+                        * inverse_r.data[upper_col * order + column];
+                }
+                let diagonal = r.data[row * order + row];
+                if !diagonal.is_finite() || diagonal == 0.0 {
+                    return Err(LinalgError::RankDeficient {
+                        column: row,
+                        estimated_rank: row,
+                    });
+                }
+                let inverse_value = value / diagonal;
+                if !inverse_value.is_finite() {
+                    return Err(LinalgError::NonFiniteIntermediate { row, col: column });
+                }
+                inverse_r.data[row * order + column] = inverse_value;
+            }
+        }
+
+        let mut factors = zero_vector(order, cancelled)?;
+        for (row, factor) in factors.iter_mut().enumerate() {
+            check_cancellation(cancelled)?;
+            let mut row_norm = 0.0_f64;
+            for col in 0..order {
+                if col & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
+                row_norm = row_norm.hypot(inverse_r.data[row * order + col]);
+            }
+            if !row_norm.is_finite() {
+                return Err(LinalgError::NonFiniteIntermediate { row, col: 0 });
+            }
+            *factor = row_norm;
+        }
+        Ok(factors)
     }
 
     fn frobenius_norm_cancellable(
@@ -645,6 +747,18 @@ mod tests {
     }
 
     #[test]
+    fn least_squares_standard_error_factors_match_design_covariance() {
+        let design = Matrix::new(4, 2, vec![1.0, 1.0, 1.0, 2.0, 1.0, 3.0, 1.0, 4.0]).unwrap();
+        let (coefficients, factors) = design
+            .solve_least_squares_with_standard_error_factors(&[6.0, 6.5, 7.0, 7.5])
+            .unwrap();
+        assert_close(coefficients[0], 5.5, 1.0e-12);
+        assert_close(coefficients[1], 0.5, 1.0e-12);
+        assert_close(factors[0], 1.5_f64.sqrt(), 1.0e-12);
+        assert_close(factors[1], 0.2_f64.sqrt(), 1.0e-12);
+    }
+
+    #[test]
     fn solves_predictors_with_very_different_units() {
         let design = Matrix::new(
             4,
@@ -707,6 +821,13 @@ mod tests {
         ));
         assert!(matches!(
             design.solve_least_squares_cancellable(&[2.0, 4.0, 6.0], &cancellation),
+            Err(LinalgError::Cancelled)
+        ));
+        assert!(matches!(
+            design.solve_least_squares_with_standard_error_factors_cancellable(
+                &[2.0, 4.0, 6.0],
+                &cancellation,
+            ),
             Err(LinalgError::Cancelled)
         ));
     }
