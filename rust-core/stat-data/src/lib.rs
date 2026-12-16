@@ -2,8 +2,10 @@
 //!
 //! This crate keeps missing system values distinct from user-defined missing
 //! codes and supports bounded, column-selective row windows. RFC 4180-style
-//! CSV and TSV import/export are dependency-free; richer codecs and dataset
-//! mutations are separate layers.
+//! CSV and TSV import/export are dependency-free. `DatasetHistory` applies
+//! typed mutations atomically and provides bounded undo/redo with monotonic
+//! revisions; richer codecs and the remaining transformation operators are
+//! separate follow-on work.
 
 use std::collections::{BTreeMap, HashSet};
 use std::error::Error;
@@ -161,6 +163,110 @@ impl ColumnData {
             Self::DateTime(values) => !matches!(values.get(row), Some(Some(_))),
         }
     }
+
+    fn replace_value(
+        &mut self,
+        column: &str,
+        row: usize,
+        value: &Option<Value>,
+    ) -> Result<Option<Value>, DataError> {
+        let row_count = self.len();
+        if row >= row_count {
+            return Err(DataError::UnknownRow { row, row_count });
+        }
+        match self {
+            Self::F64(values) => {
+                let replacement = match value {
+                    None => None,
+                    Some(Value::F64(number)) if number.is_finite() => Some(*number),
+                    Some(Value::F64(_)) => {
+                        return Err(DataError::NonFiniteNumber {
+                            column: column.to_owned(),
+                            row,
+                        });
+                    }
+                    Some(value) => {
+                        return Err(DataError::ValueTypeMismatch {
+                            column: column.to_owned(),
+                            expected: DataType::F64,
+                            actual: value.data_type(),
+                        });
+                    }
+                };
+                Ok(std::mem::replace(&mut values[row], replacement).map(Value::F64))
+            }
+            Self::I64(values) => {
+                let replacement = match value {
+                    None => None,
+                    Some(Value::I64(number)) => Some(*number),
+                    Some(value) => {
+                        return Err(DataError::ValueTypeMismatch {
+                            column: column.to_owned(),
+                            expected: DataType::I64,
+                            actual: value.data_type(),
+                        });
+                    }
+                };
+                Ok(std::mem::replace(&mut values[row], replacement).map(Value::I64))
+            }
+            Self::Str(values) => {
+                let replacement = match value {
+                    None => None,
+                    Some(Value::Str(text)) => Some(text.clone()),
+                    Some(value) => {
+                        return Err(DataError::ValueTypeMismatch {
+                            column: column.to_owned(),
+                            expected: DataType::Str,
+                            actual: value.data_type(),
+                        });
+                    }
+                };
+                Ok(std::mem::replace(&mut values[row], replacement).map(Value::Str))
+            }
+            Self::Bool(values) => {
+                let replacement = match value {
+                    None => None,
+                    Some(Value::Bool(boolean)) => Some(*boolean),
+                    Some(value) => {
+                        return Err(DataError::ValueTypeMismatch {
+                            column: column.to_owned(),
+                            expected: DataType::Bool,
+                            actual: value.data_type(),
+                        });
+                    }
+                };
+                Ok(std::mem::replace(&mut values[row], replacement).map(Value::Bool))
+            }
+            Self::Date(values) => {
+                let replacement = match value {
+                    None => None,
+                    Some(Value::Date(days)) => Some(*days),
+                    Some(value) => {
+                        return Err(DataError::ValueTypeMismatch {
+                            column: column.to_owned(),
+                            expected: DataType::Date,
+                            actual: value.data_type(),
+                        });
+                    }
+                };
+                Ok(std::mem::replace(&mut values[row], replacement).map(Value::Date))
+            }
+            Self::DateTime(values) => {
+                let replacement = match value {
+                    None => None,
+                    Some(Value::DateTime(milliseconds)) => Some(*milliseconds),
+                    Some(value) => {
+                        return Err(DataError::ValueTypeMismatch {
+                            column: column.to_owned(),
+                            expected: DataType::DateTime,
+                            actual: value.data_type(),
+                        });
+                    }
+                };
+                Ok(std::mem::replace(&mut values[row], replacement).map(Value::DateTime))
+            }
+        }
+    }
 }
 
 /// Column data plus metadata consumed by data views and statistical guards.
@@ -211,8 +317,13 @@ impl Column {
     }
 
     pub fn with_user_missing(mut self, values: Vec<Value>) -> Result<Self, DataError> {
+        self.replace_user_missing(values)?;
+        Ok(self)
+    }
+
+    fn validate_user_missing(&self, values: &[Value]) -> Result<(), DataError> {
         let data_type = self.data.data_type();
-        for value in &values {
+        for value in values {
             if value.data_type() != data_type {
                 return Err(DataError::UserMissingTypeMismatch {
                     column: self.name.clone(),
@@ -227,8 +338,20 @@ impl Column {
                 });
             }
         }
-        self.user_missing = values;
-        Ok(self)
+        Ok(())
+    }
+
+    fn replace_user_missing(&mut self, values: Vec<Value>) -> Result<Vec<Value>, DataError> {
+        self.validate_user_missing(&values)?;
+        Ok(std::mem::replace(&mut self.user_missing, values))
+    }
+
+    fn replace_value(
+        &mut self,
+        row: usize,
+        value: &Option<Value>,
+    ) -> Result<Option<Value>, DataError> {
+        self.data.replace_value(&self.name, row, value)
     }
 
     pub fn name(&self) -> &str {
@@ -268,8 +391,8 @@ impl Column {
     }
 }
 
-/// A dataset held entirely in memory. Revisions start at zero and will be
-/// incremented by later mutation/history operations.
+/// A dataset held entirely in memory. Revisions start at zero; `DatasetHistory`
+/// advances them monotonically for each committed mutation, undo, or redo.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Dataset {
     dataset_id: String,
@@ -277,6 +400,35 @@ pub struct Dataset {
     row_count: usize,
     revision: u64,
     columns: Vec<Column>,
+}
+
+/// Supported atomic operations for the JSON dataset-mutation facade.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DatasetOperation {
+    SetMeasure {
+        column: String,
+        measure: Measure,
+    },
+    SetValueLabels {
+        column: String,
+        labels: BTreeMap<String, String>,
+    },
+    SetUserMissing {
+        column: String,
+        values: Vec<Value>,
+    },
+    EditCell {
+        column: String,
+        row: usize,
+        value: Option<Value>,
+    },
+    RenameColumn {
+        column: String,
+        new_name: String,
+    },
+    DropColumn {
+        column: String,
+    },
 }
 
 impl Dataset {
@@ -341,6 +493,8 @@ impl Dataset {
         &self.columns
     }
 
+    /// Builds dataset metadata without history context. `DatasetHistory::info`
+    /// supplies the current undo/redo availability flags.
     pub fn info(&self) -> DatasetInfo {
         let columns = self
             .columns
@@ -582,6 +736,352 @@ impl Dataset {
     }
 }
 
+#[derive(Debug)]
+enum HistoryPatch {
+    SetMeasure {
+        column: String,
+        measure: Measure,
+    },
+    SetValueLabels {
+        column: String,
+        labels: BTreeMap<String, String>,
+    },
+    SetUserMissing {
+        column: String,
+        values: Vec<Value>,
+    },
+    EditCell {
+        column: String,
+        row: usize,
+        value: Option<Value>,
+    },
+    RenameColumn {
+        column: String,
+        new_name: String,
+    },
+    RestoreColumn {
+        index: usize,
+        column: Column,
+    },
+    DropColumnAt {
+        index: usize,
+    },
+}
+
+impl Dataset {
+    fn next_revision(&self) -> Result<u64, DataError> {
+        self.revision
+            .checked_add(1)
+            .ok_or(DataError::RevisionOverflow)
+    }
+
+    fn named_column_index(&self, name: &str) -> Result<usize, DataError> {
+        self.columns
+            .iter()
+            .position(|column| column.name == name)
+            .ok_or_else(|| DataError::UnknownColumnName(name.to_owned()))
+    }
+
+    fn apply_operation(&mut self, operation: DatasetOperation) -> Result<HistoryPatch, DataError> {
+        match operation {
+            DatasetOperation::SetMeasure { column, measure } => {
+                let index = self.named_column_index(&column)?;
+                let previous = std::mem::replace(&mut self.columns[index].measure, measure);
+                Ok(HistoryPatch::SetMeasure {
+                    column,
+                    measure: previous,
+                })
+            }
+            DatasetOperation::SetValueLabels { column, labels } => {
+                let index = self.named_column_index(&column)?;
+                let previous = std::mem::replace(&mut self.columns[index].value_labels, labels);
+                Ok(HistoryPatch::SetValueLabels {
+                    column,
+                    labels: previous,
+                })
+            }
+            DatasetOperation::SetUserMissing { column, values } => {
+                let index = self.named_column_index(&column)?;
+                let previous = self.columns[index].replace_user_missing(values)?;
+                Ok(HistoryPatch::SetUserMissing {
+                    column,
+                    values: previous,
+                })
+            }
+            DatasetOperation::EditCell { column, row, value } => {
+                let index = self.named_column_index(&column)?;
+                let previous = self.columns[index].replace_value(row, &value)?;
+                Ok(HistoryPatch::EditCell {
+                    column,
+                    row,
+                    value: previous,
+                })
+            }
+            DatasetOperation::RenameColumn { column, new_name } => {
+                if new_name.trim().is_empty() {
+                    return Err(DataError::EmptyColumnName);
+                }
+                let index = self.named_column_index(&column)?;
+                if self
+                    .columns
+                    .iter()
+                    .enumerate()
+                    .any(|(candidate, item)| candidate != index && item.name == new_name)
+                {
+                    return Err(DataError::DuplicateColumnName(new_name));
+                }
+                let inverse_column = new_name.clone();
+                let previous = std::mem::replace(&mut self.columns[index].name, new_name);
+                Ok(HistoryPatch::RenameColumn {
+                    column: inverse_column,
+                    new_name: previous,
+                })
+            }
+            DatasetOperation::DropColumn { column } => {
+                let index = self.named_column_index(&column)?;
+                let removed = self.columns.remove(index);
+                Ok(HistoryPatch::RestoreColumn {
+                    index,
+                    column: removed,
+                })
+            }
+        }
+    }
+
+    fn apply_history_patch(
+        &mut self,
+        patch: HistoryPatch,
+    ) -> Result<HistoryPatch, (HistoryPatch, DataError)> {
+        match patch {
+            HistoryPatch::SetMeasure { column, measure } => {
+                let index = match self.columns.iter().position(|item| item.name == column) {
+                    Some(index) => index,
+                    None => {
+                        let error = DataError::UnknownColumnName(column.clone());
+                        return Err((HistoryPatch::SetMeasure { column, measure }, error));
+                    }
+                };
+                let previous = std::mem::replace(&mut self.columns[index].measure, measure);
+                Ok(HistoryPatch::SetMeasure {
+                    column,
+                    measure: previous,
+                })
+            }
+            HistoryPatch::SetValueLabels { column, labels } => {
+                let index = match self.columns.iter().position(|item| item.name == column) {
+                    Some(index) => index,
+                    None => {
+                        let error = DataError::UnknownColumnName(column.clone());
+                        return Err((HistoryPatch::SetValueLabels { column, labels }, error));
+                    }
+                };
+                let previous = std::mem::replace(&mut self.columns[index].value_labels, labels);
+                Ok(HistoryPatch::SetValueLabels {
+                    column,
+                    labels: previous,
+                })
+            }
+            HistoryPatch::SetUserMissing { column, values } => {
+                let index = match self.columns.iter().position(|item| item.name == column) {
+                    Some(index) => index,
+                    None => {
+                        let error = DataError::UnknownColumnName(column.clone());
+                        return Err((HistoryPatch::SetUserMissing { column, values }, error));
+                    }
+                };
+                if let Err(error) = self.columns[index].validate_user_missing(&values) {
+                    return Err((HistoryPatch::SetUserMissing { column, values }, error));
+                }
+                let previous = std::mem::replace(&mut self.columns[index].user_missing, values);
+                Ok(HistoryPatch::SetUserMissing {
+                    column,
+                    values: previous,
+                })
+            }
+            HistoryPatch::EditCell { column, row, value } => {
+                let index = match self.columns.iter().position(|item| item.name == column) {
+                    Some(index) => index,
+                    None => {
+                        let error = DataError::UnknownColumnName(column.clone());
+                        return Err((HistoryPatch::EditCell { column, row, value }, error));
+                    }
+                };
+                let previous = match self.columns[index].replace_value(row, &value) {
+                    Ok(previous) => previous,
+                    Err(error) => return Err((HistoryPatch::EditCell { column, row, value }, error)),
+                };
+                Ok(HistoryPatch::EditCell {
+                    column,
+                    row,
+                    value: previous,
+                })
+            }
+            HistoryPatch::RenameColumn { column, new_name } => {
+                if new_name.trim().is_empty() {
+                    return Err((
+                        HistoryPatch::RenameColumn { column, new_name },
+                        DataError::EmptyColumnName,
+                    ));
+                }
+                let index = match self.columns.iter().position(|item| item.name == column) {
+                    Some(index) => index,
+                    None => {
+                        let error = DataError::UnknownColumnName(column.clone());
+                        return Err((HistoryPatch::RenameColumn { column, new_name }, error));
+                    }
+                };
+                if self
+                    .columns
+                    .iter()
+                    .enumerate()
+                    .any(|(candidate, item)| candidate != index && item.name == new_name)
+                {
+                    let error = DataError::DuplicateColumnName(new_name.clone());
+                    return Err((HistoryPatch::RenameColumn { column, new_name }, error));
+                }
+                let inverse_column = new_name.clone();
+                let previous = std::mem::replace(&mut self.columns[index].name, new_name);
+                Ok(HistoryPatch::RenameColumn {
+                    column: inverse_column,
+                    new_name: previous,
+                })
+            }
+            HistoryPatch::RestoreColumn { index, column } => {
+                if index > self.columns.len() {
+                    let error = DataError::InvalidColumnPosition {
+                        index,
+                        column_count: self.columns.len(),
+                    };
+                    return Err((HistoryPatch::RestoreColumn { index, column }, error));
+                }
+                if self
+                    .columns
+                    .iter()
+                    .any(|existing| existing.name == column.name)
+                {
+                    let error = DataError::DuplicateColumnName(column.name.clone());
+                    return Err((HistoryPatch::RestoreColumn { index, column }, error));
+                }
+                if self.columns.try_reserve(1).is_err() {
+                    return Err((
+                        HistoryPatch::RestoreColumn { index, column },
+                        DataError::AllocationFailed,
+                    ));
+                }
+                self.columns.insert(index, column);
+                Ok(HistoryPatch::DropColumnAt { index })
+            }
+            HistoryPatch::DropColumnAt { index } => {
+                if index >= self.columns.len() {
+                    let error = DataError::InvalidColumnPosition {
+                        index,
+                        column_count: self.columns.len(),
+                    };
+                    return Err((HistoryPatch::DropColumnAt { index }, error));
+                }
+                let column = self.columns.remove(index);
+                Ok(HistoryPatch::RestoreColumn { index, column })
+            }
+        }
+    }
+}
+
+/// A dataset plus a bounded, reversible history of supported mutation operations.
+/// Every committed apply/undo/redo advances the visible revision monotonically.
+#[derive(Debug)]
+pub struct DatasetHistory {
+    current: Dataset,
+    undo: Vec<HistoryPatch>,
+    redo: Vec<HistoryPatch>,
+}
+
+impl DatasetHistory {
+    const MAX_HISTORY_DEPTH: usize = 32;
+
+    pub fn new(dataset: Dataset) -> Self {
+        Self {
+            current: dataset,
+            undo: Vec::new(),
+            redo: Vec::new(),
+        }
+    }
+
+    pub fn current_dataset(&self) -> &Dataset {
+        &self.current
+    }
+
+    pub fn info(&self) -> DatasetInfo {
+        let mut info = self.current.info();
+        info.can_undo = !self.undo.is_empty();
+        info.can_redo = !self.redo.is_empty();
+        info
+    }
+
+    pub fn apply(&mut self, operation: DatasetOperation) -> Result<DatasetInfo, DataError> {
+        let next_revision = self.current.next_revision()?;
+        if self.undo.len() < Self::MAX_HISTORY_DEPTH {
+            self.undo
+                .try_reserve(1)
+                .map_err(|_| DataError::AllocationFailed)?;
+        }
+        let inverse = self.current.apply_operation(operation)?;
+        self.current.revision = next_revision;
+        if self.undo.len() == Self::MAX_HISTORY_DEPTH {
+            self.undo.remove(0);
+        }
+        self.undo.push(inverse);
+        self.redo.clear();
+        Ok(self.info())
+    }
+
+    pub fn undo(&mut self) -> Result<DatasetInfo, DataError> {
+        if self.undo.is_empty() {
+            return Err(DataError::NoUndoAvailable);
+        }
+        let next_revision = self.current.next_revision()?;
+        self.redo
+            .try_reserve(1)
+            .map_err(|_| DataError::AllocationFailed)?;
+        let patch = self.undo.pop().expect("checked non-empty undo history");
+        match self.current.apply_history_patch(patch) {
+            Ok(reverse) => {
+                self.current.revision = next_revision;
+                self.redo.push(reverse);
+                Ok(self.info())
+            }
+            Err((patch, error)) => {
+                self.undo.push(patch);
+                Err(error)
+            }
+        }
+    }
+
+    pub fn redo(&mut self) -> Result<DatasetInfo, DataError> {
+        if self.redo.is_empty() {
+            return Err(DataError::NoRedoAvailable);
+        }
+        let next_revision = self.current.next_revision()?;
+        self.undo
+            .try_reserve(1)
+            .map_err(|_| DataError::AllocationFailed)?;
+        let patch = self.redo.pop().expect("checked non-empty redo history");
+        match self.current.apply_history_patch(patch) {
+            Ok(reverse) => {
+                self.current.revision = next_revision;
+                if self.undo.len() == Self::MAX_HISTORY_DEPTH {
+                    self.undo.remove(0);
+                }
+                self.undo.push(reverse);
+                Ok(self.info())
+            }
+            Err((patch, error)) => {
+                self.redo.push(patch);
+                Err(error)
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct DatasetInfo {
     pub dataset_id: String,
@@ -651,6 +1151,23 @@ pub enum DataError {
         index: u32,
         column_count: usize,
     },
+    UnknownColumnName(String),
+    UnknownRow {
+        row: usize,
+        row_count: usize,
+    },
+    ValueTypeMismatch {
+        column: String,
+        expected: DataType,
+        actual: DataType,
+    },
+    InvalidColumnPosition {
+        index: usize,
+        column_count: usize,
+    },
+    NoUndoAvailable,
+    NoRedoAvailable,
+    RevisionOverflow,
     DuplicateColumnSelection(u32),
     TooManyColumns,
     OffsetTooLarge,
@@ -705,6 +1222,28 @@ impl Display for DataError {
                 f,
                 "column index {index} is outside the {column_count} available columns"
             ),
+            Self::UnknownColumnName(name) => write!(f, "column was not found: {name}"),
+            Self::UnknownRow { row, row_count } => {
+                write!(f, "row index {row} is outside the {row_count} dataset rows")
+            }
+            Self::ValueTypeMismatch {
+                column,
+                expected,
+                actual,
+            } => write!(
+                f,
+                "value for column {column} is {actual}; expected {expected}"
+            ),
+            Self::InvalidColumnPosition {
+                index,
+                column_count,
+            } => write!(
+                f,
+                "column position {index} is outside the {column_count} available columns"
+            ),
+            Self::NoUndoAvailable => f.write_str("there is no dataset operation to undo"),
+            Self::NoRedoAvailable => f.write_str("there is no dataset operation to redo"),
+            Self::RevisionOverflow => f.write_str("dataset revision counter is exhausted"),
             Self::DuplicateColumnSelection(index) => {
                 write!(f, "column index {index} was selected more than once")
             }
@@ -1046,7 +1585,11 @@ fn append_delimited_field(output: &mut String, field: &str, delimiter: u8) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Column, ColumnData, DataError, Dataset, Measure, Value};
+    use std::collections::BTreeMap;
+
+    use super::{
+        Column, ColumnData, DataError, Dataset, DatasetHistory, DatasetOperation, Measure, Value,
+    };
 
     fn sample_dataset() -> Dataset {
         let score = Column::new(
@@ -1237,5 +1780,144 @@ mod tests {
             Dataset::from_delimited_text("d", "D", "a", ';', true),
             Err(DataError::InvalidDelimitedDelimiter(';'))
         ));
+    }
+
+    #[test]
+    fn mutation_history_applies_atomically_and_advances_revision_on_apply_undo_redo() {
+        let mut history = DatasetHistory::new(sample_dataset());
+        let initial = history.info();
+        assert_eq!(initial.revision, 0);
+        assert!(!initial.can_undo);
+        assert!(!initial.can_redo);
+        assert!(matches!(history.undo(), Err(DataError::NoUndoAvailable)));
+
+        let measured = history
+            .apply(DatasetOperation::SetMeasure {
+                column: "group".to_owned(),
+                measure: Measure::Ordinal,
+            })
+            .unwrap();
+        assert_eq!(measured.revision, 1);
+        assert!(measured.can_undo);
+        assert!(!measured.can_redo);
+        assert_eq!(measured.columns[1].measure, Measure::Ordinal);
+
+        let mut labels = BTreeMap::new();
+        labels.insert("A".to_owned(), "Control".to_owned());
+        let labeled = history
+            .apply(DatasetOperation::SetValueLabels {
+                column: "group".to_owned(),
+                labels: labels.clone(),
+            })
+            .unwrap();
+        assert_eq!(labeled.revision, 2);
+        assert_eq!(labeled.columns[1].value_labels, labels);
+
+        let with_missing = history
+            .apply(DatasetOperation::SetUserMissing {
+                column: "score".to_owned(),
+                values: vec![Value::F64(99.0)],
+            })
+            .unwrap();
+        assert_eq!(with_missing.revision, 3);
+        assert_eq!(with_missing.columns[0].n_missing, 2);
+
+        let edited = history
+            .apply(DatasetOperation::EditCell {
+                column: "score".to_owned(),
+                row: 0,
+                value: Some(Value::F64(5.0)),
+            })
+            .unwrap();
+        assert_eq!(edited.revision, 4);
+        assert_eq!(
+            history.current_dataset().value("score", 0),
+            Some(Value::F64(5.0))
+        );
+
+        let renamed = history
+            .apply(DatasetOperation::RenameColumn {
+                column: "group".to_owned(),
+                new_name: "cohort".to_owned(),
+            })
+            .unwrap();
+        assert_eq!(renamed.revision, 5);
+        assert_eq!(history.current_dataset().columns()[1].name(), "cohort");
+
+        let dropped = history
+            .apply(DatasetOperation::DropColumn {
+                column: "cohort".to_owned(),
+            })
+            .unwrap();
+        assert_eq!(dropped.revision, 6);
+        assert_eq!(dropped.n_cols, 1);
+        assert!(dropped.can_undo);
+
+        let restored = history.undo().unwrap();
+        assert_eq!(restored.revision, 7);
+        assert_eq!(restored.n_cols, 2);
+        assert_eq!(restored.columns[1].name, "cohort");
+        assert!(restored.can_redo);
+
+        let dropped_again = history.redo().unwrap();
+        assert_eq!(dropped_again.revision, 8);
+        assert_eq!(dropped_again.n_cols, 1);
+        assert!(dropped_again.can_undo);
+        assert!(!dropped_again.can_redo);
+
+        let restored_again = history.undo().unwrap();
+        assert_eq!(restored_again.revision, 9);
+        let unrenamed = history.undo().unwrap();
+        assert_eq!(unrenamed.revision, 10);
+        assert_eq!(history.current_dataset().columns()[1].name(), "group");
+        assert_eq!(history.current_dataset().columns()[1].measure(), Measure::Ordinal);
+        assert_eq!(
+            history.current_dataset().columns()[1]
+                .value_labels()
+                .get("A")
+                .map(String::as_str),
+            Some("Control")
+        );
+
+        history
+            .apply(DatasetOperation::SetMeasure {
+                column: "group".to_owned(),
+                measure: Measure::Nominal,
+            })
+            .unwrap();
+        assert!(!history.info().can_redo);
+    }
+
+    #[test]
+    fn failed_mutations_leave_dataset_revision_and_history_unchanged() {
+        let mut history = DatasetHistory::new(sample_dataset());
+        assert!(matches!(
+            history.apply(DatasetOperation::RenameColumn {
+                column: "group".to_owned(),
+                new_name: "score".to_owned(),
+            }),
+            Err(DataError::DuplicateColumnName(_))
+        ));
+        assert!(matches!(
+            history.apply(DatasetOperation::EditCell {
+                column: "score".to_owned(),
+                row: 0,
+                value: Some(Value::Str("wrong type".to_owned())),
+            }),
+            Err(DataError::ValueTypeMismatch { .. })
+        ));
+        assert!(matches!(
+            history.apply(DatasetOperation::EditCell {
+                column: "score".to_owned(),
+                row: 4,
+                value: Some(Value::F64(1.0)),
+            }),
+            Err(DataError::UnknownRow { .. })
+        ));
+        assert_eq!(history.info().revision, 0);
+        assert!(!history.info().can_undo);
+        assert!(!history.info().can_redo);
+        assert_eq!(history.current_dataset().columns()[1].name(), "group");
+        assert!(matches!(history.redo(), Err(DataError::NoRedoAvailable)));
     }
 }

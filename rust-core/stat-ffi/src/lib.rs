@@ -18,7 +18,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 
 use json::{parse_json, JsonError, JsonValue};
-use stat_data::{Column, ColumnData, DataError, Dataset, DatasetInfo, Measure, RowsWindow, Value};
+use stat_data::{
+    Column, ColumnData, DataError, DataType, Dataset, DatasetHistory, DatasetInfo,
+    DatasetOperation, Measure, RowsWindow, Value,
+};
 use stat_engine::{
     method_catalog, method_descriptor, run_method_cancellable as execute_method_cancellable,
     summarize_column, CompatibilityProfile, EngineError, MethodDescriptor, MethodOptionKind,
@@ -166,12 +169,35 @@ impl From<JsonError> for BridgeError {
 
 impl From<DataError> for BridgeError {
     fn from(error: DataError) -> Self {
-        Self::new(
-            "E_INVALID_REQUEST",
-            "Struktur dataset tidak valid.",
-            "The dataset structure is invalid.",
-            &error.to_string(),
-        )
+        let technical = error.to_string();
+        let (code, message_id, message_en) = match &error {
+            DataError::UserMissingTypeMismatch { .. } | DataError::ValueTypeMismatch { .. } => (
+                "E_TYPE_MISMATCH",
+                "Nilai tidak sesuai dengan tipe kolom.",
+                "The value does not match the column type.",
+            ),
+            DataError::NoUndoAvailable => (
+                "E_INVALID_REQUEST",
+                "Tidak ada perubahan dataset untuk dibatalkan.",
+                "There is no dataset change to undo.",
+            ),
+            DataError::NoRedoAvailable => (
+                "E_INVALID_REQUEST",
+                "Tidak ada perubahan dataset untuk diulangi.",
+                "There is no dataset change to redo.",
+            ),
+            DataError::AllocationFailed | DataError::RevisionOverflow => (
+                "E_INTERNAL",
+                "Operasi dataset tidak dapat diselesaikan.",
+                "The dataset operation could not be completed.",
+            ),
+            _ => (
+                "E_INVALID_REQUEST",
+                "Struktur atau operasi dataset tidak valid.",
+                "The dataset structure or operation is invalid.",
+            ),
+        };
+        Self::new(code, message_id, message_en, &technical)
     }
 }
 
@@ -337,13 +363,13 @@ pub fn ffi_new_session() -> Result<Arc<Session>, UniFfiBridgeError> {
 
 #[derive(Debug, Default)]
 struct SessionState {
-    datasets: HashMap<String, Dataset>,
+    datasets: HashMap<String, DatasetHistory>,
     next_dataset_sequence: u64,
 }
 
 /// Per-caller dataset state. The walking skeleton supports in-memory
-/// registration, UTF-8 CSV/TSV import/export, and read/analysis operations;
-/// richer codecs and mutation/history remain follow-on work.
+/// registration, UTF-8 CSV/TSV import/export, read/analysis operations, and
+/// atomic metadata/cell/column mutations with a bounded reversible history.
 #[derive(Debug, Default, uniffi::Object)]
 pub struct Session {
     state: Mutex<SessionState>,
@@ -356,20 +382,20 @@ impl Session {
 
     /// Registers an already validated in-memory dataset and returns DatasetInfo.
     pub fn register_dataset(&self, dataset: Dataset) -> Result<String, BridgeError> {
-        let info = dataset.info();
+        let dataset_id = dataset.dataset_id().to_owned();
         let mut state = lock_unpoisoned(&self.state);
-        if state.datasets.contains_key(dataset.dataset_id()) {
+        if state.datasets.contains_key(&dataset_id) {
             return Err(BridgeError::new(
                 "E_INVALID_REQUEST",
                 "ID dataset sudah digunakan pada sesi ini.",
                 "This dataset ID is already in use in this session.",
-                dataset.dataset_id(),
+                &dataset_id,
             ));
         }
-        state
-            .datasets
-            .insert(dataset.dataset_id().to_owned(), dataset);
-        Ok(dataset_info_value(&info).to_json())
+        let history = DatasetHistory::new(dataset);
+        let info_json = dataset_info_value(&history.info()).to_json();
+        state.datasets.insert(dataset_id, history);
+        Ok(info_json)
     }
 
     /// Opens UTF-8 CSV/TSV files. `options_json` currently accepts an optional
@@ -512,35 +538,36 @@ impl Session {
     pub fn dataset_apply(
         &self,
         dataset_id: &str,
-        _operation_json: &str,
+        operation_json: &str,
     ) -> Result<String, BridgeError> {
-        let _dataset = self.dataset(dataset_id)?;
-        Err(BridgeError::new(
-            "E_METHOD_NOT_IMPLEMENTED",
-            "Operasi manipulasi dataset belum tersedia.",
-            "Dataset mutation operations are not implemented yet.",
-            "",
-        ))
+        let mut state = lock_unpoisoned(&self.state);
+        let history = state
+            .datasets
+            .get_mut(dataset_id)
+            .ok_or_else(|| dataset_not_found_error(dataset_id))?;
+        let operation = parse_dataset_operation(operation_json, history.current_dataset())?;
+        let info = history.apply(operation).map_err(BridgeError::from)?;
+        Ok(dataset_info_value(&info).to_json())
     }
 
     pub fn dataset_undo(&self, dataset_id: &str) -> Result<String, BridgeError> {
-        let _dataset = self.dataset(dataset_id)?;
-        Err(BridgeError::new(
-            "E_METHOD_NOT_IMPLEMENTED",
-            "Riwayat dataset belum tersedia pada build saat ini.",
-            "Dataset history is not implemented in the current build.",
-            "undo",
-        ))
+        let mut state = lock_unpoisoned(&self.state);
+        let history = state
+            .datasets
+            .get_mut(dataset_id)
+            .ok_or_else(|| dataset_not_found_error(dataset_id))?;
+        let info = history.undo().map_err(BridgeError::from)?;
+        Ok(dataset_info_value(&info).to_json())
     }
 
     pub fn dataset_redo(&self, dataset_id: &str) -> Result<String, BridgeError> {
-        let _dataset = self.dataset(dataset_id)?;
-        Err(BridgeError::new(
-            "E_METHOD_NOT_IMPLEMENTED",
-            "Riwayat dataset belum tersedia pada build saat ini.",
-            "Dataset history is not implemented in the current build.",
-            "redo",
-        ))
+        let mut state = lock_unpoisoned(&self.state);
+        let history = state
+            .datasets
+            .get_mut(dataset_id)
+            .ok_or_else(|| dataset_not_found_error(dataset_id))?;
+        let info = history.redo().map_err(BridgeError::from)?;
+        Ok(dataset_info_value(&info).to_json())
     }
 
     pub fn dataset_save(
@@ -839,15 +866,8 @@ impl Session {
         lock_unpoisoned(&self.state)
             .datasets
             .get(dataset_id)
-            .cloned()
-            .ok_or_else(|| {
-                BridgeError::new(
-                    "E_DATASET_NOT_FOUND",
-                    "Dataset tidak ditemukan pada sesi ini.",
-                    "The dataset was not found in this session.",
-                    dataset_id,
-                )
-            })
+            .map(|history| history.current_dataset().clone())
+            .ok_or_else(|| dataset_not_found_error(dataset_id))
     }
 
     fn allocate_dataset_id(&self) -> Result<String, BridgeError> {
@@ -2119,6 +2139,15 @@ fn latex_escape(value: &str) -> String {
     escaped
 }
 
+fn dataset_not_found_error(dataset_id: &str) -> BridgeError {
+    BridgeError::new(
+        "E_DATASET_NOT_FOUND",
+        "Dataset tidak ditemukan pada sesi ini.",
+        "The dataset was not found in this session.",
+        dataset_id,
+    )
+}
+
 fn data_error(error: DataError) -> BridgeError {
     BridgeError::from(error)
 }
@@ -2184,6 +2213,193 @@ fn parse_dataset_open_options(options_json: &str) -> Result<bool, BridgeError> {
         }
     }
     Ok(has_header)
+}
+
+fn parse_dataset_operation(
+    input: &str,
+    dataset: &Dataset,
+) -> Result<DatasetOperation, BridgeError> {
+    let value = parse_json(input)?;
+    let fields = value.as_object().ok_or_else(|| {
+        invalid_dataset_operation_error("the operation must be a JSON object")
+    })?;
+    let operation = required_operation_string(fields, "op")?;
+    match operation {
+        "set_measure" => {
+            validate_operation_fields(fields, &["op", "column", "measure"])?;
+            let column = required_operation_string(fields, "column")?.to_owned();
+            let measure = match required_operation_string(fields, "measure")? {
+                "nominal" => Measure::Nominal,
+                "ordinal" => Measure::Ordinal,
+                "scale" => Measure::Scale,
+                other => {
+                    return Err(invalid_dataset_operation_error(&format!(
+                        "unknown measure: {other}"
+                    )));
+                }
+            };
+            Ok(DatasetOperation::SetMeasure { column, measure })
+        }
+        "set_value_labels" => {
+            validate_operation_fields(fields, &["op", "column", "labels"])?;
+            let column = required_operation_string(fields, "column")?.to_owned();
+            let label_fields = fields
+                .get("labels")
+                .and_then(JsonValue::as_object)
+                .ok_or_else(|| {
+                    invalid_dataset_operation_error("labels must be an object of string values")
+                })?;
+            let mut labels = BTreeMap::new();
+            for (key, value) in label_fields {
+                let label = value.as_str().ok_or_else(|| {
+                    invalid_dataset_operation_error("every value label must be a string")
+                })?;
+                labels.insert(key.clone(), label.to_owned());
+            }
+            Ok(DatasetOperation::SetValueLabels { column, labels })
+        }
+        "set_user_missing" => {
+            validate_operation_fields(fields, &["op", "column", "values"])?;
+            let column = required_operation_string(fields, "column")?.to_owned();
+            let data_type = dataset_column_type(dataset, &column)?;
+            let raw_values = fields
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .ok_or_else(|| {
+                    invalid_dataset_operation_error("values must be an array of typed values")
+                })?;
+            let mut values = Vec::new();
+            values
+                .try_reserve_exact(raw_values.len())
+                .map_err(|_| allocation_error())?;
+            for value in raw_values {
+                match parse_typed_operation_value(value, data_type, false)? {
+                    Some(value) => values.push(value),
+                    None => {
+                        return Err(invalid_dataset_operation_error(
+                            "user-missing codes cannot be null",
+                        ));
+                    }
+                }
+            }
+            Ok(DatasetOperation::SetUserMissing { column, values })
+        }
+        "edit_cell" => {
+            validate_operation_fields(fields, &["op", "column", "row", "value"])?;
+            let column = required_operation_string(fields, "column")?.to_owned();
+            let data_type = dataset_column_type(dataset, &column)?;
+            let row = fields
+                .get("row")
+                .and_then(JsonValue::as_u64)
+                .and_then(|row| usize::try_from(row).ok())
+                .ok_or_else(|| invalid_dataset_operation_error("row must be a usize index"))?;
+            let raw_value = fields.get("value").ok_or_else(|| {
+                invalid_dataset_operation_error("value is a required field; use null for missing")
+            })?;
+            let value = parse_typed_operation_value(raw_value, data_type, true)?;
+            Ok(DatasetOperation::EditCell {
+                column,
+                row,
+                value,
+            })
+        }
+        "rename" => {
+            validate_operation_fields(fields, &["op", "column", "new_name"])?;
+            Ok(DatasetOperation::RenameColumn {
+                column: required_operation_string(fields, "column")?.to_owned(),
+                new_name: required_operation_string(fields, "new_name")?.to_owned(),
+            })
+        }
+        "drop_column" => {
+            validate_operation_fields(fields, &["op", "column"])?;
+            Ok(DatasetOperation::DropColumn {
+                column: required_operation_string(fields, "column")?.to_owned(),
+            })
+        }
+        "compute" | "recode" | "filter" | "split" | "weight" | "sort" | "make_dummies" => {
+            Err(unsupported_dataset_operation(operation))
+        }
+        other => Err(invalid_dataset_operation_error(&format!(
+            "unknown dataset operation: {other}"
+        ))),
+    }
+}
+
+fn required_operation_string<'a>(
+    fields: &'a BTreeMap<String, JsonValue>,
+    key: &str,
+) -> Result<&'a str, BridgeError> {
+    fields
+        .get(key)
+        .and_then(JsonValue::as_str)
+        .ok_or_else(|| invalid_dataset_operation_error(&format!("{key} must be a string")))
+}
+
+fn validate_operation_fields(
+    fields: &BTreeMap<String, JsonValue>,
+    allowed: &[&str],
+) -> Result<(), BridgeError> {
+    if let Some(key) = fields.keys().find(|key| !allowed.contains(&key.as_str())) {
+        return Err(invalid_dataset_operation_error(&format!(
+            "unknown operation field: {key}"
+        )));
+    }
+    Ok(())
+}
+
+fn dataset_column_type(dataset: &Dataset, column: &str) -> Result<DataType, BridgeError> {
+    dataset
+        .column(column)
+        .map(|column| column.data_type())
+        .ok_or_else(|| BridgeError::from(DataError::UnknownColumnName(column.to_owned())))
+}
+
+fn parse_typed_operation_value(
+    value: &JsonValue,
+    data_type: DataType,
+    allow_system_missing: bool,
+) -> Result<Option<Value>, BridgeError> {
+    if matches!(value, JsonValue::Null) && allow_system_missing {
+        return Ok(None);
+    }
+    let parsed = match (data_type, value) {
+        (DataType::F64, JsonValue::Number(_)) => value.as_f64().map(Value::F64),
+        (DataType::I64, JsonValue::Number(_)) => value.as_i64().map(Value::I64),
+        (DataType::Str, JsonValue::String(text)) => Some(Value::Str(text.clone())),
+        (DataType::Bool, JsonValue::Boolean(boolean)) => Some(Value::Bool(*boolean)),
+        (DataType::Date, JsonValue::Number(_)) => value
+            .as_i64()
+            .and_then(|days| i32::try_from(days).ok())
+            .map(Value::Date),
+        (DataType::DateTime, JsonValue::Number(_)) => value.as_i64().map(Value::DateTime),
+        _ => None,
+    };
+    parsed.map(Some).ok_or_else(|| {
+        BridgeError::new(
+            "E_TYPE_MISMATCH",
+            "Nilai tidak sesuai dengan tipe kolom.",
+            "The value does not match the column type.",
+            &format!("expected {data_type}"),
+        )
+    })
+}
+
+fn invalid_dataset_operation_error(technical: &str) -> BridgeError {
+    BridgeError::new(
+        "E_INVALID_REQUEST",
+        "Operasi dataset tidak valid.",
+        "The dataset operation is invalid.",
+        technical,
+    )
+}
+
+fn unsupported_dataset_operation(operation: &str) -> BridgeError {
+    BridgeError::new(
+        "E_METHOD_NOT_IMPLEMENTED",
+        "Operasi dataset ini belum tersedia.",
+        "This dataset operation is not implemented yet.",
+        operation,
+    )
 }
 
 fn file_io_error(path: &str, operation: &str, error: &std::io::Error) -> BridgeError {
@@ -2539,10 +2755,64 @@ mod tests {
             .and_then(JsonValue::as_u64),
             Some(2)
         );
+        let edited = parse_json(
+            &session
+                .ffi_dataset_apply(
+                    "d1".to_owned(),
+                    r#"{"op":"edit_cell","column":"x","row":0,"value":1.5}"#.to_owned(),
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(edited.get("revision").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(edited.get("can_undo").and_then(JsonValue::as_bool), Some(true));
+        let updated_rows = parse_json(
+            &session
+                .ffi_dataset_rows("d1".to_owned(), 0, 1, vec![0])
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(updated_rows.get("revision").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(
+            updated_rows
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .as_f64(),
+            Some(1.5)
+        );
+        let undone = parse_json(&session.ffi_dataset_undo("d1".to_owned()).unwrap()).unwrap();
+        assert_eq!(undone.get("revision").and_then(JsonValue::as_u64), Some(2));
+        assert_eq!(undone.get("can_redo").and_then(JsonValue::as_bool), Some(true));
+        let redone = parse_json(&session.ffi_dataset_redo("d1".to_owned()).unwrap()).unwrap();
+        assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(redone.get("can_undo").and_then(JsonValue::as_bool), Some(true));
+        let unsupported_operation = session
+            .ffi_dataset_apply(
+                "d1".to_owned(),
+                r#"{"op":"filter","condition":"x > 1"}"#.to_owned(),
+            )
+            .unwrap_err();
+        assert_eq!(ffi_error_code(&unsupported_operation), "E_METHOD_NOT_IMPLEMENTED");
+        let no_redo_after_new_change = parse_json(
+            &session
+                .ffi_dataset_apply(
+                    "d1".to_owned(),
+                    r#"{"op":"set_measure","column":"group","measure":"ordinal"}"#.to_owned(),
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            no_redo_after_new_change
+                .get("can_redo")
+                .and_then(JsonValue::as_bool),
+            Some(false)
+        );
         for error in [
-            session.ffi_dataset_apply("d1".to_owned(), "{}".to_owned()),
-            session.ffi_dataset_undo("d1".to_owned()),
-            session.ffi_dataset_redo("d1".to_owned()),
             session.ffi_dataset_save(
                 "d1".to_owned(),
                 "out.parquet".to_owned(),
@@ -2725,6 +2995,153 @@ mod tests {
         assert_eq!(
             profile.get("missing_count").and_then(JsonValue::as_u64),
             Some(1)
+        );
+    }
+
+    #[test]
+    fn dataset_mutation_json_is_typed_atomic_and_reversible() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+
+        let measure = parse_json(
+            &session
+                .dataset_apply(
+                    "d1",
+                    r#"{"op":"set_measure","column":"group","measure":"ordinal"}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(measure.get("revision").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(measure.get("can_undo").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            measure
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[2]
+                .get("measure")
+                .and_then(JsonValue::as_str),
+            Some("ordinal")
+        );
+
+        let labels = parse_json(
+            &session
+                .dataset_apply(
+                    "d1",
+                    r#"{"op":"set_value_labels","column":"group","labels":{"A":"Control","B":"Treatment"}}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(labels.get("revision").and_then(JsonValue::as_u64), Some(2));
+
+        let user_missing = parse_json(
+            &session
+                .dataset_apply(
+                    "d1",
+                    r#"{"op":"set_user_missing","column":"x","values":[4.0]}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(user_missing.get("revision").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(
+            user_missing
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .get("n_missing")
+                .and_then(JsonValue::as_u64),
+            Some(1)
+        );
+
+        let edited = parse_json(
+            &session
+                .dataset_apply(
+                    "d1",
+                    r#"{"op":"edit_cell","column":"x","row":0,"value":5.0}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(edited.get("revision").and_then(JsonValue::as_u64), Some(4));
+
+        let renamed = parse_json(
+            &session
+                .dataset_apply(
+                    "d1",
+                    r#"{"op":"rename","column":"group","new_name":"cohort"}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(renamed.get("revision").and_then(JsonValue::as_u64), Some(5));
+        let dropped = parse_json(
+            &session
+                .dataset_apply("d1", r#"{"op":"drop_column","column":"cohort"}"#)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(dropped.get("revision").and_then(JsonValue::as_u64), Some(6));
+        assert_eq!(dropped.get("n_cols").and_then(JsonValue::as_u64), Some(2));
+
+        let restored = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
+        assert_eq!(restored.get("revision").and_then(JsonValue::as_u64), Some(7));
+        assert_eq!(restored.get("can_redo").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            restored
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[2]
+                .get("name")
+                .and_then(JsonValue::as_str),
+            Some("cohort")
+        );
+        let unrenamed = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
+        assert_eq!(unrenamed.get("revision").and_then(JsonValue::as_u64), Some(8));
+        assert_eq!(
+            unrenamed
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[2]
+                .get("name")
+                .and_then(JsonValue::as_str),
+            Some("group")
+        );
+
+        let wrong_type = session
+            .dataset_apply(
+                "d1",
+                r#"{"op":"set_user_missing","column":"x","values":["four"]}"#,
+            )
+            .unwrap_err();
+        assert_eq!(
+            parse_json(&wrong_type.error_json)
+                .unwrap()
+                .get("code")
+                .and_then(JsonValue::as_str),
+            Some("E_TYPE_MISMATCH")
+        );
+        let unknown_field = session
+            .dataset_apply(
+                "d1",
+                r#"{"op":"set_measure","column":"group","measure":"scale","silently_ignore":true}"#,
+            )
+            .unwrap_err();
+        assert_eq!(
+            parse_json(&unknown_field.error_json)
+                .unwrap()
+                .get("code")
+                .and_then(JsonValue::as_str),
+            Some("E_INVALID_REQUEST")
+        );
+        assert_eq!(
+            parse_json(&session.dataset_rows("d1", 0, 1, &[0]).unwrap())
+                .unwrap()
+                .get("revision")
+                .and_then(JsonValue::as_u64),
+            Some(8),
+            "failed operations must not advance the revision"
         );
     }
 
@@ -3212,7 +3629,7 @@ mod tests {
     }
 
     #[test]
-    fn unfinished_codecs_mutations_history_and_samples_return_explicit_errors() {
+    fn unfinished_codecs_transformations_and_samples_return_explicit_errors() {
         let session = new_session();
         session.register_dataset(demo_dataset()).unwrap();
         let error = session
@@ -3225,19 +3642,33 @@ mod tests {
                 .and_then(JsonValue::as_str),
             Some("E_METHOD_NOT_IMPLEMENTED")
         );
-        for error in [
-            session.dataset_apply("d1", "{}"),
-            session.dataset_undo("d1"),
-            session.dataset_redo("d1"),
-        ] {
+        let invalid_operation = session.dataset_apply("d1", "{}").unwrap_err();
+        assert_eq!(
+            parse_json(&invalid_operation.error_json)
+                .unwrap()
+                .get("code")
+                .and_then(JsonValue::as_str),
+            Some("E_INVALID_REQUEST")
+        );
+        for error in [session.dataset_undo("d1"), session.dataset_redo("d1")] {
             assert_eq!(
                 parse_json(&error.unwrap_err().error_json)
                     .unwrap()
                     .get("code")
                     .and_then(JsonValue::as_str),
-                Some("E_METHOD_NOT_IMPLEMENTED")
+                Some("E_INVALID_REQUEST")
             );
         }
+        let unsupported = session
+            .dataset_apply("d1", r#"{"op":"filter","condition":"x > 1"}"#)
+            .unwrap_err();
+        assert_eq!(
+            parse_json(&unsupported.error_json)
+                .unwrap()
+                .get("code")
+                .and_then(JsonValue::as_str),
+            Some("E_METHOD_NOT_IMPLEMENTED")
+        );
         assert_eq!(
             parse_json(
                 &session
