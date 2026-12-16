@@ -56,4 +56,13 @@ class ChartDataTest {
         assertTrue(invalidHiddenByMissingX.hasInvalidCoordinates)
     }
 
+    @Test fun mismatchedCoordinateArraysAreExplicitlyFlagged() {
+        val data = parseChart(Json.parseToJsonElement("""{"series":[{"kind":"line","x":[1,2],"y":[3,4,5]}]}""").jsonObject)
+        assertTrue(data.hasInvalidCoordinates)
+        val band = parseChart(Json.parseToJsonElement("""{"series":[{"kind":"band","x":[1,2],"lo":[0,1],"hi":[1]}]}""").jsonObject)
+        assertTrue(band.hasInvalidCoordinates)
+        val optionalEmpty = parseChart(Json.parseToJsonElement("""{"series":[{"kind":"line","x":[1,2],"y":[3,4],"lo":[],"hi":[]}]}""").jsonObject)
+        assertFalse(optionalEmpty.hasInvalidCoordinates)
+    }
+
 }

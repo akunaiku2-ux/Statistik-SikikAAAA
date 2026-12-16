@@ -38,6 +38,11 @@ internal fun parseChart(block: JsonObject): ChartData {
         val ys = item["y"] as? JsonArray
         val low = item["lo"] as? JsonArray
         val high = item["hi"] as? JsonArray
+        val kind = (item["kind"] as? JsonPrimitive)?.content.orEmpty()
+        // Empty optional arrays are common, but nonempty arrays must correspond to x.
+        if (listOfNotNull(ys, low, high).any { it.isNotEmpty() && it.size != xs.size }) invalidCoordinates = true
+        if (kind == "band" && (low?.size != xs.size || high?.size != xs.size)) invalidCoordinates = true
+        if (kind in setOf("line", "step", "bars", "points") && ys?.size != xs.size) invalidCoordinates = true
         val points = xs.mapIndexed { index, value ->
             val x = number(value)
             val y = number(ys?.getOrNull(index))
@@ -45,7 +50,7 @@ internal fun parseChart(block: JsonObject): ChartData {
             val hi = number(high?.getOrNull(index))
             x?.let { ChartPoint(it, y, lo, hi) }
         }
-        ChartSeries((item["name"] as? JsonPrimitive)?.content.orEmpty(), (item["kind"] as? JsonPrimitive)?.content.orEmpty(), points)
+        ChartSeries((item["name"] as? JsonPrimitive)?.content.orEmpty(), kind, points)
     }
     // Compute extents in one pass rather than creating several large temporary point lists.
     var minX = Double.POSITIVE_INFINITY; var maxX = Double.NEGATIVE_INFINITY
