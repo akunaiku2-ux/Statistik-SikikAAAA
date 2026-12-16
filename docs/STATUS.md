@@ -24,10 +24,10 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 [Progres lengkap](progress/platform.md)
 
-- Setelah push `74c81b4`, GitHub Actions run `49788822659` gagal karena kesalahan sintaks YAML pada baris pemanggilan actionlint. Diperbaiki dengan block scalar dan ketiga workflow dibaca ulang menggunakan PyYAML; hasil CI perbaikan masih perlu diperiksa.
-- GitHub Actions PR #6 pada commit `3fbce0e`: run guard `49788945912` sukses untuk job guard dan actionlint; run oracle `49788945931` sukses untuk pembuatan fixture, tes pembanding, validasi dan upload artefak. Ini tidak membuktikan kesesuaian mesin.
-- Toleransi fixture deterministik dipersempit menjadi absolut `1e-10`, relatif `0` sesuai batas Charter. Generator diulang pada webR dan 36 fixture lulus validator.
-- `scripts/status.sh --github-issues` menghasilkan status dari progres lokal dan issue terbuka; katalog/laporan mesin yang tidak diberikan dilaporkan tidak tersedia. `python3 -m unittest discover -s qa/guard -v`: 9 tes lulus termasuk dua tes status. Issue dibatasi ke 100 terbaru dan diberi label demikian di hasil.
+- Tidak membuat direktori `android-app/engine-bridge` placeholder, karena itu dapat memicu include modul yang tidak bisa dibangun oleh APP. Rencana dan batas pemeriksaan ada di `qa/bridge/README.md` dan `docs/release/README.md`. Rilis dan APK tetap belum ada.
+- Memisahkan job ownership agar mengambil skrip dan peta dari commit base, bukan checkout head PR, dan mengambil ref PR untuk diff. Ini mengurangi risiko PR mengubah aturan evaluasi sendiri, tetapi belum merupakan batas keamanan penuh karena definisi workflow PR masih dapat diubah; ruleset/workflow wajib yang tepercaya tetap diperlukan. Perubahan job harus diuji pada Actions.
+- GitHub Actions `49789628593` pada commit `a599775`: guard, actionlint dan job ownership menggunakan base policy lulus. Job ownership pada PR sesi ini memeriksa branch tanpa prefix agen, sehingga hasil ini belum membuktikan penolakan PR yang melanggar prefix.
+- Runner memberi peringatan deprecation Node 20 untuk checkout v4. Tag `actions/checkout@v6` dan `actions/setup-go@v6` serta runtime Node 24 diverifikasi melalui GitHub API; workflow diperbarui, menunggu hasil CI ulang.
 
 ## Katalog
 
