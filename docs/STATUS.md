@@ -24,10 +24,10 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 [Progres lengkap](progress/platform.md)
 
-- Guard ditambah validasi YAML dan invarian anti-run-ganda; `PYTHONPATH=/tmp/statforge-yaml python3 scripts/validate_workflows.py` membaca 7 workflow, dan dua tes validasi lulus lokal. Tes alur release memakai tool palsu: `python3 -m unittest discover -s qa/release -v` menghasilkan 5 tes lulus, bukan uji signing kriptografis. Alur menolak secret parsial dan tidak meneruskan secret ke Gradle.
-- Run guard `49797413236` pada commit `2167cd6` lulus validasi tujuh YAML/invarian, tes kepemilikan, tes ELF/APK dan actionlint sebenarnya. Run `49797413521` lulus tes alur release memakai tool uji; job release nyata sengaja dilewati pada PR. Run Android bersyarat tidak membangun APK karena wrapper/settings belum ada, jadi status hijau bukan bukti build Android.
-- Run Rust `49797413167`: cache Rust, clippy, tes workspace, tiga tes NIST, dan pemeriksa metadata berhasil; fmt dan `cargo deny check` gagal. Issue #9 memuat lokasi fmt; issue #10 memuat peringatan metadata lisensi dan kode cargo-deny 4 (pemeriksaan lisensi). PR #8 tetap terbuka dan tidak di-merge dalam keadaan merah.
 - Perbandingan teks `docs/CHARTER.md` dengan Bagian A master prompt: identik. Tes integrasi guard rename diperluas untuk menolak pelanggaran pada ketiga prefix agen; `python3 -m unittest discover -s qa/guard -v` lulus 10 tes. Validasi ini berjalan pada repositori uji sementara, bukan PR uji GitHub dengan branch baru (dilarang aturan sesi).
+- Verifikasi terbaru `49797706769` pada commit `b04d1c8`: guard, YAML/invarian dan actionlint semuanya lulus pada GitHub Actions; tes ELF dan kontrol ownership juga lulus. `49797706952` lulus tes alur release dengan tool pengujian, sedangkan job release nyata dilewati pada PR. Status Android hijau berarti deteksi proyek selesai, bukan build: wrapper dan settings belum tersedia.
+- Run Rust `49797706852`: clippy, tes workspace dan NIST lulus; format CORE dan `cargo deny check` gagal. Kode 4 cargo-deny menunjukkan pemeriksaan lisensi gagal, dan run sebelumnya menunjukkan metadata lisensi `stat-linalg` hilang; issue #9/#10 sudah dibuat tanpa mengubah wilayah CORE. PR #8 tetap merah dan belum di-merge.
+- Audit fase: P0 audit dasar tersedia; P1 belum tuntas karena PR belum hijau/merged dan build Android/cache Gradle serta APK release nyata belum dapat diuji; P2 guard dan tes lokal/CI lulus, tetapi uji PR pelanggaran pada branch prefix khusus tidak dilakukan karena aturan sesi melarang membuat atau berpindah branch lain. Tidak mengklaim ketiga fase selesai penuh.
 
 ## Katalog
 
@@ -43,4 +43,5 @@ Laporan pembanding mesin aktual tidak tersedia.
   - [\[CORE\] Cargo manifest lacks SPDX license metadata](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/10)
   - [\[CORE\] rustfmt check fails for rust-core on main](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/9)
 - for:app: 0 (maksimum 100 issue terbaru diperiksa)
-- for:platform: 0 (maksimum 100 issue terbaru diperiksa)
+- for:platform: 1 (maksimum 100 issue terbaru diperiksa)
+  - [\[PLATFORM\] Jalankan Android CI pada branch APP dan sediakan workflow dispatch](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/12)
