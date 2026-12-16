@@ -307,7 +307,13 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else if is_ols {
         vec![
             numeric_slot("dependent", "Variabel dependen", "Dependent variable", 1, 1),
-            numeric_slot("predictors", "Prediktor", "Predictors", 1, u32::MAX as usize),
+            numeric_slot(
+                "predictors",
+                "Prediktor",
+                "Predictors",
+                1,
+                u32::MAX as usize,
+            ),
         ]
     } else {
         Vec::new()
@@ -333,7 +339,11 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         title_en,
         description_id,
         description_en,
-        status: if implemented { MethodStatus::Implemented } else { MethodStatus::Planned },
+        status: if implemented {
+            MethodStatus::Implemented
+        } else {
+            MethodStatus::Planned
+        },
         profiles_supported: if implemented {
             vec![CompatibilityProfile::Neutral]
         } else {
@@ -346,13 +356,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     }
 }
 
-fn numeric_slot(
-    key: &str,
-    label_id: &str,
-    label_en: &str,
-    min: usize,
-    max: usize,
-) -> MethodSlot {
+fn numeric_slot(key: &str, label_id: &str, label_en: &str, min: usize, max: usize) -> MethodSlot {
     MethodSlot {
         key: key.to_owned(),
         label_id: label_id.to_owned(),

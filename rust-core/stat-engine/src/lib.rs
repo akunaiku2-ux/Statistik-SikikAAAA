@@ -365,7 +365,7 @@ fn sort_f64_cancellable(
 }
 
 fn check_cancelled(cancelled: Option<&AtomicBool>) -> Result<(), EngineError> {
-    if cancelled.map_or(false, |flag| flag.load(Ordering::Acquire)) {
+    if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
         Err(EngineError::Cancelled)
     } else {
         Ok(())

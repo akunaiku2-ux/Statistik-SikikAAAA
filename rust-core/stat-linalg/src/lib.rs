@@ -574,7 +574,7 @@ impl Matrix {
 }
 
 fn check_cancellation(cancelled: Option<&AtomicBool>) -> Result<(), LinalgError> {
-    if cancelled.map_or(false, |flag| flag.load(Ordering::Acquire)) {
+    if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
         Err(LinalgError::Cancelled)
     } else {
         Ok(())

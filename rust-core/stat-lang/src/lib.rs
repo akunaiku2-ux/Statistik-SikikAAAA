@@ -362,7 +362,7 @@ fn parse_eviews_command(statement: &str, line: usize) -> Result<ScriptCommand, S
     let tokens = words(statement);
     let equation_index = if tokens
         .first()
-        .map_or(false, |token| token.eq_ignore_ascii_case("equation"))
+        .is_some_and(|token| token.eq_ignore_ascii_case("equation"))
     {
         1
     } else {
@@ -370,7 +370,7 @@ fn parse_eviews_command(statement: &str, line: usize) -> Result<ScriptCommand, S
     };
     if tokens
         .get(equation_index)
-        .map_or(false, |equation| equation.to_ascii_lowercase().ends_with(".ls"))
+        .is_some_and(|equation| equation.to_ascii_lowercase().ends_with(".ls"))
     {
         let dependent_index = equation_index + 1;
         if tokens.len() <= dependent_index + 1 {
@@ -405,7 +405,7 @@ fn parse_eviews_command(statement: &str, line: usize) -> Result<ScriptCommand, S
             source_line: line,
         });
     }
-    if tokens.first().map_or(false, |token| token.eq_ignore_ascii_case("show")) {
+    if tokens.first().is_some_and(|token| token.eq_ignore_ascii_case("show")) {
         if tokens.len() != 2 || !tokens[1].to_ascii_lowercase().ends_with(".stats") {
             return Err(invalid(line, "show supports exactly one variable.stats target"));
         }

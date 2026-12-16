@@ -222,7 +222,10 @@ struct Parser<'a> {
 impl Parser<'_> {
     fn parse_value(&mut self, depth: usize) -> Result<JsonValue, JsonError> {
         if depth > 128 {
-            return Err(JsonError::new(self.position, "maximum JSON nesting depth exceeded"));
+            return Err(JsonError::new(
+                self.position,
+                "maximum JSON nesting depth exceeded",
+            ));
         }
         self.skip_whitespace();
         match self.input.get(self.position).copied() {
@@ -243,7 +246,10 @@ impl Parser<'_> {
             Some(b'{') => self.parse_object(depth + 1),
             Some(b'-' | b'0'..=b'9') => self.parse_number(),
             Some(_) => Err(JsonError::new(self.position, "unexpected JSON token")),
-            None => Err(JsonError::new(self.position, "unexpected end of JSON input")),
+            None => Err(JsonError::new(
+                self.position,
+                "unexpected end of JSON input",
+            )),
         }
     }
 
@@ -261,7 +267,10 @@ impl Parser<'_> {
                 return Ok(JsonValue::Array(values));
             }
             if !self.take_if(b',') {
-                return Err(JsonError::new(self.position, "expected ',' or ']' in array"));
+                return Err(JsonError::new(
+                    self.position,
+                    "expected ',' or ']' in array",
+                ));
             }
             self.skip_whitespace();
         }
@@ -276,7 +285,10 @@ impl Parser<'_> {
         }
         loop {
             if self.input.get(self.position) != Some(&b'"') {
-                return Err(JsonError::new(self.position, "expected string key in object"));
+                return Err(JsonError::new(
+                    self.position,
+                    "expected string key in object",
+                ));
             }
             let key_offset = self.position;
             let key = self.parse_string()?;

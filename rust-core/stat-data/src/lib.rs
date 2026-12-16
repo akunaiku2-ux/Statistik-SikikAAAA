@@ -263,7 +263,7 @@ impl Column {
             || self
                 .data
                 .value_at(row)
-                .map_or(false, |value| self.user_missing.contains(&value))
+                .is_some_and(|value| self.user_missing.contains(&value))
     }
 }
 
@@ -445,7 +445,7 @@ impl Dataset {
                 let value = column.data.value_at(row);
                 let is_user_missing = value
                     .as_ref()
-                    .map_or(false, |value| column.user_missing.contains(value));
+                    .is_some_and(|value| column.user_missing.contains(value));
                 values.push(value);
                 user_missing_flags.push(is_user_missing);
             }
