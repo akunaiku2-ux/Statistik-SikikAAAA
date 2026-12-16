@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- Merancang probe performa Rust nyata 100.000 baris × 30 kolom, puncak RSS Linux dan pembatalan <=1 detik; comparator menolak input tidak valid dan mendeteksi regresi waktu/memori >25% hanya bila baseline tepercaya diberikan. Tiga tes comparator lulus lokal. CI belum dijalankan, baseline otomatis dan bootstrap 5.000× belum ada; tanpa baseline laporan tegas menyatakan perbandingan regresi tidak dijalankan.
-- APP SHA `6a77de4` lulus unit/lint/debug arm64, audit APK dan alur debug-signed, namun `assembleDebugAndroidTest` gagal unresolved import `assertExists`. Agen APP menghapus import pada SHA `963e313`; run instrumen baru masih berjalan. Emulator tidak diklaim lulus.
-- Probe performa nyata pada engine main `c4740f4`, run `49809849136/job/153463688139`: dataset deterministik 100.000 × 30, ringkasan 192,529 ms, peak RSS 100.488 KiB, respons cancel 5,117 ms dengan `E_CANCELLED` (runner GitHub, release mode, satu pengukuran). Tidak ada baseline tepercaya; CI menyatakan perbandingan regresi TIDAK DIJALANKAN. Belum ada bootstrap 5.000× dan angka tunggal bukan batas performa universal.
-- APP SHA `6a77de4` dan `963e313` masing-masing lulus build unit/lint/debug arm64, audit paket dan alur debug-signed; kompilasi APK instrumentasi gagal pada import `assertExists`, kemudian `assertDoesNotExist`. Agen APP memperbaiki keduanya; instrumen untuk SHA `7654fd5` sedang berjalan, emulator belum dibuktikan.
+- CI perbandingan performa nyata `49810450613`: tiga sampel bergantian pada runner yang sama, median base 241,201 ms/100.440 KiB dan kandidat 236,974 ms/100.528 KiB; perbandingan >25% lulus, pembatalan median sekitar 5,08 ms. Keduanya memakai engine yang sama pada base saat itu; hasil ini tidak membuktikan seluruh performa aplikasi. Bootstrap 5.000× belum ada.
+- Menambahkan pelapor issue `for:core` otomatis khusus push main bila regresi median >25%; job berizin issues terpisah dan tidak menjalankan kode kandidat. Dua tes CLI tambahan memeriksa regresi dan ketiadaan baseline; tujuh tes perf lokal lulus. Pelaporan issue nyata belum diuji dengan regresi sungguhan.
+- APP `7654fd5` lulus kompilasi APK instrumentasi serta unit/lint/build, audit arm64 dan alur debug-signed (`49810146323`); job emulator semula gagal karena `/dev/kvm` tidak tersedia, bukan karena tes APP. Fallback software dicoba di `49811219767`: kompilasi instrumentasi, build APP, audit dan release-flow lulus; emulator masih berjalan, belum ada hasil tes. APP head `9179b48` tidak berbeda pada `android-app/` dari SHA teruji.
+- Guard `49811241151` lulus validasi YAML/invarian dan actionlint asli setelah perubahan emulator. Performance `49811241262` lulus, pelapor issue dilewati karena tidak ada regresi.
 
 ## Katalog
 
@@ -39,9 +39,8 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 ## Issue terbuka
 
-- for:core: 3 (maksimum 100 issue terbaru diperiksa)
+- for:core: 2 (maksimum 100 issue terbaru diperiksa)
   - [\[CORE\] Hasil run_script tidak sesuai bentuk Result pada job v1](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/16)
-  - [\[CORE\] OLS oracle: standard error koefisien belum tersedia dalam output](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/14)
   - [\[CORE\] rustfmt check fails for rust-core on main](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/9)
 - for:app: 0 (maksimum 100 issue terbaru diperiksa)
 - for:platform: 1 (maksimum 100 issue terbaru diperiksa)
