@@ -550,7 +550,10 @@ mod tests {
         let plan = parse_script("eviews", "equation eq1.ls y c x1 x2\nshow y.stats").unwrap();
         assert_eq!(plan.commands.len(), 2);
         assert_eq!(plan.commands[0].roles["predictors"], vec!["x1", "x2"]);
-        assert_eq!(plan.commands[0].options["include_intercept"], super::ScriptOption::Boolean(true));
+        assert_eq!(
+            plan.commands[0].options["include_intercept"],
+            super::ScriptOption::Boolean(true)
+        );
         assert_eq!(plan.commands[1].roles["variables"], vec!["y"]);
 
         let no_constant = parse_script("eviews", "eq2.ls y x1").unwrap();

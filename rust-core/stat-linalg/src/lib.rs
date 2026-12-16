@@ -76,10 +76,9 @@ impl Display for LinalgError {
                 f,
                 "matrix index ({row}, {col}) is outside {rows}x{cols} bounds"
             ),
-            Self::Underdetermined { rows, cols } => write!(
-                f,
-                "least-squares system has {rows} rows but {cols} columns"
-            ),
+            Self::Underdetermined { rows, cols } => {
+                write!(f, "least-squares system has {rows} rows but {cols} columns")
+            }
             Self::RankDeficient {
                 column,
                 estimated_rank,
@@ -370,8 +369,7 @@ impl Matrix {
                     if row & 1023 == 0 {
                         check_cancellation(cancelled)?;
                     }
-                    dot += r_work.data[row * cols + column]
-                        * r_work.data[row * cols + target_col];
+                    dot += r_work.data[row * cols + column] * r_work.data[row * cols + target_col];
                 }
                 let factor = beta * dot;
                 let top_index = column * cols + target_col;
@@ -417,8 +415,7 @@ impl Matrix {
                     if row & 1023 == 0 {
                         check_cancellation(cancelled)?;
                     }
-                    dot += r_work.data[row * cols + column]
-                        * q.data[row * cols + target_col];
+                    dot += r_work.data[row * cols + column] * q.data[row * cols + target_col];
                 }
                 let factor = beta * dot;
                 let top_index = column * cols + target_col;
@@ -588,10 +585,7 @@ pub struct QrDecomposition {
     pub r: Matrix,
 }
 
-fn zero_vector(
-    length: usize,
-    cancelled: Option<&AtomicBool>,
-) -> Result<Vec<f64>, LinalgError> {
+fn zero_vector(length: usize, cancelled: Option<&AtomicBool>) -> Result<Vec<f64>, LinalgError> {
     check_cancellation(cancelled)?;
     let mut values = Vec::new();
     values
@@ -623,12 +617,7 @@ mod tests {
 
     #[test]
     fn thin_qr_reconstructs_input_and_q_is_orthonormal() {
-        let matrix = Matrix::new(
-            4,
-            2,
-            vec![1.0, 2.0, 2.0, -1.0, 3.0, 0.5, 4.0, 3.0],
-        )
-        .unwrap();
+        let matrix = Matrix::new(4, 2, vec![1.0, 2.0, 2.0, -1.0, 3.0, 0.5, 4.0, 3.0]).unwrap();
         let qr = matrix.qr_decompose().unwrap();
         let reconstructed = qr.q.multiply(&qr.r).unwrap();
         for (actual, expected) in reconstructed.as_slice().iter().zip(matrix.as_slice()) {
@@ -649,15 +638,8 @@ mod tests {
 
     #[test]
     fn solves_a_known_least_squares_problem() {
-        let design = Matrix::new(
-            4,
-            2,
-            vec![1.0, 1.0, 1.0, 2.0, 1.0, 3.0, 1.0, 4.0],
-        )
-        .unwrap();
-        let coefficients = design
-            .solve_least_squares(&[6.0, 6.5, 7.0, 7.5])
-            .unwrap();
+        let design = Matrix::new(4, 2, vec![1.0, 1.0, 1.0, 2.0, 1.0, 3.0, 1.0, 4.0]).unwrap();
+        let coefficients = design.solve_least_squares(&[6.0, 6.5, 7.0, 7.5]).unwrap();
         assert_close(coefficients[0], 5.5, 1.0e-12);
         assert_close(coefficients[1], 0.5, 1.0e-12);
     }
