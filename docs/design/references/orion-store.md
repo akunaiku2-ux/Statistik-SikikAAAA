@@ -1,0 +1,3 @@
+# Orion Store
+
+Sumber: https://github.com/RookieEnough/Orion-Store, commit `2f6ad989af397c4a2e35b23c5997043a2259fe51`; lisensi repositori GPL-3.0. README dan `ui/Root.kt`, `ui/Palettes.kt` diperiksa sebagian lewat API GitHub. Root menampilkan NavigationRail adaptif, perhitungan insets dan animasi; palet memisahkan light/dark/OLED. Adopsi hanya gagasan hierarki, rail, serta mode hitam yang dapat dipilih; **tidak menyalin kode atau aset**. Perilaku HP, animasi lengkap, dan semua state belum diaudit.

@@ -1,0 +1,3 @@
+# Android Compose samples
+
+Sumber: https://github.com/android/compose-samples, commit `924e1b5587f54f1a8b48c39aee0f30c2f503f97d`; Apache-2.0. README, konfigurasi Reply dan sebagian `ReplyApp.kt` diperiksa. Contoh memilih tipe navigasi dan satu/dua panel sesuai ukuran jendela/postur; ini menginformasikan rencana adaptif. Gradle wrapper disalin dari Reply, atribusi dan status versi di ADR APP-0001. Belum diuji pada perangkat atau diaudit menyeluruh.
