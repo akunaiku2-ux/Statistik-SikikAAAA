@@ -442,6 +442,17 @@ jobs:
             python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/summary-edges.log" CORE-summary-boundary
             exit 1
           fi
+      - name: Check direct CORE OLS boundary behavior
+        if: ${{ !cancelled() }}
+        run: |
+          if python3 control/qa/engine-probe/check_ols_edges.py "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" --output "$RUNNER_TEMP/ols-edges-report.json" > "$RUNNER_TEMP/ols-edges.log" 2>&1; then
+            cat "$RUNNER_TEMP/ols-edges.log"
+            cat "$RUNNER_TEMP/ols-edges.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/ols-edges.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/ols-edges.log" CORE-ols-boundary
+            exit 1
+          fi
       - name: Require coverage for every implemented CORE method
         if: ${{ !cancelled() }}
         run: |
@@ -457,6 +468,7 @@ jobs:
             ${{ runner.temp }}/coverage-report.json
             ${{ runner.temp }}/coverage-report.md
             ${{ runner.temp }}/summary-edges-report.json
+            ${{ runner.temp }}/ols-edges-report.json
             ${{ runner.temp }}/summary-report.json
           if-no-files-found: warn
           retention-days: 7

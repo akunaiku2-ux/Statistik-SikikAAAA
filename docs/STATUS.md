@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- CI oracle `49828555742` pada `06f9ed3` lulus native R, kedua pembanding dan guard cakupan, serta mengunggah laporan per metode; Rust `49828555811` lulus. Kasus planned pada laporan adalah status katalog, bukan hasil numerik yang berhasil.
 - Menyelaraskan generator status dengan laporan oracle per metode dan format fixture lama: menolak data salah/tidak konsisten alih-alih mengisi nol palsu, membedakan satuan metode/fixture, menandai status planned dan asal/SHA masukan, serta tidak menimpa status bila input rusak. Job oracle menyiapkan snapshot status dari katalog dan laporan aktual dengan SHA run; 15 tes guard lokal serta validasi workflow/actionlint lulus, CI aktual masih menunggu.
 - CI `49829358916` pada `5ead508` lulus kedua pembanding oracle, guard cakupan, dan menghasilkan snapshot status dari katalog/laporan aktual. Snapshot PR terikat SHA merge yang diberikan CI, bukan jaminan main terbaru.
 - Menambah empat probe perilaku batas summary melalui job engine langsung: satu observasi, konstanta, seluruh missing, dan overflow; memeriksa bentuk hasil/null serta kode error tanpa hasil parsial. Tes validator lokal dan YAML/actionlint lulus; hasil terhadap engine asli di CI masih menunggu, bukan fixture R atau JNI.
+- CI `49829838111` pada `754cc86` lulus empat probe batas summary nyata, pembanding R dan snapshot status. Ditambah empat probe OLS langsung (listwise deletion/warning, singular, observasi kurang dan semua missing); tes negatif lokal dan validasi workflow/actionlint lulus, hasil aktual engine untuk probe baru menunggu CI.
 
 ## Katalog
 

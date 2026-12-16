@@ -64,3 +64,7 @@ kegagalan job tetap terlihat.
 nyata: satu observasi (SD/SE null), semua nilai konstan, semua missing, dan
 perhitungan overflow. Pemeriksaan ini adalah pengujian perilaku/error, bukan
 fixture R atau bukti JNI; laporan terpisah diunggah bila probe dapat dijalankan.
+
+`check_ols_edges.py` memeriksa empat perilaku job OLS langsung: listwise deletion
+beserta warning, matriks singular, observasi terlalu sedikit dan semua missing.
+Ini pengujian contoh batas/error, bukan cakupan menyeluruh atau JNI.
