@@ -34,9 +34,12 @@ class RunningAnalysis private constructor(
     private val jobLock = Any()
     private var activeJob: EngineJob? = null
 
+    /** Mark cancellation immediately, even while the synchronous engine is validating. */
+    fun requestCancel() { cancelled.set(true) }
+
     /** May be called concurrently with polling; no job operation is run on the caller's thread. */
     suspend fun cancel() = withContext(Dispatchers.IO) {
-        cancelled.set(true)
+        requestCancel()
         synchronized(jobLock) { activeJob?.cancel() }
     }
 

@@ -8,7 +8,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
@@ -25,12 +32,17 @@ import id.statforge.feature.data.studio.R
 fun ColumnInspector(column: DatasetColumn, profile: ColumnProfile, onDismiss: () -> Unit) {
     val primary = MaterialTheme.colorScheme.primary
     val chartDescription = stringResource(R.string.distribution_description)
+    var showBins by remember(column, profile) { mutableStateOf(false) }
+    var binOffset by remember(column, profile) { mutableIntStateOf(0) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(column.label?.takeIf { it.isNotBlank() } ?: column.name, style = MaterialTheme.typography.headlineSmall)
             Text("${column.name} · ${column.dtype} · ${column.measure}", style = MaterialTheme.typography.bodyMedium)
             profile.missingCount?.let { Text(stringResource(R.string.missing_count, it)) }
             profile.uniqueCount?.let { Text(stringResource(R.string.unique_count, it)) }
+            if (profile.unsupportedSparkline) {
+                Text(stringResource(R.string.distribution_unsupported), color = MaterialTheme.colorScheme.error)
+            }
             if (profile.sparkline.isNotEmpty()) {
                 Text(stringResource(R.string.distribution), style = MaterialTheme.typography.titleMedium)
                 Canvas(Modifier.fillMaxWidth().height(72.dp).semantics { contentDescription = chartDescription }) {
@@ -39,6 +51,22 @@ fun ColumnInspector(column: DatasetColumn, profile: ColumnProfile, onDismiss: ()
                     if (maximum > 0) profile.sparkline.forEachIndexed { index, value ->
                         val height = (value / maximum).toFloat() * size.height
                         drawLine(primary, Offset((index + 0.5f) * width, size.height), Offset((index + 0.5f) * width, size.height - height), strokeWidth = (width * 0.7f).coerceAtLeast(1f))
+                    }
+                }
+                TextButton(onClick = { showBins = !showBins }) {
+                    Text(stringResource(if (showBins) R.string.hide_distribution_values else R.string.show_distribution_values))
+                }
+                if (showBins) {
+                    val end = minOf(binOffset + 25, profile.sparkline.size)
+                    profile.sparklineValues.subList(binOffset, end).forEachIndexed { index, value ->
+                        Text(stringResource(R.string.distribution_bin_value, binOffset + index + 1, value))
+                    }
+                    if (profile.sparkline.size > 25) {
+                        Text(stringResource(R.string.distribution_bin_range, binOffset + 1, end, profile.sparkline.size))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { binOffset = (binOffset - 25).coerceAtLeast(0) }, enabled = binOffset > 0) { Text(stringResource(R.string.previous_bins)) }
+                            OutlinedButton(onClick = { binOffset = end }, enabled = end < profile.sparkline.size) { Text(stringResource(R.string.next_bins)) }
+                        }
                     }
                 }
             }

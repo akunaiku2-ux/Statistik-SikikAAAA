@@ -109,4 +109,6 @@
     <string name="sample_recommended">Suggested methods for this sample</string>
     <string name="cell_unsupported">Unsupported cell value</string>
     <string name="cell_unsupported_user_missing">Unsupported cell value; marked user-defined missing</string>
+    <string name="result_cell_unsupported">Unsupported value</string>
+    <string name="table_shape_unsupported">This table has unsupported or incomplete rows or columns.</string>
 </resources>

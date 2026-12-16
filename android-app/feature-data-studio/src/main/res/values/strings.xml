@@ -4,4 +4,11 @@
     <string name="distribution">Distribution</string>
     <string name="distribution_description">Distribution of values returned by the statistics engine.</string>
     <string name="statistics">Column statistics</string>
+    <string name="distribution_unsupported">Distribution unavailable: some bins have an unsupported value.</string>
+    <string name="show_distribution_values">Show distribution values</string>
+    <string name="hide_distribution_values">Hide distribution values</string>
+    <string name="distribution_bin_value">Bin %1$d: %2$s</string>
+    <string name="distribution_bin_range">Bins %1$d–%2$d of %3$d</string>
+    <string name="previous_bins">Previous bins</string>
+    <string name="next_bins">Next bins</string>
 </resources>
