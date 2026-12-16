@@ -5,7 +5,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 output_dir="${1:?usage: audit_gradle_licenses.sh OUTPUT_DIRECTORY}"
 mkdir -p "$output_dir"
 output_dir="$(cd "$output_dir" && pwd)"
-rm -f -- "$output_dir/gradle-license-metadata.json" "$output_dir/gradle-license-report.json" "$output_dir/gradle-license-gradle.log"
+rm -f -- "$output_dir/gradle-license-metadata.json" "$output_dir/gradle-license-report.json" "$output_dir/gradle-license-gradle.log" "$output_dir/GRADLE_RUNTIME_LICENSE_INVENTORY.md"
 export STATFORGE_LICENSE_METADATA="$output_dir/gradle-license-metadata.json"
 set +e
 (
@@ -23,3 +23,5 @@ if [[ "$status" -ne 0 ]]; then
 fi
 python3 "$repo_root/scripts/check_gradle_licenses.py" "$STATFORGE_LICENSE_METADATA" \
   --report "$output_dir/gradle-license-report.json"
+python3 "$repo_root/scripts/render_gradle_inventory.py" "$output_dir/gradle-license-report.json" \
+  "$output_dir/GRADLE_RUNTIME_LICENSE_INVENTORY.md"

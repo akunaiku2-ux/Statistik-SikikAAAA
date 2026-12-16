@@ -96,7 +96,7 @@ class GradleLicenseShellTest(unittest.TestCase):
             root = Path(temporary)
             for directory in ('scripts', 'qa/gradle-license', 'android-app'):
                 (root / directory).mkdir(parents=True, exist_ok=True)
-            for name in ('audit_gradle_licenses.sh', 'check_gradle_licenses.py', 'summarize_build_error.py'):
+            for name in ('audit_gradle_licenses.sh', 'check_gradle_licenses.py', 'summarize_build_error.py', 'render_gradle_inventory.py'):
                 shutil.copy(repository / 'scripts' / name, root / 'scripts' / name)
             shutil.copy(repository / 'qa/gradle-license/audit.init.gradle', root / 'qa/gradle-license/audit.init.gradle')
             gradlew = root / 'android-app/gradlew'
@@ -123,6 +123,12 @@ class GradleLicenseShellTest(unittest.TestCase):
             report = json.loads((output / 'gradle-license-report.json').read_text())
             self.assertFalse(report['findings'])
             self.assertFalse(report['complete_distribution_audit'])
+            inventory = output / 'GRADLE_RUNTIME_LICENSE_INVENTORY.md'
+            self.assertIn('Not a complete distribution audit', inventory.read_text())
+            gradlew.write_text('#!/bin/sh\nexit 7\n')
+            run = subprocess.run(['bash', str(root / 'scripts/audit_gradle_licenses.sh'), str(output)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 7)
+            self.assertFalse(inventory.exists())
 
 class GradleLicenseCliTest(unittest.TestCase):
     def test_annotation_escapes_untrusted_license_text(self):

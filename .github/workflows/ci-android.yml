@@ -2,10 +2,10 @@ name: Android checks
 on:
   push:
     branches: [main]
-    paths: ['android-app/**', 'scripts/check_gradle_licenses.py', 'scripts/audit_gradle_licenses.sh', 'qa/gradle-license/**', '.github/workflows/ci-android.yml']
+    paths: ['android-app/**', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'scripts/audit_gradle_licenses.sh', 'qa/gradle-license/**', '.github/workflows/ci-android.yml']
   pull_request:
     branches: [main]
-    paths: ['android-app/**', 'scripts/check_gradle_licenses.py', 'scripts/audit_gradle_licenses.sh', 'qa/gradle-license/**', '.github/workflows/ci-android.yml']
+    paths: ['android-app/**', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'scripts/audit_gradle_licenses.sh', 'qa/gradle-license/**', '.github/workflows/ci-android.yml']
 permissions:
   contents: read
 concurrency:

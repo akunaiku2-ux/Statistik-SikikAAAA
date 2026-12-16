@@ -28,3 +28,5 @@ export STATFORGE_LICENSE_METADATA="$PWD/gradle-license-metadata.json"
 (cd android-app && bash ./gradlew --no-daemon --init-script ../qa/gradle-license/audit.init.gradle :app:exportRuntimeLicenseMetadata)
 python3 scripts/check_gradle_licenses.py "$STATFORGE_LICENSE_METADATA" --report gradle-license-report.json
 ```
+
+`render_gradle_inventory.py` menghasilkan inventaris Markdown berdasarkan laporan POM yang lulus dan menghapus artefak lama sebelum audit baru. Inventaris bersifat pendahuluan, bukan `THIRD_PARTY_LICENSES` lengkap, bukti isi APK, ataupun persetujuan distribusi.
