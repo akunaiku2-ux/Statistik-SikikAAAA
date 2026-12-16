@@ -2,10 +2,10 @@ name: Native bridge prerequisites
 on:
   pull_request:
     branches: [main]
-    paths: ['rust-core/**', 'qa/bridge-bindgen/**', 'android-app/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'qa/bridge/**', '.github/workflows/ci-bridge.yml']
+    paths: ['rust-core/**', 'qa/bridge-bindgen/**', 'android-app/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'qa/bridge/**', 'qa/lock-transfer/**', 'scripts/encode_lock_evidence.py', '.github/workflows/ci-bridge.yml']
   push:
     branches: [main]
-    paths: ['rust-core/**', 'qa/bridge-bindgen/**', 'android-app/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'qa/bridge/**', '.github/workflows/ci-bridge.yml']
+    paths: ['rust-core/**', 'qa/bridge-bindgen/**', 'android-app/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'qa/bridge/**', 'qa/lock-transfer/**', 'scripts/encode_lock_evidence.py', '.github/workflows/ci-bridge.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,6 +42,11 @@ jobs:
             echo 'No checked-in lockfile: generated temporary resolution; not reproducible evidence.' >> "$GITHUB_STEP_SUMMARY"
           fi
           cp rust-core/Cargo.lock "$RUNNER_TEMP/core-Cargo.lock"
+      - name: Publish temporary lockfile as verifiable annotations
+        run: |
+          python3 -m unittest discover -s qa/lock-transfer -v
+          python3 scripts/encode_lock_evidence.py "$RUNNER_TEMP/core-Cargo.lock"
+          echo 'Annotation transfer is evidence of this temporary resolution, not a checked-in lockfile or distribution approval.' >> "$GITHUB_STEP_SUMMARY"
       - name: Build host library and binding generator
         id: host
         run: |
