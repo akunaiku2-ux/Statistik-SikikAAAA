@@ -45,4 +45,15 @@ class ChartDataTest {
         assertEquals(7.0, data.bounds!!.maxY, 0.0)
     }
 
+    @Test fun underflowDoesNotBecomeAFabricatedZeroPoint() {
+        val data = parseChart(Json.parseToJsonElement("""{"series":[{"kind":"line","x":[1e-9999,1,2,3],"y":[4,1e-9999,0e-9999,5e-324]}]}""").jsonObject)
+        assertTrue(data.hasInvalidCoordinates)
+        assertNull(data.series.single().points[0])
+        assertNull(data.series.single().points[1]?.y)
+        assertEquals(0.0, data.series.single().points[2]?.y!!, 0.0)
+        assertEquals(5e-324, data.series.single().points[3]?.y!!, 0.0)
+        val invalidHiddenByMissingX = parseChart(Json.parseToJsonElement("""{"series":[{"kind":"line","x":[null,2],"y":[1e-9999,3]}]}""").jsonObject)
+        assertTrue(invalidHiddenByMissingX.hasInvalidCoordinates)
+    }
+
 }

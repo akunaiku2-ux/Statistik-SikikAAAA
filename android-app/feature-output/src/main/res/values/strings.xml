@@ -9,4 +9,5 @@
     <string name="chart_value_range">Values %1$d–%2$d of %3$d</string>
     <string name="chart_unsupported">This chart contains an unsupported series and cannot be displayed safely.</string>
     <string name="chart_annotations_omitted">Chart annotations are not displayed. SVG export is unavailable for this chart.</string>
+    <string name="chart_invalid_coordinates">Some chart coordinates could not be represented and are omitted. SVG export is unavailable.</string>
 </resources>

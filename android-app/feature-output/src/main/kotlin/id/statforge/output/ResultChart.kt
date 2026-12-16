@@ -48,6 +48,7 @@ fun ResultChart(block: JsonObject) {
     val description = stringResource(R.string.chart_description)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (chart.hasAnnotations) Text(stringResource(R.string.chart_annotations_omitted), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        if (chart.hasInvalidCoordinates) Text(stringResource(R.string.chart_invalid_coordinates), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         if (chart.yLabel.isNotBlank()) Text(chart.yLabel, style = MaterialTheme.typography.labelSmall)
         Canvas(
             Modifier.fillMaxWidth().height(220.dp)
