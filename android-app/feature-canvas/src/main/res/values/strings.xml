@@ -12,4 +12,7 @@
     <string name="replace_draft">Replace unreadable draft</string>
     <string name="remove_construct">Remove construct %1$s</string>
     <string name="remove_path">Remove path from %1$s to %2$s</string>
+    <string name="rename_construct">Rename construct</string>
+    <string name="save_name">Save</string>
+    <string name="cancel">Cancel</string>
 </resources>

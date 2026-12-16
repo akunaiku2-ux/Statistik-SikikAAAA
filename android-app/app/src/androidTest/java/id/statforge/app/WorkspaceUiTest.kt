@@ -8,9 +8,14 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import id.statforge.canvas.ModelSketch
 import id.statforge.engine.api.ContractJson
 import org.junit.Rule
 import org.junit.Test
@@ -83,6 +88,22 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("result_previous_many").performScrollTo().performClick()
             compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("50")
         } finally { compose.runOnIdle { controller.close() } }
+    }
+
+    @Test fun canvasRenamesConstructAndKeepsLocalDraft() {
+        val preferences = InstrumentationRegistry.getInstrumentation().targetContext
+            .getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)
+        preferences.edit().clear().commit()
+        try {
+            compose.setContent { StatForgeTheme { ModelSketch() } }
+            compose.onNodeWithTag("construct_name_input").performTextInput("A")
+            compose.onNodeWithTag("add_construct").performClick()
+            compose.onNodeWithTag("rename_construct_0").performScrollTo().performClick()
+            compose.onNodeWithTag("rename_construct_input").performTextReplacement("Alpha")
+            compose.onNodeWithTag("rename_construct_save").performClick()
+            compose.onNodeWithText("1. Alpha").performScrollTo().assertExists()
+            compose.waitUntil(5_000) { preferences.getString("draft", null)?.let { it.contains("QWxwaGE") } == true }
+        } finally { preferences.edit().clear().commit() }
     }
 
 }

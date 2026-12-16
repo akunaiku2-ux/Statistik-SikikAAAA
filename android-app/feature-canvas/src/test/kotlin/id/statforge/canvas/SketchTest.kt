@@ -22,4 +22,16 @@ class SketchTest {
         repeat(12) { sketch = sketch.addConstruct("N$it") }
         assertEquals(8, sketch.nodes.size)
     }
+    @Test fun renamePreservesPathsAndRejectsInvalidNames() {
+        val model = Sketch().addConstruct("A").addConstruct("B").connect(0, 1)
+        val renamed = model.renameConstruct(0, "  Alpha  ")
+        assertEquals(listOf("Alpha", "B"), renamed.nodes)
+        assertEquals(listOf(0 to 1), renamed.paths)
+        assertEquals(renamed, renamed.renameConstruct(0, " "))
+        assertEquals(renamed, renamed.renameConstruct(0, "a".repeat(121)))
+        assertEquals(renamed, renamed.renameConstruct(0, "\uD800"))
+        assertEquals(renamed, renamed.renameConstruct(-1, "Other"))
+        assertEquals(renamed, SketchDraft.decode(SketchDraft.encode(renamed)))
+    }
+
 }

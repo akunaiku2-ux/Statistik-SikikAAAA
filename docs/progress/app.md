@@ -153,3 +153,8 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 - Parser opsi float menolak bilangan nonzero yang underflow menjadi nol pada konversi `Double`, serta membatasi panjang input numerik; angka nol yang memang nol tetap diterima. Formatter tabel menolak angka JSON di luar rentang finite double dan underflow nonzero, menghindari tampilan nol palsu atau alokasi formatter akibat eksponen tak terbatas. Ini perlindungan UI, bukan perubahan hasil statistik engine.
 - Sebanyak 51 tes JUnit non-Android lulus secara langsung dengan runtime JSON yang dikompilasi dari source, termasuk uji eksponen ekstrem dan nilai subnormal. Build/tes Gradle SHA baru dan integrasi engine masih perlu CI; 9 tes guard PLATFORM lulus.
+
+## 2026-12-16 — penyuntingan nama konstruk
+
+- Sketsa kanvas mendukung ubah nama konstruk dengan dialog, validasi nama UTF-8/panjang, undo/redo dan penyimpanan draf yang sama; jalur dan indeks dipertahankan. Daftar konstruk/jalur kini memakai susunan vertikal agar label panjang tidak memaksa tombol keluar lebar, serta menyertakan nomor untuk membedakan nama yang sama. Ini tetap sketsa lokal, bukan SEM yang dikirim ke engine.
+- Tes unit Kotlin memeriksa nama invalid, pelestarian jalur dan round-trip draf; 52 tes JUnit non-Android lulus langsung. Source tes Compose untuk ganti nama dan draf ditambahkan, belum dikompilasi/dijalankan pada emulator. Run 49807528727 melaporkan job `app-integration` sukses untuk SHA `f35a30a` (unit/lint/assemble), tetapi audit kandidat dan release-flow masih berjalan; perubahan setelah SHA itu belum tervalidasi CI.
