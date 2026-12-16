@@ -22,3 +22,11 @@ Tambah pengujian guard integrasi dan penegakan dari sumber tepercaya; lengkapi a
 - `python3 -m unittest discover -s qa/guard -v` — 4 tes lulus, termasuk integrasi git rename dan kebijakan cabang manusia. `yaml.safe_load` membaca kedua workflow tanpa error; actionlint belum tersedia.
 - Permintaan lisensi dari CORE dijawab di `docs/requests/from-platform/20261216-to-core-license-policy.md`; tidak mengasumsikan izin relisensi. GPL root dan lisensi dependensi pihak ketiga harus ditinjau terpisah sebelum distribusi.
 - Berikutnya: validasi skema terhadap implementasi sebenarnya dan konvensi tipe yang masih ambigu, bangun oracle dan harness, toolchain/build, release, tes lisensi dan guard dari sumber tepercaya. Pekerjaan masih jauh dari DoD.
+
+## 2026-12-16 — oracle, guard, dan verifikasi lanjutan
+
+- Menambahkan generator oracle R berbasis `stats` untuk 36 kasus deterministik OLS, t satu sampel, dan ANOVA satu arah beserta validator dan workflow `ci-oracle.yml`. Belum ada pemanggilan mesin atau referensi profil selain neutral; slot/opsi dan pemetaan hasil masih usulan yang harus diperiksa terhadap katalog.
+- R native tidak tersedia. Sebagai alternatif, memasang `webr@0.6.1` sementara di `/tmp` melalui npm dan menjalankan generator dalam R WebAssembly 4.6.0: 36 fixture dihasilkan. `python3 qa/oracle/test_fixtures.py /tmp/statforge-fixtures` memvalidasi seluruh fixture dan rumus dasar independen OLS, t dan F; 36 request juga lulus skema. R pada GitHub Actions Linux masih perlu dibuktikan.
+- `python3 -m unittest discover -s qa/oracle-harness -v`: 5 tes lulus untuk pembanding numerik awal; ini belum harness Rust dan tidak memanggil mesin. Status kosong dilaporkan `not_run` dan bukan sukses.
+- `python3 -m unittest discover -s qa/guard -v`: 7 tes lulus; tambah pemindai sederhana ukuran berkas dan pola kredensial dengan nilai disamarkan. Ini bukan pemindai secret lengkap. `python3 -m unittest discover -s qa/elf -v`: 2 tes integrasi lulus dengan GCC/readelf; memeriksa ELF dan APK campuran.
+- Ditambahkan job actionlint menggunakan Go; action dan prosedur `go install` diperiksa melalui GitHub API. `actionlint` lokal belum dijalankan: unduh aset rilis terhalang host release-assets. Menunggu hasil CI aktual; jangan menganggap lint telah lulus sampai ada bukti.
