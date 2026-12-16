@@ -65,4 +65,27 @@ class ChartDataTest {
         assertFalse(optionalEmpty.hasInvalidCoordinates)
     }
 
+    @Test fun unpairedAndReversedConfidenceBoundsAreFlagged() {
+        fun parse(json: String) = parseChart(Json.parseToJsonElement(json).jsonObject)
+        assertTrue(parse("""{"series":[{"kind":"line","x":[1],"y":[3],"lo":[2],"hi":[null]}]}""").hasInvalidCoordinates)
+        val reversed = parse("""{"series":[{"kind":"band","x":[1],"y":[3],"lo":[5],"hi":[2]}]}""")
+        assertTrue(reversed.hasInvalidCoordinates)
+        assertNull(reversed.series.single().points.single()?.low)
+        assertNull(reversed.series.single().points.single()?.high)
+        assertFalse(parse("""{"series":[{"kind":"line","x":[1],"y":[3],"lo":[null],"hi":[null]}]}""").hasInvalidCoordinates)
+    }
+
+    @Test fun preservesOriginalNumericTextAndBoundsDrawWork() {
+        val json = """{"series":[{"kind":"line","x":[9007199254740993],"y":[1.234567890123456789],"lo":[1.2],"hi":[1.3]}]}"""
+        val point = parseChart(Json.parseToJsonElement(json).jsonObject).series.single().points.single()!!
+        assertEquals("9007199254740993", point.xText)
+        assertEquals("1.234567890123456789", point.yText)
+        assertEquals("1.2", point.lowText)
+        assertEquals("1.3", point.highText)
+        val nums = (1..5001).joinToString(",")
+        val dense = parseChart(Json.parseToJsonElement("""{"series":[{"kind":"points","x":[$nums],"y":[$nums]}]}""").jsonObject)
+        assertFalse(canDrawInteractiveChart(dense))
+        assertEquals("5001", dense.series.single().points.last()?.xText)
+    }
+
 }

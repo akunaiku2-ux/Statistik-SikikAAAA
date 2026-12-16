@@ -7,7 +7,10 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 
-internal data class ChartPoint(val x: Double, val y: Double?, val low: Double?, val high: Double?)
+internal data class ChartPoint(
+    val x: Double, val y: Double?, val low: Double?, val high: Double?,
+    val xText: String, val yText: String?, val lowText: String?, val highText: String?,
+)
 internal data class ChartSeries(val name: String, val kind: String, val points: List<ChartPoint?>)
 internal data class ChartBounds(val minX: Double, val maxX: Double, val minY: Double, val maxY: Double)
 internal data class ChartData(val series: List<ChartSeries>, val xLabel: String, val yLabel: String, val bounds: ChartBounds?, val hasUnsupportedSeries: Boolean, val hasAnnotations: Boolean, val hasInvalidCoordinates: Boolean)
@@ -48,7 +51,15 @@ internal fun parseChart(block: JsonObject): ChartData {
             val y = number(ys?.getOrNull(index))
             val lo = number(low?.getOrNull(index))
             val hi = number(high?.getOrNull(index))
-            x?.let { ChartPoint(it, y, lo, hi) }
+            val invalidBounds = (lo == null) != (hi == null) || (lo != null && hi != null && lo > hi)
+            if (invalidBounds) invalidCoordinates = true
+            x?.let {
+                ChartPoint(it, y, if (invalidBounds) null else lo, if (invalidBounds) null else hi,
+                    (value as JsonPrimitive).content,
+                    y?.let { (ys?.getOrNull(index) as JsonPrimitive).content },
+                    lo?.takeUnless { invalidBounds }?.let { (low?.getOrNull(index) as JsonPrimitive).content },
+                    hi?.takeUnless { invalidBounds }?.let { (high?.getOrNull(index) as JsonPrimitive).content })
+            }
         }
         ChartSeries((item["name"] as? JsonPrimitive)?.content.orEmpty(), kind, points)
     }
@@ -85,3 +96,8 @@ internal fun parseChart(block: JsonObject): ChartData {
     }
     return ChartData(series, label("x_axis"), label("y_axis"), bounds, unsupported, annotations, invalidCoordinates)
 }
+
+/** Do not draw thousands of overlapping marks on the main thread. Values remain available. */
+internal const val MAX_INTERACTIVE_CHART_POINTS = 5_000L
+internal fun canDrawInteractiveChart(chart: ChartData): Boolean =
+    chart.series.fold(0L) { total, series -> total + series.points.size } <= MAX_INTERACTIVE_CHART_POINTS

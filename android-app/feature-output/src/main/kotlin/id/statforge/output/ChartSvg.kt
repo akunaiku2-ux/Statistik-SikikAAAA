@@ -33,9 +33,13 @@ fun chartToSvg(block: JsonObject): String? {
             for (point in series.points) {
                 if (point == null) { previous = null; continue }
                 val value = point.y
+                if (series.kind != "band" && point.low != null && point.high != null) {
+                    append("<line x1=\"").append(x(point.x)).append("\" y1=\"").append(y(point.low)).append("\" x2=\"").append(x(point.x)).append("\" y2=\"").append(y(point.high)).append("\" stroke=\"").append(color).append("\" stroke-opacity=\"0.5\" stroke-width=\"3\"/>")
+                }
                 when (series.kind) {
-                    "band" -> if (point.low != null && point.high != null) {
-                        append("<line x1=\"").append(x(point.x)).append("\" y1=\"").append(y(point.low)).append("\" x2=\"").append(x(point.x)).append("\" y2=\"").append(y(point.high)).append("\" stroke=\"").append(color).append("\" stroke-opacity=\"0.5\" stroke-width=\"3\"/>")
+                    "band" -> {
+                        if (point.low != null && point.high != null) append("<line x1=\"").append(x(point.x)).append("\" y1=\"").append(y(point.low)).append("\" x2=\"").append(x(point.x)).append("\" y2=\"").append(y(point.high)).append("\" stroke=\"").append(color).append("\" stroke-opacity=\"0.5\" stroke-width=\"3\"/>")
+                        if (value != null) circle(x(point.x), y(value), color)
                     }
                     "bars" -> if (value != null) {
                         val zero = 0.0.coerceIn(bounds.minY, bounds.maxY)
