@@ -44,6 +44,18 @@ class WorkspaceUiTest {
         compose.onNodeWithContentDescription(context.getString(id.statforge.feature.data.studio.R.string.distribution_description)).assertDoesNotExist()
     }
 
+    @Test fun distributionValuesHaveAccessiblePagedText() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val column = DatasetColumn(0, "score", "Score", "f64", "scale", emptyMap(), emptyList(), 0)
+        val bins = (1..26).joinToString(",")
+        val profile = parseColumnProfile("""{"sparkline_bins":[$bins]}""")
+        compose.setContent { StatForgeTheme { ColumnInspector(column, profile, onDismiss = {}) } }
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.show_distribution_values)).performClick()
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_bin_value, 1, "1.0")).performScrollTo().assertExists()
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.next_bins)).performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_bin_value, 26, "26.0")).performScrollTo().assertExists()
+    }
+
     @Test fun sampleToResultAndAllWorkspaces() {
         val gateway = FakeEngineGateway()
         val controller = WorkspaceController(indonesian = false) { gateway }
