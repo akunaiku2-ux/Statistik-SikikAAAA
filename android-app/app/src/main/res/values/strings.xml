@@ -95,5 +95,8 @@
     <string name="hide_effective_options">Hide effective options</string>
     <string name="no_effective_options">No effective options were supplied.</string>
     <string name="option_value_too_large">Value is too large to display.</string>
-    <string name="option_value_nested">Nested option value is not displayed in this build.</string>
+    <string name="option_value_nested">Option nesting is too deep to display.</string>
+    <string name="option_path_hint">Option paths use JSON Pointer notation.</string>
+    <string name="option_path_too_long">Option path is too long to display.</string>
+    <string name="option_limit_reached">Additional options are not displayed.</string>
 </resources>

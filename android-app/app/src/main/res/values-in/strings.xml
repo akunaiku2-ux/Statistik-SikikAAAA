@@ -95,5 +95,8 @@
     <string name="hide_effective_options">Sembunyikan opsi efektif</string>
     <string name="no_effective_options">Tidak ada opsi efektif yang diberikan.</string>
     <string name="option_value_too_large">Nilai terlalu besar untuk ditampilkan.</string>
-    <string name="option_value_nested">Nilai opsi bertingkat belum ditampilkan pada build ini.</string>
+    <string name="option_value_nested">Tingkat opsi terlalu dalam untuk ditampilkan.</string>
+    <string name="option_path_hint">Jalur opsi menggunakan notasi JSON Pointer.</string>
+    <string name="option_path_too_long">Jalur opsi terlalu panjang untuk ditampilkan.</string>
+    <string name="option_limit_reached">Opsi tambahan tidak ditampilkan.</string>
 </resources>

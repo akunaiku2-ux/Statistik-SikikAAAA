@@ -173,9 +173,10 @@ class WorkspaceUiTest {
             compose.onNodeWithText(context.getString(R.string.result_seed, "18446744073709551615")).performScrollTo().assertExists()
             compose.onNodeWithText(context.getString(R.string.result_engine_version, "test-version")).performScrollTo().assertExists()
             compose.onNodeWithTag("result_options_toggle").performScrollTo().performClick()
-            compose.onNodeWithText("alpha").performScrollTo().assertExists()
+            compose.onNodeWithText("/alpha").performScrollTo().assertExists()
             compose.onNodeWithText("0.05").performScrollTo().assertExists()
-            compose.onNodeWithText(context.getString(R.string.option_value_nested)).performScrollTo().assertExists()
+            compose.onNodeWithText("/complex/x").performScrollTo().assertExists()
+            compose.onNodeWithText("1").performScrollTo().assertExists()
         } finally { compose.runOnIdle { controller.close() } }
     }
 

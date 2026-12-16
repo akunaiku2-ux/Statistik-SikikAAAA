@@ -544,19 +544,25 @@ private fun ResultMetadata(result: AnalysisResult) {
             Text(stringResource(if (expanded) R.string.hide_effective_options else R.string.show_effective_options))
         }
         if (expanded) {
-            val options = remember(result.optionsEffective) { result.optionsEffective.entries.toList() }
+            val options = remember(result.optionsEffective) { effectiveOptions(result.optionsEffective) }
+            Text(stringResource(R.string.option_path_hint), style = MaterialTheme.typography.bodySmall)
             val range = resultRowWindow(options.size, page)
             if (range == null) Text(stringResource(R.string.no_effective_options), style = MaterialTheme.typography.bodySmall)
             else {
                 range.forEach { index ->
-                    val (key, value) = options[index]
-                    val display = when (value) {
-                        is JsonNull -> "—"
-                        is JsonPrimitive -> if (value.content.length <= 4096) value.content else stringResource(R.string.option_value_too_large)
-                        else -> stringResource(R.string.option_value_nested)
+                    val option = options[index]
+                    val display = when (option.kind) {
+                        EffectiveValueKind.SCALAR -> option.text.orEmpty()
+                        EffectiveValueKind.NULL -> "null"
+                        EffectiveValueKind.EMPTY_OBJECT -> "{}"
+                        EffectiveValueKind.EMPTY_ARRAY -> "[]"
+                        EffectiveValueKind.TOO_LONG -> stringResource(R.string.option_value_too_large)
+                        EffectiveValueKind.TOO_DEEP -> stringResource(R.string.option_value_nested)
+                        EffectiveValueKind.PATH_TOO_LONG -> stringResource(R.string.option_path_too_long)
+                        EffectiveValueKind.LIMIT_REACHED -> stringResource(R.string.option_limit_reached)
                     }
                     Column(Modifier.fillMaxWidth().testTag("effective_option_$index")) {
-                        Text(key, style = MaterialTheme.typography.labelMedium)
+                        if (option.path.isNotEmpty()) Text(option.path, style = MaterialTheme.typography.labelMedium)
                         Text(display, style = MaterialTheme.typography.bodySmall)
                     }
                 }
