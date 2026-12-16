@@ -45,6 +45,7 @@
 - Commit `e4e00f9` (`core: persist master prompt and record bootstrap audit`) dan `0df90ca` (`core: record initial bootstrap publication`) dibuat dan berhasil dipush ke branch aktif.
 - `git push origin arena/d83567af-statistik-sikikaaaa` selesai dengan exit 0; GitHub mengonfirmasi branch baru di origin.
 - `gh pr view 1` melaporkan PR #1 berstatus `MERGED` pada `2026-12-16T11:36:14Z`, merge commit `8c693d14d78ae1646613f2313aeb17d54171c8ab`. Branch aktif di-fast-forward ke `origin/main`; perintah merge PR tidak dijalankan dari sesi ini.
+- Commit `358a884` (`core: add pure Rust QR and least-squares foundation`) dipush. PR #5 dibuka sebagai draft; `gh pr checks 5 --watch --interval 5` menghasilkan `guard pass` (6 detik). Ini hanya guard repositori, bukan build/test Rust.
 
 ## Langkah kerja berikutnya
 
