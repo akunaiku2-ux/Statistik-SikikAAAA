@@ -111,7 +111,8 @@ class WorkspaceController(
         require(mutable.value.result?.knownBlocks()?.any {
             (it["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "table" && it.toString() == tableJson
         } == true)
-        val contents = requireNotNull(session).exportTable(tableJson, format)
+        val response = requireNotNull(session).exportTable(tableJson, format)
+        val contents = decodeTableExport(response, format)
         val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
         output.use { it.write(contents.toByteArray(Charsets.UTF_8)) }
         mutable.update { it.copy(notice = if (indonesian) "Tabel diekspor." else "Table exported.") }
