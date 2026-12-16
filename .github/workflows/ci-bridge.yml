@@ -43,16 +43,17 @@ jobs:
           cargo build --locked --manifest-path rust-core/Cargo.toml -p stat-ffi
           cargo build --manifest-path qa/bridge-bindgen/Cargo.toml
       - name: Generate Kotlin from host library metadata
+        working-directory: rust-core
         run: |
           mkdir -p "$RUNNER_TEMP/bridge-bindings"
           set +e
-          qa/bridge-bindgen/target/debug/statforge-uniffi-bindgen generate --library rust-core/target/debug/libstatforge.so --language kotlin --config rust-core/stat-ffi/uniffi.toml --out-dir "$RUNNER_TEMP/bridge-bindings" > "$RUNNER_TEMP/bindgen.log" 2>&1
+          ../qa/bridge-bindgen/target/debug/statforge-uniffi-bindgen generate --library target/debug/libstatforge.so --language kotlin --no-format --out-dir "$RUNNER_TEMP/bridge-bindings" > "$RUNNER_TEMP/bindgen.log" 2>&1
           status=$?
           set -e
           cat "$RUNNER_TEMP/bindgen.log"
           find "$RUNNER_TEMP/bridge-bindings" -type f -print
           if [[ "$status" -ne 0 ]]; then
-            python3 scripts/annotate_failure.py "$RUNNER_TEMP/bindgen.log" uniffi-bindgen
+            python3 ../scripts/annotate_failure.py "$RUNNER_TEMP/bindgen.log" uniffi-bindgen
             exit "$status"
           fi
           find "$RUNNER_TEMP/bridge-bindings" -type f -name '*.kt' | grep -q . || { echo '::error::No Kotlin binding generated'; exit 1; }
