@@ -2,4 +2,9 @@
     <string name="chart_unavailable">Grafik ini tidak memiliki data numerik yang dapat ditampilkan.</string>
     <string name="chart_hint">Ketuk grafik untuk melihat titik terdekat.</string>
     <string name="chart_description">Grafik hasil numerik. Ketuk untuk melihat titik terdekat.</string>
+    <string name="show_chart_values">Tampilkan nilai grafik</string>
+    <string name="hide_chart_values">Sembunyikan nilai grafik</string>
+    <string name="chart_previous">Nilai sebelumnya</string>
+    <string name="chart_next">Nilai berikutnya</string>
+    <string name="chart_value_range">Nilai %1$d–%2$d dari %3$d</string>
 </resources>

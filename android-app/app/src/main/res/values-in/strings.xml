@@ -54,4 +54,5 @@
     <string name="row_number">Nomor baris</string>
     <string name="go_to_row">Buka</string>
     <string name="retry_rows">Coba lagi memuat baris</string>
+    <string name="export_chart_svg">Ekspor grafik SVG</string>
 </resources>

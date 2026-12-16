@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -30,6 +31,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
+import java.security.MessageDigest
 
 @Composable
 fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
@@ -386,21 +388,38 @@ private fun OptionEditor(option: MethodOption, form: AnalysisForm, state: Worksp
 @Composable
 private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
     val context = LocalContext.current
-    var pendingTable by rememberSaveable { mutableStateOf<String?>(null) }
+    var tableIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    var tableDigest by rememberSaveable { mutableStateOf<String?>(null) }
+    fun exportSelectedTable(uri: Uri?, format: String) {
+        val index = tableIndex
+        val digest = tableDigest
+        tableIndex = null
+        tableDigest = null
+        val block = index?.let { state.result?.knownBlocks()?.getOrNull(it) }
+        if (uri != null && block != null && digest != null && blockDigest(block) == digest) {
+            controller.exportTableDocument(context.contentResolver, uri, block.toString(), format)
+        }
+    }
+    var chartIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    var chartDigest by rememberSaveable { mutableStateOf<String?>(null) }
+    val svg = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/svg+xml")) { uri ->
+        val index = chartIndex
+        val digest = chartDigest
+        chartIndex = null
+        chartDigest = null
+        val block = index?.let { state.result?.knownBlocks()?.getOrNull(it) }
+        if (uri != null && block != null && digest != null && blockDigest(block) == digest) {
+            controller.exportChartSvg(context.contentResolver, uri, block.toString())
+        }
+    }
     val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        val table = pendingTable
-        pendingTable = null
-        if (uri != null && table != null) controller.exportTableDocument(context.contentResolver, uri, table, "csv")
+        exportSelectedTable(uri, "csv")
     }
     val html = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
-        val table = pendingTable
-        pendingTable = null
-        if (uri != null && table != null) controller.exportTableDocument(context.contentResolver, uri, table, "html")
+        exportSelectedTable(uri, "html")
     }
     val latex = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-tex")) { uri ->
-        val table = pendingTable
-        pendingTable = null
-        if (uri != null && table != null) controller.exportTableDocument(context.contentResolver, uri, table, "latex_booktabs")
+        exportSelectedTable(uri, "latex_booktabs")
     }
     val result = state.result
     if (result == null) {
@@ -410,9 +429,14 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.output), style = MaterialTheme.typography.headlineSmall) }
         items(result.warnings) { warning -> Text(safeEngineMessage(if (indonesian) warning.messageId else warning.messageEn, indonesian)) }
-        items(result.knownBlocks()) { block ->
-            ResultBlock(block, state.busy) { format ->
-                pendingTable = block.toString()
+        itemsIndexed(result.knownBlocks()) { index, block ->
+            ResultBlock(block, state.busy, onChartExport = {
+                chartIndex = index
+                chartDigest = blockDigest(block)
+                svg.launch("statforge-chart.svg")
+            }) { format ->
+                tableIndex = index
+                tableDigest = blockDigest(block)
                 when (format) {
                     "csv" -> csv.launch("statforge-table.csv")
                     "html" -> html.launch("statforge-table.html")
@@ -442,7 +466,7 @@ private fun ReferenceCard(reference: JournalReference, indonesian: Boolean) {
 }
 
 @Composable
-private fun ResultBlock(block: JsonObject, busy: Boolean, onExport: (String) -> Unit) {
+private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> Unit, onExport: (String) -> Unit) {
     val locale = LocalContext.current.resources.configuration.locales[0]
     val kind = cellText(block["type"])
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -472,7 +496,10 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onExport: (String) -> 
                     OutlinedButton(onClick = { onExport("latex_booktabs") }, enabled = !busy) { Text(stringResource(R.string.export_table_latex)) }
                 }
             }
-            "chart" -> ResultChart(block)
+            "chart" -> {
+                ResultChart(block)
+                OutlinedButton(onClick = onChartExport, enabled = !busy) { Text(stringResource(R.string.export_chart_svg)) }
+            }
             "model_result" -> Text(stringResource(R.string.block_unavailable))
         }
     }
@@ -483,3 +510,6 @@ private fun cellText(value: kotlinx.serialization.json.JsonElement?): String = w
     is JsonPrimitive -> value.content
     else -> "—"
 }
+
+private fun blockDigest(block: JsonObject): String = MessageDigest.getInstance("SHA-256")
+    .digest(block.toString().toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }

@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
 import id.statforge.engine.api.*
+import id.statforge.output.chartToSvg
 import java.io.File
 import java.util.Locale
 import kotlinx.serialization.json.JsonElement
@@ -106,6 +107,17 @@ class WorkspaceController(
         val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
         output.use { it.write(contents.toByteArray(Charsets.UTF_8)) }
         mutable.update { it.copy(notice = if (indonesian) "Tabel diekspor." else "Table exported.") }
+    }
+
+    /** The chart must still belong to the active result when the document picker returns. */
+    fun exportChartSvg(resolver: ContentResolver, uri: Uri, chartJson: String) = perform {
+        val chart = requireNotNull(mutable.value.result?.knownBlocks()?.firstOrNull {
+            (it["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "chart" && it.toString() == chartJson
+        })
+        val svg = chartToSvg(chart) ?: throw InputProblem(if (indonesian) "Grafik tidak dapat diekspor." else "This chart cannot be exported.")
+        val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
+        output.use { it.write(svg.toByteArray(Charsets.UTF_8)) }
+        mutable.update { it.copy(notice = if (indonesian) "Grafik SVG diekspor." else "SVG chart exported.") }
     }
 
     private fun showDataset(dataset: DatasetInfo) {

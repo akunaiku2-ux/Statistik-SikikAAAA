@@ -39,7 +39,9 @@ class DatasetWindowControllerTest {
                 }.toString()
             }
         }
-        val gateway = object : EngineGateway by fake { override fun newSession() = session }
+        val gateway = object : EngineGateway by fake {
+            override fun newSession() = session
+        }
         val c = WorkspaceController(false, dispatcher) { gateway }
         try {
             withContext(dispatcher) { c.start() }; withTimeout(5000) { c.state.first { it.connection == Connection.Ready && !it.busy } }
@@ -65,7 +67,9 @@ class DatasetWindowControllerTest {
                 return fake.session.datasetRows(datasetId, offset, limit, cols)
             }
         }
-        val gateway = object : EngineGateway by fake { override fun newSession() = session }
+        val gateway = object : EngineGateway by fake {
+            override fun newSession() = session
+        }
         val c = WorkspaceController(false, dispatcher) { gateway }
         try {
             withContext(dispatcher) { c.start() }; withTimeout(5000) { c.state.first { it.connection == Connection.Ready && !it.busy } }

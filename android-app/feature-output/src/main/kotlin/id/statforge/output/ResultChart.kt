@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -31,6 +32,12 @@ fun ResultChart(block: JsonObject) {
         return
     }
     var selected by remember(block) { mutableStateOf<SelectedPoint?>(null) }
+    var showValues by remember(block) { mutableStateOf(false) }
+    var valuePage by remember(block) { mutableIntStateOf(0) }
+    val values = remember(chart) {
+        chart.series.flatMap { series -> series.points.filterNotNull()
+            .filter { it.y != null || (it.low != null && it.high != null) }.map { SelectedPoint(series.name, it) } }
+    }
     val colors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.secondary)
     val axisColor = MaterialTheme.colorScheme.outline
     val pad = with(LocalDensity.current) { 24.dp.toPx() }
@@ -40,16 +47,13 @@ fun ResultChart(block: JsonObject) {
         Canvas(
             Modifier.fillMaxWidth().height(220.dp)
                 .semantics { contentDescription = description }
-                .pointerInput(chart, pad) {
+                .pointerInput(chart, pad, values) {
                     detectTapGestures { position ->
                         val width = (size.width.toFloat() - 2 * pad).coerceAtLeast(1f)
                         val height = (size.height.toFloat() - 2 * pad).coerceAtLeast(1f)
                         val touchX = ((position.x - pad) / width).coerceIn(0f, 1f).toDouble()
                         val touchY = (1f - (position.y - pad) / height).coerceIn(0f, 1f).toDouble()
-                        selected = chart.series.flatMap { series ->
-                            series.points.filterNotNull().filter { it.y != null || (it.low != null && it.high != null) }
-                                .map { SelectedPoint(series.name, it) }
-                        }.minByOrNull { selectedPoint ->
+                        selected = values.minByOrNull { selectedPoint ->
                             val point = selectedPoint.point
                             val x = (point.x - bounds.minX) / (bounds.maxX - bounds.minX)
                             val value = point.y ?: (requireNotNull(point.low) / 2.0 + requireNotNull(point.high) / 2.0)
@@ -104,8 +108,24 @@ fun ResultChart(block: JsonObject) {
             val point = selection.point
             Text(listOfNotNull(selection.series.takeIf(String::isNotBlank), "x=${point.x}", point.y?.let { "y=$it" }, point.low?.let { "lo=$it" }, point.high?.let { "hi=$it" }).joinToString(" · "))
         }
-        chart.series.filter { it.name.isNotBlank() }.forEachIndexed { index, series ->
-            Text(series.name, color = colors[index % colors.size], style = MaterialTheme.typography.labelSmall)
+        chart.series.forEachIndexed { index, series ->
+            if (series.name.isNotBlank()) Text(series.name, color = colors[index % colors.size], style = MaterialTheme.typography.labelSmall)
+        }
+        OutlinedButton(onClick = { showValues = !showValues }) {
+            Text(stringResource(if (showValues) R.string.hide_chart_values else R.string.show_chart_values))
+        }
+        if (showValues) {
+            val start = valuePage * 25
+            values.subList(start, minOf(start + 25, values.size)).forEach { selection ->
+                val point = selection.point
+                Text(listOfNotNull(selection.series.takeIf(String::isNotBlank), "x=${point.x}",
+                    point.y?.let { "y=$it" }, point.low?.let { "lo=$it" }, point.high?.let { "hi=$it" }).joinToString(" · "))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { valuePage-- }, enabled = valuePage > 0) { Text(stringResource(R.string.chart_previous)) }
+                OutlinedButton(onClick = { valuePage++ }, enabled = start + 25 < values.size) { Text(stringResource(R.string.chart_next)) }
+            }
+            Text(stringResource(R.string.chart_value_range, start + 1, minOf(start + 25, values.size), values.size), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
