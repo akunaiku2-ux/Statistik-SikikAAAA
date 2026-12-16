@@ -174,3 +174,8 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 - 55 tes JVM murni lulus, termasuk empat kombinasi nilai/flag; tes Compose untuk label aksesibilitas ditambahkan tetapi belum dijalankan atau dikompilasi pada SHA ini. Hasil belum merupakan audit TalkBack perangkat.
 - Form analisis menjaga field lanjutan yang tidak valid tetap terlihat ketika mode ahli dimatikan, termasuk seed, sehingga tombol Run yang nonaktif tidak menyembunyikan sumber kesalahan. Belum diuji melalui perangkat.
 - Checkbox pemilihan variabel kini memiliki nama aksesibel berisi slot, label dan nama kolom aktual; switch mode ahli dan opsi boolean memiliki label aksesibel. Tes Compose memeriksa semantik checkbox; tes tersebut masih menunggu eksekusi perangkat, bukan klaim audit TalkBack.
+
+## 2026-12-16 — perlindungan ruang impor
+
+- Penyalinan dokumen SAF ke cache tetap streaming tanpa batas ukuran dataset arbitrer, tetapi memeriksa ruang tersedia sebelum setiap blok dan menjaga cadangan 32 MiB. Jika cadangan tidak tersedia, impor dibatalkan dengan pesan bahasa lokal; file sementara parsial dibersihkan melalui `finally` yang sudah ada. Ini mitigasi best-effort, bukan jaminan terhadap perubahan ruang oleh proses lain atau kegagalan I/O perangkat.
+- Harness JVM lulus 58 tes termasuk penyalinan, batas cadangan dan stream yang mengembalikan nol byte; tes Gradle/Android untuk SHA baru masih menunggu CI.
