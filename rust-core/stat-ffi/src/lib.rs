@@ -1868,13 +1868,7 @@ mod tests {
             }
             for slot in method.get("slots").and_then(JsonValue::as_array).unwrap() {
                 for key in [
-                    "key",
-                    "label_id",
-                    "label_en",
-                    "accepts",
-                    "min",
-                    "max",
-                    "required",
+                    "key", "label_id", "label_en", "accepts", "min", "max", "required",
                 ] {
                     assert!(
                         slot.get(key).is_some(),

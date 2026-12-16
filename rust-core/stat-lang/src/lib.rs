@@ -263,10 +263,7 @@ fn parse_spss_command(statement: &str, line: usize) -> Result<ScriptCommand, Scr
             ));
         }
         if !spss_clause_keyword(tail).eq_ignore_ascii_case("VARIABLES") {
-            return Err(invalid(
-                line,
-                "DESCRIPTIVES requires one VARIABLES clause",
-            ));
+            return Err(invalid(line, "DESCRIPTIVES requires one VARIABLES clause"));
         }
         let variables = parse_spss_variable_list(tail, "VARIABLES", line)?;
         return Ok(run_command(
@@ -356,10 +353,7 @@ fn parse_spss_variable_list(
             ));
         }
         if !tokens[0].eq_ignore_ascii_case("ENTER") {
-            return Err(invalid(
-                line,
-                "only REGRESSION METHOD=ENTER is supported",
-            ));
+            return Err(invalid(line, "only REGRESSION METHOD=ENTER is supported"));
         }
         let mut predictors = Vec::new();
         for token in tokens.iter().skip(1) {
@@ -414,10 +408,7 @@ fn parse_eviews_command(statement: &str, line: usize) -> Result<ScriptCommand, S
             }
         }
         if predictors.is_empty() {
-            return Err(invalid(
-                line,
-                "equation.ls requires at least one predictor",
-            ));
+            return Err(invalid(line, "equation.ls requires at least one predictor"));
         }
         let mut roles = BTreeMap::new();
         roles.insert("dependent".to_owned(), vec![dependent]);
@@ -432,7 +423,10 @@ fn parse_eviews_command(statement: &str, line: usize) -> Result<ScriptCommand, S
             source_line: line,
         });
     }
-    if tokens.first().is_some_and(|token| token.eq_ignore_ascii_case("show")) {
+    if tokens
+        .first()
+        .is_some_and(|token| token.eq_ignore_ascii_case("show"))
+    {
         if tokens.len() != 2 || !tokens[1].to_ascii_lowercase().ends_with(".stats") {
             return Err(invalid(
                 line,
@@ -481,16 +475,13 @@ fn checked_variables(values: &[String], line: usize) -> Result<Vec<String>, Scri
 }
 
 fn checked_variable(value: &str, line: usize) -> Result<String, ScriptError> {
-    let valid = value
-        .chars()
-        .enumerate()
-        .all(|(index, character)| {
-            if index == 0 {
-                character == '_' || character.is_ascii_alphabetic()
-            } else {
-                character == '_' || character.is_ascii_alphanumeric()
-            }
-        });
+    let valid = value.chars().enumerate().all(|(index, character)| {
+        if index == 0 {
+            character == '_' || character.is_ascii_alphabetic()
+        } else {
+            character == '_' || character.is_ascii_alphanumeric()
+        }
+    });
     if value.is_empty() || !valid {
         return Err(invalid(
             line,
@@ -503,7 +494,13 @@ fn checked_variable(value: &str, line: usize) -> Result<String, ScriptError> {
 fn words(statement: &str) -> Vec<String> {
     statement
         .split_whitespace()
-        .map(|token| token.trim_matches(|character: char| character == '.' || character == ',' || character == ';').to_owned())
+        .map(|token| {
+            token
+                .trim_matches(|character: char| {
+                    character == '.' || character == ',' || character == ';'
+                })
+                .to_owned()
+        })
         .filter(|token| !token.is_empty())
         .collect()
 }
