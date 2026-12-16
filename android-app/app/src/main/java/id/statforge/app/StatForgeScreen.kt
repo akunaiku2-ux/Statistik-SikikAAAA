@@ -299,17 +299,22 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                 }
             }
             form.method.slots.forEach { slot ->
-                Text(if (indonesian) slot.labelId else slot.labelEn, style = MaterialTheme.typography.titleMedium)
+                val slotLabel = if (indonesian) slot.labelId else slot.labelEn
+                Text(slotLabel, style = MaterialTheme.typography.titleMedium)
                 dataset.columns.filter { it.measure in slot.accepts.measures && it.dtype in slot.accepts.dtypes }.forEach { column ->
+                    val columnLabel = column.label?.takeIf { it.isNotBlank() } ?: column.name
+                    val accessibleLabel = "$slotLabel: $columnLabel" + if (columnLabel != column.name) " (${column.name})" else ""
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                        Checkbox(checked = column.name in form.roles[slot.key].orEmpty(), onCheckedChange = { controller.toggleColumn(slot.key, column.name) }, enabled = !state.busy, modifier = Modifier.testTag("slot_${slot.key}_${column.index}"))
-                        Text(column.label?.takeIf { it.isNotBlank() } ?: column.name, Modifier.padding(top = 12.dp))
+                        Checkbox(checked = column.name in form.roles[slot.key].orEmpty(), onCheckedChange = { controller.toggleColumn(slot.key, column.name) }, enabled = !state.busy,
+                            modifier = Modifier.testTag("slot_${slot.key}_${column.index}").semantics { contentDescription = accessibleLabel })
+                        Text(columnLabel, Modifier.padding(top = 12.dp))
                     }
                 }
             }
+            val expertLabel = stringResource(R.string.expert_mode)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(stringResource(R.string.expert_mode), Modifier.padding(top = 12.dp))
-                Switch(checked = expert, onCheckedChange = { expert = it }, enabled = !state.busy)
+                Text(expertLabel, Modifier.padding(top = 12.dp))
+                Switch(checked = expert, onCheckedChange = { expert = it }, enabled = !state.busy, modifier = Modifier.semantics { contentDescription = expertLabel })
             }
             Text(stringResource(R.string.defaults_used), style = MaterialTheme.typography.bodySmall)
             if (!expert && (state.invalidOptions.isNotEmpty() || state.seedInvalid)) {
@@ -423,7 +428,7 @@ private fun OptionEditor(option: MethodOption, form: AnalysisForm, state: Worksp
             if (checked == null) Text("$label · ${stringResource(R.string.option_unavailable)}")
             else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(label, Modifier.padding(top = 12.dp))
-                Switch(checked = checked, enabled = !state.busy, onCheckedChange = { controller.chooseOption(option, JsonPrimitive(it)) })
+                Switch(checked = checked, enabled = !state.busy, onCheckedChange = { controller.chooseOption(option, JsonPrimitive(it)) }, modifier = Modifier.semantics { contentDescription = label })
             }
         }
         "enum" -> {
