@@ -3,8 +3,8 @@ use std::{env, error::Error, fs, io::{self, Read}, thread, time::{Duration, Inst
 use stat_data::{Column, ColumnData, Dataset};
 use statforge::{new_session, parse_json_value, Job};
 
-fn await_job(job: &Job) -> Result<String, Box<dyn Error>> {
-    let deadline = Instant::now() + Duration::from_secs(10);
+fn await_job_for(job: &Job, timeout: Duration) -> Result<String, Box<dyn Error>> {
+    let deadline = Instant::now() + timeout;
     loop {
         let raw = job.poll();
         let parsed = parse_json_value(&raw)?;
@@ -15,6 +15,10 @@ fn await_job(job: &Job) -> Result<String, Box<dyn Error>> {
             _ => return Err("invalid engine job state".into()),
         }
     }
+}
+
+fn await_job(job: &Job) -> Result<String, Box<dyn Error>> {
+    await_job_for(job, Duration::from_secs(10))
 }
 
 fn contract_smoke() -> Result<(), Box<dyn Error>> {
@@ -59,6 +63,49 @@ fn script_smoke() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn performance_probe() -> Result<(), Box<dyn Error>> {
+    const ROWS: usize = 100_000;
+    const COLS: usize = 30;
+    let mut columns = Vec::with_capacity(COLS);
+    let mut names = Vec::with_capacity(COLS);
+    for index in 0..COLS {
+        let name = format!("x{index}");
+        let values = (0..ROWS).map(|row| Some((row % 997) as f64 + index as f64)).collect();
+        columns.push(Column::new(name.clone(), ColumnData::F64(values))?);
+        names.push(statforge::BridgeJsonValue::string(name).to_json());
+    }
+    let session = new_session();
+    session.register_dataset(Dataset::new("perf", "Performance", ROWS, columns)?)?;
+    let request = format!(r#"{{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"perf","profile":"neutral","roles":{{"variables":[{}]}},"options":{{}},"seed":42}}"#, names.join(","));
+    let start = Instant::now();
+    let job = session.run_method(&request)?;
+    let poll = await_job_for(job.as_ref(), Duration::from_secs(120))?;
+    let duration_ms = start.elapsed().as_secs_f64() * 1000.0;
+    let result = parse_json_value(&poll)?;
+    if result.get("state").and_then(|v| v.as_str()) != Some("succeeded") {
+        return Err(format!("benchmark job failed: {poll}").into());
+    }
+    let cancel_job = session.run_method(&request)?;
+    let cancel_start = Instant::now();
+    cancel_job.cancel();
+    let cancel_poll = await_job(cancel_job.as_ref())?;
+    let cancel_ms = cancel_start.elapsed().as_secs_f64() * 1000.0;
+    let cancelled = parse_json_value(&cancel_poll)?;
+    if cancelled.get("state").and_then(|v| v.as_str()) != Some("cancelled") {
+        return Err(format!("benchmark cancellation did not cancel: {cancel_poll}").into());
+    }
+    if cancelled.get("error").and_then(|v| v.get("code")).and_then(|v| v.as_str()) != Some("E_CANCELLED") {
+        return Err("cancelled job did not return E_CANCELLED".into());
+    }
+    if cancel_ms > 1000.0 { return Err(format!("cancellation took {cancel_ms:.3}ms (>1000ms)").into()); }
+    let status = fs::read_to_string("/proc/self/status")?;
+    let peak_rss_kib: u64 = status.lines().find_map(|line| line.strip_prefix("VmHWM:"))
+        .and_then(|tail| tail.split_whitespace().next()).ok_or("VmHWM unavailable")?.parse()?;
+    println!(r#"{{"rows":{ROWS},"columns":{COLS},"duration_ms":{duration_ms:.3},"cancel_ms":{cancel_ms:.3},"peak_rss_kib":{peak_rss_kib}}}"#);
+    Ok(())
+}
+
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = env::args().collect();
     if args.len() == 1 {
@@ -67,6 +114,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     if args.len() == 2 && args[1] == "contract-smoke" { return contract_smoke(); }
     if args.len() == 2 && args[1] == "script-smoke" { return script_smoke(); }
+    if args.len() == 2 && args[1] == "performance" { return performance_probe(); }
     if args.len() != 3 || args[1] != "run-fixture" {
         return Err("usage: statforge-catalog-probe [run-fixture FIXTURE]".into());
     }

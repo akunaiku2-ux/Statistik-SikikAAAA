@@ -1,0 +1,59 @@
+name: Engine performance smoke
+on:
+  push:
+    branches: [main]
+    paths: ['rust-core/**', 'qa/perf/**', 'qa/engine-probe/**', '.github/workflows/ci-performance.yml']
+  pull_request:
+    branches: [main]
+    paths: ['qa/perf/**', 'qa/engine-probe/**', '.github/workflows/ci-performance.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  performance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Test performance comparator
+        run: python3 -m unittest discover -s qa/perf -v
+      - name: Require real engine
+        run: test -f rust-core/stat-ffi/Cargo.toml || { echo '::error::stat-ffi absent; performance not tested'; exit 1; }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: qa/engine-probe
+      - name: Build release-mode probe
+        run: |
+          if ! cargo build --release --message-format=short --manifest-path qa/engine-probe/Cargo.toml > "$RUNNER_TEMP/perf-build.log" 2>&1; then
+            cat "$RUNNER_TEMP/perf-build.log"
+            python3 scripts/summarize_rust_check.py "$RUNNER_TEMP/perf-build.log" perf-build
+            exit 1
+          fi
+      - name: Measure 100k rows, 30 columns and cancellation
+        run: |
+          set +e
+          qa/engine-probe/target/release/statforge-catalog-probe performance > "$RUNNER_TEMP/performance.json" 2> "$RUNNER_TEMP/performance-error.log"
+          status=$?
+          set -e
+          if [[ "$status" -ne 0 ]]; then
+            cat "$RUNNER_TEMP/performance-error.log"
+            python3 scripts/summarize_rust_check.py "$RUNNER_TEMP/performance-error.log" performance
+            exit "$status"
+          fi
+          python3 qa/perf/compare.py "$RUNNER_TEMP/performance.json" | tee "$RUNNER_TEMP/performance-summary.txt"
+          cat "$RUNNER_TEMP/performance-summary.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload performance measurements
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: engine-performance-measurements
+          path: |
+            ${{ runner.temp }}/performance.json
+            ${{ runner.temp }}/performance-summary.txt
+            ${{ runner.temp }}/performance-error.log
+          if-no-files-found: warn
+          retention-days: 7
