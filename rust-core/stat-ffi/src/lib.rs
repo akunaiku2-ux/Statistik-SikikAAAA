@@ -3424,9 +3424,7 @@ mod tests {
             unapproved_fix_error_value
                 .get("code")
                 .and_then(JsonValue::as_str),
-            unapproved_fix
-                .get("error_code")
-                .and_then(JsonValue::as_str)
+            unapproved_fix.get("error_code").and_then(JsonValue::as_str)
         );
         assert_eq!(
             unapproved_fix_error_value.get("suggested_actions"),
@@ -3443,7 +3441,10 @@ mod tests {
 
         let validation_request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"d1","profile":"neutral","roles":{"variables":["missing"]},"options":{},"seed":1}"#;
         let validation = parse_json(&session.validate_request(validation_request)).unwrap();
-        let issue = &validation.get("issues").and_then(JsonValue::as_array).unwrap()[0];
+        let issue = &validation
+            .get("issues")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0];
         assert_eq!(issue.get("fix"), fix_contract.get("issue_fix"));
         assert_eq!(
             first_error_value
@@ -3520,7 +3521,10 @@ mod tests {
             Some("succeeded")
         );
         assert_eq!(poll.get("progress").and_then(JsonValue::as_u64), Some(100));
-        assert_eq!(poll.get("stage").and_then(JsonValue::as_str), Some("complete"));
+        assert_eq!(
+            poll.get("stage").and_then(JsonValue::as_str),
+            Some("complete")
+        );
         assert!(poll.get("error").is_none());
 
         let result = poll.get("result").unwrap();
@@ -3663,9 +3667,7 @@ mod tests {
     fn script_result_identifies_its_dataset_snapshot_after_a_later_edit() {
         let session = new_session();
         session.register_dataset(demo_dataset()).unwrap();
-        let job = session
-            .run_script("stata", "summarize x", "d1")
-            .unwrap();
+        let job = session.run_script("stata", "summarize x", "d1").unwrap();
         session
             .dataset_apply(
                 "d1",
@@ -3837,7 +3839,10 @@ mod tests {
             Some("failed")
         );
         assert_eq!(poll.get("progress").and_then(JsonValue::as_u64), Some(100));
-        assert_eq!(poll.get("stage").and_then(JsonValue::as_str), Some("failed"));
+        assert_eq!(
+            poll.get("stage").and_then(JsonValue::as_str),
+            Some("failed")
+        );
         assert!(poll.get("error").is_some());
         assert_eq!(
             poll.get("error")
