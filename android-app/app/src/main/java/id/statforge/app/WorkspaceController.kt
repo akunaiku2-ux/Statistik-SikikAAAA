@@ -67,7 +67,7 @@ class WorkspaceController(
     }
 
     fun loadSample(id: String) = perform {
-        showDataset(ContractJson.dataset(requireNotNull(session).loadSampleDataset(id)))
+        showDataset(ContractJson.dataset(requireNotNull(session).loadSampleDataset(id)), sampleId = id)
     }
 
     /** Copies a SAF document into private cache; its path remains valid until the session closes. */
@@ -144,11 +144,11 @@ class WorkspaceController(
         mutable.update { it.copy(notice = if (indonesian) "Grafik SVG diekspor." else "SVG chart exported.") }
     }
 
-    private fun showDataset(dataset: DatasetInfo) {
+    private fun showDataset(dataset: DatasetInfo, sampleId: String? = null) {
         paging.clear()
         // Dataset operations have already committed in the engine. Never keep metadata for
         // the old dataset if fetching the first window fails after the commit.
-        mutable.update { it.copy(dataset = dataset, rows = null, columnOffset = 0, inspectedColumn = null, form = null, validation = null, result = null, optionDrafts = emptyMap(), invalidOptions = emptySet(), seedDraft = "0", seedInvalid = false, workspace = Workspace.Data) }
+        mutable.update { it.copy(dataset = dataset, sampleId = sampleId, rows = null, columnOffset = 0, inspectedColumn = null, form = null, validation = null, result = null, optionDrafts = emptyMap(), invalidOptions = emptySet(), seedDraft = "0", seedInvalid = false, workspace = Workspace.Data) }
         if (dataset.rowCount > 0) {
             val rows = paging.page(requireNotNull(session), dataset, 0, columnWindow(dataset.columns, 0).map { it.index })
             mutable.update { it.copy(rows = rows) }
@@ -157,12 +157,18 @@ class WorkspaceController(
 
     fun undo() = perform {
         val dataset = requireNotNull(mutable.value.dataset)
-        if (dataset.canUndo) showDataset(ContractJson.dataset(requireNotNull(session).datasetUndo(dataset.datasetId)))
+        if (dataset.canUndo) {
+            val updated = ContractJson.dataset(requireNotNull(session).datasetUndo(dataset.datasetId))
+            showDataset(updated, mutable.value.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
     }
 
     fun redo() = perform {
         val dataset = requireNotNull(mutable.value.dataset)
-        if (dataset.canRedo) showDataset(ContractJson.dataset(requireNotNull(session).datasetRedo(dataset.datasetId)))
+        if (dataset.canRedo) {
+            val updated = ContractJson.dataset(requireNotNull(session).datasetRedo(dataset.datasetId))
+            showDataset(updated, mutable.value.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
     }
 
     fun inspectColumn(index: Int) = perform {
@@ -357,7 +363,7 @@ class WorkspaceController(
                 // Do not present stale rows or allow a request against stale dataset metadata.
                 if (datasetId != null) {
                     paging.clear()
-                    mutable.update { it.copy(dataset = null, rows = null, columnOffset = 0, inspectedColumn = null, form = null, validation = null,
+                    mutable.update { it.copy(dataset = null, sampleId = null, rows = null, columnOffset = 0, inspectedColumn = null, form = null, validation = null,
                         optionDrafts = emptyMap(), invalidOptions = emptySet(), seedDraft = "0", seedInvalid = false,
                         notice = if (indonesian) "Buka ulang dataset setelah menjalankan skrip." else "Reopen the dataset after running a script.") }
                 }
@@ -449,6 +455,7 @@ data class WorkspaceState(
     val samples: List<SampleDataset> = emptyList(),
     val methods: List<Method> = emptyList(),
     val dataset: DatasetInfo? = null,
+    val sampleId: String? = null,
     val rows: RowsWindow? = null,
     val columnOffset: Int = 0,
     val inspectedColumn: InspectedColumn? = null,

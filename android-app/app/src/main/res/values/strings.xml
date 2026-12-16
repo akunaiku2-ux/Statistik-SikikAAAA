@@ -106,4 +106,5 @@
     <string name="cell_both_missing">System missing; also marked user-defined missing</string>
     <string name="cell_value_truncated">Up to the first 4,096 characters are shown.</string>
     <string name="open_cell_detail">Inspect cell</string>
+    <string name="sample_recommended">Suggested methods for this sample</string>
 </resources>

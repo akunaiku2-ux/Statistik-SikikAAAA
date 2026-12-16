@@ -49,8 +49,7 @@ class WorkspaceUiTest {
             }
             compose.onNodeWithTag("sample_sample.test").performClick()
             compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
-            compose.onNodeWithTag("workspace_Analyze").performClick()
-            compose.onNodeWithTag("method_general.example.summary").performClick()
+            compose.onNodeWithTag("sample_method_general.example.summary").performScrollTo().performClick()
             compose.onNodeWithContentDescription("Variables: Score (score)").performScrollTo().assertExists()
             compose.onNodeWithTag("slot_variables_0").performScrollTo().performClick()
             compose.waitUntil(10_000) { controller.state.value.validation?.ok == true && !controller.state.value.validating }

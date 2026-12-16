@@ -106,4 +106,5 @@
     <string name="cell_both_missing">Hilang sistem; juga ditandai hilang oleh pengguna</string>
     <string name="cell_value_truncated">Maksimal 4.096 karakter pertama ditampilkan.</string>
     <string name="open_cell_detail">Tampilkan rincian sel</string>
+    <string name="sample_recommended">Metode yang disarankan untuk sampel ini</string>
 </resources>

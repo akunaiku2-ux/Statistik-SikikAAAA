@@ -210,6 +210,17 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                     OutlinedButton(onClick = controller::redo, enabled = !state.busy && dataset.canRedo) { Text(stringResource(R.string.redo)) }
                 }
             }
+            val sample = state.samples.firstOrNull { it.id == state.sampleId }
+            val recommendations = recommendedSampleMethods(sample, state.methods)
+            if (recommendations.isNotEmpty()) {
+                item { Text(stringResource(R.string.sample_recommended), style = MaterialTheme.typography.titleMedium) }
+                items(recommendations, key = { "recommendation_${it.id}" }) { method ->
+                    OutlinedButton(onClick = { controller.chooseMethod(method) }, enabled = !state.busy,
+                        modifier = Modifier.fillMaxWidth().testTag("sample_method_${method.id}")) {
+                        Text(if (indonesian) method.titleId else method.titleEn)
+                    }
+                }
+            }
             if (dataset.columns.size > COLUMN_WINDOW_SIZE) item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { controller.showColumns(state.columnOffset - COLUMN_WINDOW_SIZE) },
