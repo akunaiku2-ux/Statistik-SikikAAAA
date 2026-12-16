@@ -24,10 +24,10 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 [Progres lengkap](progress/platform.md)
 
-- Audit fase: P0 audit dasar tersedia; P1 belum tuntas karena PR belum hijau/merged dan build Android/cache Gradle serta APK release nyata belum dapat diuji; P2 guard dan tes lokal/CI lulus, tetapi uji PR pelanggaran pada branch prefix khusus tidak dilakukan karena aturan sesi melarang membuat atau berpindah branch lain. Tidak mengklaim ketiga fase selesai penuh.
-- `git fetch --all`: main masih `190bb7d`. APP PR #13 head `47fe430aad07400eb4bd90f8f77ba53dde417b76` memiliki proyek Gradle; CORE PR #11 head `ba640f51440f8b7e2224e594bbc6a01f76c0071b` memiliki workspace baru. Tidak berpindah branch sesi atau mengubah file milik agen lain.
 - Menyiapkan workflow uji silang: checkout commit SHA sebagai checkout detached di runner sementara dengan `persist-credentials: false`, hanya izin baca saat menjalankan kode; uji APP dengan JDK 21, Gradle cache, unit/lint/debug, dan uji CORE fmt/clippy/test. Pada PR ini SHA tersebut dipin untuk satu siklus diagnostik; `workflow_dispatch` menerima target dan SHA 40 digit untuk penggunaan setelah workflow tersedia pada main. Job publikasi check terpisah dan tidak menjalankan kode kandidat; statusnya hanya merujuk SHA yang diuji.
 - Validasi YAML lokal dan dua tes kebijakan workflow lulus. Hasil build nyata, publikasi check dan ketersediaan dependensi Android masih menunggu CI; belum ada klaim lulus.
+- Uji silang CI `49798847259`: APP SHA `47fe430...` berhasil mengunduh Gradle 9.6.0 dan mengonfigurasi JDK/cache, tetapi perintah test/lint/debug keluar 1; anotasi awal hanya menampilkan banner, belum cukup menyimpulkan penyebab. CORE SHA `ba640f5...` gagal fmt di `stat-data/src/lib.rs:555`; clippy dan test juga dijalankan tanpa anotasi kegagalan. Hasil check diterbitkan pada kedua SHA, dan issue #12/#9 diperbarui. Head CORE bergerak sesudahnya; hasil lama tidak mewakili head baru.
+- Workflow diperbarui untuk mencoba head CORE `0c6af4d...` dan memberikan `--stacktrace --info`, anotasi daemon dan artefak log APP; hasil baru masih harus diperiksa. Tidak ada perubahan pada branch atau file APP/CORE.
 
 ## Katalog
 
