@@ -1,0 +1,15 @@
+<resources>
+    <string name="canvas_title">Model canvas</string>
+    <string name="canvas_notice">The sketch is saved locally on this device. It is not an engine project or analysis.</string>
+    <string name="construct_name">Construct name</string>
+    <string name="add_construct">Add construct</string>
+    <string name="connect_help">Select a source and then a target to draw a path.</string>
+    <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
+    <string name="clear_selection">Clear selection</string>
+    <string name="diagram_description">Constructs and directional paths in the local model sketch.</string>
+    <string name="draft_unreadable">The saved draft cannot be read. It has not been replaced.</string>
+    <string name="replace_draft">Replace unreadable draft</string>
+    <string name="remove_construct">Remove construct %1$s</string>
+    <string name="remove_path">Remove path from %1$s to %2$s</string>
+</resources>

@@ -1,0 +1,33 @@
+package id.statforge.engine.api
+
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+
+const val MAX_SCRIPT_CHARS = 100_000
+
+/** Read a bounded UTF-8 SAF document; callers own and close the input stream. */
+fun readScriptDocument(input: InputStream): String {
+    val maxBytes = MAX_SCRIPT_CHARS * 4
+    val buffer = ByteArray(8192)
+    val data = ByteArrayOutputStream()
+    while (true) {
+        val read = input.read(buffer)
+        if (read < 0) break
+        if (read == 0) {
+            val single = input.read()
+            if (single < 0) break
+            require(data.size() < maxBytes) { "Script too large" }
+            data.write(single)
+        } else {
+            require(read <= maxBytes - data.size()) { "Script too large" }
+            data.write(buffer, 0, read)
+        }
+    }
+    val text = Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+        .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(data.toByteArray())).toString()
+        .removePrefix("\uFEFF")
+    require(text.length <= MAX_SCRIPT_CHARS) { "Script too large" }
+    return text
+}

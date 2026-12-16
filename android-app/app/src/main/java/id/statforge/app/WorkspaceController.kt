@@ -1,0 +1,447 @@
+package id.statforge.app
+
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.OpenableColumns
+import id.statforge.engine.api.*
+import id.statforge.output.chartToSvg
+import java.io.File
+import java.util.Locale
+import kotlinx.serialization.json.JsonElement
+import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** ViewModel-owned coordinator; synchronous engine calls are serialized on IO. */
+class WorkspaceController(
+    @Volatile private var indonesian: Boolean,
+    dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val gatewayLoader: () -> EngineGateway? = EngineGatewayLoader::load,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val lock = Mutex()
+    private var session: EngineSession? = null
+    private val paging = WindowPaging(pageSize = 50, maxPages = 4)
+    private val temporaryFiles = mutableListOf<File>()
+    private val active = AtomicReference<RunningAnalysis?>(null)
+    private val validationVersion = AtomicLong(0)
+    @Volatile private var validationJob: Job? = null
+    @Volatile private var closing = false
+    private val mutable = MutableStateFlow(WorkspaceState())
+    val state: StateFlow<WorkspaceState> = mutable.asStateFlow()
+
+    /** Called after Activity recreation so future errors use the current UI language. */
+    fun updateLanguage(indonesian: Boolean) { this.indonesian = indonesian }
+
+    fun start() = perform {
+        val gateway = gatewayLoader()
+        if (gateway == null) {
+            mutable.update { it.copy(connection = Connection.Missing) }
+        } else {
+            val opened = gateway.newSession()
+            try {
+                val methods = ContractJson.methods(gateway.listMethods()).methods
+                val samples = ContractJson.samples(gateway.listSampleDatasets())
+                session = opened
+                mutable.update { it.copy(connection = Connection.Ready, methods = methods, samples = samples) }
+            } catch (failure: Throwable) {
+                opened.close()
+                throw failure
+            }
+        }
+    }
+
+    fun loadSample(id: String) = perform {
+        showDataset(ContractJson.dataset(requireNotNull(session).loadSampleDataset(id)))
+    }
+
+    /** Copies a SAF document into private cache; its path remains valid until the session closes. */
+    fun openDocument(resolver: ContentResolver, uri: Uri, cacheDir: File) = perform {
+        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        } ?: uri.lastPathSegment.orEmpty()
+        val format = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (format !in setOf("csv", "tsv", "parquet", "sav", "zsav", "dta", "sforge")) {
+            throw InputProblem(if (indonesian) "Format file tidak didukung." else "This file format is not supported.")
+        }
+        val file = File.createTempFile("statforge-import-", ".$format", cacheDir)
+        var retained = false
+        try {
+            val input = resolver.openInputStream(uri) ?: throw InputProblem(genericError())
+            input.use { source -> file.outputStream().use { source.copyTo(it) } }
+            val response = requireNotNull(session).datasetOpen(file.absolutePath, format, "{}")
+            temporaryFiles.add(file)
+            retained = true
+            showDataset(ContractJson.dataset(response))
+        } finally {
+            if (!retained) file.delete()
+        }
+    }
+
+    /** Engine saves into a private temporary file; bytes are then written to the selected SAF URI. */
+    fun exportCsv(resolver: ContentResolver, uri: Uri, cacheDir: File) = perform {
+        val dataset = requireNotNull(mutable.value.dataset)
+        val file = File.createTempFile("statforge-export-", ".csv", cacheDir)
+        try {
+            requireNotNull(session).datasetSave(dataset.datasetId, file.absolutePath, "csv")
+            val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
+            output.use { target -> file.inputStream().use { it.copyTo(target) } }
+            mutable.update { it.copy(notice = if (indonesian) "Dataset diekspor." else "Dataset exported.") }
+        } finally { file.delete() }
+    }
+
+    /** Export the exact selected table through the engine into a user-chosen document. */
+    fun exportTableDocument(resolver: ContentResolver, uri: Uri, tableJson: String, format: String) = perform {
+        require(format in setOf("latex_booktabs", "csv", "html"))
+        require(mutable.value.result?.knownBlocks()?.any {
+            (it["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "table" && it.toString() == tableJson
+        } == true)
+        val contents = requireNotNull(session).exportTable(tableJson, format)
+        val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
+        output.use { it.write(contents.toByteArray(Charsets.UTF_8)) }
+        mutable.update { it.copy(notice = if (indonesian) "Tabel diekspor." else "Table exported.") }
+    }
+
+    /** The chart must still belong to the active result when the document picker returns. */
+    fun exportChartSvg(resolver: ContentResolver, uri: Uri, chartJson: String) = perform {
+        val chart = requireNotNull(mutable.value.result?.knownBlocks()?.firstOrNull {
+            (it["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "chart" && it.toString() == chartJson
+        })
+        val svg = chartToSvg(chart) ?: throw InputProblem(if (indonesian) "Grafik tidak dapat diekspor." else "This chart cannot be exported.")
+        val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
+        output.use { it.write(svg.toByteArray(Charsets.UTF_8)) }
+        mutable.update { it.copy(notice = if (indonesian) "Grafik SVG diekspor." else "SVG chart exported.") }
+    }
+
+    private fun showDataset(dataset: DatasetInfo) {
+        paging.clear()
+        // Dataset operations have already committed in the engine. Never keep metadata for
+        // the old dataset if fetching the first window fails after the commit.
+        mutable.update { it.copy(dataset = dataset, rows = null, columnOffset = 0, inspectedColumn = null, form = null, validation = null, result = null, optionDrafts = emptyMap(), invalidOptions = emptySet(), seedDraft = "0", seedInvalid = false, workspace = Workspace.Data) }
+        if (dataset.rowCount > 0) {
+            val rows = paging.page(requireNotNull(session), dataset, 0, columnWindow(dataset.columns, 0).map { it.index })
+            mutable.update { it.copy(rows = rows) }
+        }
+    }
+
+    fun undo() = perform {
+        val dataset = requireNotNull(mutable.value.dataset)
+        if (dataset.canUndo) showDataset(ContractJson.dataset(requireNotNull(session).datasetUndo(dataset.datasetId)))
+    }
+
+    fun redo() = perform {
+        val dataset = requireNotNull(mutable.value.dataset)
+        if (dataset.canRedo) showDataset(ContractJson.dataset(requireNotNull(session).datasetRedo(dataset.datasetId)))
+    }
+
+    fun inspectColumn(index: Int) = perform {
+        val dataset = requireNotNull(mutable.value.dataset)
+        val column = requireNotNull(dataset.columns.firstOrNull { it.index == index })
+        val profile = parseColumnProfile(requireNotNull(session).datasetColumnProfile(dataset.datasetId, index))
+        mutable.update { it.copy(inspectedColumn = InspectedColumn(column, profile)) }
+    }
+
+    fun closeInspector() { mutable.update { it.copy(inspectedColumn = null) } }
+
+    fun showPage(row: Long) = perform {
+        val dataset = requireNotNull(mutable.value.dataset)
+        val rows = paging.page(requireNotNull(session), dataset, row, columnWindow(dataset.columns, mutable.value.columnOffset).map { it.index })
+        mutable.update { it.copy(rows = rows) }
+    }
+
+    fun showColumns(offset: Int) = perform {
+        val current = mutable.value
+        val dataset = requireNotNull(current.dataset)
+        require(offset >= 0 && offset < dataset.columns.size && offset % COLUMN_WINDOW_SIZE == 0)
+        val columns = columnWindow(dataset.columns, offset)
+        val rows = if (dataset.rowCount > 0) paging.page(requireNotNull(session), dataset,
+            (current.rows?.offset ?: 0).coerceAtMost(dataset.rowCount - 1), columns.map { it.index }) else null
+        mutable.update { it.copy(columnOffset = offset, rows = rows) }
+    }
+
+    fun navigate(workspace: Workspace) {
+        if (!closing) mutable.update { it.copy(workspace = workspace) }
+    }
+
+    fun chooseMethod(method: Method) {
+        if (closing || mutable.value.busy || method.status != "implemented") return
+        val dataset = mutable.value.dataset ?: return
+        val profile = method.profilesSupported.firstOrNull { it == "neutral" } ?: method.profilesSupported.firstOrNull() ?: return
+        mutable.update { it.copy(form = AnalysisForm(method, dataset, profile), validation = null, optionDrafts = emptyMap(), invalidOptions = emptySet(), seedDraft = "0", seedInvalid = false, workspace = Workspace.Analyze) }
+        scheduleValidation()
+    }
+
+    fun clearMethod() {
+        if (!closing && !mutable.value.busy) {
+            cancelValidation()
+            mutable.update { it.copy(form = null, validation = null, validating = false) }
+        }
+    }
+
+    fun selectProfile(profile: String) {
+        editForm { it.copy(profile = profile) }
+    }
+
+    fun toggleColumn(slot: String, column: String) {
+        editForm { form ->
+            val assigned = form.roles[slot].orEmpty()
+            val next = if (column in assigned) assigned - column else assigned + column
+            form.copy(roles = form.roles + (slot to next))
+        }
+    }
+
+    fun editOption(option: MethodOption, input: String) {
+        if (closing || mutable.value.busy) return
+        val parsed = parseOptionInput(option, input)
+        mutable.update { current ->
+            val form = current.form ?: return@update current
+            if (form.method.options.none { it.key == option.key }) return@update current
+            current.copy(
+                form = if (parsed != null) form.copy(options = form.options + (option.key to parsed)) else form,
+                optionDrafts = current.optionDrafts + (option.key to input),
+                invalidOptions = if (parsed == null) current.invalidOptions + option.key else current.invalidOptions - option.key,
+                validation = null,
+            )
+        }
+        scheduleValidation()
+    }
+
+    fun chooseOption(option: MethodOption, value: JsonElement) {
+        if (closing || mutable.value.busy) return
+        mutable.update { current ->
+            val form = current.form ?: return@update current
+            val actual = form.method.options.firstOrNull { it.key == option.key } ?: return@update current
+            val allowed = when (actual.type) {
+                "bool" -> value == kotlinx.serialization.json.JsonPrimitive(true) || value == kotlinx.serialization.json.JsonPrimitive(false)
+                "enum" -> value in actual.choices
+                else -> false
+            }
+            if (!allowed) return@update current
+            current.copy(form = form.copy(options = form.options + (actual.key to value)), validation = null)
+        }
+        scheduleValidation()
+    }
+
+    fun editSeed(input: String) {
+        if (closing || mutable.value.busy) return
+        val parsed = input.toULongOrNull()
+        mutable.update { current ->
+            val form = current.form ?: return@update current
+            current.copy(form = if (parsed != null) form.copy(seed = parsed) else form, seedDraft = input, seedInvalid = parsed == null, validation = null)
+        }
+        scheduleValidation()
+    }
+
+    private fun editForm(edit: (AnalysisForm) -> AnalysisForm) {
+        if (closing || mutable.value.busy) return
+        mutable.update { current -> current.form?.let { current.copy(form = edit(it), validation = null) } ?: current }
+        scheduleValidation()
+    }
+
+    /** Validation is debounced, cancellable and versioned; obsolete replies are never applied. */
+    fun validate() = scheduleValidation(delayMillis = 0)
+
+    private fun cancelValidation(): Long {
+        val version = validationVersion.incrementAndGet()
+        validationJob?.cancel()
+        validationJob = null
+        return version
+    }
+
+    private fun scheduleValidation(delayMillis: Long = 300) {
+        val version = cancelValidation()
+        val snapshot = mutable.value
+        val form = snapshot.form
+        if (closing || snapshot.busy || form == null || form.problems().isNotEmpty() || snapshot.invalidOptions.isNotEmpty() || snapshot.seedInvalid) {
+            mutable.update { it.copy(validating = false, error = null, errorActions = emptyList()) }
+            return
+        }
+        mutable.update { it.copy(validation = null, validating = true, error = null, errorActions = emptyList()) }
+        validationJob = scope.launch {
+            try {
+                if (delayMillis > 0) delay(delayMillis)
+                val validated = withContext(Dispatchers.IO) {
+                    lock.withLock {
+                        if (version != validationVersion.get() || closing || mutable.value.busy || mutable.value.form != form) null
+                        else ContractJson.validation(requireNotNull(session).validateRequest(ContractJson.request(form.request())))
+                    }
+                }
+                if (validated != null && version == validationVersion.get() && !closing) {
+                    mutable.update { if (it.form == form && !it.busy) it.copy(validation = validated, validating = false) else it }
+                }
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) {
+                if (version == validationVersion.get() && !closing) reportException(e)
+            } catch (e: LinkageError) {
+                if (version == validationVersion.get() && !closing) mutable.update { it.copy(connection = Connection.Failed, error = genericError()) }
+            } finally {
+                if (version == validationVersion.get()) mutable.update { it.copy(validating = false) }
+            }
+        }
+    }
+
+    fun run() {
+        val current = mutable.value
+        val form = current.form ?: return
+        if (current.busy || current.validating || form.problems().isNotEmpty() || current.invalidOptions.isNotEmpty() || current.seedInvalid || current.validation?.ok != true ||
+            current.validation.issues.any { it.severity == "error" }) return
+        perform {
+            val runner = RunningAnalysis(requireNotNull(session), form.request())
+            active.set(runner)
+            try {
+                if (closing) runner.cancel()
+                val outcome = runner.run { progress -> mutable.update { it.copy(progress = progress.progress.coerceIn(0, 100)) } }
+                when (outcome) {
+                    is AnalysisOutcome.Success -> mutable.update { it.copy(result = outcome.result, workspace = Workspace.Output) }
+                    is AnalysisOutcome.Invalid -> mutable.update { it.copy(validation = outcome.validation) }
+                    is AnalysisOutcome.Failed -> reportJobError(outcome.error)
+                    AnalysisOutcome.Cancelled -> Unit
+                }
+            } finally {
+                active.compareAndSet(runner, null)
+            }
+        }
+    }
+
+    fun runScript(language: String, source: String) {
+        val current = mutable.value
+        if (current.busy || language !in setOf("stata", "spss", "eviews") || source.isBlank() || source.length > MAX_SCRIPT_CHARS ||
+            current.methods.none { it.id == "script.run.$language" && it.status == "implemented" }) return
+        val datasetId = current.dataset?.datasetId
+        perform {
+            mutable.update { it.copy(result = null) }
+            val runner = RunningAnalysis.script(requireNotNull(session), language, source, datasetId)
+            active.set(runner)
+            try {
+                if (closing) runner.cancel()
+                when (val outcome = runner.run { progress -> mutable.update { it.copy(progress = progress.progress.coerceIn(0, 100)) } }) {
+                    is AnalysisOutcome.Success -> mutable.update { it.copy(result = outcome.result, workspace = Workspace.Output) }
+                    is AnalysisOutcome.Failed -> reportJobError(outcome.error)
+                    is AnalysisOutcome.Invalid -> mutable.update { it.copy(validation = outcome.validation) }
+                    AnalysisOutcome.Cancelled -> Unit
+                }
+            } finally {
+                active.compareAndSet(runner, null)
+                // Script side effects and revision reporting are not specified by the bridge.
+                // Do not present stale rows or allow a request against stale dataset metadata.
+                if (datasetId != null) {
+                    paging.clear()
+                    mutable.update { it.copy(dataset = null, rows = null, columnOffset = 0, inspectedColumn = null, form = null, validation = null,
+                        optionDrafts = emptyMap(), invalidOptions = emptySet(), seedDraft = "0", seedInvalid = false,
+                        notice = if (indonesian) "Buka ulang dataset setelah menjalankan skrip." else "Reopen the dataset after running a script.") }
+                }
+            }
+        }
+    }
+
+    fun cancelRun() {
+        if (closing) return
+        scope.launch { try { active.get()?.cancel() } catch (e: Exception) { reportException(e) } }
+    }
+
+    fun dismissError() { mutable.update { it.copy(error = null, errorActions = emptyList(), notice = null) } }
+
+    /** The current job is cancelled before the session is closed; both operations stay off Main. */
+    fun close() {
+        if (closing) return
+        closing = true
+        cancelValidation()
+        scope.launch {
+            try {
+                try { active.get()?.cancel() } catch (_: Exception) { /* close remains necessary */ }
+                withContext(Dispatchers.IO) {
+                    lock.withLock {
+                        try { session?.close() } finally {
+                            session = null
+                            paging.clear()
+                            temporaryFiles.forEach { it.delete() }
+                            temporaryFiles.clear()
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // The session is being disposed; temporary-file cleanup has already run.
+            } catch (_: LinkageError) {
+                // The native bridge could not close; do not crash the host Activity.
+            } finally { scope.cancel() }
+        }
+    }
+
+    private fun perform(block: suspend () -> Unit) {
+        if (closing || mutable.value.busy) return
+        cancelValidation()
+        mutable.update { it.copy(busy = true, validating = false, error = null, errorActions = emptyList(), notice = null, progress = null) }
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { lock.withLock { block() } }
+            } catch (e: CancellationException) { throw e
+            } catch (e: InputProblem) {
+                mutable.update { it.copy(error = e.userMessage) }
+            } catch (e: Exception) {
+                reportException(e, connectionFailed = mutable.value.connection == Connection.Loading)
+            } catch (e: LinkageError) {
+                mutable.update { it.copy(connection = Connection.Failed, error = genericError()) }
+            } finally { mutable.update { it.copy(busy = false, progress = null) } }
+        }
+    }
+
+    private fun actionLabels(actions: List<SuggestedAction>): List<String> = actions.mapNotNull { action ->
+        val label = if (indonesian) action.labelId else action.labelEn
+        label.takeIf { it.isNotBlank() }?.let { safeEngineMessage(it, indonesian) }
+    }
+    private fun reportException(error: Exception, connectionFailed: Boolean = false) {
+        val human = humanizeEngineError(error, indonesian)
+        mutable.update { it.copy(connection = if (connectionFailed) Connection.Failed else it.connection,
+            error = human.message, errorActions = actionLabels(human.actions)) }
+    }
+    private fun reportJobError(error: EngineError?) {
+        mutable.update { it.copy(error = error?.let { issue -> safeEngineMessage(if (indonesian) issue.messageId else issue.messageEn, indonesian) } ?: genericError(),
+            errorActions = actionLabels(error?.suggestedActions.orEmpty())) }
+    }
+    private fun genericError() = safeEngineMessage(null, indonesian)
+}
+
+private class InputProblem(val userMessage: String) : Exception()
+
+data class InspectedColumn(val column: DatasetColumn, val profile: ColumnProfile)
+
+enum class Connection { Loading, Missing, Failed, Ready }
+enum class Workspace { Data, Analyze, Canvas, Output }
+data class WorkspaceState(
+    val connection: Connection = Connection.Loading,
+    val workspace: Workspace = Workspace.Data,
+    val busy: Boolean = false,
+    val progress: Int? = null,
+    val error: String? = null,
+    val errorActions: List<String> = emptyList(),
+    val notice: String? = null,
+    val samples: List<SampleDataset> = emptyList(),
+    val methods: List<Method> = emptyList(),
+    val dataset: DatasetInfo? = null,
+    val rows: RowsWindow? = null,
+    val columnOffset: Int = 0,
+    val inspectedColumn: InspectedColumn? = null,
+    val form: AnalysisForm? = null,
+    val optionDrafts: Map<String, String> = emptyMap(),
+    val invalidOptions: Set<String> = emptySet(),
+    val seedDraft: String = "0",
+    val seedInvalid: Boolean = false,
+    val validation: ValidationResult? = null,
+    val validating: Boolean = false,
+    val result: AnalysisResult? = null,
+)

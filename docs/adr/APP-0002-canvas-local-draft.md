@@ -1,0 +1,13 @@
+# APP-0002: Draf lokal sketsa kanvas
+
+Status: diusulkan, implementasi awal; belum divalidasi pada Android.
+
+## Keputusan
+
+Satu sketsa kanvas per instalasi disimpan otomatis sebagai preferensi privat aplikasi. Format internal versi 1 merekam nama konstruk dan pasangan indeks jalur; bukan format proyek `.sforge`, bukan input model engine, dan tidak menyimpan hasil statistik. Penulisan `SharedPreferences.apply()` asinkron; Android dapat memulihkan sketsa setelah proses dihentikan secara normal, tetapi penulisan yang belum selesai tidak dijamin bertahan pada kehilangan daya. Data hilang saat aplikasi dihapus atau datanya dibersihkan; backup sistem dinonaktifkan oleh manifest aplikasi saat ini. Tidak ada sinkronisasi atau enkripsi tambahan. Jangan memasukkan rahasia dalam nama konstruk.
+
+Pembacaan membatasi ukuran, memvalidasi versi, UTF-8, indeks, duplikasi jalur, nama dan jumlah konstruk. Draf rusak atau versi yang tidak dikenal tidak ditimpa otomatis: pengguna perlu memilih penggantian secara eksplisit. Undo/redo adalah riwayat memori terbatas dan tidak bertahan setelah proses mati. Penghapusan konstruk menghapus jalur terkait dan mempertahankan indeks jalur lain. Perubahan hanya menyangkut sketsa APP, tidak memodifikasi dataset atau engine.
+
+## Batasan dan tindak lanjut
+
+Penyimpanan ini tidak memenuhi kebutuhan proyek lengkap, pilihan variabel, posisi/pan/zoom, beberapa draf, ekspor/impor, migrasi versi, atau pemulihan dijamin setelah crash mendadak. Format proyek engine dan penyimpanan yang lebih kuat masih perlu dirancang dan diuji. Uji unit codec ada; uji lifecycle, proses mati, integritas preferensi dan aksesibilitas perangkat masih wajib dijalankan setelah toolchain Android tersedia.

@@ -1,0 +1,92 @@
+package id.statforge.app
+
+import id.statforge.engine.api.EngineGateway
+import id.statforge.engine.api.EngineSession
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.*
+import org.junit.Test
+
+class AutomaticValidationTest {
+    @Test fun validatesWithoutCheckAndIgnoresObsoleteReplies() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        val firstStarted = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val requests = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val session = object : EngineSession by fake.session {
+            override fun validateRequest(requestJson: String): String {
+                requests.add(requestJson)
+                if (requests.size == 1) {
+                    firstStarted.complete(Unit)
+                    check(release.await(5, TimeUnit.SECONDS))
+                    return """{"ok":false,"issues":[]}"""
+                }
+                return """{"ok":true,"issues":[]}"""
+            }
+        }
+        val gateway = object : EngineGateway by fake {
+            override fun newSession() = session
+        }
+        val controller = WorkspaceController(false, dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { controller.start() }
+            withTimeout(5000) { controller.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { controller.loadSample("sample.test") }
+            val ready = withTimeout(5000) { controller.state.first { it.dataset != null && !it.busy } }
+            withContext(dispatcher) { controller.chooseMethod(ready.methods.single()); controller.toggleColumn("variables", "score") }
+            withTimeout(5000) { firstStarted.await() }
+            assertTrue(controller.state.value.validating)
+            withContext(dispatcher) { controller.editSeed("42") }
+            assertEquals("42", controller.state.value.seedDraft)
+            assertNull(controller.state.value.validation)
+            release.countDown()
+            val valid = withTimeout(5000) { controller.state.first { it.validation?.ok == true && !it.validating } }
+            assertEquals("42", valid.seedDraft)
+            assertTrue(requests.last().contains("\"seed\":42"))
+            withContext(dispatcher) { controller.run() }
+            val result = withTimeout(5000) { controller.state.first { it.result != null && !it.busy } }
+            assertEquals(Workspace.Output, result.workspace)
+        } finally {
+            release.countDown()
+            withContext(dispatcher) { controller.close() }
+            withTimeout(5000) { while (!fake.session.closed) delay(10) }
+            dispatcher.close()
+        }
+    }
+    @Test fun invalidResponseNeverStartsJob() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        val session = object : EngineSession by fake.session {
+            override fun validateRequest(requestJson: String) = """{"ok":false,"issues":[]}"""
+        }
+        val gateway = object : EngineGateway by fake {
+            override fun newSession() = session
+        }
+        val controller = WorkspaceController(false, dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { controller.start() }
+            withTimeout(5000) { controller.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { controller.loadSample("sample.test") }
+            val ready = withTimeout(5000) { controller.state.first { it.dataset != null && !it.busy } }
+            withContext(dispatcher) { controller.chooseMethod(ready.methods.single()); controller.toggleColumn("variables", "score") }
+            withTimeout(5000) { controller.state.first { it.validation?.ok == false && !it.validating } }
+            withContext(dispatcher) { controller.run() }
+            assertEquals(0, fake.session.runCount)
+            assertNull(controller.state.value.result)
+        } finally {
+            withContext(dispatcher) { controller.close() }
+            withTimeout(5000) { while (!fake.session.closed) delay(10) }
+            dispatcher.close()
+        }
+    }
+
+}

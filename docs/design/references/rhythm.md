@@ -1,0 +1,5 @@
+# Rhythm
+
+Sumber: https://github.com/cromaguy/Rhythm, commit `a5d230d5fe7dfb4b056a8158357bed826f0a84ea`; GPL-3.0. Konfigurasi Gradle dan sebagian `PlayerScreen.kt` serta `theme/Theme.kt` diperiksa; contoh mengelola tampilan pemutar dan pilihan tema. Gagasan: hirarki konten padat dengan kontrol tema, bukan meniru tampilan pemutar secara literal. Tidak ada kode/aset disalin; motion dan semua keadaan layar belum diaudit.
+
+Pemeriksaan tambahan `theme/Shape.kt` menunjukkan skala sudut membulat yang bertingkat. Hanya ide skala bentuk yang dirujuk; tidak menyalin kode.
