@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://statforge.invalid/contracts/v1/error.schema.json",
+  "type": "object",
+  "properties": {
+    "code": {
+      "type": "string"
+    },
+    "message_id": {
+      "type": "string"
+    },
+    "message_en": {
+      "type": "string"
+    },
+    "suggested_actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "action_id": {
+            "type": "string"
+          },
+          "label_id": {
+            "type": "string"
+          },
+          "label_en": {
+            "type": "string"
+          },
+          "payload": {}
+        },
+        "required": [
+          "action_id",
+          "label_id",
+          "label_en",
+          "payload"
+        ]
+      }
+    },
+    "details": {
+      "type": "object"
+    },
+    "technical": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "code",
+    "message_id",
+    "message_en",
+    "suggested_actions",
+    "details",
+    "technical"
+  ]
+}

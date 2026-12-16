@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://statforge.invalid/contracts/v1/request.schema.json",
+  "type": "object",
+  "properties": {
+    "contract": {
+      "const": "1.0"
+    },
+    "method_id": {
+      "type": "string"
+    },
+    "dataset_id": {
+      "type": "string"
+    },
+    "profile": {
+      "enum": [
+        "neutral",
+        "spss",
+        "stata",
+        "eviews",
+        "smartpls"
+      ]
+    },
+    "roles": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "options": {
+      "type": "object"
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615
+    },
+    "model": {
+      "type": "object",
+      "properties": {
+        "constructs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "mode": {
+                "enum": [
+                  "reflective",
+                  "formative",
+                  "composite"
+                ]
+              },
+              "indicators": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "higher_order": {
+                "type": "object",
+                "properties": {
+                  "lower": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "approach": {
+                    "enum": [
+                      "repeated_indicators",
+                      "two_stage"
+                    ]
+                  }
+                },
+                "required": [
+                  "lower",
+                  "approach"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "mode",
+              "indicators"
+            ]
+          }
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          }
+        },
+        "moderations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "moderator": {
+                "type": "string"
+              },
+              "path_from": {
+                "type": "string"
+              },
+              "path_to": {
+                "type": "string"
+              },
+              "approach": {
+                "enum": [
+                  "two_stage",
+                  "product"
+                ]
+              }
+            },
+            "required": [
+              "moderator",
+              "path_from",
+              "path_to",
+              "approach"
+            ]
+          }
+        },
+        "layout": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ]
+          }
+        }
+      },
+      "required": [
+        "constructs",
+        "paths",
+        "moderations",
+        "layout"
+      ]
+    }
+  },
+  "required": [
+    "contract",
+    "method_id",
+    "dataset_id",
+    "profile",
+    "roles",
+    "options",
+    "seed"
+  ]
+}

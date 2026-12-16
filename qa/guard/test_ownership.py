@@ -25,6 +25,38 @@ class OwnershipTest(unittest.TestCase):
         self.assertFalse(guard.allowed('.github/ownership.yml', M['agent-core/']))
         self.assertTrue(guard.allowed('.github/ownership.yml', M['agent-platform/']))
 
+class OwnershipIntegrationTest(unittest.TestCase):
+    def test_rename_checks_both_names_and_human_branch_is_free(self):
+        import shutil
+        import subprocess
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / 'scripts').mkdir()
+            (repo / '.github').mkdir()
+            shutil.copy(ROOT / 'scripts/check_ownership.py', repo / 'scripts')
+            shutil.copy(ROOT / '.github/ownership.yml', repo / '.github')
+            def git(*args):
+                return subprocess.run(['git', *args], cwd=repo, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            git('init', '-q')
+            git('config', 'user.name', 'Test')
+            git('config', 'user.email', 'test@example.invalid')
+            (repo / 'rust-core').mkdir()
+            (repo / 'rust-core/source').write_text('content\n')
+            git('add', '.')
+            git('commit', '-qm', 'base')
+            (repo / 'android-app').mkdir()
+            git('mv', 'rust-core/source', 'android-app/source')
+            git('commit', '-qam', 'rename')
+            base = git('rev-parse', 'HEAD^').stdout.decode().strip()
+            def check(branch):
+                return subprocess.run(['python3', str(repo / 'scripts/check_ownership.py'), '--branch', branch, '--base', base], cwd=repo, capture_output=True, text=True)
+            core = check('agent-core/test')
+            self.assertEqual(core.returncode, 1)
+            self.assertIn('android-app/source', core.stderr)
+            self.assertEqual(check('human/test').returncode, 0)
+
 
 if __name__ == '__main__':
     unittest.main()
