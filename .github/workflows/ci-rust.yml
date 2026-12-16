@@ -83,11 +83,12 @@ jobs:
         if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.deny.outcome == 'success' }}
         run: |
           set +e
-          cargo deny --manifest-path rust-core/Cargo.toml --all-features check > "$RUNNER_TEMP/cargo-deny-output.txt" 2>&1
+          cargo deny --color never --log-level info --manifest-path rust-core/Cargo.toml --all-features check > "$RUNNER_TEMP/cargo-deny-output.txt" 2>&1
           status=$?
           set -e
           cat "$RUNNER_TEMP/cargo-deny-output.txt"
           if [[ "$status" -ne 0 ]]; then
+            echo "::error::cargo-deny exited with status $status"
             python3 scripts/annotate_failure.py "$RUNNER_TEMP/cargo-deny-output.txt" cargo-deny
           fi
           exit "$status"
