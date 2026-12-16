@@ -17,3 +17,4 @@
 
 ### Instrumentasi Android (2026-12-16)
 APK instrumentation untuk SHA `7654fd5` berhasil dikompilasi dalam run 49810146323, tetapi runner melaporkan `/dev/kvm` tidak tersedia dan tidak memulai emulator. `connectedDebugAndroidTest`, TalkBack, rotasi dan E2E perangkat belum tervalidasi. Koordinasi alternatif runner pada issue #12; jangan anggap build APK tes sebagai tes perangkat lulus.
+- Alternatif software tanpa KVM pada run 49811219767 juga gagal: emulator tidak selesai boot dalam batas runner (`Timeout waiting for emulator to boot`). APK instrumentasi berhasil dibangun, tetapi tidak ada tes perangkat yang dieksekusi. Runner KVM/perangkat alternatif diminta lewat issue #12; run berikutnya masih berjalan.

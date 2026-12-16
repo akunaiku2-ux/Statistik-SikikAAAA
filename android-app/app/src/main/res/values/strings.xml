@@ -76,4 +76,5 @@
     <string name="user_missing_cell">%1$s, row %2$d: %3$s, user-defined missing</string>
     <string name="both_missing_cell">%1$s, row %2$d: system missing and flagged user-defined missing</string>
     <string name="invalid_advanced_visible">Invalid advanced fields remain visible until corrected.</string>
+    <string name="result_unknown">Unsupported result</string>
 </resources>

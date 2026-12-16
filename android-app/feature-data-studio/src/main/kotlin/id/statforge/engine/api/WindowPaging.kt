@@ -27,8 +27,12 @@ class WindowPaging(private val pageSize: Int = 100, private val maxPages: Int = 
         val actualColumns = response.columns.map { it.index }
         require(actualColumns.size == columnIndices.size && actualColumns.toSet() == columnIndices.toSet()) { "Unexpected columns" }
         require(response.columns.all { it.values.size == response.rowCount && it.userMissingFlags.size == response.rowCount }) { "Invalid column lengths" }
-        cache[key] = response
-        return response
+        val expectedNames = dataset.columns.associate { it.index to it.name }
+        require(response.columns.all { it.name == expectedNames[it.index] }) { "Column names do not match dataset metadata" }
+        val byIndex = response.columns.associateBy { it.index }
+        val ordered = response.copy(columns = columnIndices.map { requireNotNull(byIndex[it]) })
+        cache[key] = ordered
+        return ordered
     }
 
     fun clear() = cache.clear()

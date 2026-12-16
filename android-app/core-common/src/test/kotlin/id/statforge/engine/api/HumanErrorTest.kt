@@ -19,4 +19,14 @@ class HumanErrorTest {
         assertFalse(humanizeEngineError(EngineException("secret"), true).message.contains("secret"))
         assertFalse(humanizeEngineError(IllegalStateException("secret"), false).message.contains("secret"))
     }
+    @Test fun rejectsJsonStackTracesControlsAndOversizedMessages() {
+        val fallback = safeEngineMessage(null, false)
+        assertEquals(fallback, safeEngineMessage("{\"technical\":\"secret\"}", false))
+        assertEquals(fallback, safeEngineMessage("[\"secret\"]", false))
+        assertEquals(fallback, safeEngineMessage("Oops\n    at org.example.Native.run(Native.kt:10)", false))
+        assertEquals(fallback, safeEngineMessage("bad\u0000message", false))
+        assertEquals(fallback, safeEngineMessage("x".repeat(1001), false))
+        assertEquals("Choose a numeric column.", safeEngineMessage("Choose a numeric column.", false))
+    }
+
 }
