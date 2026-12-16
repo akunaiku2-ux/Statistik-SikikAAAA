@@ -125,4 +125,16 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun unknownResultBlocksAreNotSilentlyDiscarded() {
+        val controller = WorkspaceController(indonesian = false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val result = ContractJson.result("""{"contract":"1.0","method_id":"test","profile":"neutral","seed":0,"engine_version":"test","options_effective":{},"warnings":[],"blocks":[{"type":"future_kind","id":"future"},{"type":"text","id":"known","markdown":"Known output"}],"references":[]}""")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Output, result = result), controller, indonesian = false) } }
+            compose.onNodeWithTag("result_block_future").performScrollTo().assertExists()
+            compose.onNodeWithText(context.getString(R.string.block_unavailable)).performScrollTo().assertExists()
+            compose.onNodeWithText("Known output").performScrollTo().assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
 }

@@ -76,4 +76,5 @@
     <string name="user_missing_cell">%1$s, baris %2$d: %3$s, hilang yang ditentukan pengguna</string>
     <string name="both_missing_cell">%1$s, baris %2$d: hilang sistem dan ditandai hilang oleh pengguna</string>
     <string name="invalid_advanced_visible">Isian lanjutan yang tidak valid tetap ditampilkan sampai diperbaiki.</string>
+    <string name="result_unknown">Hasil belum didukung</string>
 </resources>
