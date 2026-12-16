@@ -22,7 +22,7 @@ use stat_engine::{
     MethodOptionValue, MethodRequest, MethodResult, MethodStatus, ResultBlock, TableBlock,
     TableCell, ENGINE_VERSION,
 };
-use stat_lang::{parse_script, ScriptOption};
+use stat_lang::{parse_script, ScriptLanguage, ScriptOption, ScriptPlan};
 
 pub use json::{
     parse_json as parse_json_value, JsonError as BridgeJsonError, JsonValue as BridgeJsonValue,
@@ -533,6 +533,10 @@ impl Session {
         })
     }
 
+    /// Runs the supported read-only script subset in source order. A successful
+    /// batch returns one v1 Result with command outputs flattened into ordered
+    /// blocks; any parse/runtime failure or cancellation publishes no partial
+    /// Result, and these supported commands do not mutate the dataset.
     pub fn run_script(
         &self,
         language: &str,
@@ -558,15 +562,17 @@ impl Session {
             dataset_id_or_empty.to_owned()
         };
         let dataset = self.dataset(&dataset_id)?;
+        let ScriptPlan { language, commands } = plan;
         spawn_job(move |cancelled| {
             let mut results = Vec::new();
             results
-                .try_reserve_exact(plan.commands.len())
+                .try_reserve_exact(commands.len())
                 .map_err(|_| allocation_error())?;
-            for command in &plan.commands {
+            for (index, command) in commands.into_iter().enumerate() {
                 if cancelled.load(Ordering::Acquire) {
                     return Err(cancelled_error());
                 }
+                let command_index = index + 1;
                 let mut request = MethodRequest::new(
                     command.method_id.clone(),
                     dataset_id.clone(),
@@ -585,11 +591,23 @@ impl Session {
                         (key.clone(), value)
                     })
                     .collect();
-                let result = execute_method_cancellable(&dataset, &request, cancelled)
+                let mut result = execute_method_cancellable(&dataset, &request, cancelled)
                     .map_err(BridgeError::from)?;
-                results.push(method_result_value(&result));
+                for block in &mut result.blocks {
+                    match block {
+                        ResultBlock::Table(table) => {
+                            table.id = format!("script_command_{command_index}_{}", table.id);
+                        }
+                    }
+                }
+                results.push((
+                    command_index,
+                    command.source_line,
+                    command.method_id,
+                    method_result_value(&result),
+                ));
             }
-            Ok(JsonValue::Array(results))
+            script_result_value(language, results)
         })
     }
 
@@ -1214,6 +1232,116 @@ fn method_result_value(result: &MethodResult) -> JsonValue {
         ("blocks", JsonValue::Array(blocks)),
         ("references", JsonValue::Array(references)),
     ])
+}
+
+fn script_result_value(
+    language: ScriptLanguage,
+    command_results: Vec<(usize, usize, String, JsonValue)>,
+) -> Result<JsonValue, BridgeError> {
+    let mut command_options = Vec::new();
+    command_options
+        .try_reserve_exact(command_results.len())
+        .map_err(|_| allocation_error())?;
+    let mut warnings = Vec::new();
+    let mut blocks = Vec::new();
+    let mut references = Vec::new();
+
+    for (command_index, source_line, method_id, result) in command_results {
+        command_options.push(object(vec![
+            ("command_index", JsonValue::number_usize(command_index)),
+            ("source_line", JsonValue::number_usize(source_line)),
+            ("method_id", JsonValue::string(method_id.clone())),
+            (
+                "options_effective",
+                result
+                    .get("options_effective")
+                    .cloned()
+                    .unwrap_or_else(JsonValue::object),
+            ),
+        ]));
+        append_script_result_items(
+            &mut warnings,
+            result.get("warnings"),
+            command_index,
+            source_line,
+            &method_id,
+        )?;
+        append_script_result_items(
+            &mut blocks,
+            result.get("blocks"),
+            command_index,
+            source_line,
+            &method_id,
+        )?;
+        append_script_result_items(
+            &mut references,
+            result.get("references"),
+            command_index,
+            source_line,
+            &method_id,
+        )?;
+    }
+
+    Ok(object(vec![
+        ("contract", JsonValue::string("1.0")),
+        (
+            "method_id",
+            JsonValue::string(format!("script.run.{}", language.as_str())),
+        ),
+        (
+            "profile",
+            JsonValue::string(CompatibilityProfile::Neutral.as_str()),
+        ),
+        ("seed", JsonValue::number_u64(0)),
+        ("engine_version", JsonValue::string(ENGINE_VERSION)),
+        (
+            "options_effective",
+            object(vec![("commands", JsonValue::Array(command_options))]),
+        ),
+        ("warnings", JsonValue::Array(warnings)),
+        ("blocks", JsonValue::Array(blocks)),
+        ("references", JsonValue::Array(references)),
+    ]))
+}
+
+fn append_script_result_items(
+    target: &mut Vec<JsonValue>,
+    source: Option<&JsonValue>,
+    command_index: usize,
+    source_line: usize,
+    method_id: &str,
+) -> Result<(), BridgeError> {
+    let Some(items) = source.and_then(JsonValue::as_array) else {
+        return Ok(());
+    };
+    target
+        .try_reserve(items.len())
+        .map_err(|_| allocation_error())?;
+    for item in items {
+        let mut item = item.clone();
+        add_script_command_metadata(&mut item, command_index, source_line, method_id);
+        target.push(item);
+    }
+    Ok(())
+}
+
+fn add_script_command_metadata(
+    value: &mut JsonValue,
+    command_index: usize,
+    source_line: usize,
+    method_id: &str,
+) {
+    if let JsonValue::Object(fields) = value {
+        fields.insert(
+            "command_index".to_owned(),
+            JsonValue::number_usize(command_index),
+        );
+        fields.insert(
+            "source_line".to_owned(),
+            JsonValue::number_usize(source_line),
+        );
+        fields.insert("method_id".to_owned(), JsonValue::string(method_id));
+    }
 }
 
 fn table_value(table: &TableBlock) -> JsonValue {
@@ -2028,9 +2156,10 @@ mod tests {
     }
 
     #[test]
-    fn supported_script_subset_runs_through_the_method_job_path() {
+    fn script_job_returns_one_ordered_v1_result_with_command_provenance() {
         let session = new_session();
         session.register_dataset(demo_dataset()).unwrap();
+        let before = parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1, 2]).unwrap()).unwrap();
         let job = session
             .run_script("stata", "summarize x\nregress y x", "d1")
             .unwrap();
@@ -2039,12 +2168,119 @@ mod tests {
             poll.get("state").and_then(JsonValue::as_str),
             Some("succeeded")
         );
+
+        let result = poll.get("result").unwrap();
+        assert!(result.as_object().is_some(), "Result must be an object, not a batch array");
+        for key in [
+            "contract",
+            "method_id",
+            "profile",
+            "seed",
+            "engine_version",
+            "options_effective",
+            "warnings",
+            "blocks",
+            "references",
+        ] {
+            assert!(result.get(key).is_some(), "Result is missing {key}");
+        }
+        assert_eq!(result.get("contract").and_then(JsonValue::as_str), Some("1.0"));
         assert_eq!(
-            poll.get("result")
-                .and_then(JsonValue::as_array)
+            result.get("method_id").and_then(JsonValue::as_str),
+            Some("script.run.stata")
+        );
+        assert_eq!(result.get("profile").and_then(JsonValue::as_str), Some("neutral"));
+        assert_eq!(result.get("seed").and_then(JsonValue::as_u64), Some(0));
+        assert!(result
+            .get("engine_version")
+            .and_then(JsonValue::as_str)
+            .is_some_and(|version| !version.is_empty()));
+        assert!(result.get("warnings").and_then(JsonValue::as_array).is_some());
+        assert!(result.get("references").and_then(JsonValue::as_array).is_some());
+
+        let command_metadata = result
+            .get("options_effective")
+            .and_then(|options| options.get("commands"))
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        assert_eq!(command_metadata.len(), 2);
+        assert_eq!(
+            command_metadata[0].get("method_id").and_then(JsonValue::as_str),
+            Some("general.descriptives.summary")
+        );
+        assert_eq!(
+            command_metadata[0].get("source_line").and_then(JsonValue::as_u64),
+            Some(1)
+        );
+        assert_eq!(
+            command_metadata[1].get("method_id").and_then(JsonValue::as_str),
+            Some("general.reg.ols")
+        );
+        assert_eq!(
+            command_metadata[1]
+                .get("options_effective")
+                .and_then(|options| options.get("include_intercept"))
+                .and_then(JsonValue::as_bool),
+            Some(true)
+        );
+
+        let blocks = result.get("blocks").and_then(JsonValue::as_array).unwrap();
+        assert!(!blocks.is_empty());
+        let mut block_ids = Vec::new();
+        let mut last_command_index = 0;
+        let mut commands_with_blocks = HashSet::new();
+        for block in blocks {
+            let command_index = block
+                .get("command_index")
+                .and_then(JsonValue::as_u64)
+                .unwrap();
+            assert!(command_index >= last_command_index);
+            last_command_index = command_index;
+            commands_with_blocks.insert(command_index);
+            assert_eq!(
+                block.get("source_line").and_then(JsonValue::as_u64),
+                Some(command_index)
+            );
+            assert!(block
+                .get("id")
+                .and_then(JsonValue::as_str)
                 .unwrap()
-                .len(),
-            2
+                .starts_with(&format!("script_command_{command_index}_")));
+            assert!(!block_ids.contains(&block.get("id").and_then(JsonValue::as_str).unwrap()));
+            block_ids.push(block.get("id").and_then(JsonValue::as_str).unwrap());
+        }
+        assert!(commands_with_blocks.contains(&1));
+        assert!(commands_with_blocks.contains(&2));
+        assert_eq!(
+            parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1, 2]).unwrap()).unwrap(),
+            before,
+            "read-only script commands must not mutate the dataset"
+        );
+    }
+
+    #[test]
+    fn script_runtime_failure_discards_partial_results_without_mutating_dataset() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let before = parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1, 2]).unwrap()).unwrap();
+        let job = session
+            .run_script("stata", "summarize x\nregress y missing_predictor", "d1")
+            .unwrap();
+        let poll = await_job(&job);
+
+        assert_eq!(
+            poll.get("state").and_then(JsonValue::as_str),
+            Some("failed")
+        );
+        assert!(poll.get("error").is_some());
+        assert!(
+            poll.get("result").is_none(),
+            "script batches are fail-fast and never publish partial Result objects"
+        );
+        assert_eq!(
+            parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1, 2]).unwrap()).unwrap(),
+            before,
+            "failed script commands must not mutate the dataset"
         );
     }
 
