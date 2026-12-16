@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- Kompilasi tes instrumentasi native versi `e00204c` lulus `49819626849`; emulator/native-engine dilewati pada PR sesuai optimasi kuota. Tidak ada klaim eksekusi bridge atau uji ANR.
-- Memperluas probe kontrak dari satu ID planned menjadi seluruh ID berstatus planned pada katalog nyata, dengan validasi schema dan `E_METHOD_NOT_IMPLEMENTED` untuk setiap validasi/poll, tanpa mengubah kode CORE. Enam belas tes kontrak lokal lulus; probe Rust baru belum dikompilasi/dijalankan di CI saat dicatat.
 - Run CORE exact main `49820413424` lulus integrasi, katalog/kontrak dan OLS setelah pengerasan pembanding; tidak menguji bug script #16.
 - Probe semua ID planned telah dikompilasi dan dijalankan pada CORE exact main `142b273` dalam run `49820744294`: job core-contract lulus pemeriksaan cakupan, schema dan `E_METHOD_NOT_IMPLEMENTED` untuk semua entri planned; OLS dan pemeriksaan Rust juga lulus. Kemudian parser respons diperketat lagi untuk menolak NaN/Inf; tes lokal lulus, CI perubahan parser belum diperiksa.
+- Memperbarui README manusia yang masih menyebut repo hanya berisi lisensi: sekarang memuat status mesin/aplikasi nyata, perintah Rust dan Android standalone, serta batas bridge, alignment ZIP dan distribusi secara eksplisit.
+- CI `49820912037/job/153502722851` pada SHA `0261179` lulus schema/catalog serta memeriksa **119 metode planned**: semuanya mengembalikan `E_METHOD_NOT_IMPLEMENTED` pada validasi dan poll; job terpisah `script-contract` tetap gagal pada issue #16. Bukan bukti JNI/Android.
 
 ## Katalog
 
