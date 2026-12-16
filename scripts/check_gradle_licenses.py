@@ -11,7 +11,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 # Exact, curated license names, not substring matches. Multiple declarations are
-# all required to be allowed because Maven does not encode AND/OR unambiguously.
+# all required to be allowed because Maven does not encode AND/OR unambiguously,
+# except for the separately verified exact JNA dual-license choice below.
 NAMES = {
     'apache license, version 2.0': 'Apache-2.0',
     'the apache license, version 2.0': 'Apache-2.0',
@@ -28,6 +29,23 @@ NAMES = {
 }
 COORD = re.compile(r'^[A-Za-z0-9_.+\-]+$')
 MAX_POM = 2_000_000
+
+
+# POM itself does not encode OR. The project's immutable 5.18.1 source license
+# explicitly offers Apache-2.0 OR LGPL-2.1-or-later, at the recipient's option.
+# See docs/licenses/README.md. No other coordinate/version gets this exception.
+JNA_COORD = 'net.java.dev.jna:jna:5.18.1'
+JNA_LGPL = 'lgpl-2.1-or-later'
+
+
+def selected_license(coordinate, licenses, depth):
+    if coordinate != JNA_COORD or depth != 0 or len(licenses) != 2:
+        return None
+    apache = [item for item in licenses if isinstance(item, dict) and item.get('spdx') == 'Apache-2.0'
+              and NAMES.get(' '.join(str(item.get('name', '')).lower().split())) == 'Apache-2.0']
+    lgpl = [item for item in licenses if isinstance(item, dict) and isinstance(item.get('name'), str)
+            and item['name'].casefold().strip() == JNA_LGPL and item.get('spdx') is None]
+    return 'Apache-2.0' if len(apache) == 1 and len(lgpl) == 1 else None
 
 
 class MissingDirectLicenses(ValueError):
@@ -131,13 +149,17 @@ def audit(data):
         seen.add(coordinate)
         try:
             licenses, depth = effective_licenses(item)
+            selected = selected_license(coordinate, licenses, depth)
             unknown = [entry['name'] for entry in licenses if entry['spdx'] is None]
-            if unknown:
+            if unknown and selected is None:
                 findings.append({'component': coordinate, 'reason': 'unapproved or unknown license declaration', 'licenses': unknown})
         except ValueError as exc:
-            licenses, depth = [], None
+            licenses, depth, selected = [], None, None
             findings.append({'component': coordinate, 'reason': str(exc)})
-        report.append({'component': coordinate, 'licenses': licenses, 'parent_depth': depth})
+        item_report = {'component': coordinate, 'licenses': licenses, 'parent_depth': depth}
+        if selected is not None:
+            item_report['selected_license'] = selected
+        report.append(item_report)
     return report, findings
 
 

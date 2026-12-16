@@ -29,6 +29,18 @@ class GradleLicenseTest(unittest.TestCase):
                 self.assertEqual(len(findings), 1)
         self.assertTrue(audit.audit(metadata(pom('MIT', 'GPL-3.0-only')))[1])
 
+    def test_jna_exact_version_has_evidenced_apache_choice_only(self):
+        data = metadata(pom('Apache License, Version 2.0', 'LGPL-2.1-or-later'))
+        data['components'][0].update(group='net.java.dev.jna', name='jna', version='5.18.1')
+        report, findings = audit.audit(data)
+        self.assertFalse(findings)
+        self.assertEqual(report[0]['selected_license'], 'Apache-2.0')
+        for version, names in [('5.18.0', ('Apache License, Version 2.0', 'LGPL-2.1-or-later')),
+                               ('5.18.1', ('LGPL-2.1-or-later',)),
+                               ('5.18.1', ('Apache License, Version 2.0', 'LGPL-2.1-or-later', 'GPL-3.0-only'))]:
+            data['components'][0].update(version=version, pom=pom(*names))
+            self.assertTrue(audit.audit(data)[1])
+
     def test_missing_invalid_or_inherited_metadata(self):
         for value in (None, '', '<project/>', '<project><licenses/></project>', '<project>', '<!DOCTYPE project [<!ENTITY x "y">]><project/>'):
             with self.subTest(value=value):

@@ -25,6 +25,16 @@ class InventoryTest(unittest.TestCase):
         self.assertLess(result.index('`a:b:1`'), result.index('`z:b:2`'))
         self.assertIn('MIT', result)
 
+    def test_only_verified_jna_selection_is_rendered(self):
+        value = report()
+        value['components'][0] = {'component': 'net.java.dev.jna:jna:5.18.1', 'parent_depth': 0,
+                                  'licenses': [{'name': 'Apache License, Version 2.0', 'spdx': 'Apache-2.0'},
+                                               {'name': 'LGPL-2.1-or-later', 'spdx': None}],
+                                  'selected_license': 'Apache-2.0'}
+        self.assertIn('Apache-2.0 selected', module.render(value))
+        value['components'][0]['component'] = 'net.java.dev.jna:jna:5.18.0'
+        with self.assertRaises(ValueError): module.render(value)
+
     def test_fail_closed(self):
         for mutation in ('findings', 'scope', 'complete', 'empty', 'duplicate', 'unknown', 'injection', 'depth'):
             value = copy.deepcopy(report())

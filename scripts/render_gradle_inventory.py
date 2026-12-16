@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from check_gradle_licenses import COORD, NAMES
+from check_gradle_licenses import COORD, NAMES, selected_license
 
 
 def render(report):
@@ -29,10 +29,19 @@ def render(report):
             raise ValueError('invalid component license source')
         identifiers = []
         for license in licenses:
-            if not isinstance(license, dict) or license.get('spdx') not in NAMES.values():
+            if not isinstance(license, dict):
+                raise ValueError('invalid license')
+            identifiers.append(license.get('spdx'))
+        selected = entry.get('selected_license')
+        if selected is not None:
+            if selected_license(coordinate, licenses, depth) != selected:
+                raise ValueError('invalid license selection')
+            description = 'Apache-2.0 selected (upstream offers Apache-2.0 OR LGPL-2.1-or-later)'
+        else:
+            if any(identifier not in NAMES.values() for identifier in identifiers):
                 raise ValueError('missing or unapproved license')
-            identifiers.append(license['spdx'])
-        rows.append((coordinate, ', '.join(sorted(set(identifiers))), depth))
+            description = ', '.join(sorted(set(identifiers)))
+        rows.append((coordinate, description, depth))
     lines = ['# Gradle runtime license inventory (preliminary)', '',
              '**Not a complete distribution audit or license-text bundle.**', '',
              'Source: resolved releaseRuntimeClasspath Maven POM declarations, including explicit parent inheritance.',
