@@ -6,7 +6,7 @@
 
 ## Ruang kerja dan hasil saat ini
 
-- Branch wajib sesi: `arena/d83567af-statistik-sikikaaaa`. Head yang mendahului unit kerja ini: `d782824b903ecc86c6168c73cbd50bf4f9aa7e6f`; perubahan unit ini belum dikomit/dipush pada saat pembaruan dokumen ini.
+- Branch wajib sesi: `arena/d83567af-statistik-sikikaaaa`. Unit C1 dikomit sebagai `bbe6035` setelah `git rebase origin/main` berhasil pada `origin/main=190bb7d`; commit lokal belum dipush saat pembaruan ini.
 - `git fetch --all --prune` menyelaraskan ref remote; `origin/main` kini `190bb7d`, yang memuat merge PR CORE #5. PR #5 berstatus merged; pada PR itu Guard/actionlint sukses, tetapi itu bukan tes pada crate C1 baru. PR PLATFORM #8 masih terbuka dan Rust check-nya gagal di `cargo fmt --all -- --check`; Issue #9 menyebut arm `VectorLengthMismatch` di `stat-linalg/src/lib.rs:62`. Koreksi format sudah diterapkan lokal, belum diverifikasi dengan rustfmt.
 - `docs/progress/core-master-prompt.md` tetap salinan master prompt; SHA-256 sumber/lampiran dan file tersimpan: `48e9ce5685f4dc250273d828ecdfd9af36fdec7ec128d1de531f5b448ff1b42e`.
 - `rust-core/Cargo.toml` kini menyatakan lima anggota wajib: `stat-linalg`, `stat-data`, `stat-engine`, `stat-lang`, `stat-ffi`; semua lima manifest dan jalur dependency lokal terparse oleh Python `tomllib`.
@@ -51,6 +51,6 @@
 ## Publikasi Git dan urutan lanjut
 
 - Commit CORE awal `e4e00f9`, `0df90ca`, `0c7cf7b`, `d782824` berada di riwayat branch aktif. PR #1 dan PR #5 sudah merged; PR PLATFORM #8 masih terbuka pada branch terpisah.
-- Perubahan C1 lokal mencakup lima crate, kontrak/tes, pembetulan format `VectorLengthMismatch`, cancellation kooperatif dan pembaruan audit; belum dikomit atau dipush pada saat pembaruan ini. Publikasikan hanya di branch sesi yang sama, periksa ulang Guard dan checks pada head baru, dan jangan menyatakan CI sebagai pengganti Rust tests bila job Rust tidak berjalan.
+- Commit C1 `bbe6035` berisi lima crate, kontrak/tes, pembetulan format `VectorLengthMismatch`, cancellation kooperatif dan pembaruan audit. Rebase ke `origin/main=190bb7d` berhasil; push/PR unit ini dan CI head `bbe6035` belum ada. Setelah push, periksa Guard serta job Rust yang benar-benar dijalankan; jangan menyatakan CI sebagai pengganti Rust tests bila job Rust tidak berjalan.
 - Lanjutkan C1: review statis seluruh jalur, tambah uji kontrak pada boundary, catat/atasi semua kekurangan yang dapat dikerjakan tanpa toolchain; jangan menyebut C1 selesai sampai UniFFI, Rust gate, cancellation, dan Android alignment memiliki bukti nyata.
 - Setelah C1 benar-benar lolos, lanjutkan C2–C7 berurutan, perbarui traceability dan blocker per unit, serta jangan mengubah area milik APP/PLATFORM.
