@@ -24,10 +24,10 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 [Progres lengkap](progress/platform.md)
 
-- Menyiapkan workflow uji silang: checkout commit SHA sebagai checkout detached di runner sementara dengan `persist-credentials: false`, hanya izin baca saat menjalankan kode; uji APP dengan JDK 21, Gradle cache, unit/lint/debug, dan uji CORE fmt/clippy/test. Pada PR ini SHA tersebut dipin untuk satu siklus diagnostik; `workflow_dispatch` menerima target dan SHA 40 digit untuk penggunaan setelah workflow tersedia pada main. Job publikasi check terpisah dan tidak menjalankan kode kandidat; statusnya hanya merujuk SHA yang diuji.
-- Validasi YAML lokal dan dua tes kebijakan workflow lulus. Hasil build nyata, publikasi check dan ketersediaan dependensi Android masih menunggu CI; belum ada klaim lulus.
-- Uji silang CI `49798847259`: APP SHA `47fe430...` berhasil mengunduh Gradle 9.6.0 dan mengonfigurasi JDK/cache, tetapi perintah test/lint/debug keluar 1; anotasi awal hanya menampilkan banner, belum cukup menyimpulkan penyebab. CORE SHA `ba640f5...` gagal fmt di `stat-data/src/lib.rs:555`; clippy dan test juga dijalankan tanpa anotasi kegagalan. Hasil check diterbitkan pada kedua SHA, dan issue #12/#9 diperbarui. Head CORE bergerak sesudahnya; hasil lama tidak mewakili head baru.
-- Workflow diperbarui untuk mencoba head CORE `0c6af4d...` dan memberikan `--stacktrace --info`, anotasi daemon dan artefak log APP; hasil baru masih harus diperiksa. Tidak ada perubahan pada branch atau file APP/CORE.
+- CORE `10012ab` juga mengalami kegagalan clippy pada `49802904641`, tetapi error tertutup kuota anotasi yang terpakai fmt. Peringkas baru membatasi tiap fmt/clippy/test maksimal tiga anotasi dan memprioritaskan error; sembilan tes diagnostik lokal lulus, hasil CI berikutnya diperlukan.
+- Menambahkan unggah APK debug standalone berlabel belum terverifikasi (retensi tiga hari) dan job audit terpisah atas ABI, segmen ELF, ZIP alignment serta signature. Hasil audit tidak boleh dianggap lulus sebelum job dijalankan, dan check build APP tetap dipisahkan dari kelengkapan native bridge.
+- CORE SHA `59952e5` CI `49803517109`: katalog nyata lulus; OLS tetap 12 partial; fmt dan clippy gagal. Clippy mencatat dua error `stat-data`, tiga `stat-lang`, satu `stat-linalg`; satu diagnostik yang terlihat `unnecessary_map_or`. Pemformatan clippy disingkat dan ringkasan memprioritaskan baris error agar lokasi tidak terpotong; belum ada bukti run sesudah perubahan ini.
+- APP SHA `0265f1a` gagal menyelesaikan resolusi plugin Kotlin Android 2.5.0 di runner `49803522545`; SHA `4433107` sebelumnya lulus dengan versi plugin yang sama, sehingga penyebab belum dipastikan. Audit APK tidak berjalan karena build gagal; issue #12 diperbarui.
 
 ## Katalog
 
@@ -39,7 +39,8 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 ## Issue terbuka
 
-- for:core: 2 (maksimum 100 issue terbaru diperiksa)
+- for:core: 3 (maksimum 100 issue terbaru diperiksa)
+  - [\[CORE\] OLS oracle: standard error koefisien belum tersedia dalam output](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/14)
   - [\[CORE\] Cargo manifest lacks SPDX license metadata](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/10)
   - [\[CORE\] rustfmt check fails for rust-core on main](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/9)
 - for:app: 0 (maksimum 100 issue terbaru diperiksa)

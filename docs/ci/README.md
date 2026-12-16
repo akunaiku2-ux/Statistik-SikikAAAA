@@ -1,17 +1,46 @@
-# CI saat ini
+# CI StatForge
 
-- `ci-guard.yml` berjalan pada PR menuju `main` dan push ke `main`, membatalkan run lama, membatasi waktu, menguji aturan kepemilikan dan alignment ELF, memeriksa ukuran berkas serta pola umum kredensial, dan menjalankan actionlint. Pemindai sederhana bukan pengganti secret scanning penuh. Pada PR, guard juga memeriksa selisih jalur terhadap prefix branch agen; cabang lain bebas sesuai Charter.
-- `ci-contract.yml` menjalankan tes definisi dan contoh skema pada perubahan kontrak atau tes terkait. Ia memasang `jsonschema==4.23.0` tanpa cache; belum menjalankan mesin.
-- `ci-oracle.yml` menghasilkan fixture R dan menguji pembanding serta validasi fixture. Fixture tersimpan sebagai artefak selama tujuh hari. Belum ada perbandingan dengan mesin.
+Semua hasil harus dibaca untuk SHA yang benar. Job yang melewati build karena
+komponen belum ada **bukan** bukti build lulus. Lihat `docs/progress/platform.md`
+dan `docs/blockers/platform.md` untuk bukti dan keterbatasan terkini.
 
-Tidak ada cache build Cargo/Gradle karena belum ada manifest/proyek lengkap yang dipakai workflow. Go hanya digunakan sebagai alat instalasi actionlint dan cache setup-go dimatikan. Bila guard gagal, cek jalur yang dilaporkan dan gunakan issue untuk pemilik yang benar. Job ownership memuat peta dan skrip dari commit base, bukan dari checkout head PR. Namun definisi workflow itu sendiri masih dapat diubah oleh PR; gunakan ruleset/workflow wajib yang dikelola dari sumber tepercaya sebelum mengandalkannya sebagai pengendali keamanan.
+- **Guard** (`ci-guard.yml`): validasi YAML/invarian pemicu, actionlint,
+  tes ownership/ELF/diagnostik dan pemindaian sederhana ukuran/kredensial.
+  Job PR mengambil peta dan skrip kepemilikan dari base; definisi workflow PR
+  masih dapat diubah, sehingga bukan batas keamanan penuh tanpa ruleset tepercaya.
+- **Rust** (`ci-rust.yml`): jika workspace ada, toolchain stable, cache
+  `Swatinem/rust-cache@v2`, fmt, clippy, test, NIST, pemeriksa metadata SPDX dan
+  `cargo-deny`; hasil langkah independen tetap dilaporkan meski fmt gagal.
+  Audit metadata bukan audit lisensi Gradle, APK atau penasihat hukum.
+- **Android** (`ci-android.yml`): jika wrapper/settings ada, JDK Temurin 21,
+  cache `gradle/actions/setup-gradle@v5`, testDebugUnitTest, lintDebug dan
+  assembleDebug. Bila tidak ada, dinyatakan tidak dijalankan. Bridge native
+  belum siap dan tidak otomatis dibuktikan oleh build standalone.
+- **Kontrak** (`ci-contract.yml`): tes skema/contoh dan, jika `stat-ffi` ada,
+  probe Rust memanggil katalog mesin nyata lalu memeriksa skema dan ID A.8.
+  API yang belum tersedia tidak dianggap lulus.
+- **Oracle R** (`ci-oracle.yml`): menghasilkan dan memvalidasi fixture R,
+  memeriksa snapshot dan tes pembanding; job ini sendiri belum memanggil mesin.
+  `ci-cross-agent.yml` memiliki job dispatch CORE terpisah untuk membandingkan
+  OLS hasil `run_method`/`poll` dengan 12 fixture R, termasuk status partial
+  saat standard error tidak ada. Lihat `qa/engine-probe/README.md`.
+- **NIST** (`ci-nist.yml`): memeriksa observasi, koefisien dan standard error
+  Longley terhadap sumber primer; koneksi ke situs NIST adalah ketergantungan
+  eksternal. Dataset Norris/NoInt1 juga digunakan oleh tes Rust terpisah.
+- **Rilis** (`release.yml`): tes alur release pada PR menggunakan tool uji;
+  kandidat arm64 hanya pada push dan tetap harus melewati gerbang ABI, ELF,
+  ZIP alignment, signature, kualitas dan lisensi. Lihat `docs/release/README.md`.
+- **Uji lintas-agen** (`ci-cross-agent.yml`): `workflow_dispatch` menerima
+  target `app`/`core` dan SHA penuh; kandidat di-checkout detached tanpa
+  kredensial, build hanya izin baca. SHA pin pada PR hanya merepresentasikan
+  commit yang dipilih, bukan head yang terus bergerak. Job penerbit check PR
+  dipisahkan dari kode kandidat; dispatch tidak menerbitkan check pada SHA.
+  APK debug standalone yang diunggah berlabel belum diverifikasi, bukan rilis;
+  job audit terpisah memeriksa ABI/native ELF, ZIP alignment dan signature.
 
-`ci-rust.yml` memeriksa keberadaan `rust-core/Cargo.toml`. Jika tidak ada, pekerjaan Rust dilewati secara eksplisit dalam ringkasan job; tes kebijakan SPDX tetap berjalan. Jika ada, action toolchain dan `Swatinem/rust-cache@v2` (workspace `rust-core`) aktif lalu menjalankan fmt, clippy, test dan pemeriksaan ekspresi lisensi metadata Cargo yang konservatif. Status hijau saat workspace tidak ada **bukan** bukti build Rust. `cargo deny`, advisori, teks lisensi, Gradle dan audit APK masih belum diterapkan; lihat `qa/licenses/README.md`.
-
-Jika `rust-core/stat-linalg/Cargo.toml` hadir, workflow Rust juga menjalankan crate tes terpisah `qa/nist-check` terhadap data bersertifikat Longley, Norris, dan NoInt1. Kegagalan format tidak menyembunyikan hasil tes/clippy/audit/NIST lainnya, tetapi tetap menggagalkan job.
-
-`ci-nist.yml` secara terjadwal, manual, dan pada perubahan terkait mengunduh Longley dari sumber primer NIST dan membandingkan angka observasi, koefisien serta standard error dengan salinan yang disematkan; koneksi NIST adalah dependensi eksternal job ini. Perbandingan mengabaikan perbedaan format teks, bukan angka. Tes parser lokal tidak membuktikan sumber primer dapat diakses.
-
-`ci-android.yml` mendeteksi wrapper dan settings sebelum mengaktifkan `gradle/actions/setup-gradle@v5`: PR dan push main menjalankan unit test, lint dan debug; bila proyek belum ada, langkah build/cache tidak dijalankan. Workflow tidak memilih versi JDK buatan: ia melaporkan JDK runner dan proyek harus membuktikan kompatibilitasnya. Release kandidat dipisahkan ke `release.yml` agar build release tidak diduplikasi; alur signing dan keterbatasannya dijelaskan di `docs/release/README.md`. Cache Gradle tidak diaktifkan jika proyek belum hadir.
-
-Guard menjalankan validasi YAML dan invarian pemicu secara eksplisit selain actionlint. Workflow Rust kini memanggil `cargo deny check` dengan kebijakan `deny.toml`; pengecualian nama crate proyek dipasangkan dengan pemeriksaan metadata yang membatasi path agar dependensi lain tidak mendapat pengecualian yang sama. Hasil aktual cargo-deny harus diperiksa di CI; audit teks/Gradle/APK tetap diperlukan.
+Push dibatasi ke main dan PR ke main untuk menghindari pemicu ganda, dengan
+concurrency dan timeout. Cache hanya dipasang ketika teknologi dipakai; Go
+untuk instalasi actionlint tidak menggunakan cache. Artefak dan log diagnostik
+berumur pendek. `workflow_dispatch` telah berhasil terhadap branch PLATFORM di
+sesi ini, tetapi ketersediaan workflow/izin GitHub bisa berubah; jangan
+menganggap workflow sudah berada di default branch sebelum PR digabung.
