@@ -59,6 +59,21 @@ class WorkspaceUiTest {
         compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_bin_value, 26, "26")).performScrollTo().assertExists()
     }
 
+    @Test fun missingEngineOffersRetry() {
+        val controller = WorkspaceController(false) { null }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Missing && !controller.state.value.busy }
+            compose.onNodeWithTag("engine_missing").assertExists()
+            compose.onNodeWithTag("retry_engine").assertIsEnabled().performClick()
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Missing && !controller.state.value.busy }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun cancelIsVisibleBeforeFirstJobProgress() {
         val controller = WorkspaceController(false) { FakeEngineGateway() }
         try {

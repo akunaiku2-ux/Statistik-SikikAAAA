@@ -50,20 +50,24 @@ class WorkspaceController(
     /** Called after Activity recreation so future errors use the current UI language. */
     fun updateLanguage(indonesian: Boolean) { this.indonesian = indonesian }
 
-    fun start() = perform {
-        val gateway = gatewayLoader()
-        if (gateway == null) {
-            mutable.update { it.copy(connection = Connection.Missing) }
-        } else {
-            val opened = gateway.newSession()
-            try {
-                val methods = ContractJson.methods(gateway.listMethods()).methods
-                val samples = ContractJson.samples(gateway.listSampleDatasets())
-                session = opened
-                mutable.update { it.copy(connection = Connection.Ready, methods = methods, samples = samples) }
-            } catch (failure: Throwable) {
-                opened.close()
-                throw failure
+    fun start() {
+        if (closing || mutable.value.busy || mutable.value.connection == Connection.Ready) return
+        mutable.update { it.copy(connection = Connection.Loading) }
+        perform {
+            val gateway = gatewayLoader()
+            if (gateway == null) {
+                mutable.update { it.copy(connection = Connection.Missing) }
+            } else {
+                val opened = gateway.newSession()
+                try {
+                    val methods = ContractJson.methods(gateway.listMethods()).methods
+                    val samples = ContractJson.samples(gateway.listSampleDatasets())
+                    session = opened
+                    mutable.update { it.copy(connection = Connection.Ready, methods = methods, samples = samples) }
+                } catch (failure: Throwable) {
+                    opened.close()
+                    throw failure
+                }
             }
         }
     }

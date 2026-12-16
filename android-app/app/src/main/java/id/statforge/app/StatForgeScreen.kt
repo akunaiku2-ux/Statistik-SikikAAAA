@@ -113,8 +113,14 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                     }
                     when (state.connection) {
                         Connection.Loading -> Text(stringResource(R.string.loading))
-                        Connection.Missing -> Text(stringResource(R.string.engine_missing), Modifier.testTag("engine_missing"))
-                        Connection.Failed -> Text(stringResource(R.string.engine_failed))
+                        Connection.Missing -> Column {
+                            Text(stringResource(R.string.engine_missing), Modifier.testTag("engine_missing"))
+                            OutlinedButton(onClick = controller::start, enabled = !state.busy, modifier = Modifier.testTag("retry_engine")) { Text(stringResource(R.string.retry_engine)) }
+                        }
+                        Connection.Failed -> Column {
+                            Text(stringResource(R.string.engine_failed))
+                            OutlinedButton(onClick = controller::start, enabled = !state.busy, modifier = Modifier.testTag("retry_engine")) { Text(stringResource(R.string.retry_engine)) }
+                        }
                         Connection.Ready -> workspaceStateHolder.SaveableStateProvider(state.workspace.name) {
                             when (state.workspace) {
                                 Workspace.Data -> DataScreen(state, controller, indonesian)

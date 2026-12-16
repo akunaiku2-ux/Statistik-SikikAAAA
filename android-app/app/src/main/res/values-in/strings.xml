@@ -117,4 +117,5 @@
     <string name="slot_column_range">Kolom %1$d–%2$d dari %3$d</string>
     <string name="slot_selection_limit">Batalkan pilihan kolom sebelum memilih yang lain.</string>
     <string name="method_no_profile">Tidak ada profil yang didukung</string>
+    <string name="retry_engine">Coba hubungkan lagi</string>
 </resources>

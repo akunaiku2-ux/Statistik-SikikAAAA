@@ -210,4 +210,46 @@ class AutomaticValidationTest {
         }
     }
 
+    @Test fun missingEngineCanRetryWithoutReplacingAnOpenSession() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val controller = WorkspaceController(false, dispatcher) { if (calls.incrementAndGet() == 1) null else fake }
+        try {
+            withContext(dispatcher) { controller.start() }
+            withTimeout(5000) { controller.state.first { it.connection == Connection.Missing && !it.busy } }
+            withContext(dispatcher) { controller.start() }
+            withTimeout(5000) { controller.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { controller.start() }
+            assertEquals(2, calls.get())
+            assertFalse(fake.session.closed)
+        } finally {
+            withContext(dispatcher) { controller.close() }
+            withTimeout(5000) { while (!fake.session.closed) delay(10) }
+            dispatcher.close()
+        }
+    }
+
+    @Test fun failedEngineInitializationCanRecover() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val controller = WorkspaceController(false, dispatcher) {
+            if (calls.incrementAndGet() == 1) error("initialization failed") else fake
+        }
+        try {
+            withContext(dispatcher) { controller.start() }
+            val failed = withTimeout(5000) { controller.state.first { it.connection == Connection.Failed && !it.busy } }
+            assertNotNull(failed.error)
+            withContext(dispatcher) { controller.start() }
+            val recovered = withTimeout(5000) { controller.state.first { it.connection == Connection.Ready && !it.busy } }
+            assertNull(recovered.error)
+            assertEquals(2, calls.get())
+        } finally {
+            withContext(dispatcher) { controller.close() }
+            withTimeout(5000) { while (!fake.session.closed) delay(10) }
+            dispatcher.close()
+        }
+    }
+
 }
