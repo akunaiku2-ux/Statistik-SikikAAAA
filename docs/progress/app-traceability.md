@@ -7,7 +7,7 @@
 | A0 studi desain, versi, ADR | `docs/progress/app.md` | Parsial |
 | A1 skeleton, Gradle, parser, tema, navigasi, alur | `android-app/`; delapan modul, tema Expressive awal, UI, fake di tes | Parsial; tes/lint/assemble Gradle standalone lulus pada SHA 4433107 di CI; UI, integrasi dan perubahan berikutnya belum tervalidasi |
 | A2 Data Studio | `WindowPaging.kt`, jendela 50 baris/10 kolom, inspector read-only, sample, SAF, undo/redo awal | Parsial; tes Gradle standalone lulus pada SHA 4433107, belum diuji pada perangkat |
-| A3 Analyze & Console | `AnalysisForm.kt`, `RunningAnalysis.kt`, `OptionInput.kt`, layar katalog/form, opsi dan konsol skrip awal | Parsial; tes Gradle standalone lulus pada SHA 4433107, belum diuji pada perangkat |
+| A3 Analyze & Console | `AnalysisForm.kt`, `RunningAnalysis.kt`, `OptionInput.kt`, layar katalog/form, validasi otomatis berversi, opsi dan konsol skrip awal | Parsial; tes Gradle standalone lulus pada SHA 4433107, belum diuji pada perangkat |
 | A4 Output Studio | Teks/tabel, formatter, sitasi, grafik generik, ekspor tabel dan SVG awal | Parsial; Gradle standalone lulus pada SHA 4433107, SAF/perangkat belum diuji, PNG dan banyak fitur lain belum ada |
 | A5 Model Canvas | `feature-canvas` sketsa lokal, konstruk/jalur, undo/redo dan draf lokal versi awal | Parsial; bukan canvas SEM penuh, belum diuji Android |
 | A6 aksesibilitas, bahasa, mode dan adaptasi | Resource Indonesia/Inggris, tema dan navigasi adaptif awal | Parsial; audit perangkat, TalkBack dan skala font belum dilakukan |

@@ -299,10 +299,11 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                 )
             }
             if (form.problems().isNotEmpty()) Text(stringResource(R.string.incomplete_form), color = MaterialTheme.colorScheme.error)
+            if (state.validating) Text(stringResource(R.string.validating_request), style = MaterialTheme.typography.bodySmall)
             state.validation?.issues?.forEach { issue -> Text(safeEngineMessage(if (indonesian) issue.messageId else issue.messageEn, indonesian)) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = controller::validate, enabled = !state.busy && form.problems().isEmpty() && state.invalidOptions.isEmpty() && !state.seedInvalid) { Text(stringResource(R.string.check)) }
-                Button(onClick = controller::run, enabled = !state.busy && state.validation?.ok == true && state.validation.issues.none { it.severity == "error" }) { Text(stringResource(R.string.run)) }
+                Button(onClick = controller::run, enabled = !state.busy && !state.validating && state.validation?.ok == true && state.validation.issues.none { it.severity == "error" }) { Text(stringResource(R.string.run)) }
             }
             Spacer(Modifier.height(16.dp))
         }

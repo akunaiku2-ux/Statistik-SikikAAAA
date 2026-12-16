@@ -9,9 +9,12 @@ import java.io.File
 import java.util.Locale
 import kotlinx.serialization.json.JsonElement
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -36,6 +39,8 @@ class WorkspaceController(
     private val paging = WindowPaging(pageSize = 50, maxPages = 4)
     private val temporaryFiles = mutableListOf<File>()
     private val active = AtomicReference<RunningAnalysis?>(null)
+    private val validationVersion = AtomicLong(0)
+    @Volatile private var validationJob: Job? = null
     @Volatile private var closing = false
     private val mutable = MutableStateFlow(WorkspaceState())
     val state: StateFlow<WorkspaceState> = mutable.asStateFlow()
@@ -178,10 +183,14 @@ class WorkspaceController(
         val dataset = mutable.value.dataset ?: return
         val profile = method.profilesSupported.firstOrNull { it == "neutral" } ?: method.profilesSupported.firstOrNull() ?: return
         mutable.update { it.copy(form = AnalysisForm(method, dataset, profile), validation = null, optionDrafts = emptyMap(), invalidOptions = emptySet(), seedDraft = "0", seedInvalid = false, workspace = Workspace.Analyze) }
+        scheduleValidation()
     }
 
     fun clearMethod() {
-        if (!closing && !mutable.value.busy) mutable.update { it.copy(form = null, validation = null) }
+        if (!closing && !mutable.value.busy) {
+            cancelValidation()
+            mutable.update { it.copy(form = null, validation = null, validating = false) }
+        }
     }
 
     fun selectProfile(profile: String) {
@@ -209,6 +218,7 @@ class WorkspaceController(
                 validation = null,
             )
         }
+        scheduleValidation()
     }
 
     fun chooseOption(option: MethodOption, value: JsonElement) {
@@ -224,6 +234,7 @@ class WorkspaceController(
             if (!allowed) return@update current
             current.copy(form = form.copy(options = form.options + (actual.key to value)), validation = null)
         }
+        scheduleValidation()
     }
 
     fun editSeed(input: String) {
@@ -233,26 +244,61 @@ class WorkspaceController(
             val form = current.form ?: return@update current
             current.copy(form = if (parsed != null) form.copy(seed = parsed) else form, seedDraft = input, seedInvalid = parsed == null, validation = null)
         }
+        scheduleValidation()
     }
 
     private fun editForm(edit: (AnalysisForm) -> AnalysisForm) {
         if (closing || mutable.value.busy) return
         mutable.update { current -> current.form?.let { current.copy(form = edit(it), validation = null) } ?: current }
+        scheduleValidation()
     }
 
-    fun validate() {
-        val form = mutable.value.form ?: return
-        if (form.problems().isNotEmpty() || mutable.value.invalidOptions.isNotEmpty() || mutable.value.seedInvalid) return
-        perform {
-            val validated = ContractJson.validation(requireNotNull(session).validateRequest(ContractJson.request(form.request())))
-            mutable.update { it.copy(validation = validated) }
+    /** Validation is debounced, cancellable and versioned; obsolete replies are never applied. */
+    fun validate() = scheduleValidation(delayMillis = 0)
+
+    private fun cancelValidation(): Long {
+        val version = validationVersion.incrementAndGet()
+        validationJob?.cancel()
+        validationJob = null
+        return version
+    }
+
+    private fun scheduleValidation(delayMillis: Long = 300) {
+        val version = cancelValidation()
+        val snapshot = mutable.value
+        val form = snapshot.form
+        if (closing || snapshot.busy || form == null || form.problems().isNotEmpty() || snapshot.invalidOptions.isNotEmpty() || snapshot.seedInvalid) {
+            mutable.update { it.copy(validating = false) }
+            return
+        }
+        mutable.update { it.copy(validation = null, validating = true) }
+        validationJob = scope.launch {
+            try {
+                if (delayMillis > 0) delay(delayMillis)
+                val validated = withContext(Dispatchers.IO) {
+                    lock.withLock {
+                        if (version != validationVersion.get() || closing || mutable.value.busy || mutable.value.form != form) null
+                        else ContractJson.validation(requireNotNull(session).validateRequest(ContractJson.request(form.request())))
+                    }
+                }
+                if (validated != null && version == validationVersion.get() && !closing) {
+                    mutable.update { if (it.form == form && !it.busy) it.copy(validation = validated, validating = false) else it }
+                }
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) {
+                if (version == validationVersion.get() && !closing) mutable.update { it.copy(error = humanizeEngineError(e, indonesian).message) }
+            } catch (e: LinkageError) {
+                if (version == validationVersion.get() && !closing) mutable.update { it.copy(connection = Connection.Failed, error = genericError()) }
+            } finally {
+                if (version == validationVersion.get()) mutable.update { it.copy(validating = false) }
+            }
         }
     }
 
     fun run() {
         val current = mutable.value
         val form = current.form ?: return
-        if (current.busy || form.problems().isNotEmpty() || current.invalidOptions.isNotEmpty() || current.seedInvalid || current.validation?.ok != true ||
+        if (current.busy || current.validating || form.problems().isNotEmpty() || current.invalidOptions.isNotEmpty() || current.seedInvalid || current.validation?.ok != true ||
             current.validation.issues.any { it.severity == "error" }) return
         perform {
             val runner = RunningAnalysis(requireNotNull(session), form.request())
@@ -314,6 +360,7 @@ class WorkspaceController(
     fun close() {
         if (closing) return
         closing = true
+        cancelValidation()
         scope.launch {
             try {
                 try { active.get()?.cancel() } catch (_: Exception) { /* close remains necessary */ }
@@ -337,7 +384,8 @@ class WorkspaceController(
 
     private fun perform(block: suspend () -> Unit) {
         if (closing || mutable.value.busy) return
-        mutable.update { it.copy(busy = true, error = null, notice = null, progress = null) }
+        cancelValidation()
+        mutable.update { it.copy(busy = true, validating = false, error = null, notice = null, progress = null) }
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { lock.withLock { block() } }
@@ -382,5 +430,6 @@ data class WorkspaceState(
     val seedDraft: String = "0",
     val seedInvalid: Boolean = false,
     val validation: ValidationResult? = null,
+    val validating: Boolean = false,
     val result: AnalysisResult? = null,
 )

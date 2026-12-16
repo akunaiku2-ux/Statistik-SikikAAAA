@@ -55,4 +55,5 @@
     <string name="go_to_row">Go</string>
     <string name="retry_rows">Retry loading rows</string>
     <string name="export_chart_svg">Export chart SVG</string>
+    <string name="validating_request">Checking the request with the engine…</string>
 </resources>
