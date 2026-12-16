@@ -1,0 +1,69 @@
+name: Native bridge prerequisites
+on:
+  pull_request:
+    branches: [main]
+    paths: ['rust-core/**', 'qa/bridge-bindgen/**', 'scripts/check_bridge_readiness.py', '.github/workflows/ci-bridge.yml']
+  push:
+    branches: [main]
+    paths: ['rust-core/**', 'qa/bridge-bindgen/**', 'scripts/check_bridge_readiness.py', '.github/workflows/ci-bridge.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-prerequisites:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust-core
+            qa/bridge-bindgen
+      - name: Generate temporary workspace lockfile
+        run: |
+          if [[ -f rust-core/Cargo.lock ]]; then
+            echo 'Using checked-in workspace lockfile.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            cargo generate-lockfile --manifest-path rust-core/Cargo.toml
+            echo 'No checked-in lockfile: generated temporary resolution; not reproducible evidence.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          cp rust-core/Cargo.lock "$RUNNER_TEMP/core-Cargo.lock"
+      - name: Build host library and binding generator
+        run: |
+          cargo build --locked --manifest-path rust-core/Cargo.toml -p stat-ffi
+          cargo build --manifest-path qa/bridge-bindgen/Cargo.toml
+      - name: Generate Kotlin from host library metadata
+        run: |
+          mkdir -p "$RUNNER_TEMP/bridge-bindings"
+          qa/bridge-bindgen/target/debug/statforge-uniffi-bindgen generate --library rust-core/target/debug/libstatforge.so --language kotlin --config rust-core/stat-ffi/uniffi.toml --out-dir "$RUNNER_TEMP/bridge-bindings"
+          test -f "$RUNNER_TEMP/bridge-bindings/id/statforge/bridge/statforge.kt"
+          echo 'Kotlin generated from host cdylib metadata; this is not JNI runtime validation.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Build arm64 library for Android with 16 KiB alignment
+        working-directory: rust-core
+        env:
+          RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384'
+        run: |
+          cargo ndk -t arm64-v8a -o "$RUNNER_TEMP/android-libs" build --locked -p stat-ffi
+          bash ../scripts/verify_elf_alignment.sh "$RUNNER_TEMP/android-libs/arm64-v8a/libstatforge.so"
+          echo 'ARM64 ELF alignment checked; no APK, Kotlin compilation, or JNI execution claimed.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload lockfile and binding evidence
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: native-bridge-prerequisites
+          path: |
+            ${{ runner.temp }}/core-Cargo.lock
+            ${{ runner.temp }}/bridge-bindings/
+          if-no-files-found: warn
+          retention-days: 7
