@@ -401,6 +401,7 @@ pub struct OlsResult {
     pub df_residual: usize,
     pub include_intercept: bool,
     pub coefficients: Vec<f64>,
+    pub coefficient_standard_errors: Vec<f64>,
     pub fitted_values: Vec<f64>,
     pub residuals: Vec<f64>,
     pub sse: f64,
@@ -495,9 +496,11 @@ fn fit_ols_inner(
     }
 
     let design = Matrix::new(nobs, n_parameters, design_values)?;
-    let coefficients = match cancelled {
-        Some(flag) => design.solve_least_squares_cancellable(response, flag)?,
-        None => design.solve_least_squares(response)?,
+    let (coefficients, standard_error_factors) = match cancelled {
+        Some(flag) => {
+            design.solve_least_squares_with_standard_error_factors_cancellable(response, flag)?
+        }
+        None => design.solve_least_squares_with_standard_error_factors(response)?,
     };
     let mut fitted_values = Vec::new();
     let mut residuals = Vec::new();
@@ -563,6 +566,20 @@ fn fit_ols_inner(
     if !residual_std_error.is_finite() {
         return Err(EngineError::NonFiniteIntermediate { index: 0 });
     }
+    let mut coefficient_standard_errors = Vec::new();
+    coefficient_standard_errors
+        .try_reserve_exact(standard_error_factors.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for (index, factor) in standard_error_factors.iter().enumerate() {
+        if index & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let standard_error = residual_std_error * factor;
+        if !standard_error.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index });
+        }
+        coefficient_standard_errors.push(standard_error);
+    }
 
     check_cancelled(cancelled)?;
     Ok(OlsResult {
@@ -571,6 +588,7 @@ fn fit_ols_inner(
         df_residual,
         include_intercept,
         coefficients,
+        coefficient_standard_errors,
         fitted_values,
         residuals,
         sse,
@@ -1024,7 +1042,12 @@ fn run_ols(
     coefficient_rows
         .try_reserve_exact(fit.coefficients.len())
         .map_err(|_| EngineError::AllocationFailed)?;
-    for (index, coefficient) in fit.coefficients.iter().enumerate() {
+    for (index, (coefficient, standard_error)) in fit
+        .coefficients
+        .iter()
+        .zip(&fit.coefficient_standard_errors)
+        .enumerate()
+    {
         if index & 1023 == 0 {
             check_cancelled(cancelled)?;
         }
@@ -1037,6 +1060,7 @@ fn run_ols(
         coefficient_rows.push(vec![
             TableCell::Text(term),
             TableCell::Number(Some(*coefficient)),
+            TableCell::Number(Some(*standard_error)),
         ]);
     }
 
@@ -1088,9 +1112,13 @@ fn run_ols(
                 columns: vec![
                     table_column("term", "Term", "text", 0),
                     table_column("estimate", "Estimate", "num", 8),
+                    table_column("standard_error", "Std. Error", "num", 8),
                 ],
                 rows: coefficient_rows,
-                notes: vec!["Coefficients are estimated by Householder QR.".to_owned()],
+                notes: vec![
+                    "Coefficients are estimated by Householder QR; standard errors use the homoskedastic OLS covariance estimate."
+                        .to_owned(),
+                ],
             }),
             ResultBlock::Table(TableBlock {
                 id: "ols.fit".to_owned(),
@@ -1278,6 +1306,12 @@ mod tests {
                     super::TableCell::Number(Some(value)) => assert_close(*value, 0.5, 1.0e-12),
                     _ => panic!("slope estimate should be numeric"),
                 }
+                assert_eq!(table.columns[2].key, "standard_error");
+                assert_eq!(table.rows[0].len(), table.columns.len());
+                match &table.rows[0][2] {
+                    super::TableCell::Number(Some(value)) => assert_close(*value, 0.0, 1.0e-12),
+                    _ => panic!("intercept standard error should be numeric"),
+                }
             }
         }
 
@@ -1341,6 +1375,25 @@ mod tests {
         assert_eq!(result.df_residual, 2);
         assert_close(result.r_squared.unwrap(), 1.0, 1.0e-12);
         assert_close(result.residual_std_error, 0.0, 1.0e-7);
+    }
+
+    #[test]
+    fn ols_reports_coefficient_standard_errors_from_qr_covariance() {
+        let predictors = Matrix::new(3, 1, vec![-1.0, 0.0, 1.0]).unwrap();
+        let result = fit_ols(&predictors, &[1.0, 2.0, 4.0], true).unwrap();
+        assert_close(result.coefficients[0], 7.0 / 3.0, 1.0e-12);
+        assert_close(result.coefficients[1], 1.5, 1.0e-12);
+        assert_close(result.residual_std_error, (1.0 / 6.0_f64).sqrt(), 1.0e-12);
+        assert_close(
+            result.coefficient_standard_errors[0],
+            (1.0 / 18.0_f64).sqrt(),
+            1.0e-12,
+        );
+        assert_close(
+            result.coefficient_standard_errors[1],
+            (1.0 / 12.0_f64).sqrt(),
+            1.0e-12,
+        );
     }
 
     #[test]
