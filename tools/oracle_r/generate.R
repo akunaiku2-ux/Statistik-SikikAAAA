@@ -41,7 +41,7 @@ write_case <- function(id, case, data, roles, options, expected) {
                   profile = 'neutral', roles = roles, options = options, seed = seed)
   fixture <- list(method_id = id, profile = 'neutral', request = request,
                   dataset = list(format = 'inline_columns', columns = data),
-                  expected = expected, tolerance = list(abs = 1e-10, rel = 1e-10),
+                  expected = expected, tolerance = list(abs = 1e-10, rel = 0),
                   r_session_info = info, seed = seed)
   dir <- file.path(out, id)
   dir.create(dir, recursive = TRUE, showWarnings = FALSE)

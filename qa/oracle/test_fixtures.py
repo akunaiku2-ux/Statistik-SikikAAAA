@@ -19,7 +19,7 @@ def validate(root):
         assert fixture['request']['contract'] == '1.0'
         assert fixture['seed'] == fixture['request']['seed']
         assert fixture['r_session_info']
-        assert fixture['tolerance'] == {'abs': 1e-10, 'rel': 1e-10}
+        assert fixture['tolerance'] == {'abs': 1e-10, 'rel': 0}
         columns = fixture['dataset']['columns']
         assert len({len(v) for v in columns.values()}) == 1
         assert all(isinstance(v, (float, int)) and math.isfinite(v) for v in fixture['expected'].values())
