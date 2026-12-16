@@ -17,6 +17,9 @@ class OptionInputTest {
         assertEquals(JsonPrimitive(0.5), parseOptionInput(option, "0.5"))
         assertNull(parseOptionInput(option, "NaN"))
         assertNull(parseOptionInput(option, "1e9999"))
+        assertNull(parseOptionInput(option, "1e-9999"))
+        assertNull(parseOptionInput(option, "1".repeat(129)))
+        assertEquals(JsonPrimitive(0.0), parseOptionInput(option, "0e-9999"))
     }
     @Test fun keepsStringsIncludingEmptyStrings() {
         assertEquals(JsonPrimitive(""), parseOptionInput(numeric.copy(type = "string"), ""))

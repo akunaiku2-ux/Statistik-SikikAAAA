@@ -1,6 +1,7 @@
 package id.statforge.engine.api
 
 import java.util.Locale
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.*
@@ -19,4 +20,11 @@ class ResultFormattingTest {
         assertEquals("12,35", formatResultCell(JsonPrimitive(12.345), "num", 2, Locale("id", "ID")))
         assertEquals("2", formatResultCell(JsonPrimitive(2), "p", 3, Locale.US))
     }
+    @Test fun rejectsNumbersOutsideFiniteDoubleRangeWithoutFabricatingZero() {
+        assertEquals("—", formatResultCell(Json.parseToJsonElement("1e999999"), "num", 2, Locale.US))
+        assertEquals("—", formatResultCell(Json.parseToJsonElement("1".repeat(5000)), "num", 2, Locale.US))
+        assertEquals("—", formatResultCell(Json.parseToJsonElement("1e-999999"), "p", 3, Locale.US))
+        assertEquals("< .001", formatResultCell(Json.parseToJsonElement("5e-324"), "p", 3, Locale.US))
+    }
+
 }

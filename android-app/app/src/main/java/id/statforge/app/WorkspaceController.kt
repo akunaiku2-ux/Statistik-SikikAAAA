@@ -83,7 +83,11 @@ class WorkspaceController(
         var retained = false
         try {
             val input = resolver.openInputStream(uri) ?: throw InputProblem(genericError())
-            input.use { source -> file.outputStream().use { source.copyTo(it) } }
+            try {
+                input.use { source -> file.outputStream().use { target -> copyImportWithReserve(source, target, cacheDir::getUsableSpace) } }
+            } catch (_: InsufficientImportSpace) {
+                throw InputProblem(if (indonesian) "Ruang penyimpanan sementara tidak cukup untuk impor." else "Not enough temporary storage space to import this file.")
+            }
             val response = requireNotNull(session).datasetOpen(file.absolutePath, format, "{}")
             temporaryFiles.add(file)
             retained = true
@@ -111,7 +115,8 @@ class WorkspaceController(
         require(mutable.value.result?.knownBlocks()?.any {
             (it["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "table" && it.toString() == tableJson
         } == true)
-        val contents = requireNotNull(session).exportTable(tableJson, format)
+        val response = requireNotNull(session).exportTable(tableJson, format)
+        val contents = decodeTableExport(response, format)
         val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
         output.use { it.write(contents.toByteArray(Charsets.UTF_8)) }
         mutable.update { it.copy(notice = if (indonesian) "Tabel diekspor." else "Table exported.") }

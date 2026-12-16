@@ -12,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -50,6 +51,8 @@ fun ModelSketch() {
     val redo = remember { mutableStateListOf<Sketch>() }
     var name by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<Int?>(null) }
+    var renameIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    var renameInput by rememberSaveable { mutableStateOf("") }
     fun save(next: Sketch) {
         model = next
         preferences.edit().putString("draft", SketchDraft.encode(next)).apply()
@@ -65,6 +68,19 @@ fun ModelSketch() {
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
     val description = stringResource(R.string.diagram_description)
+    val target = renameIndex?.takeIf { it in model.nodes.indices && !recoveryNeeded }
+    if (target != null) {
+        AlertDialog(
+            onDismissRequest = { renameIndex = null },
+            title = { Text(stringResource(R.string.rename_construct)) },
+            text = { OutlinedTextField(value = renameInput, onValueChange = { if (it.length <= 120) renameInput = it },
+                label = { Text(stringResource(R.string.construct_name)) }, singleLine = true,
+                isError = renameInput.isNotEmpty() && !validConstructName(renameInput), modifier = Modifier.testTag("rename_construct_input")) },
+            confirmButton = { TextButton(onClick = { apply(model.renameConstruct(target, renameInput)); renameIndex = null },
+                enabled = validConstructName(renameInput), modifier = Modifier.testTag("rename_construct_save")) { Text(stringResource(R.string.save_name)) } },
+            dismissButton = { TextButton(onClick = { renameIndex = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.canvas_title), style = MaterialTheme.typography.headlineSmall)
         Text(stringResource(R.string.canvas_notice), style = MaterialTheme.typography.bodySmall)
@@ -74,8 +90,8 @@ fun ModelSketch() {
                 Text(stringResource(R.string.replace_draft))
             }
         }
-        OutlinedTextField(value = name, onValueChange = { if (it.length <= 120) name = it }, label = { Text(stringResource(R.string.construct_name)) }, singleLine = true)
-        Button(onClick = { apply(model.addConstruct(name)); name = "" }, enabled = !recoveryNeeded && name.isNotBlank() && model.nodes.size < 8) { Text(stringResource(R.string.add_construct)) }
+        OutlinedTextField(value = name, onValueChange = { if (it.length <= 120) name = it }, label = { Text(stringResource(R.string.construct_name)) }, singleLine = true, modifier = Modifier.testTag("construct_name_input"))
+        Button(onClick = { apply(model.addConstruct(name)); name = "" }, enabled = !recoveryNeeded && validConstructName(name) && model.nodes.size < 8, modifier = Modifier.testTag("add_construct")) { Text(stringResource(R.string.add_construct)) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { redo.add(model); save(undo.removeAt(undo.lastIndex)); selected = null }, enabled = !recoveryNeeded && undo.isNotEmpty()) { Text(stringResource(R.string.undo)) }
             OutlinedButton(onClick = { undo.add(model); save(redo.removeAt(redo.lastIndex)); selected = null }, enabled = !recoveryNeeded && redo.isNotEmpty()) { Text(stringResource(R.string.redo)) }
@@ -116,18 +132,24 @@ fun ModelSketch() {
             }
         }
         model.nodes.forEachIndexed { index, label ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${index + 1}. $label", modifier = Modifier.weight(1f))
-                TextButton(onClick = { apply(model.removeConstruct(index)) }, enabled = !recoveryNeeded) {
-                    Text(stringResource(R.string.remove_construct, label))
+            Column(Modifier.fillMaxWidth()) {
+                Text("${index + 1}. $label")
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    TextButton(onClick = { renameIndex = index; renameInput = label }, enabled = !recoveryNeeded,
+                        modifier = Modifier.testTag("rename_construct_$index")) { Text(stringResource(R.string.rename_construct)) }
+                    TextButton(onClick = { apply(model.removeConstruct(index)) }, enabled = !recoveryNeeded) {
+                        Text(stringResource(R.string.remove_construct, "${index + 1}. $label"))
+                    }
                 }
             }
         }
         model.paths.forEach { (from, to) ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${model.nodes[from]} → ${model.nodes[to]}", modifier = Modifier.weight(1f))
+            val source = "${from + 1}. ${model.nodes[from]}"
+            val destination = "${to + 1}. ${model.nodes[to]}"
+            Column(Modifier.fillMaxWidth()) {
+                Text("$source → $destination")
                 TextButton(onClick = { apply(model.removePath(from, to)) }, enabled = !recoveryNeeded) {
-                    Text(stringResource(R.string.remove_path, model.nodes[from], model.nodes[to]))
+                    Text(stringResource(R.string.remove_path, source, destination))
                 }
             }
         }

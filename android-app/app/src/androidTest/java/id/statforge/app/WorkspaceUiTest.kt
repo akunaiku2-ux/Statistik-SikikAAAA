@@ -1,0 +1,128 @@
+package id.statforge.app
+
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import id.statforge.canvas.ModelSketch
+import id.statforge.engine.api.ContractJson
+import id.statforge.engine.api.DatasetInfo
+import id.statforge.engine.api.DatasetColumn
+import id.statforge.engine.api.RowsWindow
+import id.statforge.engine.api.WindowColumn
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Device tests use a test-only gateway; production never installs a fake engine. */
+@RunWith(AndroidJUnit4::class)
+class WorkspaceUiTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun sampleToResultAndAllWorkspaces() {
+        val gateway = FakeEngineGateway()
+        val controller = WorkspaceController(indonesian = false) { gateway }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, indonesian = false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+
+            // Verify the four top-level destinations before navigating into the analysis flow.
+            listOf(Workspace.Canvas, Workspace.Output, Workspace.Analyze, Workspace.Data).forEach { workspace ->
+                compose.onNodeWithTag("workspace_${workspace.name}").performClick()
+                compose.waitUntil(5_000) { controller.state.value.workspace == workspace }
+            }
+            compose.onNodeWithTag("sample_sample.test").performClick()
+            compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
+            compose.onNodeWithTag("workspace_Analyze").performClick()
+            compose.onNodeWithTag("method_general.example.summary").performClick()
+            compose.onNodeWithContentDescription("Variables: Score (score)").performScrollTo().assertExists()
+            compose.onNodeWithTag("slot_variables_0").performScrollTo().performClick()
+            compose.waitUntil(10_000) { controller.state.value.validation?.ok == true && !controller.state.value.validating }
+            compose.onNodeWithTag("run_analysis").performScrollTo().assertIsEnabled().performClick()
+            compose.waitUntil(10_000) { controller.state.value.workspace == Workspace.Output && controller.state.value.result != null && !controller.state.value.busy }
+            compose.onNodeWithTag("result_block_summary").assertExists()
+            compose.onNodeWithTag("result_table_content_summary").assertExists()
+            compose.onNodeWithTag("result_toggle_summary").performClick()
+            compose.onNodeWithTag("result_table_content_summary").assertDoesNotExist()
+            compose.onNodeWithTag("result_toggle_summary").performClick()
+            compose.onNodeWithTag("result_table_content_summary").assertExists()
+        } finally {
+            compose.runOnIdle { controller.close() }
+            compose.waitUntil(10_000) { gateway.session.closed }
+        }
+    }
+
+    @Test fun missingBridgeShowsAnHonestEmptyState() {
+        val controller = WorkspaceController(indonesian = false) { null }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, indonesian = false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Missing && !controller.state.value.busy }
+            compose.onNodeWithTag("engine_missing").assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+    @Test fun resultTablePagesWithoutLosingRows() {
+        val controller = WorkspaceController(indonesian = false) { null }
+        val rows = (1..60).joinToString(",") { "[$it]" }
+        val result = ContractJson.result("""{"contract":"1.0","method_id":"test","profile":"neutral","seed":0,"engine_version":"test","options_effective":{},"warnings":[],"blocks":[{"type":"table","id":"many","title":"Values","columns":[{"key":"value","label":"Value","align":"right","format":"int","decimals":0}],"rows":[$rows],"notes":[]}],"references":[]}""")
+        try {
+            compose.setContent {
+                StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Output, result = result), controller, indonesian = false) }
+            }
+            compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("50")
+            compose.onNodeWithTag("result_next_many").performScrollTo().performClick()
+            compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("51").assertTextContains("60")
+            compose.onNodeWithTag("result_previous_many").performScrollTo().performClick()
+            compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("50")
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
+    @Test fun canvasRenamesConstructAndKeepsLocalDraft() {
+        val preferences = InstrumentationRegistry.getInstrumentation().targetContext
+            .getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)
+        preferences.edit().clear().commit()
+        try {
+            compose.setContent { StatForgeTheme { ModelSketch() } }
+            compose.onNodeWithTag("construct_name_input").performTextInput("A")
+            compose.onNodeWithTag("add_construct").performClick()
+            compose.onNodeWithTag("rename_construct_0").performScrollTo().performClick()
+            compose.onNodeWithTag("rename_construct_input").performTextReplacement("Alpha")
+            compose.onNodeWithTag("rename_construct_save").performClick()
+            compose.onNodeWithText("1. Alpha").performScrollTo().assertExists()
+            compose.waitUntil(5_000) { preferences.getString("draft", null)?.let { it.contains("QWxwaGE") } == true }
+        } finally { preferences.edit().clear().commit() }
+    }
+
+    @Test fun dataGridDistinguishesUserAndSystemMissing() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val controller = WorkspaceController(indonesian = false) { null }
+        val column = DatasetColumn(0, "score", null, "f64", "scale", missingCount = 2)
+        val dataset = DatasetInfo("d", "Data", 2, 1, 1, false, false, false, splitColumns = emptyList(), columns = listOf(column))
+        val rows = RowsWindow("d", 1, 0, 2, listOf(WindowColumn(0, "score", listOf(JsonPrimitive(99), JsonNull), listOf(true, false))))
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset, rows = rows), controller, indonesian = false) } }
+            compose.onNodeWithContentDescription(context.getString(R.string.user_missing_cell, "score", 1L, "99")).performScrollTo().assertExists()
+            compose.onNodeWithContentDescription(context.getString(R.string.system_missing_cell, "score", 2L)).performScrollTo().assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
+}

@@ -25,6 +25,16 @@ class ChartDataTest {
         val single = parseChart(Json.parseToJsonElement("""{"series":[{"kind":"future","x":[2],"y":[3]}]}""").jsonObject)
         assertNotNull(single.bounds)
         assertEquals("future", single.series.single().kind)
+        assertTrue(single.hasUnsupportedSeries)
+    }
+
+    @Test fun detectsUnknownOrMalformedSeriesAndAnnotations() {
+        fun parse(text: String) = parseChart(Json.parseToJsonElement(text).jsonObject)
+        assertTrue(parse("""{"series":[{"x":[1],"y":[2]}]}""").hasUnsupportedSeries)
+        assertTrue(parse("""{"series":[{"kind":"line","x":[1],"y":[2]},null]}""").hasUnsupportedSeries)
+        assertFalse(parse("""{"series":[{"kind":"line","x":[1],"y":[2]}],"annotations":[]}""").hasAnnotations)
+        assertTrue(parse("""{"series":[],"annotations":[{"label":"event"}]}""").hasAnnotations)
+        assertTrue(parse("""{"series":[],"annotations":{}}""").hasAnnotations)
     }
 
 }

@@ -2,6 +2,7 @@ package id.statforge.app
 
 import id.statforge.engine.api.ContractJson
 import id.statforge.engine.api.parseColumnProfile
+import id.statforge.engine.api.decodeTableExport
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -21,5 +22,7 @@ class FakeEngineGatewayTest {
         val result = ContractJson.job(gateway.session.runMethod("{}").poll())
         assertEquals("succeeded", result.state)
         assertEquals(1, result.result?.knownBlocks()?.size)
+        val table = requireNotNull(result.result).knownBlocks().single()
+        assertEquals("mean\n2.0\n", decodeTableExport(gateway.session.exportTable(table.toString(), "csv"), "csv"))
     }
 }

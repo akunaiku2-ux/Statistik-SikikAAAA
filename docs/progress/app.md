@@ -123,3 +123,59 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 - Konsol dapat membaca file skrip pilihan SAF sebagai UTF-8 (BOM opsional), dengan pembacaan pada IO dan batas 100.000 karakter; UTF-8 rusak/berkas terlalu besar ditolak dengan pesan manusiawi. Bahasa yang dipilih tetap terikat pada impor; payload file tidak otomatis dijalankan. Dua tes parser dokumen menambah total menjadi 46 tes JVM non-Android, selain 10 tes controller/fake dengan stub Android, semuanya lulus. SAF dan provider nyata belum diuji.
 - CI pada SHA `289c0f9` melewati `testDebugUnitTest lintDebug assembleDebug` ([job 153443012461](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/49803946884/job/153443012461)), tetapi audit APK kandidat gagal karena empat ABI dalam APK, bukan hanya arm64-v8a. APP kini membatasi ABI default ke arm64-v8a, dengan opsi x86_64 eksplisit untuk eksperimen UI emulator saja (ADR APP-0001). Pengaturan dan SHA baru harus diuji ulang; belum ada klaim audit APK atau release lulus.
+
+- Menindaklanjuti permintaan PLATFORM agar debug/emulator tidak dikorbankan: debug default kembali multi-ABI; debug kandidat arm64 menggunakan `-Pstatforge.arm64Only=true`, sementara build release dibatasi arm64-v8a. Koordinasi ulang CI/audit diperlukan untuk meneruskan properti tersebut; perubahan belum diuji pada runner.
+
+## 2026-12-16 — integrasi source CORE dan ekspor tabel
+
+- PR APP #13 telah tergabung pada `main`; branch sesi tetap aktif dan pekerjaan dilanjutkan dalam draft PR #15. Menggabungkan `origin/main` `c4740f4`, yang membawa fondasi `rust-core` dari PR #11. `android-app/engine-bridge` belum ada; source CORE belum menyediakan binding UniFFI Android, dataset contoh terdaftar atau import dataset nyata. Tidak ada alur engine native yang dapat diuji dari APP saat ini.
+- Membaca `rust-core/stat-ffi/src/lib.rs` pada `c4740f4`: profil menggunakan count integer, object/null `stats`, dan bin numerik; ekspor tabel ternyata mengembalikan envelope JSON `{format,content}`. APP sebelumnya menulis seluruh envelope sebagai file. Kini APP memvalidasi format dan tipe isi, kemudian menulis `content` UTF-8; envelope rusak/format berbeda ditolak sebelum dokumen dibuka. Fixture fake diperbarui agar mencerminkan format source. Tes langsung: 48 JUnit non-Android dan 10 controller/fake menggunakan stub Android lulus; belum ada tes SAF atau bridge riil.
+- CORE `run_script` saat ini mengisi `poll().result` dengan array, sedangkan kontrak job v1 dan APP mengharapkan objek Result; metode script masih planned dan dinonaktifkan APP. Issue #16 dan request lintas agen dibuat untuk penyelarasan, bukan menebak hasil. Source CORE sekarang juga menyatakan sample, import, mutasi, undo/redo dan dataset export belum diimplementasikan. Status ini bukan evaluasi semua pekerjaan CORE dan dapat berubah pada commit berikutnya.
+
+## 2026-12-16 — tes Compose perangkat awal
+
+- Menambah dua tes instrumentasi Compose: empat tujuan navigasi plus sample → metode → variabel → validasi otomatis → hasil, dan keadaan jujur saat bridge tidak ada. Fake gateway dipindahkan ke `app/src/sharedTest` yang hanya disertakan pada source set `test` dan `androidTest`, bukan source set produksi. Tag semantik stabil ditambahkan agar tes tidak bergantung bahasa layar. Runner/dependensi tes menggunakan versi yang dinyatakan sampel Compose resmi Reply.
+- Source test, Gradle, UI dan source set bersama belum dikompilasi/dijalankan pada SDK/emulator; terutama jangan mengklaim tes Compose, rotasi, performa atau target tiga ketukan lulus. Harness JVM sebelumnya menjalankan 10 tes controller/fake dengan stub Android setelah pemindahan fake, dan guard 9 tes lulus. Gerbang baru `assembleDebugAndroidTest` serta `connectedDebugAndroidTest` perlu runner Android dengan emulator; debug multi-ABI default dipertahankan untuk itu.
+
+## 2026-12-16 — kartu hasil dan jendela tabel output
+
+- Blok hasil ditampilkan sebagai kartu yang dapat dilipat, dengan judul fallback yang dilokalkan. Tabel merender maksimum 50 baris per halaman, menyediakan perpindahan serta jumlah/rentang baris; tidak menghapus baris dari hasil atau ekspor. Halaman tetap dalam state kartu saat dilipat. Ini membatasi komposisi UI per halaman, bukan bukti benchmark atau virtualisasi penuh hasil yang diterima engine.
+- `ResultRowWindow` diuji untuk tabel kosong, batas halaman, halaman akhir dan aritmetika dekat `Int.MAX_VALUE`. Sebanyak 50 tes JUnit non-Android lulus pada compiler/JSON sementara; Compose, lokalisasi aktual dan aksesibilitas perangkat belum diuji. Tes dan build untuk SHA baru tetap perlu CI.
+- Menelaah bagian tambahan dari empat referensi desain dan mencatat implikasi tanpa menyalin kode/aset GPL. Rasio kontras dihitung ulang untuk empat pasangan fallback aktual (15,46; 9,42; 14,48; 8,03); dynamic color, seluruh komponen dan uji aksesibilitas perangkat tetap belum diaudit. Tidak menyatakan A0 tuntas hanya berdasarkan telaah sebagian.
+- Source tes Compose diperluas untuk melipat/membuka blok hasil dan berpindah halaman tabel 60 baris. Ini tetap **belum dijalankan** pada emulator dan bukan bukti aksesibilitas atau rotasi; dibutuhkan `assembleDebugAndroidTest` dan `connectedDebugAndroidTest` pada runner yang sesuai.
+
+## 2026-12-16 — koreksi source set test
+
+- Workflow yang dijalankan APP untuk SHA `d8a82c4` (run 49806876571) mencapai `compileDebugUnitTestKotlin` dan gagal: `FakeEngineGateway` tidak ditemukan dari direktori `sharedTest` yang didaftarkan sebagai Java source di konfigurasi AGP/Kotlin saat ini. Pemeriksaan JVM langsung tidak menangkap masalah konfigurasi Gradle ini. Fake dikembalikan ke `src/test` dan disalin secara identik ke `src/androidTest`; keduanya tetap di luar produksi. Salinan harus dijaga identik sampai mekanisme source set Kotlin bersama diverifikasi dengan build nyata.
+- Job release-flow pada run yang sama berhasil `assembleDebug`, tetapi audit ABI gagal karena build debug default multi-ABI dan script PLATFORM belum meneruskan properti kandidat `-Pstatforge.arm64Only=true`. Request koordinasi sudah dikirim; ini bukan kegagalan algoritma ELF/signature yang terbukti, dan bukan audit kandidat yang lolos. Semua perbaikan perlu CI ulang pada SHA baru.
+
+## 2026-12-16 — batas numerik tampilan dan opsi
+
+- Parser opsi float menolak bilangan nonzero yang underflow menjadi nol pada konversi `Double`, serta membatasi panjang input numerik; angka nol yang memang nol tetap diterima. Formatter tabel menolak angka JSON di luar rentang finite double dan underflow nonzero, menghindari tampilan nol palsu atau alokasi formatter akibat eksponen tak terbatas. Ini perlindungan UI, bukan perubahan hasil statistik engine.
+- Sebanyak 51 tes JUnit non-Android lulus secara langsung dengan runtime JSON yang dikompilasi dari source, termasuk uji eksponen ekstrem dan nilai subnormal. Build/tes Gradle SHA baru dan integrasi engine masih perlu CI; 9 tes guard PLATFORM lulus.
+
+## 2026-12-16 — penyuntingan nama konstruk
+
+- Sketsa kanvas mendukung ubah nama konstruk dengan dialog, validasi nama UTF-8/panjang, undo/redo dan penyimpanan draf yang sama; jalur dan indeks dipertahankan. Daftar konstruk/jalur kini memakai susunan vertikal agar label panjang tidak memaksa tombol keluar lebar, serta menyertakan nomor untuk membedakan nama yang sama. Ini tetap sketsa lokal, bukan SEM yang dikirim ke engine.
+- Tes unit Kotlin memeriksa nama invalid, pelestarian jalur dan round-trip draf; 52 tes JUnit non-Android lulus langsung. Source tes Compose untuk ganti nama dan draf ditambahkan, belum dikompilasi/dijalankan pada emulator. Run 49807528727 melaporkan job `app-integration` sukses untuk SHA `f35a30a` (unit/lint/assemble), tetapi audit kandidat dan release-flow masih berjalan; perubahan setelah SHA itu belum tervalidasi CI.
+- Formatter juga membatasi panjang literal numerik sebelum parsing `BigDecimal`; uji literal 5.000 digit lulus pada harness JVM. Run instrumentasi emulator untuk SHA `1f92de2` telah diminta melalui workflow PLATFORM, hasil belum diketahui.
+- Instrumentation run 49808206509 pada SHA `1f92de2` gagal saat kompilasi test APK: `assertExists` diimpor sebagai extension padahal merupakan member `SemanticsNodeInteraction`. Import salah dihapus; uji emulator belum dijalankan dan kemungkinan diagnostik berikutnya tetap harus diperiksa. Pada run tersebut release-flow sukses, dengan skrip PLATFORM terkini; audit APK dan unit/lint/assemble masih menunggu hasil saat dicatat.
+- Run 49809345168 pada `963e313` melaporkan unit/lint/assemble dan release-flow sukses, namun kompilasi instrumentation berikutnya gagal pada import `assertDoesNotExist`, yang juga merupakan member. Import tersebut dihapus; tes perangkat belum berjalan. Audit paket pada run tersebut masih berjalan saat pencatatan.
+- Run [49810146323](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/49810146323) pada SHA `7654fd5` lulus `testDebugUnitTest`, `lintDebug`, `assembleDebug`, `assembleDebugAndroidTest`, audit ABI/ELF/alignment/signature dan release-flow debug-signed. Job instrumentasi gagal pada persiapan karena `/dev/kvm` tidak tersedia; `connectedDebugAndroidTest` dilewati, sehingga tidak ada tes perangkat yang dinyatakan lulus. Hasil build ini hanya untuk SHA tersebut dan tidak menyelesaikan kewajiban terminal lokal. PLATFORM diminta menyediakan alternatif emulator (issue #12).
+
+## 2026-12-16 — integritas visual grafik
+
+- Jenis seri grafik yang hilang/tidak dikenal atau bentuk seri rusak tidak lagi digambar sebagai garis tebak-tebakan; pengguna melihat pesan keterbatasan. Anotasi yang belum dirender diberi peringatan eksplisit dan ekspor SVG dinonaktifkan untuk mencegah penghilangan diam-diam. SVG juga menolak seri yang tidak didukung. Ini mitigasi konservatif, bukan implementasi anotasi penuh.
+- Harness JVM dengan runtime serialisasi nyata lulus 54 tes, termasuk regresi jenis seri asing dan anotasi; Compose/Gradle untuk perubahan baru masih perlu CI. Pada run 49810146323, build Android dan APK tes lulus untuk `7654fd5`, tetapi KVM tidak tersedia sehingga tes perangkat belum berjalan.
+
+## 2026-12-16 — nilai hilang pada Data Studio
+
+- Grid kini membedakan null sistem (`—`) dari nilai yang ditandai hilang oleh pengguna (`†`, nilai tersimpan tetap terlihat), dengan legenda dan deskripsi aksesibilitas berisi nama kolom/nomor baris. Kombinasi flag dan null ditangani eksplisit; tidak ada imputasi atau perubahan nilai. Sebelumnya flag `user_missing_flags` tidak tampak di grid.
+- 55 tes JVM murni lulus, termasuk empat kombinasi nilai/flag; tes Compose untuk label aksesibilitas ditambahkan tetapi belum dijalankan atau dikompilasi pada SHA ini. Hasil belum merupakan audit TalkBack perangkat.
+- Form analisis menjaga field lanjutan yang tidak valid tetap terlihat ketika mode ahli dimatikan, termasuk seed, sehingga tombol Run yang nonaktif tidak menyembunyikan sumber kesalahan. Belum diuji melalui perangkat.
+- Checkbox pemilihan variabel kini memiliki nama aksesibel berisi slot, label dan nama kolom aktual; switch mode ahli dan opsi boolean memiliki label aksesibel. Tes Compose memeriksa semantik checkbox; tes tersebut masih menunggu eksekusi perangkat, bukan klaim audit TalkBack.
+
+## 2026-12-16 — perlindungan ruang impor
+
+- Penyalinan dokumen SAF ke cache tetap streaming tanpa batas ukuran dataset arbitrer, tetapi memeriksa ruang tersedia sebelum setiap blok dan menjaga cadangan 32 MiB. Jika cadangan tidak tersedia, impor dibatalkan dengan pesan bahasa lokal; file sementara parsial dibersihkan melalui `finally` yang sudah ada. Ini mitigasi best-effort, bukan jaminan terhadap perubahan ruang oleh proses lain atau kegagalan I/O perangkat.
+- Harness JVM lulus 58 tes termasuk penyalinan, batas cadangan dan stream yang mengembalikan nol byte; tes Gradle/Android untuk SHA baru masih menunggu CI.

@@ -16,7 +16,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
@@ -26,6 +29,7 @@ import id.statforge.engine.api.*
 import id.statforge.canvas.ModelSketch
 import id.statforge.datastudio.ColumnInspector
 import id.statforge.output.ResultChart
+import id.statforge.output.canExportChartSvg
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,6 +54,7 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                         Workspace.entries.forEach { destination ->
                             NavigationBarItem(
                                 selected = state.workspace == destination,
+                                modifier = Modifier.testTag("workspace_${destination.name}"),
                                 onClick = { controller.navigate(destination) },
                                 icon = { Text(destination.initial()) },
                                 label = { Text(stringResource(destination.label())) },
@@ -65,6 +70,7 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                         Workspace.entries.forEach { destination ->
                             NavigationRailItem(
                                 selected = state.workspace == destination,
+                                modifier = Modifier.testTag("workspace_${destination.name}"),
                                 onClick = { controller.navigate(destination) },
                                 icon = { Text(destination.initial()) },
                                 label = { Text(stringResource(destination.label())) },
@@ -98,7 +104,7 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                     }
                     when (state.connection) {
                         Connection.Loading -> Text(stringResource(R.string.loading))
-                        Connection.Missing -> Text(stringResource(R.string.engine_missing))
+                        Connection.Missing -> Text(stringResource(R.string.engine_missing), Modifier.testTag("engine_missing"))
                         Connection.Failed -> Text(stringResource(R.string.engine_failed))
                         Connection.Ready -> workspaceStateHolder.SaveableStateProvider(state.workspace.name) {
                             when (state.workspace) {
@@ -154,7 +160,7 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
         if (dataset == null) {
             item { Text(stringResource(R.string.sample_hint)) }
             items(state.samples, key = { it.id }) { sample ->
-                OutlinedButton(onClick = { controller.loadSample(sample.id) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { controller.loadSample(sample.id) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth().testTag("sample_${sample.id}")) {
                     Text(if (indonesian) sample.titleId else sample.titleEn)
                 }
             }
@@ -204,11 +210,24 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 if (rows == null) TextButton(onClick = { controller.showPage(0) }, enabled = !state.busy) { Text(stringResource(R.string.retry_rows)) }
             }
             if (rows != null) {
+                if (rows.columns.any { column -> column.userMissingFlags.any { it } || column.values.any { it is JsonNull } }) item {
+                    Text(stringResource(R.string.user_missing_legend), style = MaterialTheme.typography.bodySmall)
+                }
                 items(rows.rowCount) { index ->
                     Row(Modifier.horizontalScroll(horizontal)) {
                         Text((rows.offset + index + 1).toString(), Modifier.width(64.dp))
                         rows.columns.forEach { column ->
-                            Text(cellText(column.values.getOrNull(index)), Modifier.width(140.dp), maxLines = 1)
+                            val value = column.values.getOrNull(index)
+                            val missing = cellMissing(value, column.userMissingFlags.getOrNull(index) == true)
+                            val raw = cellText(value)
+                            val description = when (missing) {
+                                CellMissing.NONE -> stringResource(R.string.data_cell, column.name, rows.offset + index + 1, raw)
+                                CellMissing.SYSTEM -> stringResource(R.string.system_missing_cell, column.name, rows.offset + index + 1)
+                                CellMissing.USER -> stringResource(R.string.user_missing_cell, column.name, rows.offset + index + 1, raw)
+                                CellMissing.SYSTEM_AND_USER -> stringResource(R.string.both_missing_cell, column.name, rows.offset + index + 1)
+                            }
+                            val display = if (missing == CellMissing.USER || missing == CellMissing.SYSTEM_AND_USER) "$raw †" else raw
+                            Text(display, Modifier.width(140.dp).semantics { contentDescription = description }, maxLines = 1)
                         }
                     }
                 }
@@ -261,7 +280,7 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                 items(filtered, key = { it.id }) { method ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         Text("${method.tier} / ${method.family}", style = MaterialTheme.typography.labelSmall)
-                        TextButton(onClick = { controller.chooseMethod(method) }, enabled = !state.busy && method.status == "implemented") {
+                        TextButton(onClick = { controller.chooseMethod(method) }, enabled = !state.busy && method.status == "implemented", modifier = Modifier.testTag("method_${method.id}")) {
                             Text((if (indonesian) method.titleId else method.titleEn) + if (method.status != "implemented") " · ${stringResource(R.string.coming_soon)}" else "")
                         }
                     }
@@ -280,23 +299,31 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                 }
             }
             form.method.slots.forEach { slot ->
-                Text(if (indonesian) slot.labelId else slot.labelEn, style = MaterialTheme.typography.titleMedium)
+                val slotLabel = if (indonesian) slot.labelId else slot.labelEn
+                Text(slotLabel, style = MaterialTheme.typography.titleMedium)
                 dataset.columns.filter { it.measure in slot.accepts.measures && it.dtype in slot.accepts.dtypes }.forEach { column ->
+                    val columnLabel = column.label?.takeIf { it.isNotBlank() } ?: column.name
+                    val accessibleLabel = "$slotLabel: $columnLabel" + if (columnLabel != column.name) " (${column.name})" else ""
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                        Checkbox(checked = column.name in form.roles[slot.key].orEmpty(), onCheckedChange = { controller.toggleColumn(slot.key, column.name) }, enabled = !state.busy)
-                        Text(column.label?.takeIf { it.isNotBlank() } ?: column.name, Modifier.padding(top = 12.dp))
+                        Checkbox(checked = column.name in form.roles[slot.key].orEmpty(), onCheckedChange = { controller.toggleColumn(slot.key, column.name) }, enabled = !state.busy,
+                            modifier = Modifier.testTag("slot_${slot.key}_${column.index}").semantics { contentDescription = accessibleLabel })
+                        Text(columnLabel, Modifier.padding(top = 12.dp))
                     }
                 }
             }
+            val expertLabel = stringResource(R.string.expert_mode)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(stringResource(R.string.expert_mode), Modifier.padding(top = 12.dp))
-                Switch(checked = expert, onCheckedChange = { expert = it }, enabled = !state.busy)
+                Text(expertLabel, Modifier.padding(top = 12.dp))
+                Switch(checked = expert, onCheckedChange = { expert = it }, enabled = !state.busy, modifier = Modifier.semantics { contentDescription = expertLabel })
             }
             Text(stringResource(R.string.defaults_used), style = MaterialTheme.typography.bodySmall)
-            form.method.options.filter { expert || !it.advanced }.forEach { option ->
+            if (!expert && (state.invalidOptions.isNotEmpty() || state.seedInvalid)) {
+                Text(stringResource(R.string.invalid_advanced_visible), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            form.method.options.filter { expert || !it.advanced || it.key in state.invalidOptions }.forEach { option ->
                 OptionEditor(option, form, state, controller, indonesian)
             }
-            if (expert) {
+            if (expert || state.seedInvalid) {
                 OutlinedTextField(
                     value = state.seedDraft, onValueChange = controller::editSeed,
                     label = { Text(stringResource(R.string.seed)) },
@@ -321,7 +348,7 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = controller::validate, enabled = !state.busy && form.problems().isEmpty() && state.invalidOptions.isEmpty() && !state.seedInvalid) { Text(stringResource(R.string.check)) }
-                Button(onClick = controller::run, enabled = !state.busy && !state.validating && state.validation?.ok == true && state.validation.issues.none { it.severity == "error" }) { Text(stringResource(R.string.run)) }
+                Button(onClick = controller::run, enabled = !state.busy && !state.validating && state.validation?.ok == true && state.validation.issues.none { it.severity == "error" }, modifier = Modifier.testTag("run_analysis")) { Text(stringResource(R.string.run)) }
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -401,7 +428,7 @@ private fun OptionEditor(option: MethodOption, form: AnalysisForm, state: Worksp
             if (checked == null) Text("$label · ${stringResource(R.string.option_unavailable)}")
             else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(label, Modifier.padding(top = 12.dp))
-                Switch(checked = checked, enabled = !state.busy, onCheckedChange = { controller.chooseOption(option, JsonPrimitive(it)) })
+                Switch(checked = checked, enabled = !state.busy, onCheckedChange = { controller.chooseOption(option, JsonPrimitive(it)) }, modifier = Modifier.semantics { contentDescription = label })
             }
         }
         "enum" -> {
@@ -517,24 +544,46 @@ private fun ReferenceCard(reference: JournalReference, indonesian: Boolean) {
 private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> Unit, onExport: (String) -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     val kind = cellText(block["type"])
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        (block["title"] as? JsonPrimitive)?.content?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
-        when (kind) {
+    val blockId = (block["id"] as? JsonPrimitive)?.content.orEmpty()
+    val fallbackTitle = stringResource(when (kind) {
+        "table" -> R.string.result_table
+        "chart" -> R.string.result_chart
+        "model_result" -> R.string.result_model
+        else -> R.string.result_text
+    })
+    val title = (block["title"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() } ?: fallbackTitle
+    var expanded by rememberSaveable(blockId, block) { mutableStateOf(true) }
+    var page by rememberSaveable(blockId, block) { mutableIntStateOf(0) }
+    ElevatedCard(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("result_block_$blockId")) {
+      Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("result_toggle_$blockId")) { Text(stringResource(if (expanded) R.string.collapse_result else R.string.expand_result)) }
+        }
+        if (expanded) when (kind) {
             "text" -> Text(cellText(block["markdown"]))
             "table" -> {
                 val columns = block["columns"] as? JsonArray
                 val rows = block["rows"] as? JsonArray
-                Column(Modifier.horizontalScroll(rememberScrollState())) {
+                val range = resultRowWindow(rows?.size ?: 0, page)
+                Column(Modifier.horizontalScroll(rememberScrollState()).testTag("result_table_content_$blockId")) {
                     Row { columns?.forEach { Text(cellText((it as? JsonObject)?.get("label")), Modifier.width(120.dp), style = MaterialTheme.typography.labelLarge) } }
-                    rows?.forEach { row ->
+                    range?.forEach { rowIndex ->
                         Row {
-                            (row as? JsonArray)?.forEachIndexed { index, cell ->
+                            (rows?.getOrNull(rowIndex) as? JsonArray)?.forEachIndexed { index, cell ->
                                 val spec = columns?.getOrNull(index) as? JsonObject
                                 val format = (spec?.get("format") as? JsonPrimitive)?.content
                                 val decimals = (spec?.get("decimals") as? JsonPrimitive)?.intOrNull
                                 Text(formatResultCell(cell, format, decimals, locale), Modifier.width(120.dp), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
                             }
                         }
+                    }
+                }
+                if (range != null && rows != null && rows.size > 50) {
+                    Text(stringResource(R.string.result_row_range, range.first + 1, range.last + 1, rows.size), Modifier.testTag("result_row_range_$blockId"), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { page-- }, enabled = page > 0, modifier = Modifier.testTag("result_previous_$blockId")) { Text(stringResource(R.string.previous)) }
+                        OutlinedButton(onClick = { page++ }, enabled = range.last + 1 < rows.size, modifier = Modifier.testTag("result_next_$blockId")) { Text(stringResource(R.string.next)) }
                     }
                 }
                 (block["notes"] as? JsonArray)?.forEach { note -> Text(cellText(note), style = MaterialTheme.typography.bodySmall) }
@@ -546,10 +595,12 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
             }
             "chart" -> {
                 ResultChart(block)
-                OutlinedButton(onClick = onChartExport, enabled = !busy) { Text(stringResource(R.string.export_chart_svg)) }
+                val canExport = remember(block) { canExportChartSvg(block) }
+                OutlinedButton(onClick = onChartExport, enabled = !busy && canExport) { Text(stringResource(R.string.export_chart_svg)) }
             }
             "model_result" -> Text(stringResource(R.string.block_unavailable))
         }
+      }
     }
 }
 
