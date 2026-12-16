@@ -1,0 +1,40 @@
+package id.statforge.output
+
+import java.io.StringReader
+import javax.xml.parsers.DocumentBuilderFactory
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.xml.sax.InputSource
+
+class ChartSvgTest {
+    @Test fun escapesLabelsAndRendersSeriesWithoutJoiningGaps() {
+        val chart = Json.parseToJsonElement("""{"title":"<unsafe>&\"","x_axis":{"label":"A & B"},"series":[{"kind":"line","x":[1,2,3],"y":[1,null,3]},{"kind":"step","x":[1,2],"y":[2,3]},{"kind":"band","x":[1],"lo":[0],"hi":[4]},{"kind":"bars","x":[2],"y":[2]},{"kind":"points","x":[3],"y":[1]}]}""").jsonObject
+        val svg = requireNotNull(chartToSvg(chart))
+        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(InputSource(StringReader(svg)))
+        assertEquals("svg", document.documentElement.nodeName)
+        assertEquals("<unsafe>&\"", document.getElementsByTagName("title").item(0).textContent)
+        assertEquals(2, document.getElementsByTagName("path").length) // axes and step; no line across gap
+        assertEquals(2, document.getElementsByTagName("line").length) // band and bar
+        assertTrue(svg.contains("A &amp; B"))
+    }
+    @Test fun rejectsUnscalableAndEmptyCharts() {
+        assertNull(chartToSvg(Json.parseToJsonElement("""{"series":[]}""").jsonObject))
+        assertNull(chartToSvg(Json.parseToJsonElement("""{"series":[{"x":[-1e308,1e308],"y":[0,1]}]}""").jsonObject))
+    }
+    @Test fun thousandsOfPointsRetainTheirDataAndSvgUsesLocaleIndependentNumbers() {
+        val locale = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.GERMANY)
+            val x = (0 until 5000).joinToString(",")
+            val chart = Json.parseToJsonElement("""{"series":[{"name":"Sample","kind":"points","x":[$x],"y":[$x]}]}""").jsonObject
+            val svg = requireNotNull(chartToSvg(chart))
+            val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(InputSource(StringReader(svg)))
+            assertEquals(5000, document.getElementsByTagName("circle").length)
+            assertTrue(svg.contains("80.00"))
+            assertFalse(svg.contains("80,00"))
+        } finally { java.util.Locale.setDefault(locale) }
+    }
+
+}

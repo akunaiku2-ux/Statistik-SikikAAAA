@@ -1,0 +1,52 @@
+package id.statforge.engine.api
+
+import org.junit.Assert.*
+import org.junit.Test
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+class ContractJsonTest {
+    @Test fun `catalog tolerates future fields and preserves planned status`() {
+        val catalog = ContractJson.methods("""{"contract":"1.0","future":true,"methods":[{"id":"general.example.test","tier":"general","family":"example","title_id":"Contoh","title_en":"Example","description_id":"Penjelasan","description_en":"Description","status":"planned","profiles_supported":["neutral"],"slots":[],"options":[],"new_field":42}]}""")
+        assertEquals("planned", catalog.methods.single().status)
+        assertEquals("general.example.test", catalog.methods.single().id)
+    }
+
+    @Test fun `request supports full unsigned seed range`() {
+        val request = MethodRequest(methodId = "general.example.test", datasetId = "d1", profile = "neutral", roles = emptyMap(), options = emptyMap(), seed = ULong.MAX_VALUE)
+        val json = Json.parseToJsonElement(ContractJson.request(request)).jsonObject
+        assertEquals("18446744073709551615", json.getValue("seed").jsonPrimitive.content)
+        assertEquals("general.example.test", json.getValue("method_id").jsonPrimitive.content)
+        assertEquals("1.0", json.getValue("contract").jsonPrimitive.content)
+    }
+
+    @Test fun `technical information is not included in decoded error`() {
+        val error = ContractJson.error("""{"code":"E_INTERNAL","message_id":"Gagal","message_en":"Failed","suggested_actions":[],"technical":"sensitive diagnostics"}""")
+        assertEquals("Gagal", error.messageId)
+        assertFalse(error.toString().contains("sensitive diagnostics"))
+    }
+
+    @Test fun `missing optional bridge returns null`() {
+        assertNull(EngineGatewayLoader.load())
+    }
+    @Test fun `row windows preserve missing cells and flags`() {
+        val rows = ContractJson.rows("""{"dataset_id":"d1","revision":2,"offset":100000,"row_count":2,"columns":[{"index":0,"name":"age","values":[null,42],"user_missing_flags":[false,true]}],"future":1}""")
+        assertEquals(100000L, rows.offset)
+        assertEquals("null", rows.columns.single().values[0].toString())
+        assertTrue(rows.columns.single().userMissingFlags[1])
+    }
+
+    @Test fun `unknown result block is preserved but excluded from known blocks`() {
+        val result = ContractJson.result("""{"contract":"1.0","method_id":"test","profile":"neutral","seed":1,"engine_version":"0","options_effective":{},"warnings":[],"blocks":[{"type":"table","id":"a"},{"type":"future","id":"b"},{"id":"c"}],"references":[]}""")
+        assertEquals(3, result.blocks.size)
+        assertEquals(1, result.knownBlocks().size)
+    }
+
+    @Test fun `job errors drop technical diagnostics`() {
+        val job = ContractJson.job("""{"state":"failed","progress":50,"stage":"calculating","error":{"code":"E_INTERNAL","message_id":"Gagal","message_en":"Failed","technical":"secret"}}""")
+        assertEquals("failed", job.state)
+        assertFalse(job.toString().contains("secret"))
+    }
+
+}

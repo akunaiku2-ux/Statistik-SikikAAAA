@@ -1,0 +1,10 @@
+<resources>
+    <string name="chart_unavailable">This chart has no displayable numeric data.</string>
+    <string name="chart_hint">Tap the chart to inspect the nearest point.</string>
+    <string name="chart_description">Chart of numeric results. Tap to inspect the nearest point.</string>
+    <string name="show_chart_values">Show chart values</string>
+    <string name="hide_chart_values">Hide chart values</string>
+    <string name="chart_previous">Previous values</string>
+    <string name="chart_next">Next values</string>
+    <string name="chart_value_range">Values %1$d–%2$d of %3$d</string>
+</resources>
