@@ -40,6 +40,11 @@ jobs:
       - name: Validate real engine catalog
         if: steps.engine.outputs.present == 'true'
         run: |
+          if ! cargo build --message-format=short --manifest-path qa/engine-probe/Cargo.toml > "$RUNNER_TEMP/probe-build.log" 2>&1; then
+            cat "$RUNNER_TEMP/probe-build.log"
+            python3 scripts/summarize_rust_check.py "$RUNNER_TEMP/probe-build.log" probe-build
+            exit 1
+          fi
           cargo run --quiet --manifest-path qa/engine-probe/Cargo.toml > "$RUNNER_TEMP/core-catalog.json"
           python3 qa/contract-tests/check_catalog.py "$RUNNER_TEMP/core-catalog.json"
       - name: Validate real engine dataset, validation and job responses

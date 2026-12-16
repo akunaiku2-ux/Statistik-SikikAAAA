@@ -11,7 +11,7 @@ SCHEMAS = {p.name.removesuffix('.schema.json'): json.loads(p.read_text()) for p 
 REGISTRY = Registry().with_resources((v['$id'], Resource.from_contents(v)) for v in SCHEMAS.values())
 CASES = {'dataset_info': 'dataset-info', 'rows': 'rows-window', 'validation': 'validate-result',
          'planned_validation': 'validate-result', 'success_poll': 'job-poll',
-         'planned_poll': 'job-poll', 'missing_error': 'error'}
+         'success_poll_repeat': 'job-poll', 'planned_poll': 'job-poll', 'missing_error': 'error'}
 
 
 def validate(values):
@@ -24,6 +24,8 @@ def validate(values):
             errors.append(f'{name} at {".".join(map(str, error.absolute_path)) or "<root>"}: {error.message}')
     if errors:
         return errors
+    if 'panicked at' in json.dumps(values, ensure_ascii=False).casefold():
+        errors.append('engine output contains panic text')
     try:
         info, rows = values['dataset_info'], values['rows']
         if info['dataset_id'] != 'fixture' or info['n_rows'] != 4 or info['n_cols'] != 1:
@@ -39,6 +41,8 @@ def validate(values):
         success, planned = values['success_poll'], values['planned_poll']
         if success['state'] != 'succeeded' or success.get('result', {}).get('method_id') != 'general.descriptives.summary':
             errors.append('summary did not return a successful matching result')
+        if success.get('result') != values['success_poll_repeat'].get('result') or values['success_poll_repeat']['state'] != 'succeeded':
+            errors.append('same request/seed produced different results')
         if planned['state'] != 'failed' or planned.get('error', {}).get('code') != 'E_METHOD_NOT_IMPLEMENTED':
             errors.append('planned method did not fail honestly with E_METHOD_NOT_IMPLEMENTED')
         if values['missing_error']['code'] != 'E_DATASET_NOT_FOUND':
@@ -58,7 +62,7 @@ def main():
     if errors:
         print('\n'.join(errors), file=sys.stderr)
         return 1
-    print('Real engine smoke: 7 response schemas and selected dataset/job behaviors passed.')
+    print('Real engine smoke: 8 response schemas and selected dataset/job behaviors passed.')
     return 0
 
 

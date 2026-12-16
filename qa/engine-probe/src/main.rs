@@ -27,13 +27,17 @@ fn contract_smoke() -> Result<(), Box<dyn Error>> {
     let planned = r#"{"contract":"1.0","method_id":"general.ttest.one_sample","dataset_id":"fixture","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
     let validation = session.validate_request(summary);
     let planned_validation = session.validate_request(planned);
-    let success = await_job(&session.run_method(summary)?)?;
-    let planned_poll = await_job(&session.run_method(planned)?)?;
+    let success_job = session.run_method(summary)?;
+    let repeat_job = session.run_method(summary)?;
+    let planned_job = session.run_method(planned)?;
+    let success = await_job(success_job.as_ref())?;
+    let success_repeat = await_job(repeat_job.as_ref())?;
+    let planned_poll = await_job(planned_job.as_ref())?;
     let missing_error = match session.dataset_rows("missing", 0, 1, &[0]) {
         Ok(_) => return Err("missing dataset unexpectedly succeeded".into()),
         Err(err) => err.error_json,
     };
-    println!(r#"{{"dataset_info":{},"rows":{},"validation":{},"planned_validation":{},"success_poll":{},"planned_poll":{},"missing_error":{}}}"#, info, rows, validation, planned_validation, success, planned_poll, missing_error);
+    println!(r#"{{"dataset_info":{},"rows":{},"validation":{},"planned_validation":{},"success_poll":{},"success_poll_repeat":{},"planned_poll":{},"missing_error":{}}}"#, info, rows, validation, planned_validation, success, success_repeat, planned_poll, missing_error);
     Ok(())
 }
 
