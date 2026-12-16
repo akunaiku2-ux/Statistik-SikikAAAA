@@ -77,4 +77,11 @@
     <string name="both_missing_cell">%1$s, baris %2$d: hilang sistem dan ditandai hilang oleh pengguna</string>
     <string name="invalid_advanced_visible">Isian lanjutan yang tidak valid tetap ditampilkan sampai diperbaiki.</string>
     <string name="result_unknown">Hasil belum didukung</string>
+    <string name="model_no_statistics">Tidak ada statistik model yang diberikan.</string>
+    <string name="model_node_statistics">Konstruk</string>
+    <string name="model_edge_statistics">Jalur</string>
+    <string name="model_flags">Penanda</string>
+    <string name="model_nested_unavailable">Nilai bertingkat belum dapat ditampilkan pada build ini.</string>
+    <string name="model_empty_record">Tidak ada isian yang diberikan.</string>
+    <string name="model_invalid_section">Bagian ini memiliki format yang belum didukung.</string>
 </resources>

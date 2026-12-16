@@ -77,4 +77,11 @@
     <string name="both_missing_cell">%1$s, row %2$d: system missing and flagged user-defined missing</string>
     <string name="invalid_advanced_visible">Invalid advanced fields remain visible until corrected.</string>
     <string name="result_unknown">Unsupported result</string>
+    <string name="model_no_statistics">No model statistics were supplied.</string>
+    <string name="model_node_statistics">Construct</string>
+    <string name="model_edge_statistics">Path</string>
+    <string name="model_flags">Flag</string>
+    <string name="model_nested_unavailable">Nested value cannot be displayed in this build.</string>
+    <string name="model_empty_record">No fields were supplied.</string>
+    <string name="model_invalid_section">This section has an unsupported format.</string>
 </resources>

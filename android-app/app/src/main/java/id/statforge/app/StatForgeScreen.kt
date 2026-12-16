@@ -594,6 +594,7 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
                     OutlinedButton(onClick = { onExport("latex_booktabs") }, enabled = !busy) { Text(stringResource(R.string.export_table_latex)) }
                 }
             }
+            "model_result" -> ModelResultContent(block, blockId)
             "chart" -> {
                 ResultChart(block)
                 val canExport = remember(block) { canExportChartSvg(block) }
@@ -602,6 +603,45 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
             else -> Text(stringResource(R.string.block_unavailable))
         }
       }
+    }
+}
+
+/** Displays only scalar fields as supplied; no SEM coefficients or meanings are inferred. */
+@Composable
+private fun ModelResultContent(block: JsonObject, blockId: String) {
+    val rows = remember(block) { modelResultRows(block) }
+    var page by rememberSaveable(blockId, block) { mutableIntStateOf(0) }
+    val range = resultRowWindow(rows.size, page)
+    if (range == null) {
+        Text(stringResource(R.string.model_no_statistics))
+        return
+    }
+    range.forEach { index ->
+        val row = rows[index]
+        val section = stringResource(when (row.section) {
+            ModelResultSection.NODE -> R.string.model_node_statistics
+            ModelResultSection.EDGE -> R.string.model_edge_statistics
+            ModelResultSection.FLAG -> R.string.model_flags
+        })
+        val label = listOfNotNull(section, row.entity, row.field).joinToString(" · ")
+        val value = when (row.kind) {
+            ModelValueKind.SCALAR -> row.text.orEmpty()
+            ModelValueKind.MISSING -> "—"
+            ModelValueKind.NESTED -> stringResource(R.string.model_nested_unavailable)
+            ModelValueKind.EMPTY_RECORD -> stringResource(R.string.model_empty_record)
+            ModelValueKind.INVALID_SECTION -> stringResource(R.string.model_invalid_section)
+        }
+        Column(Modifier.fillMaxWidth().testTag("model_row_${blockId}_$index")) {
+            Text(label, style = MaterialTheme.typography.labelMedium)
+            Text(value, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    if (rows.size > 50) {
+        Text(stringResource(R.string.result_row_range, range.first + 1, range.last + 1, rows.size), Modifier.testTag("model_range_$blockId"), style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { page-- }, enabled = page > 0, modifier = Modifier.testTag("model_previous_$blockId")) { Text(stringResource(R.string.previous)) }
+            OutlinedButton(onClick = { page++ }, enabled = range.last + 1 < rows.size, modifier = Modifier.testTag("model_next_$blockId")) { Text(stringResource(R.string.next)) }
+        }
     }
 }
 

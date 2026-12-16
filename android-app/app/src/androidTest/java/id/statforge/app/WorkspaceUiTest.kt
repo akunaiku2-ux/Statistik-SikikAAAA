@@ -137,4 +137,20 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun modelResultShowsScalarsAndPagesWithoutInventingStatistics() {
+        val controller = WorkspaceController(indonesian = false) { null }
+        val nodes = (1..51).joinToString(",") { "\"c$it\":{\"r2\":$it}" }
+        val result = ContractJson.result("""{"contract":"1.0","method_id":"sem","profile":"neutral","seed":0,"engine_version":"test","options_effective":{},"warnings":[],"blocks":[{"type":"model_result","id":"sem1","node_stats":{$nodes},"edge_stats":{},"flags":{}}],"references":[]}""")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Output, result = result), controller, indonesian = false) } }
+            compose.onNodeWithTag("model_row_sem1_0").performScrollTo().assertExists()
+            compose.onNodeWithTag("model_range_sem1").performScrollTo().assertTextContains("50")
+            compose.onNodeWithTag("model_next_sem1").performScrollTo().performClick()
+            compose.onNodeWithTag("model_row_sem1_50").performScrollTo().assertExists()
+            compose.onNodeWithTag("model_range_sem1").performScrollTo().assertTextContains("51")
+            compose.onNodeWithTag("model_previous_sem1").performScrollTo().performClick()
+            compose.onNodeWithTag("model_row_sem1_0").performScrollTo().assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
 }
