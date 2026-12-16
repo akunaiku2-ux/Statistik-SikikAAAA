@@ -4,13 +4,27 @@ on:
     branches: [main]
     tags: ['v*']
     paths: ['android-app/**', 'rust-core/**', 'scripts/release_apk.sh', 'scripts/check_apk_abi.py', 'scripts/verify_elf_alignment.*', '.github/workflows/release.yml']
+  pull_request:
+    branches: [main]
+    paths: ['scripts/release_apk.sh', 'scripts/check_apk_abi.py', 'scripts/verify_elf_alignment.*', 'qa/release/**', '.github/workflows/release.yml']
 permissions:
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  validate-release-flow:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Validate shell and release flow with test tools
+        run: |
+          bash -n scripts/release_apk.sh
+          python3 -m unittest discover -s qa/release -v
   release:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
