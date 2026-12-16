@@ -57,4 +57,7 @@
     <string name="export_chart_svg">Export chart SVG</string>
     <string name="validating_request">Checking the request with the engine…</string>
     <string name="suggested_actions">Suggested next steps</string>
+    <string name="validation_error">Error</string>
+    <string name="validation_warning">Warning</string>
+    <string name="validation_info">Information</string>
 </resources>

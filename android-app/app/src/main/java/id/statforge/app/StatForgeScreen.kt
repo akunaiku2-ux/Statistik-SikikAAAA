@@ -304,7 +304,18 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
             }
             if (form.problems().isNotEmpty()) Text(stringResource(R.string.incomplete_form), color = MaterialTheme.colorScheme.error)
             if (state.validating) Text(stringResource(R.string.validating_request), style = MaterialTheme.typography.bodySmall)
-            state.validation?.issues?.forEach { issue -> Text(safeEngineMessage(if (indonesian) issue.messageId else issue.messageEn, indonesian)) }
+            state.validation?.issues?.forEach { issue ->
+                val severity = when (issue.severity) {
+                    "error" -> stringResource(R.string.validation_error)
+                    "warning" -> stringResource(R.string.validation_warning)
+                    else -> stringResource(R.string.validation_info)
+                }
+                Text("$severity · ${safeEngineMessage(if (indonesian) issue.messageId else issue.messageEn, indonesian)}")
+                issue.fix?.let { fix ->
+                    val label = if (indonesian) fix.labelId else fix.labelEn
+                    if (label.isNotBlank()) Text("• ${safeEngineMessage(label, indonesian)}", style = MaterialTheme.typography.bodySmall)
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = controller::validate, enabled = !state.busy && form.problems().isEmpty() && state.invalidOptions.isEmpty() && !state.seedInvalid) { Text(stringResource(R.string.check)) }
                 Button(onClick = controller::run, enabled = !state.busy && !state.validating && state.validation?.ok == true && state.validation.issues.none { it.severity == "error" }) { Text(stringResource(R.string.run)) }

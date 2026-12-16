@@ -57,4 +57,7 @@
     <string name="export_chart_svg">Ekspor grafik SVG</string>
     <string name="validating_request">Memeriksa permintaan dengan mesin…</string>
     <string name="suggested_actions">Saran langkah berikutnya</string>
+    <string name="validation_error">Kesalahan</string>
+    <string name="validation_warning">Peringatan</string>
+    <string name="validation_info">Informasi</string>
 </resources>
