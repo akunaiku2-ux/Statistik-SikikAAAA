@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- CI `49829358916` pada `5ead508` lulus kedua pembanding oracle, guard cakupan, dan menghasilkan snapshot status dari katalog/laporan aktual. Snapshot PR terikat SHA merge yang diberikan CI, bukan jaminan main terbaru.
 - Menambah empat probe perilaku batas summary melalui job engine langsung: satu observasi, konstanta, seluruh missing, dan overflow; memeriksa bentuk hasil/null serta kode error tanpa hasil parsial. Tes validator lokal dan YAML/actionlint lulus; hasil terhadap engine asli di CI masih menunggu, bukan fixture R atau JNI.
 - CI `49829838111` pada `754cc86` lulus empat probe batas summary nyata, pembanding R dan snapshot status. Ditambah empat probe OLS langsung (listwise deletion/warning, singular, observasi kurang dan semua missing); tes negatif lokal dan validasi workflow/actionlint lulus, hasil aktual engine untuk probe baru menunggu CI.
 - CI oracle `49830201227` pada `7f2f26c` lulus pembanding R, empat kasus batas summary dan empat kasus batas OLS melalui job engine langsung, guard cakupan serta snapshot status; ini bukan cakupan JNI atau seluruh edge-case. Guard `49830200914`, Rust `49830201142`, kontrak `49830201088` dan Android `49830201051` juga lulus pada tree tersebut. Main maju ke `c33ec1f` (APP #25) dan digabung tanpa konflik; bukti Android pada head APP terdahulu tidak otomatis membuktikan SHA terakhir.
+- Exact APP main `c33ec1fa339423b694a7f5edfcf77747134cbec8` lulus unit/lint/debug, audit ABI/ELF 16 KiB/zipalign/signature dan release-flow debug-signed pada dispatch `49831175068`; instrumen/emulator tidak dijalankan dan tidak ada klaim bridge atau rilis produksi. Hasil dibagikan pada issue #12.
 
 ## Katalog
 
