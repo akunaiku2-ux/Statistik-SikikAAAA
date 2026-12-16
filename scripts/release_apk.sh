@@ -23,6 +23,10 @@ mkdir -p "$out"
 rm -f "$out"/*.apk "$out"/SHA256SUMS "$out"/RELEASE_NOTES.md "$out"/APK_CONTENT_INVENTORY.json
 cd "$root/android-app"
 if [[ "$secret_count" == 4 ]]; then
+  [[ -f "$root/android-app/engine-bridge/build.gradle.kts" && -f "$root/rust-core/Cargo.lock" ]] || {
+    echo 'Signed candidate requires the native bridge and CORE Cargo.lock; refusing incomplete engine.' >&2
+    exit 1
+  }
   env -u STATFORGE_KEYSTORE_BASE64 -u STATFORGE_KEY_ALIAS -u STATFORGE_STORE_PASSWORD -u STATFORGE_KEY_PASSWORD \
     bash ./gradlew --no-daemon -Pstatforge.arm64Only=true assembleRelease
   mapfile -d '' inputs < <(find app/build/outputs/apk/release -type f -name '*.apk' -print0)

@@ -85,6 +85,14 @@ cp "$input" "$out"
         self.env.update({'STATFORGE_KEYSTORE_BASE64': base64.b64encode(b'dummy').decode(),
                          'STATFORGE_KEY_ALIAS': 'alias', 'STATFORGE_STORE_PASSWORD': 'secret', 'STATFORGE_KEY_PASSWORD': 'secret'})
         result = self.run_release()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('requires the native bridge', result.stderr)
+        (self.root / 'android-app/engine-bridge').mkdir()
+        (self.root / 'android-app/engine-bridge/build.gradle.kts').touch()
+        (self.root / 'rust-core').mkdir()
+        (self.root / 'rust-core/Cargo.lock').touch()
+        # Stub tools cover only gate ordering, never a real bridge or cryptographic signature.
+        result = self.run_release()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.root / 'temp/statforge-release/statforge-arm64-release-signed.apk').exists())
         self.assertFalse(list((self.root / 'temp').glob('statforge-keystore.*')))

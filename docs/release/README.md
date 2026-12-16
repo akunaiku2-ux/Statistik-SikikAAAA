@@ -18,3 +18,8 @@ duplikat ditolak. Inventaris ini membantu memeriksa isi aktual APK, tetapi
 **tidak** memetakan kode ke dependensi/lisensi, bukan teks lisensi pihak ketiga,
 dan bukan izin distribusi. Inventaris POM, Cargo dan inventaris APK harus
 direkonsiliasi sebelum rilis; khususnya file `.so` bawaan AAR perlu ditinjau.
+
+Jika empat secret signing tersedia, skrip menolak kandidat bertanda tangan
+saat modul bridge atau `rust-core/Cargo.lock` tidak ada: aplikasi tanpa mesin
+tidak boleh diam-diam dianggap kandidat rilis. Ini hanya pemeriksaan prasyarat;
+keberadaan file tidak membuktikan JNI, pengujian perangkat, atau kelayakan rilis.
