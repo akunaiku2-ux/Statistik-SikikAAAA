@@ -285,15 +285,15 @@ class WorkspaceController(
         return version
     }
 
-    private fun scheduleValidation(delayMillis: Long = 300) {
+    private fun scheduleValidation(delayMillis: Long = 300, preserveMessages: Boolean = false) {
         val version = cancelValidation()
         val snapshot = mutable.value
         val form = snapshot.form
         if (closing || snapshot.busy || form == null || form.problems().isNotEmpty() || snapshot.invalidOptions.isNotEmpty() || snapshot.seedInvalid) {
-            mutable.update { it.copy(validating = false, error = null, errorActions = emptyList()) }
+            mutable.update { if (preserveMessages) it.copy(validating = false) else it.copy(validating = false, error = null, errorActions = emptyList()) }
             return
         }
-        mutable.update { it.copy(validation = null, validating = true, error = null, errorActions = emptyList()) }
+        mutable.update { if (preserveMessages) it.copy(validation = null, validating = true) else it.copy(validation = null, validating = true, error = null, errorActions = emptyList()) }
         validationJob = scope.launch {
             try {
                 if (delayMillis > 0) delay(delayMillis)
@@ -308,7 +308,7 @@ class WorkspaceController(
                 }
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) {
-                if (version == validationVersion.get() && !closing) reportException(e)
+                if (version == validationVersion.get() && !closing && (!preserveMessages || mutable.value.error == null)) reportException(e)
             } catch (e: LinkageError) {
                 if (version == validationVersion.get() && !closing) mutable.update { it.copy(connection = Connection.Failed, error = genericError()) }
             } finally {
@@ -406,6 +406,7 @@ class WorkspaceController(
 
     private fun perform(block: suspend () -> Unit) {
         if (closing || mutable.value.busy) return
+        val interruptedForm = mutable.value.form.takeIf { mutable.value.validating }
         cancelValidation()
         mutable.update { it.copy(busy = true, validating = false, error = null, errorActions = emptyList(), notice = null, progress = null) }
         scope.launch {
@@ -418,7 +419,14 @@ class WorkspaceController(
                 reportException(e, connectionFailed = mutable.value.connection == Connection.Loading)
             } catch (e: LinkageError) {
                 mutable.update { it.copy(connection = Connection.Failed, error = genericError()) }
-            } finally { mutable.update { it.copy(busy = false, progress = null) } }
+            } finally {
+                mutable.update { it.copy(busy = false, progress = null) }
+                // A read or export can interrupt the debounce while the analysis form remains
+                // unchanged. Resume validation so returning to Analyze does not strand Run.
+                if (!closing && interruptedForm != null && mutable.value.form == interruptedForm && mutable.value.validation == null) {
+                    scheduleValidation(preserveMessages = true)
+                }
+            }
         }
     }
 

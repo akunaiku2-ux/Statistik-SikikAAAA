@@ -89,4 +89,56 @@ class AutomaticValidationTest {
         }
     }
 
+    @Test fun interruptedValidationResumesAfterReadingDataset() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        val controller = WorkspaceController(false, dispatcher) { fake }
+        try {
+            withContext(dispatcher) { controller.start() }
+            withTimeout(5000) { controller.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { controller.loadSample("sample.test") }
+            val ready = withTimeout(5000) { controller.state.first { it.dataset != null && !it.busy } }
+            // Both calls execute in one dispatcher turn, before the debounce can finish.
+            withContext(dispatcher) {
+                controller.chooseMethod(ready.methods.single())
+                controller.toggleColumn("variables", "score")
+                assertTrue(controller.state.value.validating)
+                controller.inspectColumn(0)
+            }
+            val valid = withTimeout(5000) { controller.state.first { it.inspectedColumn != null && it.validation?.ok == true && !it.validating && !it.busy } }
+            assertEquals("score", valid.form?.roles?.get("variables")?.single())
+        } finally {
+            withContext(dispatcher) { controller.close() }
+            withTimeout(5000) { while (!fake.session.closed) delay(10) }
+            dispatcher.close()
+        }
+    }
+
+    @Test fun failedReadKeepsErrorWhileValidationResumes() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        val session = object : EngineSession by fake.session {
+            override fun datasetColumnProfile(datasetId: String, col: Int): String = error("read failure")
+        }
+        val gateway = object : EngineGateway by fake { override fun newSession() = session }
+        val controller = WorkspaceController(false, dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { controller.start() }
+            withTimeout(5000) { controller.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { controller.loadSample("sample.test") }
+            val ready = withTimeout(5000) { controller.state.first { it.dataset != null && !it.busy } }
+            withContext(dispatcher) {
+                controller.chooseMethod(ready.methods.single())
+                controller.toggleColumn("variables", "score")
+                controller.inspectColumn(0)
+            }
+            val valid = withTimeout(5000) { controller.state.first { it.error != null && it.validation?.ok == true && !it.validating && !it.busy } }
+            assertNotNull(valid.error)
+        } finally {
+            withContext(dispatcher) { controller.close() }
+            withTimeout(5000) { while (!fake.session.closed) delay(10) }
+            dispatcher.close()
+        }
+    }
+
 }

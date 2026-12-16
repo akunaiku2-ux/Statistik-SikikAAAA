@@ -3,6 +3,7 @@ package id.statforge.app
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -18,8 +19,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -58,7 +65,7 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                                 selected = state.workspace == destination,
                                 modifier = Modifier.testTag("workspace_${destination.name}"),
                                 onClick = { controller.navigate(destination) },
-                                icon = { Text(destination.initial()) },
+                                icon = { WorkspaceIcon(destination) },
                                 label = { Text(stringResource(destination.label())) },
                             )
                         }
@@ -74,7 +81,7 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                                 selected = state.workspace == destination,
                                 modifier = Modifier.testTag("workspace_${destination.name}"),
                                 onClick = { controller.navigate(destination) },
-                                icon = { Text(destination.initial()) },
+                                icon = { WorkspaceIcon(destination) },
                                 label = { Text(stringResource(destination.label())) },
                             )
                         }
@@ -123,11 +130,39 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
     }
 }
 
-private fun Workspace.initial(): String = when (this) {
-    Workspace.Data -> "D"
-    Workspace.Analyze -> "A"
-    Workspace.Canvas -> "M"
-    Workspace.Output -> "O"
+/** Decorative, independently drawn line icons; the navigation label supplies semantics. */
+@Composable
+private fun WorkspaceIcon(workspace: Workspace) {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(24.dp).clearAndSetSemantics { }) {
+        val unit = size.minDimension
+        val stroke = 1.8.dp.toPx()
+        fun pt(x: Float, y: Float) = Offset(unit * x, unit * y)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
+            drawLine(color, pt(x1, y1), pt(x2, y2), strokeWidth = stroke, cap = StrokeCap.Round)
+        when (workspace) {
+            Workspace.Data -> {
+                drawRoundRect(color, pt(.12f, .16f), Size(unit * .76f, unit * .68f), CornerRadius(unit * .08f), style = Stroke(stroke))
+                line(.12f, .38f, .88f, .38f); line(.12f, .61f, .88f, .61f)
+                line(.38f, .16f, .38f, .84f); line(.64f, .16f, .64f, .84f)
+            }
+            Workspace.Analyze -> {
+                line(.15f, .82f, .88f, .82f); line(.15f, .82f, .15f, .18f)
+                line(.28f, .68f, .46f, .48f); line(.46f, .48f, .62f, .58f); line(.62f, .58f, .84f, .28f)
+                listOf(pt(.28f, .68f), pt(.46f, .48f), pt(.62f, .58f), pt(.84f, .28f)).forEach { drawCircle(color, unit * .045f, it) }
+            }
+            Workspace.Canvas -> {
+                line(.28f, .33f, .69f, .26f); line(.28f, .37f, .58f, .72f); line(.70f, .31f, .62f, .68f)
+                drawCircle(color, unit * .12f, pt(.23f, .34f), style = Stroke(stroke))
+                drawCircle(color, unit * .12f, pt(.74f, .25f), style = Stroke(stroke))
+                drawCircle(color, unit * .12f, pt(.60f, .77f), style = Stroke(stroke))
+            }
+            Workspace.Output -> {
+                drawRoundRect(color, pt(.20f, .10f), Size(unit * .60f, unit * .80f), CornerRadius(unit * .06f), style = Stroke(stroke))
+                line(.33f, .31f, .67f, .31f); line(.33f, .48f, .67f, .48f); line(.33f, .65f, .57f, .65f)
+            }
+        }
+    }
 }
 
 private fun Workspace.label(): Int = when (this) {
