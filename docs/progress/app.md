@@ -192,3 +192,8 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 - Output Studio menampilkan nilai skalar `model_result` milik engine per konstruk/jalur/penanda dengan pagination 50 entri, urutan asli, null eksplisit dan placeholder untuk bentuk bertingkat/tidak valid; tidak menghitung, memberi interpretasi atau menciptakan statistik. Ini bukan badge pada Model Canvas dan belum menggantikan SEM canvas lengkap.
 - 63 tes JUnit non-Android lulus dengan runtime serialisasi aktual, termasuk pelestarian nilai, urutan dan penanganan bentuk asing. Tes Compose pagination ditambahkan namun belum dijalankan pada emulator. Run 49816793533 untuk SHA `ca7a800` kini terkonfirmasi lulus unit/lint/assemble, audit APK dan release-flow; run 49815762437 pada `b77ef38` berhasil membangun APK tes namun emulator software gagal boot sebelum timeout.
+
+## 2026-12-16 — tanggapan kontrak skrip CORE
+
+- Main `780b531` menggabungkan koreksi CORE: job skrip sekarang satu Result v1 berurutan dengan metadata asal, dan subset yang ada read-only; dokumen `docs/requests/from-core/20261216T142200Z-to-app-script-job-semantics.md` menyatakan `script.run.*` tetap planned. APP tetap mematuhi katalog dan **tidak** mengaktifkan eksekusi berdasarkan asumsi.
+- Metadata opsional `command_index`, `source_line`, `method_id` dipertahankan untuk peringatan/referensi dan ditampilkan untuk blok, peringatan dan sitasi bila valid; posisi yang malformed tidak ditebak. 66 tes JVM lulus dengan runtime serialisasi aktual. Tes Compose ditambahkan, tetapi integrasi CORE/bridge nyata dan perangkat belum diuji. Perlindungan invalidasi dataset tetap konservatif untuk kemungkinan implementasi skrip masa depan yang mengubah data.

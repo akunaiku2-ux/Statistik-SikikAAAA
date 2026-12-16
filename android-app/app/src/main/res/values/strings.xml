@@ -84,4 +84,7 @@
     <string name="model_nested_unavailable">Nested value cannot be displayed in this build.</string>
     <string name="model_empty_record">No fields were supplied.</string>
     <string name="model_invalid_section">This section has an unsupported format.</string>
+    <string name="source_command">Command %1$d</string>
+    <string name="source_line">Source line %1$d</string>
+    <string name="source_method">Method %1$s</string>
 </resources>

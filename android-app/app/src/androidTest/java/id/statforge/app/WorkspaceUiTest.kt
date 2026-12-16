@@ -153,4 +153,15 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun scriptOutputDisplaysCommandProvenance() {
+        val controller = WorkspaceController(indonesian = false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val result = ContractJson.result("""{"contract":"1.0","method_id":"script.run.stata","profile":"neutral","seed":0,"engine_version":"test","options_effective":{},"warnings":[],"blocks":[{"type":"text","id":"script_command_2_summary","markdown":"Summary","command_index":2,"source_line":4,"method_id":"general.descriptives.summary"}],"references":[]}""")
+        val label = listOf(context.getString(R.string.source_command, 2), context.getString(R.string.source_line, 4), context.getString(R.string.source_method, "general.descriptives.summary")).joinToString(" · ")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Output, result = result), controller, indonesian = false) } }
+            compose.onNodeWithText(label).performScrollTo().assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
 }

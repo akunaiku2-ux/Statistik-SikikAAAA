@@ -84,4 +84,7 @@
     <string name="model_nested_unavailable">Nilai bertingkat belum dapat ditampilkan pada build ini.</string>
     <string name="model_empty_record">Tidak ada isian yang diberikan.</string>
     <string name="model_invalid_section">Bagian ini memiliki format yang belum didukung.</string>
+    <string name="source_command">Perintah %1$d</string>
+    <string name="source_line">Baris sumber %1$d</string>
+    <string name="source_method">Metode %1$s</string>
 </resources>

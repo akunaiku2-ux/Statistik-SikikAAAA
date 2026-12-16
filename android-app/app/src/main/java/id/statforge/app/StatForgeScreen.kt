@@ -503,7 +503,12 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.output), style = MaterialTheme.typography.headlineSmall) }
-        items(result.warnings) { warning -> Text(safeEngineMessage(if (indonesian) warning.messageId else warning.messageEn, indonesian)) }
+        items(result.warnings) { warning ->
+            Column {
+                ProvenanceLabel(resultProvenance(warning.commandIndex, warning.sourceLine, warning.methodId))
+                Text(safeEngineMessage(if (indonesian) warning.messageId else warning.messageEn, indonesian))
+            }
+        }
         itemsIndexed(result.blocks) { index, block ->
             ResultBlock(block, state.busy, onChartExport = {
                 chartIndex = index
@@ -532,6 +537,7 @@ private fun ReferenceCard(reference: JournalReference, indonesian: Boolean) {
     val link = doi?.let { "https://doi.org/" + Uri.encode(it, "/") }
         ?: reference.url?.takeIf { runCatching { Uri.parse(it).scheme.equals("https", true) && !Uri.parse(it).host.isNullOrBlank() }.getOrDefault(false) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ProvenanceLabel(resultProvenance(reference.commandIndex, reference.sourceLine, reference.methodId))
         Text(reference.citationText)
         Text(if (indonesian) reference.whyId else reference.whyEn, style = MaterialTheme.typography.bodySmall)
         if (!reference.verified) Text(stringResource(R.string.reference_unverified), style = MaterialTheme.typography.labelSmall)
@@ -561,6 +567,7 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("result_toggle_$blockId")) { Text(stringResource(if (expanded) R.string.collapse_result else R.string.expand_result)) }
         }
+        if (expanded) ProvenanceLabel(resultProvenance(block["command_index"], block["source_line"], block["method_id"]))
         if (expanded) when (kind) {
             "text" -> Text(cellText(block["markdown"]))
             "table" -> {
@@ -643,6 +650,16 @@ private fun ModelResultContent(block: JsonObject, blockId: String) {
             OutlinedButton(onClick = { page++ }, enabled = range.last + 1 < rows.size, modifier = Modifier.testTag("model_next_$blockId")) { Text(stringResource(R.string.next)) }
         }
     }
+}
+
+@Composable
+private fun ProvenanceLabel(provenance: ResultProvenance) {
+    val pieces = listOfNotNull(
+        provenance.commandIndex?.let { stringResource(R.string.source_command, it) },
+        provenance.sourceLine?.let { stringResource(R.string.source_line, it) },
+        provenance.methodId?.let { stringResource(R.string.source_method, it) },
+    )
+    if (pieces.isNotEmpty()) Text(pieces.joinToString(" · "), style = MaterialTheme.typography.labelSmall)
 }
 
 private fun cellText(value: kotlinx.serialization.json.JsonElement?): String = when (value) {
