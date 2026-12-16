@@ -90,7 +90,7 @@ fun ColumnInspector(column: DatasetColumn, profile: ColumnProfile, onDismiss: ()
                     Text(stringResource(if (showBins) R.string.hide_distribution_values else R.string.show_distribution_values))
                 }
                 if (showBins) {
-                    val end = minOf(binOffset + 25, profile.sparkline.size)
+                    val end = binOffset + minOf(25, profile.sparkline.size - binOffset)
                     profile.sparklineValues.subList(binOffset, end).forEachIndexed { index, value ->
                         Text(stringResource(R.string.distribution_bin_value, binOffset + index + 1, value))
                     }
