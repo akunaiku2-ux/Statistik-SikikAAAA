@@ -43,13 +43,14 @@ fn contract_smoke() -> Result<(), Box<dyn Error>> {
     let repeat_job = session.run_method(summary)?;
     let planned_job = session.run_method(&planned)?;
     let success = await_job(success_job.as_ref())?;
+    let success_retained = success_job.poll();
     let success_repeat = await_job(repeat_job.as_ref())?;
     let planned_poll = await_job(planned_job.as_ref())?;
     let missing_error = match session.dataset_rows("missing", 0, 1, &[0]) {
         Ok(_) => return Err("missing dataset unexpectedly succeeded".into()),
         Err(err) => err.error_json,
     };
-    println!(r#"{{"dataset_info":{},"rows":{},"validation":{},"planned_validation":{},"success_poll":{},"success_poll_repeat":{},"planned_poll":{},"missing_error":{}}}"#, info, rows, validation, planned_validation, success, success_repeat, planned_poll, missing_error);
+    println!(r#"{{"dataset_info":{},"rows":{},"validation":{},"planned_validation":{},"success_poll":{},"success_poll_retained":{},"success_poll_repeat":{},"planned_poll":{},"missing_error":{}}}"#, info, rows, validation, planned_validation, success, success_retained, success_repeat, planned_poll, missing_error);
     Ok(())
 }
 

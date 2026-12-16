@@ -28,8 +28,8 @@ terpisah dari validasi katalog dan pemeriksaan fmt/clippy/test.
 Mode `contract-smoke` menjalankan sesi nyata in-memory dan mengeluarkan DatasetInfo,
 rows window dengan satu nilai hilang, hasil validasi, hasil job summary, error
 job planned, dan error dataset hilang. `qa/contract-tests/check_engine_smoke.py`
-memvalidasi tujuh respons terhadap schema dan memeriksa perilaku penting secara
-independen. Metode planned dipilih dari katalog nyata; jika tidak ada metode planned,
+memvalidasi sembilan respons terhadap schema dan memeriksa perilaku penting
+secara independen, termasuk hasil yang tetap tersedia pada poll berikutnya. Metode planned dipilih dari katalog nyata; jika tidak ada metode planned,
 tes gagal secara eksplisit dan perlu disesuaikan, bukan membuat klaim palsu. Ini pengujian API Rust langsung,
 bukan JNI/Android.
 

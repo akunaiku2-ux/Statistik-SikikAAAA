@@ -8,6 +8,13 @@ spec.loader.exec_module(smoke)
 class EngineSmokeTest(unittest.TestCase):
     def test_absent_data_fails_closed(self):
         self.assertEqual(len(smoke.validate({})), len(smoke.CASES))
+    def test_completed_result_must_remain_available(self):
+        first = {'state': 'succeeded', 'result': {'value': 1}}
+        self.assertTrue(smoke.retained_result(first, {'state': 'succeeded', 'result': {'value': 1}}))
+        self.assertFalse(smoke.retained_result(first, {'state': 'succeeded'}))
+        self.assertFalse(smoke.retained_result(first, {'state': 'failed', 'result': {'value': 1}}))
+        self.assertFalse(smoke.retained_result(first, {'state': 'succeeded', 'result': {'value': 2}}))
+
     def test_invalid_schema_fails(self):
         data = {name: {} for name in smoke.CASES}
         errors = smoke.validate(data)

@@ -11,7 +11,14 @@ SCHEMAS = {p.name.removesuffix('.schema.json'): json.loads(p.read_text()) for p 
 REGISTRY = Registry().with_resources((v['$id'], Resource.from_contents(v)) for v in SCHEMAS.values())
 CASES = {'dataset_info': 'dataset-info', 'rows': 'rows-window', 'validation': 'validate-result',
          'planned_validation': 'validate-result', 'success_poll': 'job-poll',
-         'success_poll_repeat': 'job-poll', 'planned_poll': 'job-poll', 'missing_error': 'error'}
+         'success_poll_retained': 'job-poll', 'success_poll_repeat': 'job-poll',
+         'planned_poll': 'job-poll', 'missing_error': 'error'}
+
+
+def retained_result(first, later):
+    return (isinstance(first, dict) and isinstance(later, dict) and first.get('state') == 'succeeded'
+            and later.get('state') == 'succeeded' and isinstance(first.get('result'), dict)
+            and first['result'] == later.get('result'))
 
 
 def validate(values):
@@ -41,6 +48,8 @@ def validate(values):
         success, planned = values['success_poll'], values['planned_poll']
         if success['state'] != 'succeeded' or success.get('result', {}).get('method_id') != 'general.descriptives.summary':
             errors.append('summary did not return a successful matching result')
+        if not retained_result(success, values['success_poll_retained']):
+            errors.append('completed job did not retain the same result on the next poll')
         if success.get('result') != values['success_poll_repeat'].get('result') or values['success_poll_repeat']['state'] != 'succeeded':
             errors.append('same request/seed produced different results')
         if planned['state'] != 'failed' or planned.get('error', {}).get('code') != 'E_METHOD_NOT_IMPLEMENTED':
@@ -62,7 +71,7 @@ def main():
     if errors:
         print('\n'.join(errors), file=sys.stderr)
         return 1
-    print('Real engine smoke: 8 response schemas and selected dataset/job behaviors passed.')
+    print('Real engine smoke: 9 response schemas and selected dataset/job behaviors passed.')
     return 0
 
 
