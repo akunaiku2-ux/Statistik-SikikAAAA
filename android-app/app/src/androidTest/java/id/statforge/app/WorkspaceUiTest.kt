@@ -15,6 +15,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import id.statforge.canvas.ModelSketch
+import id.statforge.datastudio.ColumnInspector
+import id.statforge.engine.api.parseColumnProfile
 import id.statforge.engine.api.ContractJson
 import id.statforge.engine.api.DatasetInfo
 import id.statforge.engine.api.DatasetColumn
@@ -32,6 +34,37 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class WorkspaceUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun invalidDistributionIsExplainedInsteadOfDrawn() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val column = DatasetColumn(0, "score", "Score", "f64", "scale", emptyMap(), emptyList(), 0)
+        val profile = parseColumnProfile("""{"sparkline_bins":[1,null,2]}""")
+        compose.setContent { StatForgeTheme { ColumnInspector(column, profile, onDismiss = {}) } }
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_unsupported)).assertExists()
+        compose.onNodeWithContentDescription(context.getString(id.statforge.feature.data.studio.R.string.distribution_description)).assertDoesNotExist()
+    }
+
+    @Test fun distributionValuesHaveAccessiblePagedText() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val column = DatasetColumn(0, "score", "Score", "f64", "scale", emptyMap(), emptyList(), 0)
+        val bins = (1..26).joinToString(",")
+        val profile = parseColumnProfile("""{"sparkline_bins":[$bins]}""")
+        compose.setContent { StatForgeTheme { ColumnInspector(column, profile, onDismiss = {}) } }
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.show_distribution_values)).performClick()
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_bin_value, 1, "1")).performScrollTo().assertExists()
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.next_bins)).performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_bin_value, 26, "26")).performScrollTo().assertExists()
+    }
+
+    @Test fun cancelIsVisibleBeforeFirstJobProgress() {
+        val controller = WorkspaceController(false) { FakeEngineGateway() }
+        try {
+            compose.setContent {
+                StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, busy = true, jobActive = true, progress = null), controller, false) }
+            }
+            compose.onNodeWithTag("cancel_run").assertExists()
+        } finally { controller.close() }
+    }
 
     @Test fun sampleToResultAndAllWorkspaces() {
         val gateway = FakeEngineGateway()
@@ -81,6 +114,17 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("engine_missing").assertExists()
         } finally { compose.runOnIdle { controller.close() } }
     }
+    @Test fun resultTableExplainsUnsupportedShapesAndValues() {
+        val controller = WorkspaceController(false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val result = ContractJson.result("""{"contract":"1.0","method_id":"test","profile":"neutral","seed":0,"engine_version":"test","options_effective":{},"warnings":[],"blocks":[{"type":"table","id":"bad","columns":[{"key":"v","label":"Value","format":"num"}],"rows":[[{"unknown":1}],[]],"notes":[]}],"references":[]}""")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Output, result = result), controller, false) } }
+            compose.onNodeWithText(context.getString(R.string.table_shape_unsupported)).performScrollTo().assertExists()
+            compose.onNodeWithText(context.getString(R.string.result_cell_unsupported)).performScrollTo().assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun resultTablePagesWithoutLosingRows() {
         val controller = WorkspaceController(indonesian = false) { null }
         val rows = (1..60).joinToString(",") { "[$it]" }
