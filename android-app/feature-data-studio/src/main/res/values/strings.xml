@@ -1,0 +1,7 @@
+<resources>
+    <string name="missing_count">Missing: %1$d</string>
+    <string name="unique_count">Unique values: %1$d</string>
+    <string name="distribution">Distribution</string>
+    <string name="distribution_description">Distribution of values returned by the statistics engine.</string>
+    <string name="statistics">Column statistics</string>
+</resources>

@@ -1,6 +1,7 @@
 package id.statforge.app
 
 import id.statforge.engine.api.ContractJson
+import id.statforge.engine.api.parseColumnProfile
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -13,6 +14,8 @@ class FakeEngineGatewayTest {
         assertTrue(method.id in sample.suitableFor)
         val dataset = ContractJson.dataset(gateway.session.loadSampleDataset(sample.id))
         assertEquals(2L, dataset.rowCount)
+        val profile = parseColumnProfile(gateway.session.datasetColumnProfile(dataset.datasetId, 0))
+        assertEquals(2L, profile.uniqueCount)
         val rows = ContractJson.rows(gateway.session.datasetRows(dataset.datasetId, 0, 50, intArrayOf(0)))
         assertEquals(2, rows.rowCount)
         val result = ContractJson.job(gateway.session.runMethod("{}").poll())

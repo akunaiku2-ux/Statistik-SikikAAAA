@@ -1,0 +1,5 @@
+<resources>
+    <string name="chart_unavailable">Grafik ini tidak memiliki data numerik yang dapat ditampilkan.</string>
+    <string name="chart_hint">Ketuk grafik untuk melihat titik terdekat.</string>
+    <string name="chart_description">Grafik hasil numerik. Ketuk untuk melihat titik terdekat.</string>
+</resources>

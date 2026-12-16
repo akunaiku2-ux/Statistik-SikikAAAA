@@ -96,10 +96,22 @@ class WorkspaceController(
         } finally { file.delete() }
     }
 
+    /** Export the exact selected table through the engine into a user-chosen document. */
+    fun exportTableDocument(resolver: ContentResolver, uri: Uri, tableJson: String, format: String) = perform {
+        require(format in setOf("latex_booktabs", "csv", "html"))
+        require(mutable.value.result?.knownBlocks()?.any {
+            (it["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "table" && it.toString() == tableJson
+        } == true)
+        val contents = requireNotNull(session).exportTable(tableJson, format)
+        val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
+        output.use { it.write(contents.toByteArray(Charsets.UTF_8)) }
+        mutable.update { it.copy(notice = if (indonesian) "Tabel diekspor." else "Table exported.") }
+    }
+
     private fun showDataset(dataset: DatasetInfo) {
         paging.clear()
         val rows = if (dataset.rowCount > 0) paging.page(requireNotNull(session), dataset, 0, dataset.columns.map { it.index }) else null
-        mutable.update { it.copy(dataset = dataset, rows = rows, form = null, validation = null, result = null, optionDrafts = emptyMap(), invalidOptions = emptySet(), seedDraft = "0", seedInvalid = false, workspace = Workspace.Data) }
+        mutable.update { it.copy(dataset = dataset, rows = rows, inspectedColumn = null, form = null, validation = null, result = null, optionDrafts = emptyMap(), invalidOptions = emptySet(), seedDraft = "0", seedInvalid = false, workspace = Workspace.Data) }
     }
 
     fun undo() = perform {
@@ -111,6 +123,15 @@ class WorkspaceController(
         val dataset = requireNotNull(mutable.value.dataset)
         if (dataset.canRedo) showDataset(ContractJson.dataset(requireNotNull(session).datasetRedo(dataset.datasetId)))
     }
+
+    fun inspectColumn(index: Int) = perform {
+        val dataset = requireNotNull(mutable.value.dataset)
+        val column = requireNotNull(dataset.columns.firstOrNull { it.index == index })
+        val profile = parseColumnProfile(requireNotNull(session).datasetColumnProfile(dataset.datasetId, index))
+        mutable.update { it.copy(inspectedColumn = InspectedColumn(column, profile)) }
+    }
+
+    fun closeInspector() { mutable.update { it.copy(inspectedColumn = null) } }
 
     fun showPage(row: Long) = perform {
         val dataset = requireNotNull(mutable.value.dataset)
@@ -277,6 +298,8 @@ class WorkspaceController(
 
 private class InputProblem(val userMessage: String) : Exception()
 
+data class InspectedColumn(val column: DatasetColumn, val profile: ColumnProfile)
+
 enum class Connection { Loading, Missing, Failed, Ready }
 enum class Workspace { Data, Analyze, Canvas, Output }
 data class WorkspaceState(
@@ -290,6 +313,7 @@ data class WorkspaceState(
     val methods: List<Method> = emptyList(),
     val dataset: DatasetInfo? = null,
     val rows: RowsWindow? = null,
+    val inspectedColumn: InspectedColumn? = null,
     val form: AnalysisForm? = null,
     val optionDrafts: Map<String, String> = emptyMap(),
     val invalidOptions: Set<String> = emptySet(),

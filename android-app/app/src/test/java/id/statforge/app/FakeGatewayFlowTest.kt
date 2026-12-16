@@ -20,7 +20,11 @@ class FakeGatewayFlowTest {
             withTimeout(5000) { controller.state.first { it.connection == Connection.Ready && !it.busy } }
             withContext(dispatcher) { controller.loadSample("sample.test") }
             val ready = withTimeout(5000) { controller.state.first { it.dataset != null && !it.busy } }
+            withContext(dispatcher) { controller.inspectColumn(0) }
+            val inspected = withTimeout(5000) { controller.state.first { it.inspectedColumn != null && !it.busy } }
+            assertEquals(2L, inspected.inspectedColumn?.profile?.uniqueCount)
             withContext(dispatcher) {
+                controller.closeInspector()
                 controller.chooseMethod(ready.methods.single())
                 controller.toggleColumn("variables", "score")
                 controller.validate()

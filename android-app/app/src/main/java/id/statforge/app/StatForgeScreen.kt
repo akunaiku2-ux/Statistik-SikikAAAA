@@ -22,6 +22,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import id.statforge.engine.api.*
 import id.statforge.canvas.ModelSketch
+import id.statforge.datastudio.ColumnInspector
+import id.statforge.output.ResultChart
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -93,7 +95,7 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                                 Workspace.Data -> DataScreen(state, controller, indonesian)
                                 Workspace.Analyze -> AnalyzeScreen(state, controller, indonesian)
                                 Workspace.Canvas -> ModelSketch()
-                                Workspace.Output -> OutputScreen(state, indonesian)
+                                Workspace.Output -> OutputScreen(state, controller, indonesian)
                             }
                         }
                     }
@@ -128,6 +130,9 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
         if (uri != null) controller.exportCsv(context.contentResolver, uri, context.cacheDir)
     }
     val horizontal = rememberScrollState()
+    state.inspectedColumn?.let { inspected ->
+        ColumnInspector(inspected.column, inspected.profile, controller::closeInspector)
+    }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.data), style = MaterialTheme.typography.headlineSmall) }
         item {
@@ -156,7 +161,12 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
             item {
                 Row(Modifier.horizontalScroll(horizontal)) {
                     Text("#", Modifier.width(64.dp), style = MaterialTheme.typography.labelLarge)
-                    state.rows?.columns?.forEach { column -> Text(column.name, Modifier.width(140.dp), style = MaterialTheme.typography.labelLarge) }
+                    val headers = state.rows?.columns?.map { it.index to it.name } ?: dataset.columns.map { it.index to it.name }
+                    headers.forEach { (index, name) ->
+                        TextButton(onClick = { controller.inspectColumn(index) }, enabled = !state.busy, modifier = Modifier.width(140.dp)) {
+                            Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        }
+                    }
                 }
             }
             val rows = state.rows
@@ -301,7 +311,24 @@ private fun OptionEditor(option: MethodOption, form: AnalysisForm, state: Worksp
 }
 
 @Composable
-private fun OutputScreen(state: WorkspaceState, indonesian: Boolean) {
+private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
+    val context = LocalContext.current
+    var pendingTable by rememberSaveable { mutableStateOf<String?>(null) }
+    val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        val table = pendingTable
+        pendingTable = null
+        if (uri != null && table != null) controller.exportTableDocument(context.contentResolver, uri, table, "csv")
+    }
+    val html = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
+        val table = pendingTable
+        pendingTable = null
+        if (uri != null && table != null) controller.exportTableDocument(context.contentResolver, uri, table, "html")
+    }
+    val latex = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-tex")) { uri ->
+        val table = pendingTable
+        pendingTable = null
+        if (uri != null && table != null) controller.exportTableDocument(context.contentResolver, uri, table, "latex_booktabs")
+    }
     val result = state.result
     if (result == null) {
         Text(stringResource(R.string.no_output), Modifier.padding(vertical = 24.dp))
@@ -310,7 +337,16 @@ private fun OutputScreen(state: WorkspaceState, indonesian: Boolean) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.output), style = MaterialTheme.typography.headlineSmall) }
         items(result.warnings) { warning -> Text(safeEngineMessage(if (indonesian) warning.messageId else warning.messageEn, indonesian)) }
-        items(result.knownBlocks()) { block -> ResultBlock(block) }
+        items(result.knownBlocks()) { block ->
+            ResultBlock(block, state.busy) { format ->
+                pendingTable = block.toString()
+                when (format) {
+                    "csv" -> csv.launch("statforge-table.csv")
+                    "html" -> html.launch("statforge-table.html")
+                    "latex_booktabs" -> latex.launch("statforge-table.tex")
+                }
+            }
+        }
         if (result.references.isNotEmpty()) item { Text(stringResource(R.string.references), style = MaterialTheme.typography.titleMedium) }
         items(result.references) { reference -> ReferenceCard(reference, indonesian) }
     }
@@ -333,7 +369,7 @@ private fun ReferenceCard(reference: JournalReference, indonesian: Boolean) {
 }
 
 @Composable
-private fun ResultBlock(block: JsonObject) {
+private fun ResultBlock(block: JsonObject, busy: Boolean, onExport: (String) -> Unit) {
     val locale = LocalContext.current.resources.configuration.locales[0]
     val kind = cellText(block["type"])
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -357,8 +393,14 @@ private fun ResultBlock(block: JsonObject) {
                     }
                 }
                 (block["notes"] as? JsonArray)?.forEach { note -> Text(cellText(note), style = MaterialTheme.typography.bodySmall) }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onExport("csv") }, enabled = !busy) { Text(stringResource(R.string.export_table_csv)) }
+                    OutlinedButton(onClick = { onExport("html") }, enabled = !busy) { Text(stringResource(R.string.export_table_html)) }
+                    OutlinedButton(onClick = { onExport("latex_booktabs") }, enabled = !busy) { Text(stringResource(R.string.export_table_latex)) }
+                }
             }
-            "chart", "model_result" -> Text(stringResource(R.string.block_unavailable))
+            "chart" -> ResultChart(block)
+            "model_result" -> Text(stringResource(R.string.block_unavailable))
         }
     }
 }

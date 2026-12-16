@@ -1,0 +1,30 @@
+package id.statforge.output
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class ChartDataTest {
+    @Test fun preservesGapsAndConfidenceBounds() {
+        val data = parseChart(Json.parseToJsonElement("""{"x_axis":{"label":"Time"},"series":[{"name":"Effect","kind":"line","x":[1,2,3],"y":[1,null,3],"lo":[0,1,2],"hi":[2,3,4]}],"future":true}""").jsonObject)
+        assertEquals("Time", data.xLabel)
+        assertNull(data.series.single().points[1]?.y)
+        assertEquals(0.0, data.bounds!!.minY, 0.0)
+        assertEquals(4.0, data.bounds!!.maxY, 0.0)
+    }
+    @Test fun ignoresMalformedCoordinatesAndRejectsUnscalableRange() {
+        val empty = parseChart(Json.parseToJsonElement("""{"series":[{"x":["1",null],"y":[1,2]}]}""").jsonObject)
+        assertNull(empty.bounds)
+        val huge = parseChart(Json.parseToJsonElement("""{"series":[{"x":[-1e308,1e308],"y":[0,1]}]}""").jsonObject)
+        assertNull(huge.bounds)
+    }
+    @Test fun barsIncludeZeroAndSinglePointsRemainDisplayable() {
+        val bars = parseChart(Json.parseToJsonElement("""{"series":[{"kind":"bars","x":[1,2],"y":[5,6]}]}""").jsonObject)
+        assertEquals(0.0, bars.bounds!!.minY, 0.0)
+        val single = parseChart(Json.parseToJsonElement("""{"series":[{"kind":"future","x":[2],"y":[3]}]}""").jsonObject)
+        assertNotNull(single.bounds)
+        assertEquals("future", single.series.single().kind)
+    }
+
+}

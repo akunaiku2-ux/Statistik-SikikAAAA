@@ -28,7 +28,10 @@ class FakeSession : EngineSession {
     override fun runMethod(requestJson: String): EngineJob { runCount++; return FakeJob() }
     override fun close() { closed = true }
     override fun datasetOpen(path: String, format: String, optionsJson: String): String = error("Not used by this test fixture")
-    override fun datasetColumnProfile(datasetId: String, col: Int): String = error("Not used by this test fixture")
+    override fun datasetColumnProfile(datasetId: String, col: Int): String {
+        require(datasetId == "test-dataset" && col == 0)
+        return """{"missing_count":0,"n_unique":2,"stats":{"mean":2.0},"sparkline_bins":[1,1]}"""
+    }
     override fun datasetApply(datasetId: String, opJson: String): String = error("Not used by this test fixture")
     override fun datasetUndo(datasetId: String): String = error("Not used by this test fixture")
     override fun datasetRedo(datasetId: String): String = error("Not used by this test fixture")
@@ -37,7 +40,10 @@ class FakeSession : EngineSession {
     override fun modelImport(path: String, format: String): String = error("Not used by this test fixture")
     override fun projectSave(path: String, projectJson: String): String = error("Not used by this test fixture")
     override fun projectOpen(path: String): String = error("Not used by this test fixture")
-    override fun exportTable(tableJson: String, format: String): String = error("Not used by this test fixture")
+    override fun exportTable(tableJson: String, format: String): String {
+        require(format == "csv")
+        return "mean\n2.0\n"
+    }
 }
 
 class FakeJob : EngineJob {

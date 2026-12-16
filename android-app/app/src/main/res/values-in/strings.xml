@@ -39,4 +39,7 @@
     <string name="option_unavailable">Opsi ini belum dapat diubah.</string>
     <string name="reference_unverified">Referensi belum diverifikasi</string>
     <string name="link_failed">Tautan tidak dapat dibuka.</string>
+    <string name="export_table_csv">Tabel CSV</string>
+    <string name="export_table_html">Tabel HTML</string>
+    <string name="export_table_latex">Tabel LaTeX</string>
 </resources>

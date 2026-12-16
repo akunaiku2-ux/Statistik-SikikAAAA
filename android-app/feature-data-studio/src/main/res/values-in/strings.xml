@@ -1,0 +1,7 @@
+<resources>
+    <string name="missing_count">Hilang: %1$d</string>
+    <string name="unique_count">Nilai unik: %1$d</string>
+    <string name="distribution">Distribusi</string>
+    <string name="distribution_description">Distribusi nilai yang diberikan mesin statistik.</string>
+    <string name="statistics">Statistik kolom</string>
+</resources>

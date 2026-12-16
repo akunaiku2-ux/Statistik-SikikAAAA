@@ -39,4 +39,7 @@
     <string name="option_unavailable">Editing is not available for this option.</string>
     <string name="reference_unverified">Reference not yet verified</string>
     <string name="link_failed">Unable to open this link.</string>
+    <string name="export_table_csv">Table CSV</string>
+    <string name="export_table_html">Table HTML</string>
+    <string name="export_table_latex">Table LaTeX</string>
 </resources>
