@@ -6,7 +6,7 @@
 
 SHA-256 salinan saat ini: `228bbb8fe11aef555fdbfbe220231cd5e9928a248bc1c23464562dc2575aea19`.
 
-`Norris.dat` dan `NoInt1.dat` berasal dari salinan NIST pada arsip mathnet-numerics, commit `572ac3a74b09b227360549b80b2d065fd05cda2a`, di `data/NIST/`. Kedua file belum diverifikasi byte-per-byte terhadap server NIST primer. Keduanya digunakan untuk regresi dengan dan tanpa intersep; aturan toleransi sama dengan Longley.
+`Norris.dat` dan `NoInt1.dat` berasal dari salinan NIST pada arsip mathnet-numerics, commit `572ac3a74b09b227360549b80b2d065fd05cda2a`, di `data/NIST/`. Kedua file belum diverifikasi byte-per-byte terhadap server NIST primer; angka terpilih telah dibandingkan dalam CI seperti dijelaskan di bawah. Keduanya digunakan untuk regresi dengan dan tanpa intersep; aturan toleransi sama dengan Longley.
 
 CI run `49792877324` berhasil mengunduh sumber primer NIST dan membandingkan 16 observasi serta tujuh koefisien/standard error secara numerik dengan salinan repo; semuanya cocok. Perbandingan ini tidak memeriksa kesamaan byte atau statistik lain dalam file.
 
@@ -18,3 +18,5 @@ URL primer dataset: <https://www.itl.nist.gov/div898/strd/lls/data/LINKS/DATA/No
 dan <https://www.itl.nist.gov/div898/strd/lls/data/LINKS/DATA/NoInt1.dat>.
 Perbandingan ini tidak memeriksa byte keseluruhan atau statistik lain; hasil
 CI pada SHA terkait harus diperiksa sebelum menyatakan hasilnya lulus.
+
+CI run `49822733604` lulus pengambilan sumber primer dan perbandingan numerik Norris dan NoInt1, selain Longley. Ini bukan perbandingan byte lengkap atau semua statistik bersertifikat.

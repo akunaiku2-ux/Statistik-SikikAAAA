@@ -7,7 +7,7 @@
 | B.2 CI, cache, rilis | `ci-guard.yml`; validasi YAML lokal | Parsial; cache dan workflow tersedia, build Android dan kandidat debug-signed lulus, Rust/cargo-deny lulus `49818331058`; signing produksi belum diverifikasi |
 | B.3 kepemilikan | `.github/ownership.yml`, `scripts/check_ownership.py`, `qa/guard/` | Parsial; 9 tes unit/integrasi termasuk status; pemindai sederhana; belum PR uji atau kebijakan tepercaya dan penegakan tepercaya |
 | B.4 bridge/ELF | `scripts/verify_elf_alignment.*`, `scripts/check_bridge_readiness.py`, `qa/bridge/` | Parsial; ELF dan APK positif/negatif diuji, prasyarat bridge diperiksa; bridge belum ada |
-| B.5 oracle R/harness | `tools/oracle_r/`, `qa/oracle-harness/`, `ci-oracle.yml` | Parsial: 108 fixture dari 9 metode diuji di webR dan CI R Linux; 12/12 OLS lulus terhadap mesin CORE terbaru pada `49816496496`. Metode lain belum terhubung ke mesin; cakupan belum lengkap |
+| B.5 oracle R/harness | `tools/oracle_r/`, `qa/oracle-harness/`, `ci-oracle.yml` | Parsial: 108 fixture dari 9 metode diuji di webR dan CI R Linux; 12/12 OLS lulus pada main `142b273` di `49816496496` dan CORE PR #21 di `49822081462`. Metode lain belum terhubung ke mesin; cakupan belum lengkap |
 | B.6 schema, E2E, performa, lisensi | `contracts/v1/`, `qa/contract-tests/`, `ci-contract.yml` | Parsial: 8 skema, pemeriksa katalog, metadata lisensi dan konfigurasi cargo-deny tersedia; katalog CORE nyata SHA 8bae70a lulus schema dan 121 ID di Actions; E2E JNI dan audit lisensi isi APK belum ada; audit POM dependensi runtime Gradle pada CI `49818331148` lulus setelah resolusi parent, gate rilis tersedia; smoke 100k×30/cancel dan perbandingan median base/kandidat otomatis lulus di Actions; bootstrap 5.000× belum ada |
 | B.7 dokumentasi/status | `README.md`, `docs/STATUS.md`, `docs/ci/`, `scripts/status.sh` | Parsial; status dapat dihasilkan otomatis; bukti katalog dan oracle nyata ada namun generator melaporkan data lokal yang belum tersedia secara jujur |
 | B.8–B.10 fallback, fase, DoD | `platform.md`, `docs/blockers/platform.md` | Belum selesai; dua putaran Completion Audit belum dilakukan |
@@ -19,6 +19,8 @@
   bridge JNI, audit distribusi dan release produksi belum dibuktikan.
 - CORE main `c4740f4`: Rust CI `49806301415` lulus clippy, workspace, NIST,
   metadata SPDX dan cargo-deny, tetapi fmt gagal; guard `49806301325` dan
-  katalog nyata `49806301283` lulus. CORE terbaru `142b273` kemudian lulus fmt dan 12/12 OLS pada `49816496496`; Rust/cargo-deny PR tree lulus `49818331058`.
+  katalog nyata `49806301283` lulus. CORE `142b273` kemudian lulus fmt dan 12/12 OLS pada `49816496496`; Rust/cargo-deny PR tree lulus `49818331058`. Regresi fmt CORE #19 diperbaiki di #21, terverifikasi pada `49822081462` dan masuk main `12789e5`.
 - Pelanggaran prefix diuji dengan repositori Git sementara, bukan PR melanggar
   pada branch baru: pembatasan branch sesi menghalangi eksperimen GitHub itu.
+
+- CI `49822424578` lulus probe batch skrip dua perintah untuk provenance, tidak ada hasil parsial pada satu error runtime dan jendela baris/revision yang tidak berubah; bukan JNI atau bukti seluruh bahasa. CI NIST `49822733604` membandingkan nilai observasi, koefisien dan standard deviation Norris dan NoInt1 terhadap sumber primer, selain Longley.
