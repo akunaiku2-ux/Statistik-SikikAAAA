@@ -24,10 +24,10 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 [Progres lengkap](progress/platform.md)
 
-- Setelah push `74c81b4`, GitHub Actions run `49788822659` gagal karena kesalahan sintaks YAML pada baris pemanggilan actionlint. Diperbaiki dengan block scalar dan ketiga workflow dibaca ulang menggunakan PyYAML; hasil CI perbaikan masih perlu diperiksa.
-- GitHub Actions PR #6 pada commit `3fbce0e`: run guard `49788945912` sukses untuk job guard dan actionlint; run oracle `49788945931` sukses untuk pembuatan fixture, tes pembanding, validasi dan upload artefak. Ini tidak membuktikan kesesuaian mesin.
-- Toleransi fixture deterministik dipersempit menjadi absolut `1e-10`, relatif `0` sesuai batas Charter. Generator diulang pada webR dan 36 fixture lulus validator.
 - `scripts/status.sh --github-issues` menghasilkan status dari progres lokal dan issue terbuka; katalog/laporan mesin yang tidak diberikan dilaporkan tidak tersedia. `python3 -m unittest discover -s qa/guard -v`: 9 tes lulus termasuk dua tes status. Issue dibatasi ke 100 terbaru dan diberi label demikian di hasil.
+- PR #6 di-merge ke main setelah GitHub Actions pada commit `a7f9c6f`: guard, actionlint dan generator oracle sukses. Ini menyelesaikan unit kerja, bukan seluruh DoD.
+- `python3 scripts/check_bridge_readiness.py` melaporkan `ready: false`: antarmuka engine-api ada, tetapi manifest workspace/FFI, lock UniFFI, wrapper dan konfigurasi Gradle lengkap belum ada pada main yang diperiksa. `python3 -m unittest discover -s qa/bridge -v`: 2 tes lulus, termasuk versi UniFFI ambigu dan TOML tidak valid.
+- Tidak membuat direktori `android-app/engine-bridge` placeholder, karena itu dapat memicu include modul yang tidak bisa dibangun oleh APP. Rencana dan batas pemeriksaan ada di `qa/bridge/README.md` dan `docs/release/README.md`. Rilis dan APK tetap belum ada.
 
 ## Katalog
 

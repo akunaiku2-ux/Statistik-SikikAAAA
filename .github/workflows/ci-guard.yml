@@ -19,6 +19,8 @@ jobs:
           fetch-depth: 0
       - name: Test ownership rules
         run: python3 -m unittest discover -s qa/guard -p 'test_*.py' -v
+      - name: Test bridge readiness checks
+        run: python3 -m unittest discover -s qa/bridge -v
       - name: Test ELF alignment checker
         run: python3 -m unittest discover -s qa/elf -v
       - name: Check tracked file sizes and common credential formats
