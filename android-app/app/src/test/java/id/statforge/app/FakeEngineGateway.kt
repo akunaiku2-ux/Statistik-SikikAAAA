@@ -42,7 +42,7 @@ class FakeSession : EngineSession {
     override fun projectOpen(path: String): String = error("Not used by this test fixture")
     override fun exportTable(tableJson: String, format: String): String {
         require(format == "csv")
-        return "mean\n2.0\n"
+        return """{"format":"csv","content":"mean\n2.0\n"}"""
     }
 }
 

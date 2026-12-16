@@ -22,10 +22,14 @@ import kotlin.math.abs
 
 private data class SelectedPoint(val series: String, val point: ChartPoint)
 
-/** Generic renderer of engine-provided chart series; unknown chart kinds use the same renderer. */
+/** Generic renderer for supported series; unsupported shapes are never guessed. */
 @Composable
 fun ResultChart(block: JsonObject) {
     val chart = remember(block) { parseChart(block) }
+    if (chart.hasUnsupportedSeries) {
+        Text(stringResource(R.string.chart_unsupported))
+        return
+    }
     val bounds = chart.bounds
     if (bounds == null) {
         Text(stringResource(R.string.chart_unavailable))
@@ -43,6 +47,7 @@ fun ResultChart(block: JsonObject) {
     val pad = with(LocalDensity.current) { 24.dp.toPx() }
     val description = stringResource(R.string.chart_description)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (chart.hasAnnotations) Text(stringResource(R.string.chart_annotations_omitted), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         if (chart.yLabel.isNotBlank()) Text(chart.yLabel, style = MaterialTheme.typography.labelSmall)
         Canvas(
             Modifier.fillMaxWidth().height(220.dp)

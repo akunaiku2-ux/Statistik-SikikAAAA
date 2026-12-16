@@ -14,3 +14,6 @@
 ### Pembaruan akses CI
 
 - Runner GitHub-hosted berhasil menjalankan `testDebugUnitTest lintDebug assembleDebug` untuk APP SHA `4433107dd21ba0a5776f1151e7e904f429dcc5a8` (run 49802542472). Akses lokal Gradle/SDK di sandbox dan pengunduhan log/APK runner tetap terhalang. Hasil itu spesifik SHA; perubahan berikutnya perlu diuji ulang. Emulator, uji UI/performa, `engine-bridge` nyata dan build release tetap belum terbukti.
+
+### Instrumentasi Android (2026-12-16)
+APK instrumentation untuk SHA `7654fd5` berhasil dikompilasi dalam run 49810146323, tetapi runner melaporkan `/dev/kvm` tidak tersedia dan tidak memulai emulator. `connectedDebugAndroidTest`, TalkBack, rotasi dan E2E perangkat belum tervalidasi. Koordinasi alternatif runner pada issue #12; jangan anggap build APK tes sebagai tes perangkat lulus.

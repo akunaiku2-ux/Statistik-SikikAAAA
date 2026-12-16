@@ -12,4 +12,7 @@
     <string name="replace_draft">Ganti draf yang tidak terbaca</string>
     <string name="remove_construct">Hapus konstruk %1$s</string>
     <string name="remove_path">Hapus jalur dari %1$s ke %2$s</string>
+    <string name="rename_construct">Ubah nama konstruk</string>
+    <string name="save_name">Simpan</string>
+    <string name="cancel">Batal</string>
 </resources>

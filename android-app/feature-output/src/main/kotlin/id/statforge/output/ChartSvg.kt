@@ -4,9 +4,15 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.Locale
 
+/** Export is disabled if it would silently omit series or annotations. */
+fun canExportChartSvg(block: JsonObject): Boolean = parseChart(block).let {
+    !it.hasUnsupportedSeries && !it.hasAnnotations && it.bounds != null
+}
+
 /** Exports the same supported series as the on-screen generic chart, without engine calls. */
 fun chartToSvg(block: JsonObject): String? {
     val chart = parseChart(block)
+    if (chart.hasUnsupportedSeries || chart.hasAnnotations) return null
     val bounds = chart.bounds ?: return null
     val left = 80.0; val top = 50.0; val width = 800.0; val height = 430.0
     fun num(value: Double) = String.format(Locale.ROOT, "%.2f", value)
