@@ -3340,15 +3340,11 @@ mod tests {
             Some(97)
         );
         assert_eq!(
-            newest_state
-                .get("can_undo")
-                .and_then(JsonValue::as_bool),
+            newest_state.get("can_undo").and_then(JsonValue::as_bool),
             Some(true)
         );
         assert_eq!(
-            newest_state
-                .get("can_redo")
-                .and_then(JsonValue::as_bool),
+            newest_state.get("can_redo").and_then(JsonValue::as_bool),
             Some(false)
         );
         let group = &newest_state
