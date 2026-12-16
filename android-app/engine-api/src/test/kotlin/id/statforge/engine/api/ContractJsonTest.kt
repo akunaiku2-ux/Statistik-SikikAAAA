@@ -49,4 +49,13 @@ class ContractJsonTest {
         assertFalse(job.toString().contains("secret"))
     }
 
+    @Test fun `script provenance survives warning and citation decoding`() {
+        val result = ContractJson.result("""{"contract":"1.0","method_id":"script.run.stata","profile":"neutral","seed":0,"engine_version":"test","options_effective":{},"warnings":[{"code":"W","message_id":"Pesan","message_en":"Message","command_index":2,"source_line":4,"method_id":"method.test"}],"blocks":[],"references":[{"id":"r","citation_text":"Citation","why_id":"Alasan","why_en":"Reason","verified":false,"command_index":2,"source_line":4,"method_id":"method.test"}]}""")
+        assertEquals("2", result.warnings.single().commandIndex?.jsonPrimitive?.content)
+        assertEquals("4", result.references.single().sourceLine?.jsonPrimitive?.content)
+        assertEquals("method.test", result.references.single().methodId?.jsonPrimitive?.content)
+        val withoutMetadata = ContractJson.result("""{"contract":"1.0","method_id":"test","profile":"neutral","seed":0,"engine_version":"test","options_effective":{},"warnings":[{"code":"W","message_id":"Pesan","message_en":"Message"}],"blocks":[],"references":[]}""")
+        assertNull(withoutMetadata.warnings.single().commandIndex)
+    }
+
 }

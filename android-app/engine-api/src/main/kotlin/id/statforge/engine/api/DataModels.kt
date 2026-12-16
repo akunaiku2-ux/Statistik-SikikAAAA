@@ -75,6 +75,9 @@ data class ResultWarning(
     val code: String,
     @SerialName("message_id") val messageId: String,
     @SerialName("message_en") val messageEn: String,
+    @SerialName("command_index") val commandIndex: JsonElement? = null,
+    @SerialName("source_line") val sourceLine: JsonElement? = null,
+    @SerialName("method_id") val methodId: JsonElement? = null,
 )
 
 @Serializable
@@ -85,4 +88,7 @@ data class JournalReference(
     @SerialName("why_id") val whyId: String,
     @SerialName("why_en") val whyEn: String,
     val verified: Boolean,
+    @SerialName("command_index") val commandIndex: JsonElement? = null,
+    @SerialName("source_line") val sourceLine: JsonElement? = null,
+    @SerialName("method_id") val methodId: JsonElement? = null,
 )

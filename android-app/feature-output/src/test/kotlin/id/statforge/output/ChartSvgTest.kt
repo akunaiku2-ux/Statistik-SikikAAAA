@@ -45,6 +45,9 @@ class ChartSvgTest {
         assertNull(svg("""{"series":[{"x":[1,2],"y":[1,2]}]}"""))
         assertNull(svg("""{"series":[{"kind":"line","x":[1,2],"y":[1,2]}],"annotations":[{"label":"event"}]}"""))
         assertNotNull(svg("""{"series":[{"kind":"line","x":[1,2],"y":[1,2]}],"annotations":[]}"""))
+        assertNull(svg("""{"series":[{"kind":"line","x":[1,2,3],"y":[1,1e-9999,3]}]}"""))
+        assertNull(svg("""{"series":[{"kind":"line","x":[1,2],"y":[3,4,5]}]}"""))
+        assertNotNull(svg("""{"series":[{"kind":"line","x":[1,2,3],"y":[1,null,3]}]}"""))
     }
 
 }
