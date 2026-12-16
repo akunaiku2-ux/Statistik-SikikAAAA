@@ -137,7 +137,7 @@ private fun Workspace.label(): Int = when (this) {
     Workspace.Output -> R.string.output
 }
 
-private data class DataCellDetail(val column: String, val row: Long, val value: String, val missing: CellMissing)
+private data class DataCellDetail(val column: String, val row: Long, val value: String, val missing: CellMissing, val unsupported: Boolean)
 
 @Composable
 private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
@@ -150,7 +150,7 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
             title = { Text(stringResource(R.string.cell_detail_title, detail.column, detail.row)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val status = when (detail.missing) {
+                    val status = if (detail.unsupported) R.string.cell_unsupported else when (detail.missing) {
                         CellMissing.NONE -> R.string.cell_regular
                         CellMissing.SYSTEM -> R.string.cell_system_missing
                         CellMissing.USER -> R.string.cell_user_missing
@@ -266,7 +266,8 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                         rows.columns.forEach { column ->
                             val value = column.values.getOrNull(index)
                             val missing = cellMissing(value, column.userMissingFlags.getOrNull(index) == true)
-                            val raw = cellText(value)
+                            val unsupported = value != null && value !is JsonPrimitive
+                            val raw = if (unsupported) stringResource(R.string.cell_unsupported) else cellText(value)
                             val description = when (missing) {
                                 CellMissing.NONE -> stringResource(R.string.data_cell, column.name, rows.offset + index + 1, raw)
                                 CellMissing.SYSTEM -> stringResource(R.string.system_missing_cell, column.name, rows.offset + index + 1)
@@ -276,7 +277,7 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                             val display = if (missing == CellMissing.USER || missing == CellMissing.SYSTEM_AND_USER) "$raw †" else raw
                             val actionLabel = stringResource(R.string.open_cell_detail)
                             Text(display, Modifier.width(140.dp).heightIn(min = 48.dp)
-                                .clickable(onClickLabel = actionLabel) { cellDetail = DataCellDetail(column.name, rows.offset + index + 1, raw, missing) }
+                                .clickable(onClickLabel = actionLabel) { cellDetail = DataCellDetail(column.name, rows.offset + index + 1, raw, missing, unsupported) }
                                 .semantics { contentDescription = description }.testTag("data_cell_${column.index}_${rows.offset + index}"), maxLines = 1)
                         }
                     }

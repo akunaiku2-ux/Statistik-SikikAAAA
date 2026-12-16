@@ -21,6 +21,8 @@ import id.statforge.engine.api.DatasetColumn
 import id.statforge.engine.api.RowsWindow
 import id.statforge.engine.api.WindowColumn
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Rule
 import org.junit.Test
@@ -115,8 +117,8 @@ class WorkspaceUiTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val controller = WorkspaceController(indonesian = false) { null }
         val column = DatasetColumn(0, "score", null, "f64", "scale", missingCount = 2)
-        val dataset = DatasetInfo("d", "Data", 2, 1, 1, false, false, false, splitColumns = emptyList(), columns = listOf(column))
-        val rows = RowsWindow("d", 1, 0, 2, listOf(WindowColumn(0, "score", listOf(JsonPrimitive(99), JsonNull), listOf(true, false))))
+        val dataset = DatasetInfo("d", "Data", 3, 1, 1, false, false, false, splitColumns = emptyList(), columns = listOf(column))
+        val rows = RowsWindow("d", 1, 0, 3, listOf(WindowColumn(0, "score", listOf(JsonPrimitive(99), JsonNull, buildJsonObject { put("unexpected", 1) }), listOf(true, false, false))))
         try {
             compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset, rows = rows), controller, indonesian = false) } }
             compose.onNodeWithContentDescription(context.getString(R.string.user_missing_cell, "score", 1L, "99")).performScrollTo().assertExists()
@@ -125,6 +127,7 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("cell_detail_value").assertTextContains("99")
             compose.onNodeWithText(context.getString(R.string.cell_user_missing)).assertExists()
             compose.onNodeWithTag("cell_detail_close").performClick()
+            compose.onNodeWithContentDescription(context.getString(R.string.data_cell, "score", 3L, context.getString(R.string.cell_unsupported))).performScrollTo().assertExists()
         } finally { compose.runOnIdle { controller.close() } }
     }
 
