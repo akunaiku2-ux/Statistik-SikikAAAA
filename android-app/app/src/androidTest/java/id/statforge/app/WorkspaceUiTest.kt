@@ -47,6 +47,15 @@ class WorkspaceUiTest {
         compose.onNodeWithContentDescription(context.getString(id.statforge.feature.data.studio.R.string.distribution_description)).assertDoesNotExist()
     }
 
+    @Test fun unknownProfileStatisticsAreNotSilentlyOmitted() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val column = DatasetColumn(0, "score", "Score", "f64", "scale", emptyMap(), emptyList(), 0)
+        val profile = parseColumnProfile("""{"stats":{"mean":2.5,"future":{"value":3}}}""")
+        compose.setContent { StatForgeTheme { ColumnInspector(column, profile, onDismiss = {}) } }
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.statistics_unsupported)).performScrollTo().assertExists()
+        compose.onNodeWithText("mean: 2.5").performScrollTo().assertExists()
+    }
+
     @Test fun denseDistributionExplainsTextAlternative() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val column = DatasetColumn(0, "score", "Score", "f64", "scale", emptyMap(), emptyList(), 0)

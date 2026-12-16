@@ -10,6 +10,7 @@ class ColumnProfileTest {
         assertEquals(4L, value.uniqueCount)
         assertEquals("2.5", value.stats["mean"])
         assertFalse(value.stats.containsKey("ignored"))
+        assertTrue(value.unsupportedStats)
         assertEquals(listOf(0.0, 2.0, 4.0), value.sparkline)
         assertEquals(listOf("0", "2", "4"), value.sparklineValues)
     }
@@ -44,6 +45,14 @@ class ColumnProfileTest {
         assertEquals("501", profile.sparklineValues.last())
         assertTrue(canDrawProfileDistribution(parseColumnProfile("""{"sparkline_bins":[1,2]}""")))
         assertFalse(canDrawProfileDistribution(parseColumnProfile("{}")))
+    }
+
+    @Test fun unknownStatisticsAreNotSilentlyTreatedAsComplete() {
+        assertTrue(parseColumnProfile("""{"stats":{"count":2,"nested":[1,2]}}""").unsupportedStats)
+        assertTrue(parseColumnProfile("""{"stats":{"value":null}}""").unsupportedStats)
+        assertTrue(parseColumnProfile("""{"stats":[]}""").unsupportedStats)
+        assertFalse(parseColumnProfile("""{"stats":{"count":2}}""").unsupportedStats)
+        assertFalse(parseColumnProfile("""{"stats":null}""").unsupportedStats)
     }
 
 }

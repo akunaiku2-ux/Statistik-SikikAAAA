@@ -103,6 +103,7 @@ fun ColumnInspector(column: DatasetColumn, profile: ColumnProfile, onDismiss: ()
                     }
                 }
             }
+            if (profile.unsupportedStats) Text(stringResource(R.string.statistics_unsupported), color = MaterialTheme.colorScheme.error)
             if (profile.stats.isNotEmpty()) {
                 Text(stringResource(R.string.statistics), style = MaterialTheme.typography.titleMedium)
                 profile.stats.forEach { (name, value) -> Text("$name: $value") }
