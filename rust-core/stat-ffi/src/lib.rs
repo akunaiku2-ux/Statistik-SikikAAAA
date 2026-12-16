@@ -2326,16 +2326,15 @@ mod tests {
             session.ffi_dataset_apply("d1".to_owned(), "{}".to_owned()),
             session.ffi_dataset_undo("d1".to_owned()),
             session.ffi_dataset_redo("d1".to_owned()),
-            session.ffi_dataset_save(
-                "d1".to_owned(),
-                "out.csv".to_owned(),
-                "csv".to_owned(),
-            ),
+            session.ffi_dataset_save("d1".to_owned(), "out.csv".to_owned(), "csv".to_owned()),
             session.ffi_model_import("model.wf1".to_owned(), "wf1".to_owned()),
             session.ffi_project_save("project.sforge".to_owned(), "{}".to_owned()),
             session.ffi_project_open("project.sforge".to_owned()),
         ] {
-            assert_eq!(ffi_error_code(&error.unwrap_err()), "E_METHOD_NOT_IMPLEMENTED");
+            assert_eq!(
+                ffi_error_code(&error.unwrap_err()),
+                "E_METHOD_NOT_IMPLEMENTED"
+            );
         }
 
         let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"d1","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
@@ -2379,8 +2378,7 @@ mod tests {
             parse_json(
                 &session
                     .ffi_export_table(
-                        r#"{"columns":[{"key":"x","label":"X"}],"rows":[[1.0]]}"#
-                            .to_owned(),
+                        r#"{"columns":[{"key":"x","label":"X"}],"rows":[[1.0]]}"#.to_owned(),
                         "csv".to_owned(),
                     )
                     .unwrap(),
