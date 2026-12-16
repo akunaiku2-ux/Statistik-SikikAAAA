@@ -2170,7 +2170,10 @@ mod tests {
         );
 
         let result = poll.get("result").unwrap();
-        assert!(result.as_object().is_some(), "Result must be an object, not a batch array");
+        assert!(
+            result.as_object().is_some(),
+            "Result must be an object, not a batch array"
+        );
         for key in [
             "contract",
             "method_id",
@@ -2184,19 +2187,31 @@ mod tests {
         ] {
             assert!(result.get(key).is_some(), "Result is missing {key}");
         }
-        assert_eq!(result.get("contract").and_then(JsonValue::as_str), Some("1.0"));
+        assert_eq!(
+            result.get("contract").and_then(JsonValue::as_str),
+            Some("1.0")
+        );
         assert_eq!(
             result.get("method_id").and_then(JsonValue::as_str),
             Some("script.run.stata")
         );
-        assert_eq!(result.get("profile").and_then(JsonValue::as_str), Some("neutral"));
+        assert_eq!(
+            result.get("profile").and_then(JsonValue::as_str),
+            Some("neutral")
+        );
         assert_eq!(result.get("seed").and_then(JsonValue::as_u64), Some(0));
         assert!(result
             .get("engine_version")
             .and_then(JsonValue::as_str)
             .is_some_and(|version| !version.is_empty()));
-        assert!(result.get("warnings").and_then(JsonValue::as_array).is_some());
-        assert!(result.get("references").and_then(JsonValue::as_array).is_some());
+        assert!(result
+            .get("warnings")
+            .and_then(JsonValue::as_array)
+            .is_some());
+        assert!(result
+            .get("references")
+            .and_then(JsonValue::as_array)
+            .is_some());
 
         let command_metadata = result
             .get("options_effective")
@@ -2205,15 +2220,21 @@ mod tests {
             .unwrap();
         assert_eq!(command_metadata.len(), 2);
         assert_eq!(
-            command_metadata[0].get("method_id").and_then(JsonValue::as_str),
+            command_metadata[0]
+                .get("method_id")
+                .and_then(JsonValue::as_str),
             Some("general.descriptives.summary")
         );
         assert_eq!(
-            command_metadata[0].get("source_line").and_then(JsonValue::as_u64),
+            command_metadata[0]
+                .get("source_line")
+                .and_then(JsonValue::as_u64),
             Some(1)
         );
         assert_eq!(
-            command_metadata[1].get("method_id").and_then(JsonValue::as_str),
+            command_metadata[1]
+                .get("method_id")
+                .and_then(JsonValue::as_str),
             Some("general.reg.ols")
         );
         assert_eq!(
@@ -2294,7 +2315,10 @@ mod tests {
         )
         .unwrap();
 
-        let warnings = result.get("warnings").and_then(JsonValue::as_array).unwrap();
+        let warnings = result
+            .get("warnings")
+            .and_then(JsonValue::as_array)
+            .unwrap();
         assert_eq!(warnings.len(), 2);
         assert_eq!(
             warnings[0].get("code").and_then(JsonValue::as_str),
