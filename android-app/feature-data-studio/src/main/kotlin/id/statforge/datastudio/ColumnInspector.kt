@@ -31,6 +31,9 @@ fun ColumnInspector(column: DatasetColumn, profile: ColumnProfile, onDismiss: ()
             Text("${column.name} · ${column.dtype} · ${column.measure}", style = MaterialTheme.typography.bodyMedium)
             profile.missingCount?.let { Text(stringResource(R.string.missing_count, it)) }
             profile.uniqueCount?.let { Text(stringResource(R.string.unique_count, it)) }
+            if (profile.unsupportedSparkline) {
+                Text(stringResource(R.string.distribution_unsupported), color = MaterialTheme.colorScheme.error)
+            }
             if (profile.sparkline.isNotEmpty()) {
                 Text(stringResource(R.string.distribution), style = MaterialTheme.typography.titleMedium)
                 Canvas(Modifier.fillMaxWidth().height(72.dp).semantics { contentDescription = chartDescription }) {

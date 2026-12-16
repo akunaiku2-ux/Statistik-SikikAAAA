@@ -15,6 +15,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import id.statforge.canvas.ModelSketch
+import id.statforge.datastudio.ColumnInspector
+import id.statforge.engine.api.parseColumnProfile
 import id.statforge.engine.api.ContractJson
 import id.statforge.engine.api.DatasetInfo
 import id.statforge.engine.api.DatasetColumn
@@ -32,6 +34,15 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class WorkspaceUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun invalidDistributionIsExplainedInsteadOfDrawn() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val column = DatasetColumn(0, "score", "Score", "f64", "scale", emptyMap(), emptyList(), 0)
+        val profile = parseColumnProfile("""{"sparkline_bins":[1,null,2]}""")
+        compose.setContent { StatForgeTheme { ColumnInspector(column, profile, onDismiss = {}) } }
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_unsupported)).assertExists()
+        compose.onNodeWithContentDescription(context.getString(id.statforge.feature.data.studio.R.string.distribution_description)).assertDoesNotExist()
+    }
 
     @Test fun sampleToResultAndAllWorkspaces() {
         val gateway = FakeEngineGateway()

@@ -4,4 +4,5 @@
     <string name="distribution">Distribution</string>
     <string name="distribution_description">Distribution of values returned by the statistics engine.</string>
     <string name="statistics">Column statistics</string>
+    <string name="distribution_unsupported">Distribution unavailable: some bins have an unsupported value.</string>
 </resources>

@@ -4,4 +4,5 @@
     <string name="distribution">Distribusi</string>
     <string name="distribution_description">Distribusi nilai yang diberikan mesin statistik.</string>
     <string name="statistics">Statistik kolom</string>
+    <string name="distribution_unsupported">Distribusi tidak tersedia: sebagian bin berisi nilai yang belum didukung.</string>
 </resources>

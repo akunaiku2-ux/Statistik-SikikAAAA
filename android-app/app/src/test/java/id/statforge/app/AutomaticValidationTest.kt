@@ -120,7 +120,9 @@ class AutomaticValidationTest {
         val session = object : EngineSession by fake.session {
             override fun datasetColumnProfile(datasetId: String, col: Int): String = error("read failure")
         }
-        val gateway = object : EngineGateway by fake { override fun newSession() = session }
+        val gateway = object : EngineGateway by fake {
+            override fun newSession() = session
+        }
         val controller = WorkspaceController(false, dispatcher) { gateway }
         try {
             withContext(dispatcher) { controller.start() }

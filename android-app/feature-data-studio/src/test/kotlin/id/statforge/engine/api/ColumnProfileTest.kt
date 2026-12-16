@@ -18,6 +18,16 @@ class ColumnProfileTest {
         assertNull(value.uniqueCount)
         assertTrue(value.stats.isEmpty())
         assertTrue(value.sparkline.isEmpty())
+        assertTrue(value.unsupportedSparkline)
+    }
+    @Test fun mixedInvalidBinsNeverShiftTheDistribution() {
+        for (bins in listOf("[1,null,2]", "[1,1e-400,2]", "[1,-1,2]", "{}")) {
+            val profile = parseColumnProfile("""{"sparkline_bins":$bins}""")
+            assertTrue(profile.unsupportedSparkline)
+            assertTrue(profile.sparkline.isEmpty())
+        }
+        assertFalse(parseColumnProfile("""{"sparkline_bins":null}""").unsupportedSparkline)
+        assertFalse(parseColumnProfile("{}").unsupportedSparkline)
     }
     @Test fun rejectsNonObjects() {
         assertThrows(IllegalArgumentException::class.java) { parseColumnProfile("[]") }
