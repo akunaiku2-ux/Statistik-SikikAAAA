@@ -2,6 +2,7 @@ package id.statforge.engine.api
 
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.Required
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -15,6 +16,10 @@ object ContractJson {
     fun validation(source: String): ValidationResult = json.decodeFromString(source)
     fun error(source: String): EngineError = json.decodeFromString(source)
     fun request(value: MethodRequest): String = json.encodeToString(value)
+    fun dataset(source: String): DatasetInfo = json.decodeFromString(source)
+    fun rows(source: String): RowsWindow = json.decodeFromString(source)
+    fun job(source: String): JobStatus = json.decodeFromString(source)
+    fun result(source: String): AnalysisResult = json.decodeFromString(source)
 }
 
 @Serializable
@@ -69,7 +74,7 @@ data class SampleDataset(
 
 @Serializable
 data class MethodRequest(
-    val contract: String = "1.0",
+    @Required val contract: String = "1.0",
     @SerialName("method_id") val methodId: String,
     @SerialName("dataset_id") val datasetId: String,
     val profile: String,

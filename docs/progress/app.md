@@ -22,3 +22,11 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 - Selanjutnya: verifikasi Gradle/SDK di lingkungan yang sesuai, jalankan unit test/lint/assemble dan perbaiki; selesaikan studi referensi A0, desain, parser dataset/result, empat workspace dan tes tertera di master prompt.
 
 - `python3` memvalidasi sintaks tiga berkas XML resource/manifest. `cd android-app && ./gradlew testDebugUnitTest` gagal sebelum build: `JAVA_HOME is not set and no 'java' command could be found`. Tidak ada tes Kotlin yang dinyatakan lulus.
+
+## 2026-12-16 — parser dataset dan hasil
+
+- `git fetch --all` memperlihatkan `origin/main` maju ke merge `8c693d1`; perubahan main digabungkan ke branch sesi. Request CORE → PLATFORM tentang lisensi dibaca; belum ada `engine-bridge` di main dan issue `for:app` tidak menampilkan hasil.
+- Memperbaiki serialisasi `request.contract` (field wajib sebelumnya bisa hilang karena merupakan nilai default). Menambah model dataset, jendela baris, status job dan hasil; blok jenis baru disimpan tetapi disaring dari daftar jenis yang dikenal. Menambah tes untuk request, null/missing pada baris, blok tidak dikenal, dan error job.
+- Menulis rancangan awal `docs/design/design-language.md`; studi UI referensi dan implementasi visual masih belum lengkap. Perhitungan WCAG untuk empat pasangan warna menggunakan formula luminansi menghasilkan 15,46; 9,42; 17,00; 12,91. Ini bukan audit aksesibilitas UI.
+- `cd android-app && ./gradlew testDebugUnitTest` kembali gagal sebelum build: `JAVA_HOME is not set and no 'java' command could be found`. Seluruh unit test Kotlin masih belum dijalankan. Tidak ada klaim build APK.
+- Berikutnya: validasi build di lingkungan JDK/SDK dan Maven tersedia; lengkapi parser dan UI generik, studi referensi A0, serta tes seluruh persyaratan master prompt.
