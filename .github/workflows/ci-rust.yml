@@ -72,10 +72,22 @@ jobs:
           cargo metadata --all-features --format-version 1 > "$RUNNER_TEMP/cargo-metadata.json"
           python3 ../scripts/check_cargo_licenses.py "$RUNNER_TEMP/cargo-metadata.json"
           echo 'Metadata SPDX check ran; license-text, Gradle and APK audits remain required.' >> "$GITHUB_STEP_SUMMARY"
-      - name: Audit advisories and licenses with cargo-deny
+      - name: Install cargo-deny
         if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.toolchain.outcome == 'success' }}
-        uses: EmbarkStudios/cargo-deny-action@v2
+        id: deny
+        uses: taiki-e/install-action@v2
         with:
-          manifest-path: rust-core/Cargo.toml
-          arguments: --all-features
-          command: check
+          tool: cargo-deny@0.22.3
+          fallback: none
+      - name: Audit advisories and licenses with cargo-deny
+        if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.deny.outcome == 'success' }}
+        run: |
+          set +e
+          cargo deny --manifest-path rust-core/Cargo.toml --all-features check > "$RUNNER_TEMP/cargo-deny-output.txt" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/cargo-deny-output.txt"
+          if [[ "$status" -ne 0 ]]; then
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/cargo-deny-output.txt" cargo-deny
+          fi
+          exit "$status"

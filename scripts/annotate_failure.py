@@ -9,13 +9,14 @@ def escape(text):
 
 
 def main():
+    label = sys.argv[2] if len(sys.argv) > 2 else 'rustfmt'
     lines = Path(sys.argv[1]).read_text(encoding='utf-8', errors='replace').splitlines()
     for line in lines[:30]:
-        print('::error::rustfmt: ' + escape(line[:1000]))
+        print('::error::' + escape(label) + ': ' + escape(line[:1000]))
     if len(lines) > 30:
-        print(f'::error::rustfmt: {len(lines)-30} additional output lines omitted; see job log')
+        print(f'::error::{escape(label)}: {len(lines)-30} additional output lines omitted; see job log')
     if not lines:
-        print('::error::rustfmt failed without output; see job log')
+        print(f'::error::{escape(label)} failed without output; see job log')
 
 
 if __name__ == '__main__':
