@@ -196,6 +196,18 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun staleOutputExportErrorIsVisible() {
+        val controller = WorkspaceController(false) { null }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state.copy(connection = Connection.Ready), controller, false) }
+            }
+            compose.runOnIdle { controller.reportStaleOutputExport() }
+            compose.onNodeWithText("The result changed; start the export again.").assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun resultTableExplainsUnsupportedShapesAndValues() {
         val controller = WorkspaceController(false) { null }
         val context = InstrumentationRegistry.getInstrumentation().targetContext

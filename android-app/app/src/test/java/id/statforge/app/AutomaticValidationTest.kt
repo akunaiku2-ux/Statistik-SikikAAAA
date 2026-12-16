@@ -252,4 +252,18 @@ class AutomaticValidationTest {
         }
     }
 
+    @Test fun staleOutputExportIsReportedAndDismissible() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val controller = WorkspaceController(false, dispatcher) { null }
+        try {
+            withContext(dispatcher) { controller.reportStaleOutputExport() }
+            assertEquals("The result changed; start the export again.", controller.state.value.error)
+            withContext(dispatcher) { controller.dismissError() }
+            assertNull(controller.state.value.error)
+        } finally {
+            withContext(dispatcher) { controller.close() }
+            dispatcher.close()
+        }
+    }
+
 }

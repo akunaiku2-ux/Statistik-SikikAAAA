@@ -605,8 +605,9 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
         tableIndex = null
         tableDigest = null
         val block = index?.let { state.result?.blocks?.getOrNull(it) }
-        if (uri != null && block != null && digest != null && blockDigest(block) == digest) {
-            controller.exportTableDocument(context.contentResolver, uri, block.toString(), format)
+        if (uri != null) {
+            if (block != null && digest != null && blockDigest(block) == digest) controller.exportTableDocument(context.contentResolver, uri, block.toString(), format)
+            else controller.reportStaleOutputExport()
         }
     }
     var chartIndex by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -617,8 +618,9 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
         chartIndex = null
         chartDigest = null
         val block = index?.let { state.result?.blocks?.getOrNull(it) }
-        if (uri != null && block != null && digest != null && blockDigest(block) == digest) {
-            controller.exportChartSvg(context.contentResolver, uri, block.toString())
+        if (uri != null) {
+            if (block != null && digest != null && blockDigest(block) == digest) controller.exportChartSvg(context.contentResolver, uri, block.toString())
+            else controller.reportStaleOutputExport()
         }
     }
     val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
