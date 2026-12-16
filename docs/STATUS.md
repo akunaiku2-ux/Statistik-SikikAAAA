@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- Memperbaiki PR cross-agent yang masih menguji SHA lama `c4740f4` sehingga melaporkan fmt lama meski CORE baru telah memperbaikinya: PR kini memakai SHA base dari event, dispatch tetap wajib SHA eksplisit. Menghapus job penerbit check yang tidak lagi diperlukan agar tidak menulis check ke base. Tes regresi lokal dan actionlint fork lulus; CI GitHub untuk perubahan ini belum dijalankan.
-- Pada tree `f8515c0`, run performa `49817301330` lulus perbandingan median dan guard `49817301776` lulus YAML serta actionlint upstream. Job kontrak skrip `49817301482` tetap gagal sah (`result` array vs object, issue #16). Audit POM pada run yang sama masih berjalan saat dicatat.
 - Run exact main `142b273` (`49816496496`) lulus integrasi CORE (fmt/Clippy/tests), katalog/kontrak dan OLS oracle; issue #9 ditutup. Bug skrip #16 tetap ada pada main. Run guard `49817726028` lulus actionlint upstream setelah perbaikan SHA base.
 - Audit POM nyata: `49817301359` gagal karena artifact variant Android ambigu; disesuaikan ke view `android-classes-jar`. Run `49817725941` menyelesaikan resolusi dan menolak hanya `com.google.guava:listenablefuture:1.0` karena lisensi diwariskan. Menambahkan resolusi parent eksplisit berkoordinat tepat, batas kedalaman dan penolakan parent hilang/tidak cocok/siklus, dengan delapan tes lokal lulus. Hasil CI parent belum ada; audit ini masih bukan audit teks/isi APK.
+- Audit deklarasi lisensi POM Gradle nyata dengan parent eksplisit lulus `49818331148` pada tree `b290481`; ini meliputi graf release runtime yang diresolusi, bukan audit isi APK, teks lisensi, native Rust, atau persetujuan distribusi.
+- Menyiapkan tes instrumentasi independen `qa/e2e/NativeEngineSmokeTest.kt` dan workflow push main/jadwal/dispatch: mewajibkan bridge asli dan KVM, memuat sample, memvalidasi dan menjalankan satu metode melalui gateway nyata. Saat ini bridge dan KVM belum tersedia; Kotlin/tes emulator belum dijalankan. Tidak ada klaim E2E atau ANR lulus. YAML, actionlint fork dan lima tes workflow lokal lulus.
 
 ## Katalog
 

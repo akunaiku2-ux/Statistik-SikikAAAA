@@ -56,6 +56,19 @@ class GradleLicenseTest(unittest.TestCase):
         data['components'][0]['pom'] = child.replace('<version>2</version>', '<version>${revision}</version>')
         self.assertTrue(audit.audit(data)[1])
 
+    def test_parent_chain_and_empty_direct_license(self):
+        def link(group, name, version):
+            return f'<project><parent><groupId>{group}</groupId><artifactId>{name}</artifactId><version>{version}</version></parent></project>'
+        data = metadata(link('g', 'p1', '1'))
+        data['components'][0]['parents'] = [
+            {'group': 'g', 'name': 'p1', 'version': '1', 'pom': link('g', 'p2', '2')},
+            {'group': 'g', 'name': 'p2', 'version': '2', 'pom': pom('MIT')}]
+        report, findings = audit.audit(data)
+        self.assertFalse(findings)
+        self.assertEqual(report[0]['parent_depth'], 2)
+        data['components'][0]['pom'] = link('g', 'p1', '1').replace('</project>', '<licenses/></project>')
+        self.assertTrue(audit.audit(data)[1])
+
     def test_direct_license_never_overridden_by_parent(self):
         data = metadata(pom('GPL-3.0-only'))
         data['components'][0]['parents'] = [{'group': 'example', 'name': 'parent', 'version': '2', 'pom': pom('MIT')}]

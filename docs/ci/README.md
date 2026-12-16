@@ -28,6 +28,9 @@ dan `docs/blockers/platform.md` untuk bukti dan keterbatasan terkini.
 - **NIST** (`ci-nist.yml`): memeriksa observasi, koefisien dan standard error
   Longley terhadap sumber primer; koneksi ke situs NIST adalah ketergantungan
   eksternal. Dataset Norris/NoInt1 juga digunakan oleh tes Rust terpisah.
+- **Native E2E** (`ci-e2e.yml`): push main relevan, jadwal mingguan atau dispatch;
+  gagal jelas bila bridge atau KVM belum tersedia. Tes menggunakan gateway nyata,
+  bukan fake, dan belum pernah dijalankan pada emulator. Lihat `qa/e2e/README.md`.
 - **Rilis** (`release.yml`): tes alur release pada PR menggunakan tool uji;
   kandidat arm64 hanya pada push dan tetap harus melewati gerbang ABI, ELF,
   ZIP alignment, signature, kualitas dan lisensi. Lihat `docs/release/README.md`.

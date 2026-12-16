@@ -44,3 +44,17 @@ class WorkflowValidationTest(unittest.TestCase):
             self.assertIn('inputs.commit_sha', target)
         for job in data['jobs'].values():
             self.assertNotEqual(job.get('permissions', {}).get('checks'), 'write')
+
+    def test_native_e2e_is_not_a_fake_or_a_pr_emulator(self):
+        root = Path(__file__).resolve().parents[2]
+        data = module.yaml.load((root / '.github/workflows/ci-e2e.yml').read_text(), Loader=module.yaml.BaseLoader)
+        self.assertIn('schedule', data['on'])
+        self.assertNotIn('pull_request', data['on'])
+        steps = data['jobs']['native-engine']['steps']
+        self.assertTrue(any('engine-bridge' in step.get('run', '') for step in steps))
+        self.assertTrue(any('KVM' in step.get('name', '') for step in steps))
+        self.assertTrue(any('android-emulator-runner@v2' in step.get('uses', '') for step in steps))
+        source = (root / 'qa/e2e/NativeEngineSmokeTest.kt').read_text()
+        for required in ('EngineGatewayLoader.load()', 'loadSampleDataset(', 'runMethod(', 'job.poll()'):
+            self.assertIn(required, source)
+        self.assertNotIn('FakeEngineGateway', source)
