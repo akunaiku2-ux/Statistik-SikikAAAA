@@ -92,8 +92,8 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                         if (state.progress == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                         else {
                             LinearProgressIndicator(progress = { state.progress / 100f }, modifier = Modifier.fillMaxWidth())
-                            TextButton(onClick = controller::cancelRun) { Text(stringResource(R.string.cancel)) }
                         }
+                        if (state.jobActive) TextButton(onClick = controller::cancelRun, modifier = Modifier.testTag("cancel_run")) { Text(stringResource(R.string.cancel)) }
                     }
                     state.notice?.let { message ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

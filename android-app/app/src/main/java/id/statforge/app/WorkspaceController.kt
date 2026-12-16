@@ -9,6 +9,7 @@ import java.io.File
 import java.util.Locale
 import kotlinx.serialization.json.JsonElement
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -39,6 +40,7 @@ class WorkspaceController(
     private val paging = WindowPaging(pageSize = 50, maxPages = 4)
     private val temporaryFiles = mutableListOf<File>()
     private val active = AtomicReference<RunningAnalysis?>(null)
+    private val pendingCancellation = AtomicReference<AtomicBoolean?>(null)
     private val validationVersion = AtomicLong(0)
     @Volatile private var validationJob: Job? = null
     @Volatile private var closing = false
@@ -322,11 +324,12 @@ class WorkspaceController(
         val form = current.form ?: return
         if (current.busy || current.validating || form.problems().isNotEmpty() || current.invalidOptions.isNotEmpty() || current.seedInvalid || current.validation?.ok != true ||
             current.validation.issues.any { it.severity == "error" }) return
-        perform {
+        val cancelRequested = AtomicBoolean(false)
+        perform(cancelRequested) {
             val runner = RunningAnalysis(requireNotNull(session), form.request())
             active.set(runner)
             try {
-                if (closing) runner.cancel()
+                if (closing || cancelRequested.get()) runner.cancel()
                 val outcome = runner.run { progress -> mutable.update { it.copy(progress = progress.progress.coerceIn(0, 100)) } }
                 when (outcome) {
                     is AnalysisOutcome.Success -> mutable.update { it.copy(result = outcome.result, workspace = Workspace.Output) }
@@ -345,12 +348,13 @@ class WorkspaceController(
         if (current.busy || language !in setOf("stata", "spss", "eviews") || source.isBlank() || source.length > MAX_SCRIPT_CHARS ||
             current.methods.none { it.id == "script.run.$language" && it.status == "implemented" }) return
         val datasetId = current.dataset?.datasetId
-        perform {
+        val cancelRequested = AtomicBoolean(false)
+        perform(cancelRequested) {
             mutable.update { it.copy(result = null) }
             val runner = RunningAnalysis.script(requireNotNull(session), language, source, datasetId)
             active.set(runner)
             try {
-                if (closing) runner.cancel()
+                if (closing || cancelRequested.get()) runner.cancel()
                 when (val outcome = runner.run { progress -> mutable.update { it.copy(progress = progress.progress.coerceIn(0, 100)) } }) {
                     is AnalysisOutcome.Success -> mutable.update { it.copy(result = outcome.result, workspace = Workspace.Output) }
                     is AnalysisOutcome.Failed -> reportJobError(outcome.error)
@@ -373,7 +377,10 @@ class WorkspaceController(
 
     fun cancelRun() {
         if (closing) return
-        scope.launch { try { active.get()?.cancel() } catch (e: Exception) { reportException(e) } }
+        val cancellation = pendingCancellation.get() ?: return
+        cancellation.set(true)
+        val runner = active.get()
+        scope.launch { try { runner?.cancel() } catch (e: Exception) { reportException(e) } }
     }
 
     fun dismissError() { mutable.update { it.copy(error = null, errorActions = emptyList(), notice = null) } }
@@ -404,11 +411,12 @@ class WorkspaceController(
         }
     }
 
-    private fun perform(block: suspend () -> Unit) {
+    private fun perform(jobCancellation: AtomicBoolean? = null, block: suspend () -> Unit) {
         if (closing || mutable.value.busy) return
+        if (jobCancellation != null) pendingCancellation.set(jobCancellation)
         val interruptedForm = mutable.value.form.takeIf { mutable.value.validating }
         cancelValidation()
-        mutable.update { it.copy(busy = true, validating = false, error = null, errorActions = emptyList(), notice = null, progress = null) }
+        mutable.update { it.copy(busy = true, jobActive = jobCancellation != null, validating = false, error = null, errorActions = emptyList(), notice = null, progress = null) }
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { lock.withLock { block() } }
@@ -420,7 +428,8 @@ class WorkspaceController(
             } catch (e: LinkageError) {
                 mutable.update { it.copy(connection = Connection.Failed, error = genericError()) }
             } finally {
-                mutable.update { it.copy(busy = false, progress = null) }
+                if (jobCancellation != null) pendingCancellation.compareAndSet(jobCancellation, null)
+                mutable.update { it.copy(busy = false, jobActive = false, progress = null) }
                 // A read or export can interrupt the debounce while the analysis form remains
                 // unchanged. Resume validation so returning to Analyze does not strand Run.
                 if (!closing && interruptedForm != null && mutable.value.form == interruptedForm && mutable.value.validation == null) {
@@ -456,6 +465,7 @@ data class WorkspaceState(
     val connection: Connection = Connection.Loading,
     val workspace: Workspace = Workspace.Data,
     val busy: Boolean = false,
+    val jobActive: Boolean = false,
     val progress: Int? = null,
     val error: String? = null,
     val errorActions: List<String> = emptyList(),

@@ -143,4 +143,30 @@ class AutomaticValidationTest {
         }
     }
 
+    @Test fun immediateCancelPreventsJobFromStarting() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        val controller = WorkspaceController(false, dispatcher) { fake }
+        try {
+            withContext(dispatcher) { controller.start() }
+            withTimeout(5000) { controller.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { controller.loadSample("sample.test") }
+            val ready = withTimeout(5000) { controller.state.first { it.dataset != null && !it.busy } }
+            withContext(dispatcher) { controller.chooseMethod(ready.methods.single()); controller.toggleColumn("variables", "score") }
+            withTimeout(5000) { controller.state.first { it.validation?.ok == true && !it.validating } }
+            withContext(dispatcher) {
+                controller.run()
+                assertTrue(controller.state.value.jobActive)
+                controller.cancelRun()
+            }
+            withTimeout(5000) { controller.state.first { !it.busy && !it.jobActive } }
+            assertEquals(0, fake.session.runCount)
+            assertNull(controller.state.value.result)
+        } finally {
+            withContext(dispatcher) { controller.close() }
+            withTimeout(5000) { while (!fake.session.closed) delay(10) }
+            dispatcher.close()
+        }
+    }
+
 }
