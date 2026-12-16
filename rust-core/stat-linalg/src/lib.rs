@@ -520,11 +520,7 @@ impl Matrix {
         Ok((coefficients, standard_error_factors))
     }
 
-    fn validate_rhs(
-        &self,
-        rhs: &[f64],
-        cancelled: Option<&AtomicBool>,
-    ) -> Result<(), LinalgError> {
+    fn validate_rhs(&self, rhs: &[f64], cancelled: Option<&AtomicBool>) -> Result<(), LinalgError> {
         check_cancellation(cancelled)?;
         if rhs.len() != self.rows {
             return Err(LinalgError::VectorLengthMismatch {
