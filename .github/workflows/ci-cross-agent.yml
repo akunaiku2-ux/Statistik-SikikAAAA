@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      TARGET_SHA: ${{ github.event_name == 'pull_request' && '78799d6eb2a608155477e4e464b52e73f04db106' || inputs.commit_sha }}
+      TARGET_SHA: ${{ github.event_name == 'pull_request' && '4433107dd21ba0a5776f1151e7e904f429dcc5a8' || inputs.commit_sha }}
     steps:
       - name: Validate immutable target
         run: |
@@ -87,7 +87,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      TARGET_SHA: ${{ github.event_name == 'pull_request' && '8c12cfe598265cbe55037fe81a76631295696006' || inputs.commit_sha }}
+      TARGET_SHA: ${{ github.event_name == 'pull_request' && '10012ab985fb3f63c9b1f379afada422259c8815' || inputs.commit_sha }}
     steps:
       - name: Validate immutable target
         run: |
@@ -135,7 +135,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      TARGET_SHA: ${{ github.event_name == 'pull_request' && '8c12cfe598265cbe55037fe81a76631295696006' || inputs.commit_sha }}
+      TARGET_SHA: ${{ github.event_name == 'pull_request' && '10012ab985fb3f63c9b1f379afada422259c8815' || inputs.commit_sha }}
     steps:
       - name: Validate immutable target
         run: |
@@ -233,7 +233,7 @@ jobs:
       checks: write
     env:
       GH_TOKEN: ${{ github.token }}
-      TARGET_SHA: '78799d6eb2a608155477e4e464b52e73f04db106'
+      TARGET_SHA: '4433107dd21ba0a5776f1151e7e904f429dcc5a8'
       RESULT: ${{ needs.app-integration.result }}
     steps:
       - name: Publish APP result for the tested SHA
@@ -254,7 +254,7 @@ jobs:
       checks: write
     env:
       GH_TOKEN: ${{ github.token }}
-      TARGET_SHA: '8c12cfe598265cbe55037fe81a76631295696006'
+      TARGET_SHA: '10012ab985fb3f63c9b1f379afada422259c8815'
       RESULT: ${{ needs.core-integration.result }}
     steps:
       - name: Publish CORE result for the tested SHA

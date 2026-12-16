@@ -11,12 +11,36 @@ KEYS = ('intercept', 'slope', 'residual_df', 'r_squared', 'intercept_se', 'slope
 
 
 def extract(result):
-    blocks = {b['id']: b for b in result['blocks'] if b.get('type') == 'table'}
-    coefficients = {row[0]: row[1] for row in blocks['ols.coefficients']['rows']}
-    fit = {row[0]: row[1] for row in blocks['ols.fit']['rows']}
-    # Only map values explicitly supplied by the engine, not derived from the oracle.
-    return {'intercept': coefficients['(Intercept)'], 'slope': coefficients['x'],
-            'residual_df': fit['Residual degrees of freedom'], 'r_squared': fit['R squared']}
+    if result.get('method_id') != 'general.reg.ols':
+        raise ValueError('result method_id does not match OLS request')
+    tables = [b for b in result['blocks'] if b.get('type') == 'table']
+    blocks = {b['id']: b for b in tables}
+    if len(blocks) != len(tables):
+        raise ValueError('duplicate table IDs')
+
+    def rows_by_name(table, name_key):
+        keys = [column['key'] for column in table['columns']]
+        if len(keys) != len(set(keys)):
+            raise ValueError('duplicate column keys')
+        index = keys.index(name_key)
+        rows = {}
+        for row in table['rows']:
+            if len(row) != len(keys) or row[index] in rows:
+                raise ValueError('invalid or duplicate table row')
+            rows[row[index]] = dict(zip(keys, row))
+        return rows
+
+    coefficients = rows_by_name(blocks['ols.coefficients'], 'term')
+    fit = rows_by_name(blocks['ols.fit'], 'statistic')
+    result_values = {'intercept': coefficients['(Intercept)']['estimate'],
+                     'slope': coefficients['x']['estimate'],
+                     'residual_df': fit['Residual degrees of freedom']['value'],
+                     'r_squared': fit['R squared']['value']}
+    # Only accept a named column supplied by the engine, not derived from R.
+    for name, key in [('intercept_se', '(Intercept)'), ('slope_se', 'x')]:
+        if 'standard_error' in coefficients[key]:
+            result_values[name] = coefficients[key]['standard_error']
+    return result_values
 
 
 def compare(fixture, poll):
