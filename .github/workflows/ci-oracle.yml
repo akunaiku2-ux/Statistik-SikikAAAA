@@ -62,6 +62,7 @@ jobs:
             exit 1
           fi
       - name: Compare real summary jobs to R references
+        if: ${{ !cancelled() }}
         run: |
           if python3 qa/engine-probe/check_summary.py qa/engine-probe/target/debug/statforge-catalog-probe tools/oracle_r/fixtures/general.descriptives.summary --output "$RUNNER_TEMP/summary-report.json" > "$RUNNER_TEMP/summary-log.txt" 2>&1; then
             cat "$RUNNER_TEMP/summary-log.txt"
@@ -72,6 +73,7 @@ jobs:
             exit 1
           fi
       - name: Require coverage for every implemented method
+        if: ${{ !cancelled() }}
         run: |
           qa/engine-probe/target/debug/statforge-catalog-probe > "$RUNNER_TEMP/oracle-catalog.json"
           python3 qa/engine-probe/check_coverage.py "$RUNNER_TEMP/oracle-catalog.json" tools/oracle_r/fixtures "$RUNNER_TEMP" --output "$RUNNER_TEMP/coverage-report.json" --markdown "$RUNNER_TEMP/coverage-report.md"

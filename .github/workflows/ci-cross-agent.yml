@@ -419,6 +419,7 @@ jobs:
           fi
           exit "$status"
       - name: Compare summary job against R fixtures
+        if: ${{ !cancelled() }}
         run: |
           set +e
           python3 control/qa/engine-probe/check_summary.py "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" control/tools/oracle_r/fixtures/general.descriptives.summary --output "$RUNNER_TEMP/summary-report.json" > "$RUNNER_TEMP/summary-log.txt" 2>&1
@@ -431,6 +432,7 @@ jobs:
           fi
           exit "$status"
       - name: Require coverage for every implemented CORE method
+        if: ${{ !cancelled() }}
         run: |
           "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" > "$RUNNER_TEMP/oracle-catalog.json"
           python3 control/qa/engine-probe/check_coverage.py "$RUNNER_TEMP/oracle-catalog.json" control/tools/oracle_r/fixtures "$RUNNER_TEMP" --output "$RUNNER_TEMP/coverage-report.json" --markdown "$RUNNER_TEMP/coverage-report.md"

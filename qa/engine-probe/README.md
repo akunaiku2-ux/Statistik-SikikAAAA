@@ -56,5 +56,6 @@ adaptor, fixture, atau laporan kasus lulus menggagalkan CI. Ini hanya guard
 cakupan untuk kasus yang ada, bukan bukti bahwa semua profil, tepi numerik,
 atau JNI telah teruji. Laporan JSON/Markdown merangkum status per ID saat
 langkah coverage tercapai; status planned hanya mencerminkan katalog, bukan
-kelulusan numerik. Jika langkah pembanding gagal lebih awal, laporannya dapat
-tidak tersedia dan kegagalan job tetap terlihat.
+kelulusan numerik. Langkah coverage tetap mencoba menghasilkan laporan bila pembanding gagal;
+namun jika probe/katalog tidak dapat dibuat, laporan bisa tidak tersedia dan
+kegagalan job tetap terlihat.
