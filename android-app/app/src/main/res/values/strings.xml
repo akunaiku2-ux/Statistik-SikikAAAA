@@ -104,6 +104,6 @@
     <string name="cell_system_missing">System missing</string>
     <string name="cell_user_missing">User-defined missing value; stored value shown</string>
     <string name="cell_both_missing">System missing; also marked user-defined missing</string>
-    <string name="cell_value_truncated">Only the first 4,096 characters are shown.</string>
+    <string name="cell_value_truncated">Up to the first 4,096 characters are shown.</string>
     <string name="open_cell_detail">Inspect cell</string>
 </resources>

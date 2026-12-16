@@ -157,8 +157,9 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                         CellMissing.SYSTEM_AND_USER -> R.string.cell_both_missing
                     }
                     Text(stringResource(status), style = MaterialTheme.typography.labelMedium)
-                    SelectionContainer { Text(detail.value.take(4096), Modifier.testTag("cell_detail_value")) }
-                    if (detail.value.length > 4096) Text(stringResource(R.string.cell_value_truncated), color = MaterialTheme.colorScheme.error)
+                    val preview = remember(detail.value) { cellPreview(detail.value) }
+                    SelectionContainer { Text(preview.text, Modifier.testTag("cell_detail_value")) }
+                    if (preview.truncated) Text(stringResource(R.string.cell_value_truncated), color = MaterialTheme.colorScheme.error)
                 }
             },
             confirmButton = { TextButton(onClick = { cellDetail = null }, modifier = Modifier.testTag("cell_detail_close")) { Text(stringResource(R.string.dismiss)) } },

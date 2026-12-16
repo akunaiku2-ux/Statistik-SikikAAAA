@@ -104,6 +104,6 @@
     <string name="cell_system_missing">Hilang sistem</string>
     <string name="cell_user_missing">Hilang yang ditentukan pengguna; nilai tersimpan ditampilkan</string>
     <string name="cell_both_missing">Hilang sistem; juga ditandai hilang oleh pengguna</string>
-    <string name="cell_value_truncated">Hanya 4.096 karakter pertama yang ditampilkan.</string>
+    <string name="cell_value_truncated">Maksimal 4.096 karakter pertama ditampilkan.</string>
     <string name="open_cell_detail">Tampilkan rincian sel</string>
 </resources>
