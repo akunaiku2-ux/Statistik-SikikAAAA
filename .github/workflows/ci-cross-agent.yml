@@ -133,18 +133,28 @@ jobs:
             python3 "$GITHUB_WORKSPACE/control/scripts/summarize_build_error.py" "$RUNNER_TEMP/android-test-build.log"
           fi
           exit "$status"
-      - name: Enable KVM access
+      - name: Configure emulator acceleration
+        id: acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          test -r /dev/kvm && test -w /dev/kvm || { echo '::error::KVM unavailable on runner'; exit 1; }
+          if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+            echo 'options=-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none' >> "$GITHUB_OUTPUT"
+            echo 'Hardware KVM acceleration available.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'options=-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -accel off' >> "$GITHUB_OUTPUT"
+            echo '::warning::KVM unavailable; attempting slow software emulation, which may time out.'
+            echo 'KVM unavailable; attempting software emulation.' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Run instrumentation on x86_64 emulator
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
           target: google_apis
+          emulator-options: ${{ steps.acceleration.outputs.options }}
+          emulator-boot-timeout: 1200
           working-directory: candidate/android-app
           script: bash ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
       - name: Upload instrumentation results
