@@ -24,17 +24,21 @@ fun effectiveOptions(root: JsonObject, limit: Int = 1_000, maxDepth: Int = 12): 
             is JsonPrimitive -> if (value.content.length > 4096) output.add(EffectiveOption(path, EffectiveValueKind.TOO_LONG))
                 else output.add(EffectiveOption(path, EffectiveValueKind.SCALAR, value.toString()))
             is JsonObject -> if (value.isEmpty()) output.add(EffectiveOption(path, EffectiveValueKind.EMPTY_OBJECT))
-                else for ((key, item) in value) {
-                    if (truncated) break
-                    if (key.length > 512) {
-                        if (output.size >= limit) { truncated = true; break }
-                        output.add(EffectiveOption("$path/…", EffectiveValueKind.PATH_TOO_LONG))
-                    } else visit(item, "$path/${key.replace("~", "~0").replace("/", "~1")}", depth + 1)
+                else {
+                    for ((key, item) in value) {
+                        if (truncated) break
+                        if (key.length > 512) {
+                            if (output.size >= limit) { truncated = true; break }
+                            output.add(EffectiveOption("$path/…", EffectiveValueKind.PATH_TOO_LONG))
+                        } else visit(item, "$path/${key.replace("~", "~0").replace("/", "~1")}", depth + 1)
+                    }
                 }
             is JsonArray -> if (value.isEmpty()) output.add(EffectiveOption(path, EffectiveValueKind.EMPTY_ARRAY))
-                else for ((index, item) in value.withIndex()) {
-                    if (truncated) break
-                    visit(item, "$path/$index", depth + 1)
+                else {
+                    for ((index, item) in value.withIndex()) {
+                        if (truncated) break
+                        visit(item, "$path/$index", depth + 1)
+                    }
                 }
         }
     }
