@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://statforge.invalid/contracts/v1/dataset-info.schema.json",
+  "type": "object",
+  "properties": {
+    "dataset_id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "n_rows": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "n_cols": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "can_undo": {
+      "type": "boolean"
+    },
+    "can_redo": {
+      "type": "boolean"
+    },
+    "filter_active": {
+      "type": "boolean"
+    },
+    "weight_col": {},
+    "split_cols": {
+      "type": "array",
+      "items": {}
+    },
+    "columns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "dtype": {
+            "enum": [
+              "f64",
+              "i64",
+              "str",
+              "bool",
+              "date",
+              "datetime"
+            ]
+          },
+          "measure": {
+            "enum": [
+              "nominal",
+              "ordinal",
+              "scale"
+            ]
+          },
+          "value_labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "user_missing": {
+            "type": "array",
+            "items": {}
+          },
+          "n_missing": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "index",
+          "name",
+          "label",
+          "dtype",
+          "measure",
+          "value_labels",
+          "user_missing",
+          "n_missing"
+        ]
+      }
+    }
+  },
+  "required": [
+    "dataset_id",
+    "name",
+    "n_rows",
+    "n_cols",
+    "revision",
+    "can_undo",
+    "can_redo",
+    "filter_active",
+    "weight_col",
+    "split_cols",
+    "columns"
+  ]
+}

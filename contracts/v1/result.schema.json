@@ -1,0 +1,337 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://statforge.invalid/contracts/v1/result.schema.json",
+  "type": "object",
+  "properties": {
+    "contract": {
+      "const": "1.0"
+    },
+    "method_id": {
+      "type": "string"
+    },
+    "profile": {
+      "enum": [
+        "neutral",
+        "spss",
+        "stata",
+        "eviews",
+        "smartpls"
+      ]
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615
+    },
+    "engine_version": {
+      "type": "string"
+    },
+    "options_effective": {
+      "type": "object"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message_id": {
+            "type": "string"
+          },
+          "message_en": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message_id",
+          "message_en"
+        ]
+      }
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "table"
+              },
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "align": {
+                      "type": "string"
+                    },
+                    "format": {
+                      "enum": [
+                        "num",
+                        "int",
+                        "p",
+                        "text"
+                      ]
+                    },
+                    "decimals": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "label",
+                    "align",
+                    "format",
+                    "decimals"
+                  ]
+                }
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {}
+                }
+              },
+              "notes": {
+                "type": "array",
+                "items": {}
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "title",
+              "columns",
+              "rows",
+              "notes"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "chart"
+              },
+              "id": {
+                "type": "string"
+              },
+              "chart_kind": {
+                "enum": [
+                  "event_study",
+                  "qq",
+                  "scree",
+                  "roc",
+                  "km",
+                  "irf",
+                  "fevd",
+                  "volatility",
+                  "cusum",
+                  "cusumsq",
+                  "ipma",
+                  "residuals",
+                  "margins",
+                  "rdd",
+                  "forecast",
+                  "dendrogram",
+                  "generic"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "x_axis": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "label"
+                ]
+              },
+              "y_axis": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "label"
+                ]
+              },
+              "series": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "line",
+                        "points",
+                        "band",
+                        "bars",
+                        "step"
+                      ]
+                    },
+                    "x": {
+                      "type": "array",
+                      "items": {}
+                    },
+                    "y": {
+                      "type": "array",
+                      "items": {}
+                    },
+                    "lo": {
+                      "type": "array",
+                      "items": {}
+                    },
+                    "hi": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "kind",
+                    "x",
+                    "y",
+                    "lo",
+                    "hi"
+                  ]
+                }
+              },
+              "annotations": {
+                "type": "array",
+                "items": {}
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "chart_kind",
+              "title",
+              "x_axis",
+              "y_axis",
+              "series",
+              "annotations"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "text"
+              },
+              "id": {
+                "type": "string"
+              },
+              "markdown": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "markdown"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "model_result"
+              },
+              "id": {
+                "type": "string"
+              },
+              "node_stats": {
+                "type": "object"
+              },
+              "edge_stats": {
+                "type": "object"
+              },
+              "flags": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "node_stats",
+              "edge_stats",
+              "flags"
+            ]
+          }
+        ]
+      }
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "citation_text": {
+            "type": "string"
+          },
+          "doi": {},
+          "url": {},
+          "why_id": {
+            "type": "string"
+          },
+          "why_en": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "citation_text",
+          "doi",
+          "url",
+          "why_id",
+          "why_en",
+          "verified"
+        ]
+      }
+    }
+  },
+  "required": [
+    "contract",
+    "method_id",
+    "profile",
+    "seed",
+    "engine_version",
+    "options_effective",
+    "warnings",
+    "blocks",
+    "references"
+  ]
+}

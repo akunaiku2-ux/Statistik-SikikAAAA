@@ -1,0 +1,23 @@
+name: Contract schema checks
+on:
+  push:
+    branches: [main]
+    paths: ['contracts/v1/**', 'qa/contract-tests/**', '.github/workflows/ci-contract.yml']
+  pull_request:
+    branches: [main]
+    paths: ['contracts/v1/**', 'qa/contract-tests/**', '.github/workflows/ci-contract.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  schema:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install schema validator
+        run: python3 -m pip install 'jsonschema==4.23.0'
+      - name: Test schema definitions and examples
+        run: python3 -m unittest discover -s qa/contract-tests -v

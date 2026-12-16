@@ -14,3 +14,11 @@ Tanggal audit: 2026-12-16. Fase P0/P1 awal, belum selesai.
 ## Berikutnya
 
 Tambah pengujian guard integrasi dan penegakan dari sumber tepercaya; lengkapi actionlint, pemindai secret dan ukuran; siapkan kontrak, oracle R, harness, bridge dan CI bersyarat; jalankan tes nyata saat CORE/APP tersedia. Buat pipeline rilis dan audit lisensi; jangan mengklaim APK atau hasil oracle sebelum benar-benar diuji. Peta jejak ada di `platform-traceability.md`.
+
+## 2026-12-16 — siklus lanjutan
+
+- `git fetch --all` melihat `origin/main` di `8c693d1`, termasuk PR PLATFORM #2 yang telah di-merge serta pekerjaan awal CORE dan APP; branch sesi dimajukan secara fast-forward. `rust-core/.cargo/config.toml` dan kontrak Kotlin APP sekarang ada, tetapi belum ada Cargo manifest atau proyek Gradle lengkap, sehingga belum ada build yang dapat dijalankan. Check `guard` pada PR #2 berstatus SUCCESS di GitHub Actions.
+- Delapan skema JSON Schema 2020-12 untuk bentuk A.7 ditambahkan di `contracts/v1`; validasi skema serta contoh positif/negatif: `PYTHONPATH=/tmp/statforge-contract-deps python3 -m unittest discover -s qa/contract-tests -v` — 4 tes lulus menggunakan jsonschema 4.23.0. Ini **bukan** validasi keluaran mesin nyata. Workflow `ci-contract.yml` menjalankan tes skema, belum kontrak mesin.
+- `python3 -m unittest discover -s qa/guard -v` — 4 tes lulus, termasuk integrasi git rename dan kebijakan cabang manusia. `yaml.safe_load` membaca kedua workflow tanpa error; actionlint belum tersedia.
+- Permintaan lisensi dari CORE dijawab di `docs/requests/from-platform/20261216-to-core-license-policy.md`; tidak mengasumsikan izin relisensi. GPL root dan lisensi dependensi pihak ketiga harus ditinjau terpisah sebelum distribusi.
+- Berikutnya: validasi skema terhadap implementasi sebenarnya dan konvensi tipe yang masih ambigu, bangun oracle dan harness, toolchain/build, release, tes lisensi dan guard dari sumber tepercaya. Pekerjaan masih jauh dari DoD.
