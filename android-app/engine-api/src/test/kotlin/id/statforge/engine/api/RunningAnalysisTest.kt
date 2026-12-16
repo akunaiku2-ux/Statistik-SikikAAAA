@@ -22,6 +22,7 @@ class RunningAnalysisTest {
 
     private class TestSession(val testJob: TestJob, val validation: String = """{"ok":true,"issues":[]}""") : EngineSession {
         var runs = 0
+        var scriptInput: Triple<String, String, String?>? = null
         override fun validateRequest(requestJson: String) = validation
         override fun runMethod(requestJson: String): EngineJob { runs++; return testJob }
         override fun close() = Unit
@@ -33,7 +34,10 @@ class RunningAnalysisTest {
         override fun datasetUndo(datasetId: String): String = error("not used")
         override fun datasetRedo(datasetId: String): String = error("not used")
         override fun datasetSave(datasetId: String, path: String, format: String): String = error("not used")
-        override fun runScript(language: String, source: String, datasetId: String?): EngineJob = error("not used")
+        override fun runScript(language: String, source: String, datasetId: String?): EngineJob {
+            scriptInput = Triple(language, source, datasetId)
+            return testJob
+        }
         override fun modelImport(path: String, format: String): String = error("not used")
         override fun projectSave(path: String, projectJson: String): String = error("not used")
         override fun projectOpen(path: String): String = error("not used")
@@ -68,4 +72,21 @@ class RunningAnalysisTest {
         assertTrue(job.cancelled.get())
         assertTrue(job.closed.get())
     }
+    @Test fun scriptRunsWithoutMethodValidationAndClosesJob() = runBlocking {
+        val job = TestJob("""{"state":"succeeded","progress":100,"stage":"done","result":$result}""")
+        val session = TestSession(job, """{"ok":false,"issues":[]}""")
+        val outcome = RunningAnalysis.script(session, "stata", "describe", "d1").run()
+        assertTrue(outcome is AnalysisOutcome.Success)
+        assertEquals(Triple("stata", "describe", "d1"), session.scriptInput)
+        assertEquals(0, session.runs)
+        assertTrue(job.closed.get())
+    }
+
+    @Test fun rejectsUnsupportedOrEmptyScript() {
+        val session = TestSession(TestJob("unused"))
+        assertThrows(IllegalArgumentException::class.java) { RunningAnalysis.script(session, "other", "x", null) }
+        assertThrows(IllegalArgumentException::class.java) { RunningAnalysis.script(session, "spss", " ", null) }
+        assertThrows(IllegalArgumentException::class.java) { RunningAnalysis.script(session, "stata", "x".repeat(100_001), null) }
+    }
+
 }

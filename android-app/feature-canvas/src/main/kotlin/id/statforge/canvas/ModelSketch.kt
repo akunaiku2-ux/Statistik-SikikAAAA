@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -36,32 +37,54 @@ private val SketchSaver = listSaver<Sketch, String>(
     },
 )
 
-/** A local, explicitly unsaved sketch; it does not fabricate statistical output. */
+/** A local draft only; it is not an engine project and does not fabricate statistical output. */
 @Composable
 fun ModelSketch() {
-    var model by rememberSaveable(stateSaver = SketchSaver) { mutableStateOf(Sketch()) }
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE) }
+    val stored = remember(preferences) { preferences.getString("draft", null) }
+    val restored = remember(stored) { stored?.let(SketchDraft::decode) }
+    var recoveryNeeded by rememberSaveable { mutableStateOf(stored != null && restored == null) }
+    var model by rememberSaveable(stateSaver = SketchSaver) { mutableStateOf(restored ?: Sketch()) }
     val undo = remember { mutableStateListOf<Sketch>() }
     val redo = remember { mutableStateListOf<Sketch>() }
     var name by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<Int?>(null) }
-    fun apply(next: Sketch) { undo.add(model); model = next; redo.clear(); selected = null }
+    fun save(next: Sketch) {
+        model = next
+        preferences.edit().putString("draft", SketchDraft.encode(next)).apply()
+    }
+    fun apply(next: Sketch) {
+        if (next == model) return
+        undo.add(model)
+        if (undo.size > 50) undo.removeAt(0)
+        save(next)
+        redo.clear()
+        selected = null
+    }
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
     val description = stringResource(R.string.diagram_description)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.canvas_title), style = MaterialTheme.typography.headlineSmall)
         Text(stringResource(R.string.canvas_notice), style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.construct_name)) }, singleLine = true)
-        Button(onClick = { apply(model.addConstruct(name)); name = "" }, enabled = name.isNotBlank() && model.nodes.size < 8) { Text(stringResource(R.string.add_construct)) }
+        if (recoveryNeeded) {
+            Text(stringResource(R.string.draft_unreadable), color = MaterialTheme.colorScheme.error)
+            OutlinedButton(onClick = { save(Sketch()); undo.clear(); redo.clear(); selected = null; recoveryNeeded = false }) {
+                Text(stringResource(R.string.replace_draft))
+            }
+        }
+        OutlinedTextField(value = name, onValueChange = { if (it.length <= 120) name = it }, label = { Text(stringResource(R.string.construct_name)) }, singleLine = true)
+        Button(onClick = { apply(model.addConstruct(name)); name = "" }, enabled = !recoveryNeeded && name.isNotBlank() && model.nodes.size < 8) { Text(stringResource(R.string.add_construct)) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { redo.add(model); model = undo.removeAt(undo.lastIndex); selected = null }, enabled = undo.isNotEmpty()) { Text(stringResource(R.string.undo)) }
-            OutlinedButton(onClick = { undo.add(model); model = redo.removeAt(redo.lastIndex); selected = null }, enabled = redo.isNotEmpty()) { Text(stringResource(R.string.redo)) }
+            OutlinedButton(onClick = { redo.add(model); save(undo.removeAt(undo.lastIndex)); selected = null }, enabled = !recoveryNeeded && undo.isNotEmpty()) { Text(stringResource(R.string.undo)) }
+            OutlinedButton(onClick = { undo.add(model); save(redo.removeAt(redo.lastIndex)); selected = null }, enabled = !recoveryNeeded && redo.isNotEmpty()) { Text(stringResource(R.string.redo)) }
         }
         if (model.nodes.isNotEmpty()) {
             Text(stringResource(R.string.connect_help))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 model.nodes.forEachIndexed { index, label ->
-                    FilterChip(selected = selected == index, onClick = {
+                    FilterChip(selected = selected == index, enabled = !recoveryNeeded, onClick = {
                         val from = selected
                         if (from == null) selected = index
                         else if (from == index) selected = null
@@ -92,7 +115,21 @@ fun ModelSketch() {
                 })
             }
         }
-        model.nodes.forEachIndexed { index, label -> Text("${index + 1}. $label") }
-        model.paths.forEach { (from, to) -> Text("${model.nodes[from]} → ${model.nodes[to]}") }
+        model.nodes.forEachIndexed { index, label ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("${index + 1}. $label", modifier = Modifier.weight(1f))
+                TextButton(onClick = { apply(model.removeConstruct(index)) }, enabled = !recoveryNeeded) {
+                    Text(stringResource(R.string.remove_construct, label))
+                }
+            }
+        }
+        model.paths.forEach { (from, to) ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("${model.nodes[from]} → ${model.nodes[to]}", modifier = Modifier.weight(1f))
+                TextButton(onClick = { apply(model.removePath(from, to)) }, enabled = !recoveryNeeded) {
+                    Text(stringResource(R.string.remove_path, model.nodes[from], model.nodes[to]))
+                }
+            }
+        }
     }
 }

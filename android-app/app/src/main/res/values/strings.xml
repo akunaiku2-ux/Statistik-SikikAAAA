@@ -42,4 +42,10 @@
     <string name="export_table_csv">Table CSV</string>
     <string name="export_table_html">Table HTML</string>
     <string name="export_table_latex">Table LaTeX</string>
+    <string name="procedures">Procedures</string>
+    <string name="script_console">Script console</string>
+    <string name="script_notice">Runs locally through the engine. Scripts may modify data; reopen the dataset after running.</string>
+    <string name="script_unavailable">This script language is not implemented by the current engine.</string>
+    <string name="script_source">Script source</string>
+    <string name="insert_snippet">Insert: %1$s</string>
 </resources>

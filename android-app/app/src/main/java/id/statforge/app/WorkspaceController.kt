@@ -242,6 +242,37 @@ class WorkspaceController(
         }
     }
 
+    fun runScript(language: String, source: String) {
+        val current = mutable.value
+        if (current.busy || language !in setOf("stata", "spss", "eviews") || source.isBlank() || source.length > 100_000 ||
+            current.methods.none { it.id == "script.run.$language" && it.status == "implemented" }) return
+        val datasetId = current.dataset?.datasetId
+        perform {
+            mutable.update { it.copy(result = null) }
+            val runner = RunningAnalysis.script(requireNotNull(session), language, source, datasetId)
+            active.set(runner)
+            try {
+                if (closing) runner.cancel()
+                when (val outcome = runner.run { progress -> mutable.update { it.copy(progress = progress.progress.coerceIn(0, 100)) } }) {
+                    is AnalysisOutcome.Success -> mutable.update { it.copy(result = outcome.result, workspace = Workspace.Output) }
+                    is AnalysisOutcome.Failed -> mutable.update { it.copy(error = outcome.error?.let(::engineMessage) ?: genericError()) }
+                    is AnalysisOutcome.Invalid -> mutable.update { it.copy(validation = outcome.validation) }
+                    AnalysisOutcome.Cancelled -> Unit
+                }
+            } finally {
+                active.compareAndSet(runner, null)
+                // Script side effects and revision reporting are not specified by the bridge.
+                // Do not present stale rows or allow a request against stale dataset metadata.
+                if (datasetId != null) {
+                    paging.clear()
+                    mutable.update { it.copy(dataset = null, rows = null, inspectedColumn = null, form = null, validation = null,
+                        optionDrafts = emptyMap(), invalidOptions = emptySet(), seedDraft = "0", seedInvalid = false,
+                        notice = if (indonesian) "Buka ulang dataset setelah menjalankan skrip." else "Reopen the dataset after running a script.") }
+                }
+            }
+        }
+    }
+
     fun cancelRun() {
         if (closing) return
         scope.launch { try { active.get()?.cancel() } catch (e: Exception) { mutable.update { it.copy(error = humanizeEngineError(e, indonesian).message) } } }

@@ -196,6 +196,21 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
 
 @Composable
 private fun AnalyzeScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
+    var console by rememberSaveable { mutableStateOf(false) }
+    val tabState = rememberSaveableStateHolder()
+    Column(Modifier.fillMaxSize()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !console, onClick = { console = false }, label = { Text(stringResource(R.string.procedures)) })
+            FilterChip(selected = console, onClick = { console = true }, label = { Text(stringResource(R.string.script_console)) })
+        }
+        tabState.SaveableStateProvider(if (console) "console" else "procedures") {
+            if (console) ScriptConsole(state, controller) else ProcedureScreen(state, controller, indonesian)
+        }
+    }
+}
+
+@Composable
+private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
     var query by rememberSaveable { mutableStateOf("") }
     var expert by rememberSaveable { mutableStateOf(false) }
     val dataset = state.dataset
@@ -264,6 +279,41 @@ private fun AnalyzeScreen(state: WorkspaceState, controller: WorkspaceController
                 Button(onClick = controller::run, enabled = !state.busy && state.validation?.ok == true && state.validation.issues.none { it.severity == "error" }) { Text(stringResource(R.string.run)) }
             }
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController) {
+    var language by rememberSaveable { mutableStateOf("stata") }
+    var stataSource by rememberSaveable { mutableStateOf("") }
+    var spssSource by rememberSaveable { mutableStateOf("") }
+    var eviewsSource by rememberSaveable { mutableStateOf("") }
+    val source = when (language) { "stata" -> stataSource; "spss" -> spssSource; else -> eviewsSource }
+    fun updateSource(value: String) {
+        if (value.length <= 100_000) when (language) {
+            "stata" -> stataSource = value
+            "spss" -> spssSource = value
+            else -> eviewsSource = value
+        }
+    }
+    val available = state.methods.any { it.id == "script.run.$language" && it.status == "implemented" }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.script_notice), style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("stata", "spss", "eviews").forEach { choice ->
+                FilterChip(selected = language == choice, onClick = { language = choice }, label = { Text(choice) }, enabled = !state.busy)
+            }
+        }
+        if (!available) Text(stringResource(R.string.script_unavailable))
+        val snippet = when (language) { "stata" -> "describe"; "spss" -> "DISPLAY DICTIONARY."; else -> "' EViews" }
+        OutlinedButton(onClick = { updateSource(source + (if (source.isBlank()) "" else "\n") + snippet) }, enabled = !state.busy) {
+            Text(stringResource(R.string.insert_snippet, snippet))
+        }
+        OutlinedTextField(value = source, onValueChange = ::updateSource,
+            label = { Text(stringResource(R.string.script_source)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp), enabled = !state.busy)
+        Button(onClick = { controller.runScript(language, source) }, enabled = !state.busy && available && source.isNotBlank()) {
+            Text(stringResource(R.string.run))
         }
     }
 }

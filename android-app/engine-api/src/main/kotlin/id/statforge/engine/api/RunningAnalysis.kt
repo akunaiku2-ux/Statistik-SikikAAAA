@@ -15,7 +15,20 @@ sealed interface AnalysisOutcome {
 }
 
 /** One-shot job runner. Callbacks are invoked on IO; UI clients must switch to Main. */
-class RunningAnalysis(private val session: EngineSession, private val request: MethodRequest) {
+class RunningAnalysis private constructor(
+    private val session: EngineSession,
+    private val request: MethodRequest?,
+    private val script: ScriptRequest?,
+) {
+    constructor(session: EngineSession, request: MethodRequest) : this(session, request, null)
+
+    companion object {
+        fun script(session: EngineSession, language: String, source: String, datasetId: String?): RunningAnalysis {
+            require(language in setOf("stata", "spss", "eviews"))
+            require(source.isNotBlank() && source.length <= 100_000)
+            return RunningAnalysis(session, null, ScriptRequest(language, source, datasetId))
+        }
+    }
     private val started = AtomicBoolean(false)
     private val cancelled = AtomicBoolean(false)
     private val jobLock = Any()
@@ -30,13 +43,18 @@ class RunningAnalysis(private val session: EngineSession, private val request: M
     suspend fun run(onProgress: (JobStatus) -> Unit = {}): AnalysisOutcome = withContext(Dispatchers.IO) {
         check(started.compareAndSet(false, true)) { "A RunningAnalysis can only be started once" }
         if (cancelled.get()) return@withContext AnalysisOutcome.Cancelled
-        val json = ContractJson.request(request)
-        val validation = ContractJson.validation(session.validateRequest(json))
-        if (cancelled.get()) return@withContext AnalysisOutcome.Cancelled
-        if (!validation.ok || validation.issues.any { it.severity == "error" }) {
-            return@withContext AnalysisOutcome.Invalid(validation)
+        val job = if (request != null) {
+            val json = ContractJson.request(request)
+            val validation = ContractJson.validation(session.validateRequest(json))
+            if (cancelled.get()) return@withContext AnalysisOutcome.Cancelled
+            if (!validation.ok || validation.issues.any { it.severity == "error" }) {
+                return@withContext AnalysisOutcome.Invalid(validation)
+            }
+            session.runMethod(json)
+        } else {
+            val input = requireNotNull(script)
+            session.runScript(input.language, input.source, input.datasetId)
         }
-        val job = session.runMethod(json)
         try {
             synchronized(jobLock) {
                 activeJob = job
@@ -66,3 +84,5 @@ class RunningAnalysis(private val session: EngineSession, private val request: M
         }
     }
 }
+
+private data class ScriptRequest(val language: String, val source: String, val datasetId: String?)

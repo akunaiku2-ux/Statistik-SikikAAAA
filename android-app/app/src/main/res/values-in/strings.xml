@@ -42,4 +42,10 @@
     <string name="export_table_csv">Tabel CSV</string>
     <string name="export_table_html">Tabel HTML</string>
     <string name="export_table_latex">Tabel LaTeX</string>
+    <string name="procedures">Prosedur</string>
+    <string name="script_console">Konsol skrip</string>
+    <string name="script_notice">Dijalankan secara lokal melalui mesin. Skrip dapat mengubah data; buka ulang dataset setelah menjalankan.</string>
+    <string name="script_unavailable">Bahasa skrip ini belum diimplementasikan oleh mesin saat ini.</string>
+    <string name="script_source">Sumber skrip</string>
+    <string name="insert_snippet">Sisipkan: %1$s</string>
 </resources>
