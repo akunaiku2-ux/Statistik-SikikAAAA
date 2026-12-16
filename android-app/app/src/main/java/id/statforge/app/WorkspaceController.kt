@@ -98,15 +98,26 @@ class WorkspaceController(
     }
 
     /** Engine saves into a private temporary file; bytes are then written to the selected SAF URI. */
-    fun exportCsv(resolver: ContentResolver, uri: Uri, cacheDir: File) = perform {
-        val dataset = requireNotNull(mutable.value.dataset)
-        val file = File.createTempFile("statforge-export-", ".csv", cacheDir)
-        try {
-            requireNotNull(session).datasetSave(dataset.datasetId, file.absolutePath, "csv")
-            val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
-            output.use { target -> file.inputStream().use { it.copyTo(target) } }
-            mutable.update { it.copy(notice = if (indonesian) "Dataset diekspor." else "Dataset exported.") }
-        } finally { file.delete() }
+    fun exportCsv(resolver: ContentResolver, uri: Uri, cacheDir: File, expectedId: String?, expectedRevision: Long?) {
+        if (closing) return
+        if (mutable.value.busy) {
+            mutable.update { it.copy(error = if (indonesian) "Operasi lain sedang berjalan; pilih ulang ekspor." else "Another operation is running; start the export again.") }
+            return
+        }
+        perform {
+            val dataset = mutable.value.dataset
+            if (!datasetSnapshotMatches(dataset, expectedId, expectedRevision)) {
+                throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang ekspor." else "The dataset changed; start the export again.")
+            }
+            val selected = requireNotNull(dataset)
+            val file = File.createTempFile("statforge-export-", ".csv", cacheDir)
+            try {
+                requireNotNull(session).datasetSave(selected.datasetId, file.absolutePath, "csv")
+                val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
+                output.use { target -> file.inputStream().use { it.copyTo(target) } }
+                mutable.update { it.copy(notice = if (indonesian) "Dataset diekspor." else "Dataset exported.") }
+            } finally { file.delete() }
+        }
     }
 
     /** Export the exact selected table through the engine into a user-chosen document. */

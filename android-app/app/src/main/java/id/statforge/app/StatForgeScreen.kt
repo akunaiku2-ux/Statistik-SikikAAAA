@@ -142,8 +142,14 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) controller.openDocument(context.contentResolver, uri, context.cacheDir)
     }
+    var exportDatasetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var exportRevision by rememberSaveable { mutableStateOf<Long?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null) controller.exportCsv(context.contentResolver, uri, context.cacheDir)
+        val id = exportDatasetId
+        val revision = exportRevision
+        exportDatasetId = null
+        exportRevision = null
+        if (uri != null) controller.exportCsv(context.contentResolver, uri, context.cacheDir, id, revision)
     }
     val horizontal = rememberScrollState()
     state.inspectedColumn?.let { inspected ->
@@ -154,7 +160,11 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { openLauncher.launch(arrayOf("*/*")) }, enabled = !state.busy) { Text(stringResource(R.string.import_data)) }
-                if (dataset != null) OutlinedButton(onClick = { exportLauncher.launch("statforge.csv") }, enabled = !state.busy) { Text(stringResource(R.string.export_csv)) }
+                if (dataset != null) OutlinedButton(onClick = {
+                    exportDatasetId = dataset.datasetId
+                    exportRevision = dataset.revision
+                    exportLauncher.launch("statforge.csv")
+                }, enabled = !state.busy) { Text(stringResource(R.string.export_csv)) }
             }
         }
         if (dataset == null) {
