@@ -42,6 +42,24 @@ class CoverageTest(unittest.TestCase):
         self.assertEqual(summary['overall'], 'fail')
         self.assertEqual(summary['methods']['general.reg.ols']['status'], 'fail')
 
+    def test_cli_writes_reports_even_when_coverage_fails(self):
+        import subprocess
+        import sys
+        source = self.root / 'catalog.json'
+        output = self.root / 'coverage.json'
+        markdown = self.root / 'coverage.md'
+        source.write_text(json.dumps(self.catalog))
+        (self.reports / 'ols-report.json').unlink()
+        result = subprocess.run([sys.executable, str(Path(__file__).with_name('check_coverage.py')),
+                                 str(source), str(self.fixtures), str(self.reports),
+                                 '--output', str(output), '--markdown', str(markdown)],
+                                text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        saved = json.loads(output.read_text())
+        self.assertEqual(saved['overall'], 'fail')
+        self.assertEqual(saved['methods']['general.reg.ols']['status'], 'fail')
+        self.assertIn('not_implemented', markdown.read_text())
+
     def test_new_implementation_without_adapter_fails(self):
         self.catalog['methods'][1]['status'] = 'implemented'
         self.assertTrue(any('no real-engine oracle adapter' in error for error in self.check()))
