@@ -29,4 +29,14 @@
     <string name="references">Method &amp; Journal Reference</string>
     <string name="canvas_unavailable">Model Canvas is still in development.</string>
     <string name="block_unavailable">This result type is not yet displayed in this build.</string>
+    <string name="import_data">Import file</string>
+    <string name="export_csv">Export CSV</string>
+    <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
+    <string name="expert_mode">Expert options</string>
+    <string name="seed">Random seed</string>
+    <string name="invalid_value">Enter a valid value within the allowed range.</string>
+    <string name="option_unavailable">Editing is not available for this option.</string>
+    <string name="reference_unverified">Reference not yet verified</string>
+    <string name="link_failed">Unable to open this link.</string>
 </resources>

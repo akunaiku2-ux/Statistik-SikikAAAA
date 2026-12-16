@@ -1,22 +1,31 @@
 package id.statforge.app
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import id.statforge.engine.api.*
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
 
 @Composable
 fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
@@ -60,6 +69,12 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                             TextButton(onClick = controller::cancelRun) { Text(stringResource(R.string.cancel)) }
                         }
                     }
+                    state.notice?.let { message ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(message, Modifier.weight(1f))
+                            TextButton(onClick = controller::dismissError) { Text(stringResource(R.string.dismiss)) }
+                        }
+                    }
                     state.error?.let { message ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(message, Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
@@ -100,9 +115,22 @@ private fun Workspace.label(): Int = when (this) {
 @Composable
 private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
     val dataset = state.dataset
+    val context = LocalContext.current
+    val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) controller.openDocument(context.contentResolver, uri, context.cacheDir)
+    }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) controller.exportCsv(context.contentResolver, uri, context.cacheDir)
+    }
     val horizontal = rememberScrollState()
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.data), style = MaterialTheme.typography.headlineSmall) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { openLauncher.launch(arrayOf("*/*")) }, enabled = !state.busy) { Text(stringResource(R.string.import_data)) }
+                if (dataset != null) OutlinedButton(onClick = { exportLauncher.launch("statforge.csv") }, enabled = !state.busy) { Text(stringResource(R.string.export_csv)) }
+            }
+        }
         if (dataset == null) {
             item { Text(stringResource(R.string.sample_hint)) }
             items(state.samples, key = { it.id }) { sample ->
@@ -115,6 +143,10 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
             item {
                 Text(dataset.name, style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.dataset_size, dataset.rowCount, dataset.columnCount))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = controller::undo, enabled = !state.busy && dataset.canUndo) { Text(stringResource(R.string.undo)) }
+                    OutlinedButton(onClick = controller::redo, enabled = !state.busy && dataset.canRedo) { Text(stringResource(R.string.redo)) }
+                }
             }
             item {
                 Row(Modifier.horizontalScroll(horizontal)) {
@@ -150,6 +182,7 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
 @Composable
 private fun AnalyzeScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
     var query by rememberSaveable { mutableStateOf("") }
+    var expert by rememberSaveable { mutableStateOf(false) }
     val dataset = state.dataset
     val form = state.form
     if (dataset == null) {
@@ -192,15 +225,73 @@ private fun AnalyzeScreen(state: WorkspaceState, controller: WorkspaceController
                     }
                 }
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(stringResource(R.string.expert_mode), Modifier.padding(top = 12.dp))
+                Switch(checked = expert, onCheckedChange = { expert = it }, enabled = !state.busy)
+            }
             Text(stringResource(R.string.defaults_used), style = MaterialTheme.typography.bodySmall)
+            form.method.options.filter { expert || !it.advanced }.forEach { option ->
+                OptionEditor(option, form, state, controller, indonesian)
+            }
+            if (expert) {
+                OutlinedTextField(
+                    value = state.seedDraft, onValueChange = controller::editSeed,
+                    label = { Text(stringResource(R.string.seed)) },
+                    isError = state.seedInvalid, enabled = !state.busy,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    supportingText = { if (state.seedInvalid) Text(stringResource(R.string.invalid_value)) },
+                )
+            }
             if (form.problems().isNotEmpty()) Text(stringResource(R.string.incomplete_form), color = MaterialTheme.colorScheme.error)
             state.validation?.issues?.forEach { issue -> Text(safeEngineMessage(if (indonesian) issue.messageId else issue.messageEn, indonesian)) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = controller::validate, enabled = !state.busy && form.problems().isEmpty()) { Text(stringResource(R.string.check)) }
+                OutlinedButton(onClick = controller::validate, enabled = !state.busy && form.problems().isEmpty() && state.invalidOptions.isEmpty() && !state.seedInvalid) { Text(stringResource(R.string.check)) }
                 Button(onClick = controller::run, enabled = !state.busy && state.validation?.ok == true && state.validation.issues.none { it.severity == "error" }) { Text(stringResource(R.string.run)) }
             }
             Spacer(Modifier.height(16.dp))
         }
+    }
+}
+
+@Composable
+private fun OptionEditor(option: MethodOption, form: AnalysisForm, state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
+    val value = form.options[option.key] ?: option.defaultByProfile[form.profile] ?: option.defaultValue
+    val label = if (indonesian) option.labelId else option.labelEn
+    when (option.type) {
+        "bool" -> {
+            val checked = (value as? JsonPrimitive)?.booleanOrNull
+            if (checked == null) Text("$label · ${stringResource(R.string.option_unavailable)}")
+            else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(label, Modifier.padding(top = 12.dp))
+                Switch(checked = checked, enabled = !state.busy, onCheckedChange = { controller.chooseOption(option, JsonPrimitive(it)) })
+            }
+        }
+        "enum" -> {
+            Text(label, style = MaterialTheme.typography.labelLarge)
+            val choices = option.choices.filterIsInstance<JsonPrimitive>().filter { it !is JsonNull }
+            if (choices.isEmpty()) Text(stringResource(R.string.option_unavailable))
+            else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                choices.forEach { choice ->
+                    FilterChip(selected = choice == value, onClick = { controller.chooseOption(option, choice) }, label = { Text(choice.content) }, enabled = !state.busy)
+                }
+            }
+        }
+        "int", "float", "string" -> {
+            val primitive = value as? JsonPrimitive
+            if (primitive == null || primitive is JsonNull) Text("$label · ${stringResource(R.string.option_unavailable)}")
+            else OutlinedTextField(
+                value = state.optionDrafts[option.key] ?: primitive.content,
+                onValueChange = { controller.editOption(option, it) },
+                label = { Text(label) },
+                enabled = !state.busy,
+                isError = option.key in state.invalidOptions,
+                supportingText = { if (option.key in state.invalidOptions) Text(stringResource(R.string.invalid_value)) },
+                // Text input permits negative numbers and scientific notation on all keyboards.
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        else -> Text("$label · ${stringResource(R.string.option_unavailable)}")
     }
 }
 
@@ -216,12 +307,29 @@ private fun OutputScreen(state: WorkspaceState, indonesian: Boolean) {
         items(result.warnings) { warning -> Text(safeEngineMessage(if (indonesian) warning.messageId else warning.messageEn, indonesian)) }
         items(result.knownBlocks()) { block -> ResultBlock(block) }
         if (result.references.isNotEmpty()) item { Text(stringResource(R.string.references), style = MaterialTheme.typography.titleMedium) }
-        items(result.references) { reference -> Text(reference.citationText) }
+        items(result.references) { reference -> ReferenceCard(reference, indonesian) }
+    }
+}
+
+@Composable
+private fun ReferenceCard(reference: JournalReference, indonesian: Boolean) {
+    val handler = LocalUriHandler.current
+    var failed by remember(reference.id) { mutableStateOf(false) }
+    val doi = reference.doi?.takeIf { Regex("^10\\.\\d{4,9}/\\S+$").matches(it) }
+    val link = doi?.let { "https://doi.org/" + Uri.encode(it, "/") }
+        ?: reference.url?.takeIf { runCatching { Uri.parse(it).scheme.equals("https", true) && !Uri.parse(it).host.isNullOrBlank() }.getOrDefault(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(reference.citationText)
+        Text(if (indonesian) reference.whyId else reference.whyEn, style = MaterialTheme.typography.bodySmall)
+        if (!reference.verified) Text(stringResource(R.string.reference_unverified), style = MaterialTheme.typography.labelSmall)
+        if (link != null) TextButton(onClick = { failed = runCatching { handler.openUri(link) }.isFailure }) { Text(doi ?: link) }
+        if (failed) Text(stringResource(R.string.link_failed), color = MaterialTheme.colorScheme.error)
     }
 }
 
 @Composable
 private fun ResultBlock(block: JsonObject) {
+    val locale = LocalContext.current.resources.configuration.locales[0]
     val kind = cellText(block["type"])
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         (block["title"] as? JsonPrimitive)?.content?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
@@ -233,9 +341,17 @@ private fun ResultBlock(block: JsonObject) {
                 Column(Modifier.horizontalScroll(rememberScrollState())) {
                     Row { columns?.forEach { Text(cellText((it as? JsonObject)?.get("label")), Modifier.width(120.dp), style = MaterialTheme.typography.labelLarge) } }
                     rows?.forEach { row ->
-                        Row { (row as? JsonArray)?.forEach { Text(cellText(it), Modifier.width(120.dp), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")) } }
+                        Row {
+                            (row as? JsonArray)?.forEachIndexed { index, cell ->
+                                val spec = columns?.getOrNull(index) as? JsonObject
+                                val format = (spec?.get("format") as? JsonPrimitive)?.content
+                                val decimals = (spec?.get("decimals") as? JsonPrimitive)?.intOrNull
+                                Text(formatResultCell(cell, format, decimals, locale), Modifier.width(120.dp), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
+                            }
+                        }
                     }
                 }
+                (block["notes"] as? JsonArray)?.forEach { note -> Text(cellText(note), style = MaterialTheme.typography.bodySmall) }
             }
             "chart", "model_result" -> Text(stringResource(R.string.block_unavailable))
         }

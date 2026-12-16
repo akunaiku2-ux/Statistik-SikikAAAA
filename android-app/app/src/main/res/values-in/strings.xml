@@ -29,4 +29,14 @@
     <string name="references">Metode &amp; Referensi Jurnal</string>
     <string name="canvas_unavailable">Model Canvas masih dalam pengembangan.</string>
     <string name="block_unavailable">Jenis hasil ini belum ditampilkan di build ini.</string>
+    <string name="import_data">Impor file</string>
+    <string name="export_csv">Ekspor CSV</string>
+    <string name="undo">Urungkan</string>
+    <string name="redo">Ulangi</string>
+    <string name="expert_mode">Opsi ahli</string>
+    <string name="seed">Seed acak</string>
+    <string name="invalid_value">Masukkan nilai yang valid dalam rentang yang diizinkan.</string>
+    <string name="option_unavailable">Opsi ini belum dapat diubah.</string>
+    <string name="reference_unverified">Referensi belum diverifikasi</string>
+    <string name="link_failed">Tautan tidak dapat dibuka.</string>
 </resources>
