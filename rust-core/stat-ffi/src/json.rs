@@ -415,7 +415,10 @@ impl Parser<'_> {
             }
             0x10000 + (((first as u32 - 0xd800) << 10) | (second as u32 - 0xdc00))
         } else if (0xdc00..=0xdfff).contains(&first) {
-            return Err(JsonError::new(self.position - 4, "unexpected low surrogate"));
+            return Err(JsonError::new(
+                self.position - 4,
+                "unexpected low surrogate",
+            ));
         } else {
             first as u32
         };

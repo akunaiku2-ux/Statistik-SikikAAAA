@@ -25,8 +25,7 @@ use stat_engine::{
 use stat_lang::{parse_script, ScriptOption};
 
 pub use json::{
-    parse_json as parse_json_value, JsonError as BridgeJsonError,
-    JsonValue as BridgeJsonValue,
+    parse_json as parse_json_value, JsonError as BridgeJsonError, JsonValue as BridgeJsonValue,
 };
 
 /// String-only error wrapper expected by the future UniFFI adapter.
@@ -54,8 +53,14 @@ impl BridgeError {
         parse_json(&self.error_json).unwrap_or_else(|_| {
             object(vec![
                 ("code", JsonValue::string("E_INTERNAL")),
-                ("message_id", JsonValue::string("Terjadi kesalahan internal.")),
-                ("message_en", JsonValue::string("An internal error occurred.")),
+                (
+                    "message_id",
+                    JsonValue::string("Terjadi kesalahan internal."),
+                ),
+                (
+                    "message_en",
+                    JsonValue::string("An internal error occurred."),
+                ),
                 ("suggested_actions", JsonValue::array()),
                 ("details", JsonValue::object()),
                 ("technical", JsonValue::string("error serialization failed")),
@@ -264,7 +269,9 @@ impl Session {
                 dataset.dataset_id(),
             ));
         }
-        state.datasets.insert(dataset.dataset_id().to_owned(), dataset);
+        state
+            .datasets
+            .insert(dataset.dataset_id().to_owned(), dataset);
         Ok(dataset_info_value(&info).to_json())
     }
 
@@ -290,7 +297,12 @@ impl Session {
                 "The file format is not supported.",
             ),
         };
-        Err(BridgeError::new(message.0, message.1, message.2, &normalized))
+        Err(BridgeError::new(
+            message.0,
+            message.1,
+            message.2,
+            &normalized,
+        ))
     }
 
     pub fn load_sample_dataset(&self, sample_id: &str) -> Result<String, BridgeError> {
@@ -436,7 +448,12 @@ impl Session {
                 "The export format is not supported.",
             ),
         };
-        Err(BridgeError::new(message.0, message.1, message.2, &normalized))
+        Err(BridgeError::new(
+            message.0,
+            message.1,
+            message.2,
+            &normalized,
+        ))
     }
 
     pub fn validate_request(&self, request_json: &str) -> String {
@@ -645,7 +662,9 @@ impl Session {
                 .as_array()
                 .ok_or_else(|| invalid_export_error("each row must be an array"))?;
             if cells.len() != columns.len() {
-                return Err(invalid_export_error("row width does not match table columns"));
+                return Err(invalid_export_error(
+                    "row width does not match table columns",
+                ));
             }
         }
         let content = match format.as_str() {
@@ -905,7 +924,9 @@ fn parse_method_request(input: &str) -> Result<MethodRequest, BridgeError> {
         let value = match option {
             JsonValue::Boolean(value) => MethodOptionValue::Boolean(*value),
             JsonValue::Number(value) => match value.parse::<i64>() {
-                Ok(integer) if !value.contains('.') && !value.contains('e') && !value.contains('E') => {
+                Ok(integer)
+                    if !value.contains('.') && !value.contains('e') && !value.contains('E') =>
+                {
                     MethodOptionValue::Integer(integer)
                 }
                 _ => MethodOptionValue::Number(option.as_f64().ok_or_else(|| {
@@ -1584,7 +1605,13 @@ fn render_latex(labels: &[String], rows: &[JsonValue], columns: &[JsonValue]) ->
         })
         .collect::<String>();
     let mut output = format!("\\begin{{tabular}}{{{alignment}}}\n\\toprule\n");
-    output.push_str(&labels.iter().map(|label| latex_escape(label)).collect::<Vec<_>>().join(" & "));
+    output.push_str(
+        &labels
+            .iter()
+            .map(|label| latex_escape(label))
+            .collect::<Vec<_>>()
+            .join(" & "),
+    );
     output.push_str(" \\\\");
     output.push('\n');
     output.push_str("\\midrule\n");
@@ -2033,8 +2060,13 @@ mod tests {
             );
         }
         assert_eq!(
-            parse_json(&session.load_sample_dataset("sample.survey_likert_pls").unwrap_err().error_json)
-                .unwrap()
+            parse_json(
+                &session
+                    .load_sample_dataset("sample.survey_likert_pls")
+                    .unwrap_err()
+                    .error_json,
+            )
+            .unwrap()
                 .get("code")
                 .and_then(JsonValue::as_str),
             Some("E_METHOD_NOT_IMPLEMENTED")
