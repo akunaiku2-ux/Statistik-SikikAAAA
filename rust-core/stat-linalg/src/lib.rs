@@ -649,14 +649,10 @@ mod tests {
         let design = Matrix::new(
             4,
             2,
-            vec![
-                1.0e9, 1.0e-9, 1.0e9, 2.0e-9, 1.0e9, 3.0e-9, 1.0e9, 4.0e-9,
-            ],
+            vec![1.0e9, 1.0e-9, 1.0e9, 2.0e-9, 1.0e9, 3.0e-9, 1.0e9, 4.0e-9],
         )
         .unwrap();
-        let coefficients = design
-            .solve_least_squares(&[2.0, 3.0, 4.0, 5.0])
-            .unwrap();
+        let coefficients = design.solve_least_squares(&[2.0, 3.0, 4.0, 5.0]).unwrap();
         assert_close(coefficients[0], 1.0e-9, 1.0e-15);
         assert_close(coefficients[1], 1.0e9, 1.0e-3);
     }
@@ -731,7 +727,10 @@ mod tests {
         std::thread::sleep(Duration::from_millis(5));
         let cancel_started = Instant::now();
         cancelled.store(true, Ordering::Release);
-        assert!(matches!(worker.join().unwrap(), Err(LinalgError::Cancelled)));
+        assert!(matches!(
+            worker.join().unwrap(),
+            Err(LinalgError::Cancelled)
+        ));
         assert!(cancel_started.elapsed() < Duration::from_secs(1));
     }
 
