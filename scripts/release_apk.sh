@@ -51,7 +51,11 @@ else
   cp "${inputs[0]}" "$apk"
   mode='DEBUG-SIGNED TEST ARTIFACT ONLY; not a production release.'
 fi
-python3 "$root/scripts/check_apk_abi.py" "$apk"
+if [[ "$secret_count" == 4 ]]; then
+  python3 "$root/scripts/check_apk_abi.py" "$apk" --require-engine
+else
+  python3 "$root/scripts/check_apk_abi.py" "$apk"
+fi
 "$root/scripts/verify_elf_alignment.sh" "$apk"
 "$zipalign" -c -P 16 4 "$apk"
 "$apksigner" verify --verbose "$apk"

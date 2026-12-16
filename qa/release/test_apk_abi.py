@@ -27,3 +27,10 @@ class ApkAbiTest(unittest.TestCase):
             for names in ([], ['lib/x86_64/lib.so'], ['lib/arm64-v8a/a.so', 'lib/x86_64/b.so']):
                 with self.assertRaises(ValueError):
                     module.check(self.create(root, names))
+
+    def test_native_engine_can_be_required(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaises(ValueError):
+                module.check(self.create(root, ['lib/arm64-v8a/libother.so']), require_engine=True)
+            self.assertEqual(module.check(self.create(root, ['lib/arm64-v8a/libstatforge.so']), require_engine=True), {'arm64-v8a'})
