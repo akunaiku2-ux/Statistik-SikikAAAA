@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -337,11 +338,12 @@ pub fn ffi_new_session() -> Result<Arc<Session>, UniFfiBridgeError> {
 #[derive(Debug, Default)]
 struct SessionState {
     datasets: HashMap<String, Dataset>,
+    next_dataset_sequence: u64,
 }
 
-/// Per-caller dataset state. The current walking skeleton supports in-memory
-/// dataset registration and read/analysis operations; mutation and codecs are
-/// added in their dedicated follow-on phase.
+/// Per-caller dataset state. The walking skeleton supports in-memory
+/// registration, UTF-8 CSV/TSV import/export, and read/analysis operations;
+/// richer codecs and mutation/history remain follow-on work.
 #[derive(Debug, Default, uniffi::Object)]
 pub struct Session {
     state: Mutex<SessionState>,
@@ -370,34 +372,57 @@ impl Session {
         Ok(dataset_info_value(&info).to_json())
     }
 
-    /// Opens only file codecs implemented by the data layer. The current C1
-    /// build reports the supported-but-not-yet-added codecs rather than faking
-    /// an import.
+    /// Opens UTF-8 CSV/TSV files. `options_json` currently accepts an optional
+    /// boolean `has_header` (default `true`); unknown keys are rejected. Other
+    /// contract-listed codecs stay explicit errors until implemented.
     pub fn dataset_open(
         &self,
-        _path: &str,
+        path: &str,
         format: &str,
-        _options_json: &str,
+        options_json: &str,
     ) -> Result<String, BridgeError> {
         let normalized = format.to_ascii_lowercase();
-        let message = match normalized.as_str() {
-            "csv" | "tsv" | "parquet" | "sav" | "zsav" | "dta" | "sforge" => (
-                "E_METHOD_NOT_IMPLEMENTED",
-                "Impor format ini belum tersedia pada build saat ini.",
-                "Import for this format is not implemented in the current build.",
-            ),
-            _ => (
-                "E_FILE_FORMAT_UNSUPPORTED",
-                "Format file tidak didukung.",
-                "The file format is not supported.",
-            ),
+        let delimiter = match normalized.as_str() {
+            "csv" => ',',
+            "tsv" => '\t',
+            "parquet" | "sav" | "zsav" | "dta" | "sforge" => {
+                return Err(BridgeError::new(
+                    "E_METHOD_NOT_IMPLEMENTED",
+                    "Impor format ini belum tersedia pada build saat ini.",
+                    "Import for this format is not implemented in the current build.",
+                    &normalized,
+                ));
+            }
+            _ => {
+                return Err(BridgeError::new(
+                    "E_FILE_FORMAT_UNSUPPORTED",
+                    "Format file tidak didukung.",
+                    "The file format is not supported.",
+                    &normalized,
+                ));
+            }
         };
-        Err(BridgeError::new(
-            message.0,
-            message.1,
-            message.2,
-            &normalized,
-        ))
+        let has_header = parse_dataset_open_options(options_json)?;
+        let bytes = std::fs::read(path).map_err(|error| file_io_error(path, "read", &error))?;
+        let contents = String::from_utf8(bytes).map_err(|error| {
+            BridgeError::new(
+                "E_INVALID_REQUEST",
+                "File CSV/TSV harus menggunakan UTF-8 yang valid.",
+                "The CSV/TSV file must contain valid UTF-8.",
+                &error.to_string(),
+            )
+        })?;
+        let dataset_id = self.allocate_dataset_id()?;
+        let name = dataset_name_from_path(path);
+        let dataset = Dataset::from_delimited_text(
+            dataset_id,
+            name,
+            &contents,
+            delimiter,
+            has_header,
+        )
+        .map_err(BridgeError::from)?;
+        self.register_dataset(dataset)
     }
 
     pub fn load_sample_dataset(&self, sample_id: &str) -> Result<String, BridgeError> {
@@ -526,29 +551,44 @@ impl Session {
     pub fn dataset_save(
         &self,
         dataset_id: &str,
-        _path: &str,
+        path: &str,
         format: &str,
     ) -> Result<String, BridgeError> {
-        let _dataset = self.dataset(dataset_id)?;
+        let dataset = self.dataset(dataset_id)?;
         let normalized = format.to_ascii_lowercase();
-        let message = match normalized.as_str() {
-            "csv" | "tsv" | "parquet" | "sav" | "zsav" | "dta" => (
-                "E_METHOD_NOT_IMPLEMENTED",
-                "Ekspor dataset untuk format ini belum tersedia.",
-                "Dataset export for this format is not implemented yet.",
-            ),
-            _ => (
-                "E_FILE_FORMAT_UNSUPPORTED",
-                "Format ekspor tidak didukung.",
-                "The export format is not supported.",
-            ),
+        let delimiter = match normalized.as_str() {
+            "csv" => ',',
+            "tsv" => '\t',
+            "parquet" | "sav" | "zsav" | "dta" => {
+                return Err(BridgeError::new(
+                    "E_METHOD_NOT_IMPLEMENTED",
+                    "Ekspor dataset untuk format ini belum tersedia.",
+                    "Dataset export for this format is not implemented yet.",
+                    &normalized,
+                ));
+            }
+            _ => {
+                return Err(BridgeError::new(
+                    "E_FILE_FORMAT_UNSUPPORTED",
+                    "Format ekspor tidak didukung.",
+                    "The export format is not supported.",
+                    &normalized,
+                ));
+            }
         };
-        Err(BridgeError::new(
-            message.0,
-            message.1,
-            message.2,
-            &normalized,
-        ))
+        let contents = dataset
+            .to_delimited_text(delimiter)
+            .map_err(BridgeError::from)?;
+        std::fs::write(path, contents.as_bytes())
+            .map_err(|error| file_io_error(path, "write", &error))?;
+        Ok(object(vec![
+            ("dataset_id", JsonValue::string(dataset.dataset_id())),
+            ("format", JsonValue::string(normalized)),
+            ("path", JsonValue::string(path)),
+            ("bytes_written", JsonValue::number_usize(contents.len())),
+            ("revision", JsonValue::number_u64(dataset.revision())),
+        ])
+        .to_json())
     }
 
     pub fn validate_request(&self, request_json: &str) -> String {
@@ -813,6 +853,25 @@ impl Session {
                     dataset_id,
                 )
             })
+    }
+
+    fn allocate_dataset_id(&self) -> Result<String, BridgeError> {
+        let mut state = lock_unpoisoned(&self.state);
+        loop {
+            let sequence = state.next_dataset_sequence.checked_add(1).ok_or_else(|| {
+                BridgeError::new(
+                    "E_INTERNAL",
+                    "Sesi tidak dapat membuat ID dataset baru.",
+                    "The session cannot allocate another dataset ID.",
+                    "dataset ID sequence exhausted",
+                )
+            })?;
+            state.next_dataset_sequence = sequence;
+            let dataset_id = format!("dataset-{sequence}");
+            if !state.datasets.contains_key(&dataset_id) {
+                return Ok(dataset_id);
+            }
+        }
     }
 }
 
@@ -2096,6 +2155,61 @@ fn cancelled_error() -> BridgeError {
     )
 }
 
+fn parse_dataset_open_options(options_json: &str) -> Result<bool, BridgeError> {
+    let options = parse_json(options_json)?;
+    let fields = options.as_object().ok_or_else(|| {
+        BridgeError::new(
+            "E_INVALID_REQUEST",
+            "Opsi pembukaan dataset harus berupa objek JSON.",
+            "Dataset-open options must be a JSON object.",
+            "options_json must be an object",
+        )
+    })?;
+    let mut has_header = true;
+    for (key, value) in fields {
+        match key.as_str() {
+            "has_header" => {
+                has_header = value.as_bool().ok_or_else(|| {
+                    BridgeError::new(
+                        "E_INVALID_REQUEST",
+                        "Opsi has_header harus bernilai boolean.",
+                        "The has_header option must be a boolean.",
+                        "options_json.has_header is not a boolean",
+                    )
+                })?;
+            }
+            _ => {
+                return Err(BridgeError::new(
+                    "E_INVALID_REQUEST",
+                    "Opsi pembukaan dataset tidak dikenal.",
+                    "A dataset-open option is not recognized.",
+                    &format!("unsupported option: {key}"),
+                ));
+            }
+        }
+    }
+    Ok(has_header)
+}
+
+fn file_io_error(path: &str, operation: &str, error: &std::io::Error) -> BridgeError {
+    BridgeError::new(
+        "E_FILE_IO",
+        "File dataset tidak dapat diakses.",
+        "The dataset file could not be accessed.",
+        &format!("{operation} {path}: {error}"),
+    )
+}
+
+fn dataset_name_from_path(path: &str) -> String {
+    Path::new(path)
+        .file_stem()
+        .or_else(|| Path::new(path).file_name())
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or("Imported dataset")
+        .to_owned()
+}
+
 fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()
@@ -2167,6 +2281,16 @@ mod tests {
             .and_then(JsonValue::as_str)
             .unwrap()
             .to_owned()
+    }
+
+    fn temp_file_path(extension: &str) -> std::path::PathBuf {
+        static NEXT_TEMP_FILE: std::sync::atomic::AtomicUsize =
+            std::sync::atomic::AtomicUsize::new(0);
+        let sequence = NEXT_TEMP_FILE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        std::env::temp_dir().join(format!(
+            "statforge-ffi-{}-{sequence}.{extension}",
+            std::process::id()
+        ))
     }
 
     #[test]
@@ -2288,13 +2412,106 @@ mod tests {
         let info = parse_json(&session.register_dataset(demo_dataset()).unwrap()).unwrap();
         assert_eq!(info.get("n_rows").and_then(JsonValue::as_u64), Some(4));
 
+        let input_path = temp_file_path("csv");
+        let output_path = temp_file_path("tsv");
+        let input_stem = input_path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap()
+            .to_owned();
+        std::fs::write(&input_path, "x,y\r\n1,2.5\r\n2,3.5\r\n").unwrap();
+        let opened = parse_json(
+            &session
+                .ffi_dataset_open(
+                    input_path.to_string_lossy().into_owned(),
+                    "CSV".to_owned(),
+                    "{}".to_owned(),
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        let imported_id = opened
+            .get("dataset_id")
+            .and_then(JsonValue::as_str)
+            .unwrap()
+            .to_owned();
+        assert_eq!(
+            opened.get("name").and_then(JsonValue::as_str),
+            Some(input_stem.as_str())
+        );
+        assert_eq!(opened.get("n_rows").and_then(JsonValue::as_u64), Some(2));
+        let imported_rows = parse_json(
+            &session
+                .ffi_dataset_rows(imported_id.clone(), 0, 10, Vec::new())
+                .unwrap(),
+        )
+        .unwrap();
+        let imported_columns = imported_rows
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        assert_eq!(
+            imported_columns[0]
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .as_i64(),
+            Some(1)
+        );
+        let saved = parse_json(
+            &session
+                .ffi_dataset_save(
+                    imported_id.clone(),
+                    output_path.to_string_lossy().into_owned(),
+                    "tsv".to_owned(),
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            saved.get("dataset_id").and_then(JsonValue::as_str),
+            Some(imported_id.as_str())
+        );
+        assert_eq!(saved.get("format").and_then(JsonValue::as_str), Some("tsv"));
+        let saved_contents = std::fs::read_to_string(&output_path).unwrap();
+        assert_eq!(saved.get("bytes_written").and_then(JsonValue::as_u64), Some(saved_contents.len() as u64));
+        assert_eq!(saved_contents, "x\ty\r\n1\t2.5\r\n2\t3.5\r\n");
+
         assert_eq!(
             ffi_error_code(
                 &session
-                    .ffi_dataset_open("data.csv".to_owned(), "csv".to_owned(), "{}".to_owned())
+                    .ffi_dataset_open(
+                        input_path.to_string_lossy().into_owned(),
+                        "parquet".to_owned(),
+                        "{}".to_owned(),
+                    )
                     .unwrap_err()
             ),
             "E_METHOD_NOT_IMPLEMENTED"
+        );
+        assert_eq!(
+            ffi_error_code(
+                &session
+                    .ffi_dataset_open(
+                        input_path.to_string_lossy().into_owned(),
+                        "csv".to_owned(),
+                        "[]".to_owned(),
+                    )
+                    .unwrap_err()
+            ),
+            "E_INVALID_REQUEST"
+        );
+        assert_eq!(
+            ffi_error_code(
+                &session
+                    .ffi_dataset_open(
+                        temp_file_path("csv").to_string_lossy().into_owned(),
+                        "csv".to_owned(),
+                        "{}".to_owned(),
+                    )
+                    .unwrap_err()
+            ),
+            "E_FILE_IO"
         );
         assert_eq!(
             ffi_error_code(
@@ -2304,6 +2521,8 @@ mod tests {
             ),
             "E_METHOD_NOT_IMPLEMENTED"
         );
+        std::fs::remove_file(input_path).unwrap();
+        std::fs::remove_file(output_path).unwrap();
         let rows = parse_json(
             &session
                 .ffi_dataset_rows("d1".to_owned(), 1, 2, vec![0, 2])
@@ -2326,7 +2545,11 @@ mod tests {
             session.ffi_dataset_apply("d1".to_owned(), "{}".to_owned()),
             session.ffi_dataset_undo("d1".to_owned()),
             session.ffi_dataset_redo("d1".to_owned()),
-            session.ffi_dataset_save("d1".to_owned(), "out.csv".to_owned(), "csv".to_owned()),
+            session.ffi_dataset_save(
+                "d1".to_owned(),
+                "out.parquet".to_owned(),
+                "parquet".to_owned(),
+            ),
             session.ffi_model_import("model.wf1".to_owned(), "wf1".to_owned()),
             session.ffi_project_save("project.sforge".to_owned(), "{}".to_owned()),
             session.ffi_project_open("project.sforge".to_owned()),

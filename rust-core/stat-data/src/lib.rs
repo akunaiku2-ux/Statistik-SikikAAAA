@@ -1,8 +1,9 @@
 //! Typed in-memory dataset primitives for the StatForge engine.
 //!
 //! This crate keeps missing system values distinct from user-defined missing
-//! codes and supports bounded, column-selective row windows. File codecs and
-//! dataset mutations are intentionally separate layers.
+//! codes and supports bounded, column-selective row windows. RFC 4180-style
+//! CSV and TSV import/export are dependency-free; richer codecs and dataset
+//! mutations are separate layers.
 
 use std::collections::{BTreeMap, HashSet};
 use std::error::Error;
@@ -466,6 +467,119 @@ impl Dataset {
             columns: window_columns,
         })
     }
+
+    /// Imports UTF-8 CSV or TSV text with an optional header row. Empty
+    /// unquoted fields represent system missing; quoted empty strings remain
+    /// concrete empty text values. Numeric-looking identifiers with leading
+    /// zeroes stay text to avoid silently changing codes such as `0012`.
+    pub fn from_delimited_text(
+        dataset_id: impl Into<String>,
+        name: impl Into<String>,
+        input: &str,
+        delimiter: char,
+        has_header: bool,
+    ) -> Result<Self, DataError> {
+        let delimiter = match delimiter {
+            ',' => b',',
+            '\t' => b'\t',
+            other => return Err(DataError::InvalidDelimitedDelimiter(other)),
+        };
+        let input = input.strip_prefix('\u{feff}').unwrap_or(input);
+        let records = parse_delimited_records(input, delimiter)?;
+        if records.is_empty() {
+            return Err(DataError::EmptyDelimitedInput);
+        }
+
+        let data_start = if has_header { 1 } else { 0 };
+        let names = if has_header {
+            records[0]
+                .iter()
+                .map(|field| field.value.clone())
+                .collect::<Vec<_>>()
+        } else {
+            (0..records[0].len())
+                .map(|index| format!("column_{}", index + 1))
+                .collect::<Vec<_>>()
+        };
+        if names.is_empty() {
+            return Err(DataError::NoDelimitedColumns);
+        }
+
+        let row_count = records.len() - data_start;
+        for (offset, record) in records[data_start..].iter().enumerate() {
+            if record.len() != names.len() {
+                return Err(DataError::InconsistentDelimitedRecord {
+                    record: data_start + offset + 1,
+                    expected: names.len(),
+                    actual: record.len(),
+                });
+            }
+        }
+
+        let mut column_fields = Vec::new();
+        column_fields
+            .try_reserve_exact(names.len())
+            .map_err(|_| DataError::AllocationFailed)?;
+        for _ in &names {
+            let mut fields = Vec::new();
+            fields
+                .try_reserve_exact(row_count)
+                .map_err(|_| DataError::AllocationFailed)?;
+            column_fields.push(fields);
+        }
+        for record in records.into_iter().skip(data_start) {
+            for (column, field) in column_fields.iter_mut().zip(record) {
+                column.push(field);
+            }
+        }
+
+        let mut columns = Vec::new();
+        columns
+            .try_reserve_exact(names.len())
+            .map_err(|_| DataError::AllocationFailed)?;
+        for (name, fields) in names.into_iter().zip(column_fields) {
+            columns.push(infer_delimited_column(name, fields)?);
+        }
+
+        Self::new(dataset_id, name, row_count, columns)
+    }
+
+    /// Serializes a dataset as UTF-8 CSV or TSV with CRLF record separators.
+    /// CSV cannot preserve variable labels, measures, or date storage types;
+    /// callers that require those metadata should use a richer project codec.
+    pub fn to_delimited_text(&self, delimiter: char) -> Result<String, DataError> {
+        let delimiter = match delimiter {
+            ',' => b',',
+            '\t' => b'\t',
+            other => return Err(DataError::InvalidDelimitedDelimiter(other)),
+        };
+        if self.columns.is_empty() {
+            return Err(DataError::NoDelimitedColumns);
+        }
+
+        let mut output = String::new();
+        for (index, column) in self.columns.iter().enumerate() {
+            if index > 0 {
+                output.push(char::from(delimiter));
+            }
+            append_delimited_field(&mut output, column.name(), delimiter);
+        }
+        output.push_str("\r\n");
+
+        for row in 0..self.row_count {
+            for (index, column) in self.columns.iter().enumerate() {
+                if index > 0 {
+                    output.push(char::from(delimiter));
+                }
+                if let Some(value) = column.data.value_at(row) {
+                    let text = delimited_value_text(&value);
+                    append_delimited_field(&mut output, &text, delimiter);
+                }
+            }
+            output.push_str("\r\n");
+        }
+        Ok(output)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -541,6 +655,23 @@ pub enum DataError {
     TooManyColumns,
     OffsetTooLarge,
     LimitTooLarge,
+    EmptyDelimitedInput,
+    InvalidDelimitedDelimiter(char),
+    MalformedDelimited {
+        record: usize,
+        field: usize,
+        reason: &'static str,
+    },
+    InvalidDelimitedUtf8 {
+        record: usize,
+        field: usize,
+    },
+    InconsistentDelimitedRecord {
+        record: usize,
+        expected: usize,
+        actual: usize,
+    },
+    NoDelimitedColumns,
     AllocationFailed,
 }
 
@@ -580,12 +711,340 @@ impl Display for DataError {
             Self::TooManyColumns => f.write_str("column count exceeds the v1 index range"),
             Self::OffsetTooLarge => f.write_str("row-window offset exceeds platform range"),
             Self::LimitTooLarge => f.write_str("row-window limit exceeds platform range"),
-            Self::AllocationFailed => f.write_str("unable to allocate dataset window storage"),
+            Self::EmptyDelimitedInput => f.write_str("delimited input is empty"),
+            Self::InvalidDelimitedDelimiter(delimiter) => {
+                write!(f, "unsupported delimited-text separator: {delimiter:?}")
+            }
+            Self::MalformedDelimited {
+                record,
+                field,
+                reason,
+            } => write!(f, "malformed delimited input at record {record}, field {field}: {reason}"),
+            Self::InvalidDelimitedUtf8 { record, field } => {
+                write!(f, "invalid UTF-8 at record {record}, field {field}")
+            }
+            Self::InconsistentDelimitedRecord {
+                record,
+                expected,
+                actual,
+            } => write!(
+                f,
+                "record {record} has {actual} fields; expected {expected}"
+            ),
+            Self::NoDelimitedColumns => {
+                f.write_str("delimited input or output must contain at least one column")
+            }
+            Self::AllocationFailed => f.write_str("unable to allocate dataset storage"),
         }
     }
 }
 
 impl Error for DataError {}
+
+#[derive(Debug, Clone)]
+struct DelimitedField {
+    value: String,
+    quoted: bool,
+}
+
+fn parse_delimited_records(
+    input: &str,
+    delimiter: u8,
+) -> Result<Vec<Vec<DelimitedField>>, DataError> {
+    let bytes = input.as_bytes();
+    let mut records = Vec::new();
+    let mut row = Vec::new();
+    let mut field = Vec::new();
+    let mut field_quoted = false;
+    let mut in_quotes = false;
+    let mut after_quote = false;
+    let mut record_open = false;
+    let mut index = 0;
+
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if in_quotes {
+            if byte == b'"' {
+                if bytes.get(index + 1) == Some(&b'"') {
+                    field.push(b'"');
+                    index += 2;
+                } else {
+                    in_quotes = false;
+                    after_quote = true;
+                    index += 1;
+                }
+            } else {
+                field.push(byte);
+                index += 1;
+            }
+            continue;
+        }
+
+        let record_number = records.len() + 1;
+        let field_number = row.len() + 1;
+        match byte {
+            b'"' if field.is_empty() && !field_quoted && !after_quote => {
+                in_quotes = true;
+                field_quoted = true;
+                record_open = true;
+                index += 1;
+            }
+            b'"' => {
+                return Err(DataError::MalformedDelimited {
+                    record: record_number,
+                    field: field_number,
+                    reason: "quote must enclose the complete field",
+                });
+            }
+            value if value == delimiter => {
+                push_delimited_field(
+                    &mut row,
+                    &mut field,
+                    &mut field_quoted,
+                    record_number,
+                    field_number,
+                )?;
+                after_quote = false;
+                record_open = true;
+                index += 1;
+            }
+            b'\r' | b'\n' => {
+                push_delimited_field(
+                    &mut row,
+                    &mut field,
+                    &mut field_quoted,
+                    record_number,
+                    field_number,
+                )?;
+                records
+                    .try_reserve(1)
+                    .map_err(|_| DataError::AllocationFailed)?;
+                records.push(row);
+                row = Vec::new();
+                after_quote = false;
+                record_open = false;
+                if byte == b'\r' && bytes.get(index + 1) == Some(&b'\n') {
+                    index += 2;
+                } else {
+                    index += 1;
+                }
+            }
+            _ if after_quote => {
+                return Err(DataError::MalformedDelimited {
+                    record: record_number,
+                    field: field_number,
+                    reason: "unexpected character after closing quote",
+                });
+            }
+            _ => {
+                field.push(byte);
+                record_open = true;
+                index += 1;
+            }
+        }
+    }
+
+    if in_quotes {
+        return Err(DataError::MalformedDelimited {
+            record: records.len() + 1,
+            field: row.len() + 1,
+            reason: "quoted field is not terminated",
+        });
+    }
+    if record_open || !row.is_empty() || !field.is_empty() || field_quoted || after_quote {
+        let record_number = records.len() + 1;
+        let field_number = row.len() + 1;
+        push_delimited_field(
+            &mut row,
+            &mut field,
+            &mut field_quoted,
+            record_number,
+            field_number,
+        )?;
+        records
+            .try_reserve(1)
+            .map_err(|_| DataError::AllocationFailed)?;
+        records.push(row);
+    }
+    Ok(records)
+}
+
+fn push_delimited_field(
+    row: &mut Vec<DelimitedField>,
+    field: &mut Vec<u8>,
+    quoted: &mut bool,
+    record: usize,
+    field_number: usize,
+) -> Result<(), DataError> {
+    row.try_reserve(1)
+        .map_err(|_| DataError::AllocationFailed)?;
+    let value = String::from_utf8(std::mem::take(field)).map_err(|_| {
+        DataError::InvalidDelimitedUtf8 {
+            record,
+            field: field_number,
+        }
+    })?;
+    row.push(DelimitedField {
+        value,
+        quoted: *quoted,
+    });
+    *quoted = false;
+    Ok(())
+}
+
+fn infer_delimited_column(
+    name: String,
+    fields: Vec<DelimitedField>,
+) -> Result<Column, DataError> {
+    let quoted_empty = fields.iter().any(|field| field.quoted && field.value.is_empty());
+    let has_values = fields.iter().any(|field| !is_delimited_missing(field));
+    let all_boolean = has_values
+        && !quoted_empty
+        && fields.iter().all(|field| {
+            is_delimited_missing(field)
+                || field.value.eq_ignore_ascii_case("true")
+                || field.value.eq_ignore_ascii_case("false")
+        });
+    let all_integer = has_values
+        && !quoted_empty
+        && fields.iter().all(|field| {
+            is_delimited_missing(field)
+                || (!has_numeric_leading_zero(&field.value)
+                    && field.value.trim().parse::<i64>().is_ok())
+        });
+    let all_float = has_values
+        && !quoted_empty
+        && fields.iter().all(|field| {
+            is_delimited_missing(field)
+                || (!has_numeric_leading_zero(&field.value)
+                    && field.value.trim().parse::<f64>().is_ok())
+        });
+
+    if all_boolean {
+        let mut values = Vec::new();
+        values
+            .try_reserve_exact(fields.len())
+            .map_err(|_| DataError::AllocationFailed)?;
+        for field in &fields {
+            if is_delimited_missing(field) {
+                values.push(None);
+            } else {
+                values.push(Some(field.value.eq_ignore_ascii_case("true")));
+            }
+        }
+        return Column::new(name, ColumnData::Bool(values));
+    }
+    if all_integer {
+        let mut values = Vec::new();
+        values
+            .try_reserve_exact(fields.len())
+            .map_err(|_| DataError::AllocationFailed)?;
+        for (row, field) in fields.iter().enumerate() {
+            if is_delimited_missing(field) {
+                values.push(None);
+            } else {
+                let value = field.value.trim().parse::<i64>().map_err(|_| {
+                    DataError::MalformedDelimited {
+                        record: row + 1,
+                        field: 1,
+                        reason: "integer conversion failed after type inference",
+                    }
+                })?;
+                values.push(Some(value));
+            }
+        }
+        return Column::new(name, ColumnData::I64(values));
+    }
+    if all_float {
+        let mut values = Vec::new();
+        values
+            .try_reserve_exact(fields.len())
+            .map_err(|_| DataError::AllocationFailed)?;
+        for (row, field) in fields.iter().enumerate() {
+            if is_delimited_missing(field) {
+                values.push(None);
+            } else {
+                let value = field.value.trim().parse::<f64>().map_err(|_| {
+                    DataError::MalformedDelimited {
+                        record: row + 1,
+                        field: 1,
+                        reason: "number conversion failed after type inference",
+                    }
+                })?;
+                values.push(Some(value));
+            }
+        }
+        return Column::new(name, ColumnData::F64(values));
+    }
+
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(fields.len())
+        .map_err(|_| DataError::AllocationFailed)?;
+    for field in fields {
+        if is_delimited_missing(&field) {
+            values.push(None);
+        } else {
+            values.push(Some(field.value));
+        }
+    }
+    Column::new(name, ColumnData::Str(values))
+}
+
+fn is_delimited_missing(field: &DelimitedField) -> bool {
+    field.value.is_empty() && !field.quoted
+}
+
+fn has_numeric_leading_zero(value: &str) -> bool {
+    let value = value.trim();
+    let unsigned = value
+        .strip_prefix('-')
+        .or_else(|| value.strip_prefix('+'))
+        .unwrap_or(value);
+    let integer_part = unsigned
+        .split(|character| matches!(character, '.' | 'e' | 'E'))
+        .next()
+        .unwrap_or_default();
+    integer_part.len() > 1 && integer_part.starts_with('0')
+}
+
+fn delimited_value_text(value: &Value) -> String {
+    match value {
+        Value::F64(number) => {
+            let mut text = number.to_string();
+            if !text.contains('.') && !text.contains('e') && !text.contains('E') {
+                text.push_str(".0");
+            }
+            text
+        }
+        Value::I64(number) | Value::DateTime(number) => number.to_string(),
+        Value::Str(text) => text.clone(),
+        Value::Bool(value) => value.to_string(),
+        Value::Date(days) => days.to_string(),
+    }
+}
+
+fn append_delimited_field(output: &mut String, field: &str, delimiter: u8) {
+    let must_quote = field.is_empty()
+        || field.contains(char::from(delimiter))
+        || field.contains('"')
+        || field.contains('\r')
+        || field.contains('\n')
+        || field.trim() != field;
+    if !must_quote {
+        output.push_str(field);
+        return;
+    }
+
+    output.push('"');
+    for character in field.chars() {
+        if character == '"' {
+            output.push('"');
+        }
+        output.push(character);
+    }
+    output.push('"');
+}
 
 #[cfg(test)]
 mod tests {
@@ -682,6 +1141,109 @@ mod tests {
         assert!(matches!(
             column.with_user_missing(vec![Value::Str("missing".to_owned())]),
             Err(DataError::UserMissingTypeMismatch { .. })
+        ));
+    }
+
+    #[test]
+    fn imports_and_exports_csv_with_quotes_missing_values_and_conservative_inference() {
+        let source = "\u{feff}id,score,note,enabled,empty\r\n0012,1.5,\"a, \"\"quoted\"\" value\",true,\"\"\r\n0003,,\"line 1\nline 2\",false,\"\"\r\n";
+        let dataset = Dataset::from_delimited_text("loaded", "Roundtrip", source, ',', true)
+            .unwrap();
+        assert_eq!(dataset.row_count(), 2);
+        assert_eq!(dataset.columns()[0].name(), "id");
+        assert_eq!(
+            dataset.columns()[0].data(),
+            &ColumnData::Str(vec![Some("0012".to_owned()), Some("0003".to_owned())])
+        );
+        assert_eq!(
+            dataset.columns()[1].data(),
+            &ColumnData::F64(vec![Some(1.5), None])
+        );
+        assert_eq!(
+            dataset.columns()[2].data(),
+            &ColumnData::Str(vec![
+                Some("a, \"quoted\" value".to_owned()),
+                Some("line 1\nline 2".to_owned())
+            ])
+        );
+        assert_eq!(
+            dataset.columns()[3].data(),
+            &ColumnData::Bool(vec![Some(true), Some(false)])
+        );
+        assert_eq!(
+            dataset.columns()[4].data(),
+            &ColumnData::Str(vec![Some(String::new()), Some(String::new())])
+        );
+
+        let serialized = dataset.to_delimited_text(',').unwrap();
+        assert!(serialized.starts_with("id,score,note,enabled,empty\r\n"));
+        assert!(serialized.contains("\"a, \"\"quoted\"\" value\""));
+        let roundtrip =
+            Dataset::from_delimited_text("reloaded", "Roundtrip", &serialized, ',', true)
+                .unwrap();
+        assert_eq!(roundtrip.row_count(), dataset.row_count());
+        for (actual, expected) in roundtrip.columns().iter().zip(dataset.columns()) {
+            assert_eq!(actual.name(), expected.name());
+            assert_eq!(actual.data(), expected.data());
+        }
+    }
+
+    #[test]
+    fn imports_headerless_tsv_and_generates_stable_column_names() {
+        let dataset = Dataset::from_delimited_text(
+            "loaded",
+            "Headerless",
+            "1\t2.5\r\n3\t4.0",
+            '\t',
+            false,
+        )
+        .unwrap();
+        assert_eq!(dataset.row_count(), 2);
+        assert_eq!(dataset.columns()[0].name(), "column_1");
+        assert_eq!(dataset.columns()[1].name(), "column_2");
+        assert_eq!(
+            dataset.columns()[0].data(),
+            &ColumnData::I64(vec![Some(1), Some(3)])
+        );
+        assert_eq!(
+            dataset.columns()[1].data(),
+            &ColumnData::F64(vec![Some(2.5), Some(4.0)])
+        );
+    }
+
+    #[test]
+    fn rejects_malformed_or_ambiguous_delimited_records() {
+        assert!(matches!(
+            Dataset::from_delimited_text("d", "D", "a,b\n1,\"unterminated", ',', true),
+            Err(DataError::MalformedDelimited {
+                record: 2,
+                field: 2,
+                reason: "quoted field is not terminated"
+            })
+        ));
+        assert!(matches!(
+            Dataset::from_delimited_text("d", "D", "a,b\n1,2,3", ',', true),
+            Err(DataError::InconsistentDelimitedRecord {
+                record: 2,
+                expected: 2,
+                actual: 3
+            })
+        ));
+        assert!(matches!(
+            Dataset::from_delimited_text("d", "D", "a,a\n1,2", ',', true),
+            Err(DataError::DuplicateColumnName(_))
+        ));
+        assert!(matches!(
+            Dataset::from_delimited_text("d", "D", "a\nNaN", ',', true),
+            Err(DataError::NonFiniteNumber { .. })
+        ));
+        assert!(matches!(
+            Dataset::from_delimited_text("d", "D", "", ',', true),
+            Err(DataError::EmptyDelimitedInput)
+        ));
+        assert!(matches!(
+            Dataset::from_delimited_text("d", "D", "a", ';', true),
+            Err(DataError::InvalidDelimitedDelimiter(';'))
         ));
     }
 }
