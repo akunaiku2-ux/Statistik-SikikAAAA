@@ -63,4 +63,11 @@
     <string name="import_script">Impor file skrip</string>
     <string name="importing_script">Membaca skrip…</string>
     <string name="script_import_failed">File tidak dapat dibaca sebagai UTF-8 atau melebihi batas ukuran skrip.</string>
+    <string name="result_table">Tabel</string>
+    <string name="result_chart">Grafik</string>
+    <string name="result_model">Hasil model</string>
+    <string name="result_text">Teks</string>
+    <string name="collapse_result">Tutup</string>
+    <string name="expand_result">Buka</string>
+    <string name="result_row_range">Baris %1$d–%2$d dari %3$d</string>
 </resources>

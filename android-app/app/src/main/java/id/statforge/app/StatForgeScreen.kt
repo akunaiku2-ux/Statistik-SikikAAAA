@@ -521,24 +521,45 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
     val locale = LocalConfiguration.current.locales[0]
     val kind = cellText(block["type"])
     val blockId = (block["id"] as? JsonPrimitive)?.content.orEmpty()
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("result_block_$blockId"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        (block["title"] as? JsonPrimitive)?.content?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
-        when (kind) {
+    val fallbackTitle = stringResource(when (kind) {
+        "table" -> R.string.result_table
+        "chart" -> R.string.result_chart
+        "model_result" -> R.string.result_model
+        else -> R.string.result_text
+    })
+    val title = (block["title"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() } ?: fallbackTitle
+    var expanded by rememberSaveable(blockId, block) { mutableStateOf(true) }
+    var page by rememberSaveable(blockId, block) { mutableIntStateOf(0) }
+    ElevatedCard(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("result_block_$blockId")) {
+      Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = { expanded = !expanded }) { Text(stringResource(if (expanded) R.string.collapse_result else R.string.expand_result)) }
+        }
+        if (expanded) when (kind) {
             "text" -> Text(cellText(block["markdown"]))
             "table" -> {
                 val columns = block["columns"] as? JsonArray
                 val rows = block["rows"] as? JsonArray
+                val range = resultRowWindow(rows?.size ?: 0, page)
                 Column(Modifier.horizontalScroll(rememberScrollState())) {
                     Row { columns?.forEach { Text(cellText((it as? JsonObject)?.get("label")), Modifier.width(120.dp), style = MaterialTheme.typography.labelLarge) } }
-                    rows?.forEach { row ->
+                    range?.forEach { rowIndex ->
                         Row {
-                            (row as? JsonArray)?.forEachIndexed { index, cell ->
+                            (rows?.getOrNull(rowIndex) as? JsonArray)?.forEachIndexed { index, cell ->
                                 val spec = columns?.getOrNull(index) as? JsonObject
                                 val format = (spec?.get("format") as? JsonPrimitive)?.content
                                 val decimals = (spec?.get("decimals") as? JsonPrimitive)?.intOrNull
                                 Text(formatResultCell(cell, format, decimals, locale), Modifier.width(120.dp), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
                             }
                         }
+                    }
+                }
+                if (range != null && rows != null && rows.size > 50) {
+                    Text(stringResource(R.string.result_row_range, range.first + 1, range.last + 1, rows.size), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { page-- }, enabled = page > 0) { Text(stringResource(R.string.previous)) }
+                        OutlinedButton(onClick = { page++ }, enabled = range.last + 1 < rows.size) { Text(stringResource(R.string.next)) }
                     }
                 }
                 (block["notes"] as? JsonArray)?.forEach { note -> Text(cellText(note), style = MaterialTheme.typography.bodySmall) }
@@ -554,6 +575,7 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
             }
             "model_result" -> Text(stringResource(R.string.block_unavailable))
         }
+      }
     }
 }
 

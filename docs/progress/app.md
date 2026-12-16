@@ -136,3 +136,8 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 - Menambah dua tes instrumentasi Compose: empat tujuan navigasi plus sample → metode → variabel → validasi otomatis → hasil, dan keadaan jujur saat bridge tidak ada. Fake gateway dipindahkan ke `app/src/sharedTest` yang hanya disertakan pada source set `test` dan `androidTest`, bukan source set produksi. Tag semantik stabil ditambahkan agar tes tidak bergantung bahasa layar. Runner/dependensi tes menggunakan versi yang dinyatakan sampel Compose resmi Reply.
 - Source test, Gradle, UI dan source set bersama belum dikompilasi/dijalankan pada SDK/emulator; terutama jangan mengklaim tes Compose, rotasi, performa atau target tiga ketukan lulus. Harness JVM sebelumnya menjalankan 10 tes controller/fake dengan stub Android setelah pemindahan fake, dan guard 9 tes lulus. Gerbang baru `assembleDebugAndroidTest` serta `connectedDebugAndroidTest` perlu runner Android dengan emulator; debug multi-ABI default dipertahankan untuk itu.
+
+## 2026-12-16 — kartu hasil dan jendela tabel output
+
+- Blok hasil ditampilkan sebagai kartu yang dapat dilipat, dengan judul fallback yang dilokalkan. Tabel merender maksimum 50 baris per halaman, menyediakan perpindahan serta jumlah/rentang baris; tidak menghapus baris dari hasil atau ekspor. Halaman tetap dalam state kartu saat dilipat. Ini membatasi komposisi UI per halaman, bukan bukti benchmark atau virtualisasi penuh hasil yang diterima engine.
+- `ResultRowWindow` diuji untuk tabel kosong, batas halaman, halaman akhir dan aritmetika dekat `Int.MAX_VALUE`. Sebanyak 50 tes JUnit non-Android lulus pada compiler/JSON sementara; Compose, lokalisasi aktual dan aksesibilitas perangkat belum diuji. Tes dan build untuk SHA baru tetap perlu CI.
