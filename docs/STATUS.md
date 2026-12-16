@@ -24,10 +24,10 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 [Progres lengkap](progress/platform.md)
 
-- `qa/contract-tests/check_catalog.py` memeriksa skema, 121 ID A.8 (singkatan dikembangkan), duplikasi, dan panic text pada katalog yang disediakan. `PYTHONPATH=/tmp/statforge-contract-deps python3 -m unittest discover -s qa/contract-tests -v`: 7 tes sintetis lulus; mesin belum tersedia, sehingga katalog nyata belum diuji. Varian di dalam tanda kurung A.8 belum dianggap ID terpisah.
-- `scripts/check_cargo_licenses.py` memeriksa metadata SPDX dengan allowlist A.9 dan pengecualian crate proyek yang dibatasi nama dan path. `PYTHONPATH=/tmp/statforge-lic python3 -m unittest discover -s qa/licenses -v`: 4 tes lulus, termasuk LGPL/GPL, ekspresi gabungan dan metadata kosong. Pemeriksaan metadata tidak menggantikan cargo-deny, audit teks, Gradle/APK, advisori atau kewajiban GPL; metadata nyata belum tersedia untuk diaudit.
 - Main bergerak ke `190bb7d`, sehingga Rust workspace `stat-linalg` sekarang ada. Dalam PR #8, CI `49790734500` mengaktifkan toolchain dan cache dan gagal pada `cargo fmt --all -- --check` (exit 1); sandbox tidak dapat mengunduh log runner karena host logs dibatasi. Issue lintas-agen [#9](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/9) dibuat agar CORE memeriksa dan memperbaiki wilayahnya. CI tidak dilonggarkan; clippy, tes dan audit metadata dibuat berjalan independen setelah kegagalan fmt agar bukti lain tetap terkumpul, dengan kegagalan fmt tetap menggagalkan job.
 - GitHub Actions `49790734266` berhasil menghasilkan dan memvalidasi 72 fixture pada R Linux; ini tetap bukan hasil mesin.
+- CI Rust `49791046501` terhadap workspace nyata: `cargo fmt` gagal; `cargo clippy`, `cargo test --workspace`, dan pemeriksaan ekspresi lisensi metadata masing-masing sukses. Hasil ini tidak membuktikan APK, bridge atau kepatuhan lisensi distribusi; issue #9 masih terbuka.
+- Menyiapkan crate QA independen yang memanggil `stat-linalg` dengan dataset Longley dan koefisien bersertifikat NIST. Sumber primer NIST tidak dapat diakses dari sandbox; salinan dari arsip statsmodels pada commit tetap, sumber dan SHA-256 dicatat, serta skrip unduh sumber primer disiapkan. Uji memakai batas relatif 1e-10 untuk NIST Longley berpresisi terbatas dan bukan pengganti toleransi absolut Charter Rust-vs-R. Compiler native tidak tersedia di sandbox; hasil tes Rust QA ini harus menunggu CI.
 
 ## Katalog
 

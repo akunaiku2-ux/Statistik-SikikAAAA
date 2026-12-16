@@ -53,6 +53,9 @@ jobs:
         if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.toolchain.outcome == 'success' }}
         working-directory: rust-core
         run: cargo test --workspace
+      - name: Compare linear algebra to NIST Longley
+        if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.toolchain.outcome == 'success' && hashFiles('rust-core/stat-linalg/Cargo.toml') != '' }}
+        run: cargo test --manifest-path qa/nist-check/Cargo.toml
       - name: Check Cargo metadata license expressions
         if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.toolchain.outcome == 'success' }}
         working-directory: rust-core
