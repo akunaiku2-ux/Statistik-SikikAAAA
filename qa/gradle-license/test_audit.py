@@ -72,7 +72,9 @@ class GradleLicenseShellTest(unittest.TestCase):
             self.assertFalse(report['complete_distribution_audit'])
             self.assertEqual(len(report['findings']), 1)
             gradlew.write_text('#!/bin/sh\nexit 7\n')
-            run = subprocess.run(['bash', str(root / 'scripts/audit_gradle_licenses.sh'), str(root / 'another')], capture_output=True)
+            run = subprocess.run(['bash', str(root / 'scripts/audit_gradle_licenses.sh'), str(output)], capture_output=True)
             self.assertEqual(run.returncode, 7)
+            self.assertFalse((output / 'gradle-license-report.json').exists())
+            self.assertFalse((output / 'gradle-license-metadata.json').exists())
 
 if __name__ == '__main__': unittest.main()

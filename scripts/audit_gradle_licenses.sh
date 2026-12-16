@@ -5,6 +5,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 output_dir="${1:?usage: audit_gradle_licenses.sh OUTPUT_DIRECTORY}"
 mkdir -p "$output_dir"
 output_dir="$(cd "$output_dir" && pwd)"
+rm -f -- "$output_dir/gradle-license-metadata.json" "$output_dir/gradle-license-report.json"
 export STATFORGE_LICENSE_METADATA="$output_dir/gradle-license-metadata.json"
 (
   cd "$repo_root/android-app"

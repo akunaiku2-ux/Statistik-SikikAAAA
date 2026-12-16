@@ -103,7 +103,7 @@ def main():
             for issue in findings[:20]:
                 # Do not allow untrusted POM names to inject Actions commands.
                 message = f"{issue['component']}: {issue['reason']} {issue.get('licenses', '')}"
-                message = message.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+                message = message[:1000].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
                 print(f"::error::{message}")
             if len(findings) > 20:
                 print(f'::error::{len(findings) - 20} additional findings; see report')
