@@ -50,6 +50,15 @@ fn contract_smoke() -> Result<(), Box<dyn Error>> {
 }
 
 
+fn script_smoke() -> Result<(), Box<dyn Error>> {
+    let session = new_session();
+    let column = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(4.0)]))?;
+    session.register_dataset(Dataset::new("fixture", "Script probe", 3, vec![column])?)?;
+    let job = session.run_script("stata", "summarize x", "fixture")?;
+    println!("{}", await_job(job.as_ref())?);
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = env::args().collect();
     if args.len() == 1 {
@@ -57,6 +66,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     if args.len() == 2 && args[1] == "contract-smoke" { return contract_smoke(); }
+    if args.len() == 2 && args[1] == "script-smoke" { return script_smoke(); }
     if args.len() != 3 || args[1] != "run-fixture" {
         return Err("usage: statforge-catalog-probe [run-fixture FIXTURE]".into());
     }

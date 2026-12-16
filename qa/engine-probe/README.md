@@ -32,3 +32,8 @@ memvalidasi tujuh respons terhadap schema dan memeriksa perilaku penting secara
 independen. Metode planned dipilih dari katalog nyata; jika tidak ada metode planned,
 tes gagal secara eksplisit dan perlu disesuaikan, bukan membuat klaim palsu. Ini pengujian API Rust langsung,
 bukan JNI/Android.
+
+Mode `script-smoke` menjalankan skrip Stata `summarize x` pada dataset nyata dan
+mengeluarkan poll mentah. `check_script_poll.py` memvalidasinya terhadap schema
+job/result v1; job terpisah sengaja gagal bila engine mengembalikan array pada
+`result` (lihat issue #16), bukan memodifikasi schema untuk menyembunyikan celah.

@@ -59,3 +59,31 @@ jobs:
             python3 scripts/annotate_failure.py "$RUNNER_TEMP/core-smoke-check.log" CORE-contract
             exit 1
           fi
+  script-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install schema validator
+        run: python3 -m pip install 'jsonschema==4.23.0'
+      - name: Require real engine API
+        run: test -f rust-core/stat-ffi/Cargo.toml || { echo '::error::stat-ffi absent; script contract not tested'; exit 1; }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-core
+      - name: Check real script job result
+        run: |
+          if ! cargo build --message-format=short --manifest-path qa/engine-probe/Cargo.toml > "$RUNNER_TEMP/probe-build.log" 2>&1; then
+            cat "$RUNNER_TEMP/probe-build.log"
+            python3 scripts/summarize_rust_check.py "$RUNNER_TEMP/probe-build.log" probe-build
+            exit 1
+          fi
+          cargo run --quiet --manifest-path qa/engine-probe/Cargo.toml -- script-smoke > "$RUNNER_TEMP/script-poll.json"
+          if python3 qa/contract-tests/check_script_poll.py "$RUNNER_TEMP/script-poll.json" > "$RUNNER_TEMP/script-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/script-check.log"
+          else
+            cat "$RUNNER_TEMP/script-check.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/script-check.log" CORE-script-contract
+            exit 1
+          fi
