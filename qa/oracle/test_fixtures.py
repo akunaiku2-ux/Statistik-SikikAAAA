@@ -8,8 +8,8 @@ from pathlib import Path
 
 def validate(root):
     files = sorted(Path(root).glob('*/*.json'))
-    if len(files) != 72:
-        raise ValueError(f'expected 72 fixtures, got {len(files)}')
+    if len(files) != 108:
+        raise ValueError(f'expected 108 fixtures, got {len(files)}')
     counts = {}
     for path in files:
         fixture = json.loads(path.read_text(), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
@@ -58,6 +58,37 @@ def validate(root):
             assert math.isclose(expected['correlation'], r, abs_tol=1e-10, rel_tol=1e-10)
             assert math.isclose(expected['statistic'], r*math.sqrt((len(u)-2)/(1-r*r)), abs_tol=1e-10, rel_tol=1e-10)
             assert expected['df'] == len(u)-2
+        elif mid in ('general.corr.spearman', 'general.corr.kendall_tau_b'):
+            x, y = columns['x'], columns['y']
+            if mid == 'general.corr.spearman':
+                def ranks(values):
+                    return [1 + sum(v < value for v in values) + (sum(v == value for v in values)-1)/2 for value in values]
+                rx, ry = ranks(x), ranks(y)
+                mx, my = sum(rx)/len(rx), sum(ry)/len(ry)
+                coefficient = sum((a-mx)*(b-my) for a,b in zip(rx,ry)) / math.sqrt(
+                    sum((a-mx)**2 for a in rx) * sum((b-my)**2 for b in ry))
+            else:
+                concordant = discordant = tied_x = tied_y = 0
+                for i in range(len(x)):
+                    for j in range(i+1, len(x)):
+                        dx, dy = x[i]-x[j], y[i]-y[j]
+                        if dx == 0 and dy == 0:
+                            continue
+                        if dx == 0:
+                            tied_x += 1
+                        elif dy == 0:
+                            tied_y += 1
+                        elif dx*dy > 0:
+                            concordant += 1
+                        else:
+                            discordant += 1
+                coefficient = (concordant-discordant)/math.sqrt(
+                    (concordant+discordant+tied_x)*(concordant+discordant+tied_y))
+            assert math.isclose(expected['correlation'], coefficient, abs_tol=1e-10, rel_tol=1e-10)
+            assert 0 <= expected['p_value'] <= 1
+        elif mid == 'general.assumptions.shapiro_wilk':
+            assert len(columns['x']) == 12
+            assert 0 <= expected['statistic'] <= 1 and 0 <= expected['p_value'] <= 1
         elif mid == 'general.anova.oneway':
             labels, values = columns['group'], columns['value']
             groups = {label: [v for label2, v in zip(labels, values) if label2 == label] for label in set(labels)}

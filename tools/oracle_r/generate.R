@@ -94,6 +94,30 @@ for (i in seq_len(12L)) {
                   df = unname(correlation$parameter), p_value = correlation$p.value,
                   ci_lower = unname(correlation$conf.int[1]), ci_upper = unname(correlation$conf.int[2])))
 
+  rank_x <- c(1, 2, 2, 4, 5, 6, 7, 7, 9, 10, 11, 12)
+  rank_y <- c(2, 1, 3, 5, 4, 7, 6, 8, 10, 9, 12, 11) +
+    (i %% 4) * c(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.4)
+  spearman <- suppressWarnings(cor.test(rank_x, rank_y, method = 'spearman', exact = FALSE,
+                                        continuity = FALSE, alternative = 'two.sided'))
+  write_case('general.corr.spearman', sprintf('spearman_%02d', i),
+             list(x = rank_x, y = rank_y), list(variables = c('x', 'y')),
+             list(exact = FALSE, continuity = FALSE, alternative = 'two.sided'),
+             list(correlation = unname(spearman$estimate), statistic = unname(spearman$statistic),
+                  p_value = spearman$p.value))
+  kendall <- suppressWarnings(cor.test(rank_x, rank_y, method = 'kendall', exact = FALSE,
+                                       continuity = FALSE, alternative = 'two.sided'))
+  write_case('general.corr.kendall_tau_b', sprintf('kendall_%02d', i),
+             list(x = rank_x, y = rank_y), list(variables = c('x', 'y')),
+             list(exact = FALSE, continuity = FALSE, alternative = 'two.sided'),
+             list(correlation = unname(kendall$estimate), statistic = unname(kendall$statistic),
+                  p_value = kendall$p.value))
+  normality_values <- c(-2.4, -1.7, -1.1, -0.6, -0.3, 0.0, 0.2, 0.4, 0.7, 1.0, 1.5, 2.5) +
+    i / 50 * c(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)
+  shapiro <- shapiro.test(normality_values)
+  write_case('general.assumptions.shapiro_wilk', sprintf('shapiro_%02d', i),
+             list(x = normality_values), list(variables = I('x')), list(na_action = 'fail'),
+             list(statistic = unname(shapiro$statistic), p_value = shapiro$p.value))
+
   group <- rep(c('a', 'b', 'c'), each = 5L)
   value <- rep(c(2, 4, 5, 6, 8), 3L) + rep(c(0, i / 5, i / 3), each = 5L)
   fit_aov <- aov(value ~ factor(group))
@@ -104,4 +128,4 @@ for (i in seq_len(12L)) {
                           df_between = unname(an[['Df']][1]), df_within = unname(an[['Df']][2]),
                           p_value = unname(an[['Pr(>F)']][1])))
 }
-cat('Generated 72 base-R fixtures in', out, '\n')
+cat('Generated 108 base-R fixtures in', out, '\n')

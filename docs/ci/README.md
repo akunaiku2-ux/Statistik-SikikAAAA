@@ -8,4 +8,4 @@ Tidak ada cache build Cargo/Gradle karena belum ada manifest/proyek lengkap yang
 
 `ci-rust.yml` memeriksa keberadaan `rust-core/Cargo.toml`. Jika tidak ada, pekerjaan Rust dilewati secara eksplisit dalam ringkasan job; tes kebijakan SPDX tetap berjalan. Jika ada, action toolchain dan `Swatinem/rust-cache@v2` (workspace `rust-core`) aktif lalu menjalankan fmt, clippy, test dan pemeriksaan ekspresi lisensi metadata Cargo yang konservatif. Status hijau saat workspace tidak ada **bukan** bukti build Rust. `cargo deny`, advisori, teks lisensi, Gradle dan audit APK masih belum diterapkan; lihat `qa/licenses/README.md`.
 
-Jika `rust-core/stat-linalg/Cargo.toml` hadir, workflow Rust juga menjalankan crate tes terpisah `qa/nist-check` terhadap data bersertifikat Longley. Kegagalan format tidak menyembunyikan hasil tes/clippy/audit/NIST lainnya, tetapi tetap menggagalkan job.
+Jika `rust-core/stat-linalg/Cargo.toml` hadir, workflow Rust juga menjalankan crate tes terpisah `qa/nist-check` terhadap data bersertifikat Longley, Norris, dan NoInt1. Kegagalan format tidak menyembunyikan hasil tes/clippy/audit/NIST lainnya, tetapi tetap menggagalkan job.

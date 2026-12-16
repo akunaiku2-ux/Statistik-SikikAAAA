@@ -24,10 +24,10 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 [Progres lengkap](progress/platform.md)
 
-- Menyiapkan crate QA independen yang memanggil `stat-linalg` dengan dataset Longley dan koefisien bersertifikat NIST. Sumber primer NIST tidak dapat diakses dari sandbox; salinan dari arsip statsmodels pada commit tetap, sumber dan SHA-256 dicatat, serta skrip unduh sumber primer disiapkan. Uji memakai batas relatif 1e-10 untuk NIST Longley berpresisi terbatas dan bukan pengganti toleransi absolut Charter Rust-vs-R. Compiler native tidak tersedia di sandbox; hasil tes Rust QA ini harus menunggu CI.
-- CI `49791337993`: tes Rust independen `qa/nist-check` terhadap data dan koefisien Longley lulus; clippy, tes workspace dan audit metadata lulus. Job tetap gagal akibat `cargo fmt` pada kode CORE (issue #9). Ini bukti numerik untuk satu dataset `stat-linalg`, bukan hasil `run_method` atau keseluruhan oracle.
 - Pembanding oracle sekarang menghasilkan ringkasan per metode dalam JSON/Markdown dan menolak status planned/implemented yang saling bertentangan; `python3 -m unittest discover -s qa/oracle-harness -v` menghasilkan 6 tes lulus.
 - Memperluas crate QA NIST dengan Norris (intersep) dan NoInt1 (tanpa intersep), selain Longley, dari salinan sumber yang dipin dan didokumentasikan. Tes Rust baru ini belum dinyatakan lulus sebelum CI menjalankannya.
+- CI `49791578907` lulus pengujian NIST Longley, Norris dan NoInt1 terhadap `stat-linalg`, clippy, tes workspace dan metadata lisensi; job tetap gagal pada format CORE yang dilacak di #9.
+- Oracle diperluas ke 108 kasus/9 metode (menambah Spearman dan Kendall tau-b dengan ties, serta Shapiro–Wilk). Generator dijalankan di webR 4.6.0; validator independen dan seluruh skema request lulus. Snapshot 108 fixture disimpan di `tools/oracle_r/fixtures`; CI juga membandingkan nilai yang digenerasi ulang terhadap snapshot, bukan terhadap mesin.
 
 ## Katalog
 
