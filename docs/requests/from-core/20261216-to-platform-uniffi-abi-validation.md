@@ -2,7 +2,8 @@
 
 - **Date:** 2026-12-16 UTC
 - **Related:** CORE Issue #22; PLATFORM PR #8; Charter A.7.1–A.7.2 and B.8.
-- **CORE implementation:** pending commit SHA; update this header after commit.
+- **CORE implementation:** `13b4276ec3719db38aa3271e027fcd8fce1c4186`.
+- **Host validation:** exact-target run `49827307444` passed `core-integration` (rustfmt, Clippy, workspace tests), `core-contract`, and `core-oracle-ols` for that CORE SHA. This is not binding generation, Cargo-deny, Android `.so`, JNI, or 16 KB ELF evidence.
 
 CORE added a separate UniFFI proc-macro surface in `rust-core/stat-ffi` while preserving the existing host-Rust API used by `qa/engine-probe`. The dependency is pinned exactly to UniFFI `=0.33.0`, inspected from upstream `mozilla/uniffi-rs` tag `v0.33.0` at commit `39baae76c21fc47603f890d702072254592f7dd8`; upstream declares the crate license as `MPL-2.0`. `stat-ffi` now requests `cdylib` + `rlib`, uses namespace `statforge`, and configures Kotlin package `id.statforge.bridge` with Java 8 compatibility for the app's minSdk 26.
 
