@@ -851,14 +851,14 @@ impl Dataset {
     fn apply_history_patch(
         &mut self,
         patch: HistoryPatch,
-    ) -> Result<HistoryPatch, (HistoryPatch, DataError)> {
+    ) -> Result<HistoryPatch, (Box<HistoryPatch>, DataError)> {
         match patch {
             HistoryPatch::SetMeasure { column, measure } => {
                 let index = match self.columns.iter().position(|item| item.name == column) {
                     Some(index) => index,
                     None => {
                         let error = DataError::UnknownColumnName(column.clone());
-                        return Err((HistoryPatch::SetMeasure { column, measure }, error));
+                        return Err((Box::new(HistoryPatch::SetMeasure { column, measure }), error));
                     }
                 };
                 let previous = std::mem::replace(&mut self.columns[index].measure, measure);
@@ -872,7 +872,7 @@ impl Dataset {
                     Some(index) => index,
                     None => {
                         let error = DataError::UnknownColumnName(column.clone());
-                        return Err((HistoryPatch::SetValueLabels { column, labels }, error));
+                        return Err((Box::new(HistoryPatch::SetValueLabels { column, labels }), error));
                     }
                 };
                 let previous = std::mem::replace(&mut self.columns[index].value_labels, labels);
@@ -886,11 +886,11 @@ impl Dataset {
                     Some(index) => index,
                     None => {
                         let error = DataError::UnknownColumnName(column.clone());
-                        return Err((HistoryPatch::SetUserMissing { column, values }, error));
+                        return Err((Box::new(HistoryPatch::SetUserMissing { column, values }), error));
                     }
                 };
                 if let Err(error) = self.columns[index].validate_user_missing(&values) {
-                    return Err((HistoryPatch::SetUserMissing { column, values }, error));
+                    return Err((Box::new(HistoryPatch::SetUserMissing { column, values }), error));
                 }
                 let previous = std::mem::replace(&mut self.columns[index].user_missing, values);
                 Ok(HistoryPatch::SetUserMissing {
@@ -903,12 +903,14 @@ impl Dataset {
                     Some(index) => index,
                     None => {
                         let error = DataError::UnknownColumnName(column.clone());
-                        return Err((HistoryPatch::EditCell { column, row, value }, error));
+                        return Err((Box::new(HistoryPatch::EditCell { column, row, value }), error));
                     }
                 };
                 let previous = match self.columns[index].replace_value(row, &value) {
                     Ok(previous) => previous,
-                    Err(error) => return Err((HistoryPatch::EditCell { column, row, value }, error)),
+                    Err(error) => {
+                        return Err((Box::new(HistoryPatch::EditCell { column, row, value }), error))
+                    }
                 };
                 Ok(HistoryPatch::EditCell {
                     column,
@@ -919,7 +921,7 @@ impl Dataset {
             HistoryPatch::RenameColumn { column, new_name } => {
                 if new_name.trim().is_empty() {
                     return Err((
-                        HistoryPatch::RenameColumn { column, new_name },
+                        Box::new(HistoryPatch::RenameColumn { column, new_name }),
                         DataError::EmptyColumnName,
                     ));
                 }
@@ -927,7 +929,7 @@ impl Dataset {
                     Some(index) => index,
                     None => {
                         let error = DataError::UnknownColumnName(column.clone());
-                        return Err((HistoryPatch::RenameColumn { column, new_name }, error));
+                        return Err((Box::new(HistoryPatch::RenameColumn { column, new_name }), error));
                     }
                 };
                 if self
@@ -937,7 +939,7 @@ impl Dataset {
                     .any(|(candidate, item)| candidate != index && item.name == new_name)
                 {
                     let error = DataError::DuplicateColumnName(new_name.clone());
-                    return Err((HistoryPatch::RenameColumn { column, new_name }, error));
+                    return Err((Box::new(HistoryPatch::RenameColumn { column, new_name }), error));
                 }
                 let inverse_column = new_name.clone();
                 let previous = std::mem::replace(&mut self.columns[index].name, new_name);
@@ -952,7 +954,7 @@ impl Dataset {
                         index,
                         column_count: self.columns.len(),
                     };
-                    return Err((HistoryPatch::RestoreColumn { index, column }, error));
+                    return Err((Box::new(HistoryPatch::RestoreColumn { index, column }), error));
                 }
                 if self
                     .columns
@@ -960,11 +962,11 @@ impl Dataset {
                     .any(|existing| existing.name == column.name)
                 {
                     let error = DataError::DuplicateColumnName(column.name.clone());
-                    return Err((HistoryPatch::RestoreColumn { index, column }, error));
+                    return Err((Box::new(HistoryPatch::RestoreColumn { index, column }), error));
                 }
                 if self.columns.try_reserve(1).is_err() {
                     return Err((
-                        HistoryPatch::RestoreColumn { index, column },
+                        Box::new(HistoryPatch::RestoreColumn { index, column }),
                         DataError::AllocationFailed,
                     ));
                 }
@@ -977,7 +979,7 @@ impl Dataset {
                         index,
                         column_count: self.columns.len(),
                     };
-                    return Err((HistoryPatch::DropColumnAt { index }, error));
+                    return Err((Box::new(HistoryPatch::DropColumnAt { index }), error));
                 }
                 let column = self.columns.remove(index);
                 Ok(HistoryPatch::RestoreColumn { index, column })
@@ -1050,7 +1052,7 @@ impl DatasetHistory {
                 Ok(self.info())
             }
             Err((patch, error)) => {
-                self.undo.push(patch);
+                self.undo.push(*patch);
                 Err(error)
             }
         }
@@ -1075,7 +1077,7 @@ impl DatasetHistory {
                 Ok(self.info())
             }
             Err((patch, error)) => {
-                self.redo.push(patch);
+                self.redo.push(*patch);
                 Err(error)
             }
         }
@@ -1870,7 +1872,10 @@ mod tests {
         let unrenamed = history.undo().unwrap();
         assert_eq!(unrenamed.revision, 10);
         assert_eq!(history.current_dataset().columns()[1].name(), "group");
-        assert_eq!(history.current_dataset().columns()[1].measure(), Measure::Ordinal);
+        assert_eq!(
+            history.current_dataset().columns()[1].measure(),
+            Measure::Ordinal
+        );
         assert_eq!(
             history.current_dataset().columns()[1]
                 .value_labels()

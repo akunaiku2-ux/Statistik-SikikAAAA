@@ -2220,9 +2220,9 @@ fn parse_dataset_operation(
     dataset: &Dataset,
 ) -> Result<DatasetOperation, BridgeError> {
     let value = parse_json(input)?;
-    let fields = value.as_object().ok_or_else(|| {
-        invalid_dataset_operation_error("the operation must be a JSON object")
-    })?;
+    let fields = value
+        .as_object()
+        .ok_or_else(|| invalid_dataset_operation_error("the operation must be a JSON object"))?;
     let operation = required_operation_string(fields, "op")?;
     match operation {
         "set_measure" => {
@@ -2297,11 +2297,7 @@ fn parse_dataset_operation(
                 invalid_dataset_operation_error("value is a required field; use null for missing")
             })?;
             let value = parse_typed_operation_value(raw_value, data_type, true)?;
-            Ok(DatasetOperation::EditCell {
-                column,
-                row,
-                value,
-            })
+            Ok(DatasetOperation::EditCell { column, row, value })
         }
         "rename" => {
             validate_operation_fields(fields, &["op", "column", "new_name"])?;
@@ -2765,14 +2761,20 @@ mod tests {
         )
         .unwrap();
         assert_eq!(edited.get("revision").and_then(JsonValue::as_u64), Some(1));
-        assert_eq!(edited.get("can_undo").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            edited.get("can_undo").and_then(JsonValue::as_bool),
+            Some(true)
+        );
         let updated_rows = parse_json(
             &session
                 .ffi_dataset_rows("d1".to_owned(), 0, 1, vec![0])
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(updated_rows.get("revision").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(
+            updated_rows.get("revision").and_then(JsonValue::as_u64),
+            Some(1)
+        );
         assert_eq!(
             updated_rows
                 .get("columns")
@@ -2786,10 +2788,16 @@ mod tests {
         );
         let undone = parse_json(&session.ffi_dataset_undo("d1".to_owned()).unwrap()).unwrap();
         assert_eq!(undone.get("revision").and_then(JsonValue::as_u64), Some(2));
-        assert_eq!(undone.get("can_redo").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            undone.get("can_redo").and_then(JsonValue::as_bool),
+            Some(true)
+        );
         let redone = parse_json(&session.ffi_dataset_redo("d1".to_owned()).unwrap()).unwrap();
         assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(3));
-        assert_eq!(redone.get("can_undo").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            redone.get("can_undo").and_then(JsonValue::as_bool),
+            Some(true)
+        );
         let unsupported_operation = session
             .ffi_dataset_apply(
                 "d1".to_owned(),
