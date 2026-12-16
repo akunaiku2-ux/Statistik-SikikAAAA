@@ -581,10 +581,7 @@ fn fit_ols_inner(
     })
 }
 
-fn online_mean(
-    values: &[f64],
-    cancelled: Option<&AtomicBool>,
-) -> Result<f64, EngineError> {
+fn online_mean(values: &[f64], cancelled: Option<&AtomicBool>) -> Result<f64, EngineError> {
     let mut mean = 0.0_f64;
     for (index, value) in values.iter().enumerate() {
         if index & 1023 == 0 {
@@ -727,10 +724,7 @@ pub enum TableCell {
 /// Runs one catalogued method against an in-memory dataset. In this walking
 /// skeleton only numeric descriptives and neutral-profile OLS are executable;
 /// all other registered methods return an explicit planned-method error.
-pub fn run_method(
-    dataset: &Dataset,
-    request: &MethodRequest,
-) -> Result<MethodResult, EngineError> {
+pub fn run_method(dataset: &Dataset, request: &MethodRequest) -> Result<MethodResult, EngineError> {
     run_method_inner(dataset, request, None)
 }
 
@@ -839,7 +833,11 @@ fn validate_method_request(
         }
     }
     for option_key in request.options.keys() {
-        if !descriptor.options.iter().any(|option| &option.key == option_key) {
+        if !descriptor
+            .options
+            .iter()
+            .any(|option| &option.key == option_key)
+        {
             return Err(EngineError::InvalidRequest(format!(
                 "unknown option {option_key} for {}",
                 request.method_id
@@ -882,10 +880,9 @@ fn run_summary(
     request: &MethodRequest,
     cancelled: Option<&AtomicBool>,
 ) -> Result<Vec<ResultBlock>, EngineError> {
-    let variables = request
-        .roles
-        .get("variables")
-        .ok_or_else(|| EngineError::InvalidRequest("required role variables is missing".to_owned()))?;
+    let variables = request.roles.get("variables").ok_or_else(|| {
+        EngineError::InvalidRequest("required role variables is missing".to_owned())
+    })?;
     let mut rows = Vec::new();
     rows.try_reserve_exact(variables.len())
         .map_err(|_| EngineError::AllocationFailed)?;
@@ -929,8 +926,7 @@ fn run_summary(
         ],
         rows,
         notes: vec![
-            "Standard deviation uses denominator n-1; quartiles use Hyndman-Fan type 7."
-                .to_owned(),
+            "Standard deviation uses denominator n-1; quartiles use Hyndman-Fan type 7.".to_owned(),
         ],
     })])
 }
@@ -1053,8 +1049,14 @@ fn run_ols(
             TableCell::Text("Residual degrees of freedom".to_owned()),
             TableCell::Integer(fit.df_residual),
         ],
-        vec![TableCell::Text("SSE".to_owned()), TableCell::Number(Some(fit.sse))],
-        vec![TableCell::Text("TSS".to_owned()), TableCell::Number(Some(fit.tss))],
+        vec![
+            TableCell::Text("SSE".to_owned()),
+            TableCell::Number(Some(fit.sse)),
+        ],
+        vec![
+            TableCell::Text("TSS".to_owned()),
+            TableCell::Number(Some(fit.tss)),
+        ],
         vec![
             TableCell::Text("R squared".to_owned()),
             TableCell::Number(fit.r_squared),
@@ -1072,7 +1074,9 @@ fn run_ols(
     if dropped_rows > 0 {
         warnings.push(ResultWarning {
             code: "W_LISTWISE_DELETION".to_owned(),
-            message_id: format!("{dropped_rows} baris dengan nilai hilang dikeluarkan secara listwise."),
+            message_id: format!(
+                "{dropped_rows} baris dengan nilai hilang dikeluarkan secara listwise."
+            ),
             message_en: format!("{dropped_rows} rows with missing values were removed listwise."),
         });
     }
@@ -1137,18 +1141,16 @@ mod tests {
 
     #[test]
     fn summary_reports_missing_and_type7_quantiles() {
-        let summary = summarize_numeric(&[
-            Some(1.0),
-            Some(2.0),
-            None,
-            Some(4.0),
-            Some(5.0),
-        ])
-        .unwrap();
+        let summary =
+            summarize_numeric(&[Some(1.0), Some(2.0), None, Some(4.0), Some(5.0)]).unwrap();
         assert_eq!(summary.n, 4);
         assert_eq!(summary.missing, 1);
         assert_close(summary.mean, 3.0, 1.0e-12);
-        assert_close(summary.sample_std_dev.unwrap(), (10.0_f64 / 3.0).sqrt(), 1.0e-12);
+        assert_close(
+            summary.sample_std_dev.unwrap(),
+            (10.0_f64 / 3.0).sqrt(),
+            1.0e-12,
+        );
         assert_close(summary.q1, 1.75, 1.0e-12);
         assert_close(summary.median, 3.0, 1.0e-12);
         assert_close(summary.q3, 4.25, 1.0e-12);
@@ -1205,14 +1207,20 @@ mod tests {
 
     #[test]
     fn engine_dispatches_summary_to_a_contract_table() {
-        let column = Column::new("score", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0)])).unwrap();
+        let column = Column::new(
+            "score",
+            ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0)]),
+        )
+        .unwrap();
         let dataset = Dataset::new("d1", "Demo", 3, vec![column]).unwrap();
         let mut request = MethodRequest::new(
             super::DESCRIPTIVES_SUMMARY_ID,
             "d1",
             CompatibilityProfile::Neutral,
         );
-        request.roles.insert("variables".to_owned(), vec!["score".to_owned()]);
+        request
+            .roles
+            .insert("variables".to_owned(), vec!["score".to_owned()]);
         request.seed = 44;
 
         let result = run_method(&dataset, &request).unwrap();
@@ -1242,13 +1250,14 @@ mod tests {
         )
         .unwrap();
         let dataset = Dataset::new("regression", "OLS example", 4, vec![x, y]).unwrap();
-        let mut request = MethodRequest::new(
-            super::OLS_ID,
-            "regression",
-            CompatibilityProfile::Neutral,
-        );
-        request.roles.insert("dependent".to_owned(), vec!["y".to_owned()]);
-        request.roles.insert("predictors".to_owned(), vec!["x".to_owned()]);
+        let mut request =
+            MethodRequest::new(super::OLS_ID, "regression", CompatibilityProfile::Neutral);
+        request
+            .roles
+            .insert("dependent".to_owned(), vec!["y".to_owned()]);
+        request
+            .roles
+            .insert("predictors".to_owned(), vec!["x".to_owned()]);
         request.options = BTreeMap::from([(
             "include_intercept".to_owned(),
             MethodOptionValue::Boolean(true),
@@ -1257,7 +1266,10 @@ mod tests {
         assert_eq!(result.blocks.len(), 2);
         match &result.blocks[0] {
             ResultBlock::Table(table) => {
-                assert_eq!(table.rows[0][0], super::TableCell::Text("(Intercept)".to_owned()));
+                assert_eq!(
+                    table.rows[0][0],
+                    super::TableCell::Text("(Intercept)".to_owned())
+                );
                 match &table.rows[0][1] {
                     super::TableCell::Number(Some(value)) => assert_close(*value, 5.5, 1.0e-12),
                     _ => panic!("intercept estimate should be numeric"),
@@ -1274,7 +1286,9 @@ mod tests {
             "regression",
             CompatibilityProfile::Neutral,
         );
-        planned.roles.insert("variables".to_owned(), vec!["y".to_owned()]);
+        planned
+            .roles
+            .insert("variables".to_owned(), vec!["y".to_owned()]);
         assert!(matches!(
             run_method(&dataset, &planned),
             Err(EngineError::MethodNotImplemented(_))
@@ -1287,8 +1301,12 @@ mod tests {
         let y = Column::new("y", ColumnData::F64(vec![Some(2.0), Some(3.0), Some(4.0)])).unwrap();
         let dataset = Dataset::new("d", "Demo", 3, vec![x, y]).unwrap();
         let mut request = MethodRequest::new(super::OLS_ID, "other", CompatibilityProfile::Neutral);
-        request.roles.insert("dependent".to_owned(), vec!["y".to_owned()]);
-        request.roles.insert("predictors".to_owned(), vec!["x".to_owned()]);
+        request
+            .roles
+            .insert("dependent".to_owned(), vec!["y".to_owned()]);
+        request
+            .roles
+            .insert("predictors".to_owned(), vec!["x".to_owned()]);
         assert!(matches!(
             run_method(&dataset, &request),
             Err(EngineError::InvalidRequest(_))
@@ -1343,8 +1361,14 @@ mod tests {
         for &(values, q1, median, q3) in cases {
             let input = values.iter().copied().map(Some).collect::<Vec<_>>();
             let summary = summarize_numeric(&input).unwrap();
-            assert_eq!(summary.min, values.iter().copied().fold(f64::INFINITY, f64::min));
-            assert_eq!(summary.max, values.iter().copied().fold(f64::NEG_INFINITY, f64::max));
+            assert_eq!(
+                summary.min,
+                values.iter().copied().fold(f64::INFINITY, f64::min)
+            );
+            assert_eq!(
+                summary.max,
+                values.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+            );
             assert_close(summary.q1, q1, 1.0e-12);
             assert_close(summary.median, median, 1.0e-12);
             assert_close(summary.q3, q3, 1.0e-12);
@@ -1384,7 +1408,10 @@ mod tests {
         std::thread::sleep(Duration::from_millis(5));
         let cancel_started = Instant::now();
         cancelled.store(true, Ordering::Release);
-        assert!(matches!(worker.join().unwrap(), Err(EngineError::Cancelled)));
+        assert!(matches!(
+            worker.join().unwrap(),
+            Err(EngineError::Cancelled)
+        ));
         assert!(cancel_started.elapsed() < Duration::from_secs(1));
     }
 
