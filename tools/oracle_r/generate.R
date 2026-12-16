@@ -67,6 +67,33 @@ for (i in seq_len(12L)) {
                   df = unname(t$parameter), p_value = t$p.value,
                   ci_lower = unname(t$conf.int[1]), ci_upper = unname(t$conf.int[2])))
 
+  a <- c(4, 5, 6, 8, 10, 11, 13, 14) + i / 10
+  b <- c(2, 3, 5, 6, 6, 7, 9, 11) + i / 20
+  welch <- t.test(a, b, var.equal = FALSE, alternative = 'two.sided')
+  write_case('general.ttest.independent', sprintf('welch_%02d', i), list(a = a, b = b),
+             list(group_a = I('a'), group_b = I('b')),
+             list(var_equal = FALSE, alternative = 'two.sided'),
+             list(mean_a = unname(welch$estimate[1]), mean_b = unname(welch$estimate[2]),
+                  statistic = unname(welch$statistic), df = unname(welch$parameter),
+                  p_value = welch$p.value, ci_lower = unname(welch$conf.int[1]),
+                  ci_upper = unname(welch$conf.int[2])))
+
+  paired <- t.test(a, b, paired = TRUE, alternative = 'two.sided')
+  write_case('general.ttest.paired', sprintf('paired_%02d', i), list(a = a, b = b),
+             list(first = I('a'), second = I('b')), list(alternative = 'two.sided'),
+             list(mean_difference = unname(paired$estimate), statistic = unname(paired$statistic),
+                  df = unname(paired$parameter), p_value = paired$p.value,
+                  ci_lower = unname(paired$conf.int[1]), ci_upper = unname(paired$conf.int[2])))
+
+  u <- seq_len(12L) - 6.5
+  v <- 0.7 * u + rep(c(-2, 1, 2, -1), 3) + i / 20
+  correlation <- cor.test(u, v, method = 'pearson', alternative = 'two.sided')
+  write_case('general.corr.pearson', sprintf('pearson_%02d', i), list(u = u, v = v),
+             list(variables = c('u', 'v')), list(alternative = 'two.sided'),
+             list(correlation = unname(correlation$estimate), statistic = unname(correlation$statistic),
+                  df = unname(correlation$parameter), p_value = correlation$p.value,
+                  ci_lower = unname(correlation$conf.int[1]), ci_upper = unname(correlation$conf.int[2])))
+
   group <- rep(c('a', 'b', 'c'), each = 5L)
   value <- rep(c(2, 4, 5, 6, 8), 3L) + rep(c(0, i / 5, i / 3), each = 5L)
   fit_aov <- aov(value ~ factor(group))
@@ -77,4 +104,4 @@ for (i in seq_len(12L)) {
                           df_between = unname(an[['Df']][1]), df_within = unname(an[['Df']][2]),
                           p_value = unname(an[['Pr(>F)']][1])))
 }
-cat('Generated 36 base-R fixtures in', out, '\n')
+cat('Generated 72 base-R fixtures in', out, '\n')

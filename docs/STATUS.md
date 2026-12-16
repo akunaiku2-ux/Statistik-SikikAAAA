@@ -24,10 +24,10 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 [Progres lengkap](progress/platform.md)
 
-- Memisahkan job ownership agar mengambil skrip dan peta dari commit base, bukan checkout head PR, dan mengambil ref PR untuk diff. Ini mengurangi risiko PR mengubah aturan evaluasi sendiri, tetapi belum merupakan batas keamanan penuh karena definisi workflow PR masih dapat diubah; ruleset/workflow wajib yang tepercaya tetap diperlukan. Perubahan job harus diuji pada Actions.
-- GitHub Actions `49789628593` pada commit `a599775`: guard, actionlint dan job ownership menggunakan base policy lulus. Job ownership pada PR sesi ini memeriksa branch tanpa prefix agen, sehingga hasil ini belum membuktikan penolakan PR yang melanggar prefix.
-- Runner memberi peringatan deprecation Node 20 untuk checkout v4. Tag `actions/checkout@v6` dan `actions/setup-go@v6` serta runtime Node 24 diverifikasi melalui GitHub API; workflow diperbarui, menunggu hasil CI ulang.
-- PR #7 di-merge setelah commit `06aaee8` lulus seluruh lima check GitHub Actions: guard, ownership, actionlint, schema dan generator oracle. Checkout/setup-go Node 24 berhasil dipakai. PR ini tidak menyelesaikan implementasi bridge maupun rilis.
+- `git fetch --all` melihat main masih belum memiliki Cargo manifest/Gradle lengkap; PR CORE #5 berisi manifest Rust tetapi belum digabung. Workflow Rust sekarang mendeteksi manifest, dan hanya mengaktifkan setup/cache/build bila benar-benar ada; bila tidak, ringkasan CI menyatakan tidak ada tes Rust. Nama action dan input diverifikasi melalui GitHub API. Belum ada klaim build Rust lulus.
+- Generator oracle diperluas menjadi 72 kasus deterministik untuk enam metode: OLS, t satu sampel, Welch, t berpasangan, Pearson dan ANOVA satu arah. `node /tmp/statforge-webr/run.mjs` menjalankan R WebAssembly 4.6.0; validator Python memeriksa 72 kasus termasuk rumus t, derajat kebebasan dan korelasi; seluruh 72 request lulus skema. Belum dibandingkan dengan mesin.
+- `qa/contract-tests/check_catalog.py` memeriksa skema, 121 ID A.8 (singkatan dikembangkan), duplikasi, dan panic text pada katalog yang disediakan. `PYTHONPATH=/tmp/statforge-contract-deps python3 -m unittest discover -s qa/contract-tests -v`: 7 tes sintetis lulus; mesin belum tersedia, sehingga katalog nyata belum diuji. Varian di dalam tanda kurung A.8 belum dianggap ID terpisah.
+- `scripts/check_cargo_licenses.py` memeriksa metadata SPDX dengan allowlist A.9 dan pengecualian crate proyek yang dibatasi nama dan path. `PYTHONPATH=/tmp/statforge-lic python3 -m unittest discover -s qa/licenses -v`: 4 tes lulus, termasuk LGPL/GPL, ekspresi gabungan dan metadata kosong. Pemeriksaan metadata tidak menggantikan cargo-deny, audit teks, Gradle/APK, advisori atau kewajiban GPL; metadata nyata belum tersedia untuk diaudit.
 
 ## Katalog
 

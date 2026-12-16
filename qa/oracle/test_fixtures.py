@@ -8,8 +8,8 @@ from pathlib import Path
 
 def validate(root):
     files = sorted(Path(root).glob('*/*.json'))
-    if len(files) != 36:
-        raise ValueError(f'expected 36 fixtures, got {len(files)}')
+    if len(files) != 72:
+        raise ValueError(f'expected 72 fixtures, got {len(files)}')
     counts = {}
     for path in files:
         fixture = json.loads(path.read_text(), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
@@ -35,6 +35,29 @@ def validate(root):
             mean = sum(values) / len(values)
             se = math.sqrt(sum((v-mean)**2 for v in values) / (len(values)-1) / len(values))
             assert math.isclose(expected['statistic'], (mean-5)/se, abs_tol=1e-10, rel_tol=1e-10)
+        elif mid == 'general.ttest.independent':
+            a, b = columns['a'], columns['b']
+            mean_a, mean_b = sum(a)/len(a), sum(b)/len(b)
+            va = sum((x-mean_a)**2 for x in a) / (len(a)-1)
+            vb = sum((x-mean_b)**2 for x in b) / (len(b)-1)
+            se2 = va/len(a) + vb/len(b)
+            df = se2**2 / ((va/len(a))**2/(len(a)-1) + (vb/len(b))**2/(len(b)-1))
+            assert math.isclose(expected['statistic'], (mean_a-mean_b)/math.sqrt(se2), abs_tol=1e-10, rel_tol=1e-10)
+            assert math.isclose(expected['df'], df, abs_tol=1e-10, rel_tol=1e-10)
+        elif mid == 'general.ttest.paired':
+            differences = [a-b for a, b in zip(columns['a'], columns['b'])]
+            mean = sum(differences)/len(differences)
+            variance = sum((d-mean)**2 for d in differences)/(len(differences)-1)
+            assert math.isclose(expected['statistic'], mean/math.sqrt(variance/len(differences)), abs_tol=1e-10, rel_tol=1e-10)
+            assert expected['df'] == len(differences)-1
+        elif mid == 'general.corr.pearson':
+            u, v = columns['u'], columns['v']
+            mu, mv = sum(u)/len(u), sum(v)/len(v)
+            cross = sum((a-mu)*(b-mv) for a,b in zip(u,v))
+            r = cross / math.sqrt(sum((a-mu)**2 for a in u)*sum((b-mv)**2 for b in v))
+            assert math.isclose(expected['correlation'], r, abs_tol=1e-10, rel_tol=1e-10)
+            assert math.isclose(expected['statistic'], r*math.sqrt((len(u)-2)/(1-r*r)), abs_tol=1e-10, rel_tol=1e-10)
+            assert expected['df'] == len(u)-2
         elif mid == 'general.anova.oneway':
             labels, values = columns['group'], columns['value']
             groups = {label: [v for label2, v in zip(labels, values) if label2 == label] for label in set(labels)}

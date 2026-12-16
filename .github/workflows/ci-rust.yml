@@ -1,0 +1,61 @@
+name: Rust checks
+on:
+  push:
+    branches: [main]
+    paths: ['rust-core/**', 'qa/**', 'scripts/check_cargo_licenses.py', '.github/workflows/ci-rust.yml']
+  pull_request:
+    branches: [main]
+    paths: ['rust-core/**', 'qa/**', 'scripts/check_cargo_licenses.py', '.github/workflows/ci-rust.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install SPDX parser for license checks
+        run: python3 -m pip install 'license-expression==30.4.4'
+      - name: Test dependency license policy
+        run: python3 -m unittest discover -s qa/licenses -v
+      - name: Detect workspace
+        id: workspace
+        shell: bash
+        run: |
+          if [[ -f rust-core/Cargo.toml ]]; then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::Rust workspace not present; no Rust checks were run.'
+            echo 'Rust workspace absent: format, clippy, tests and dependency audit not run.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.workspace.outputs.present == 'true'
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        if: steps.workspace.outputs.present == 'true'
+        with:
+          workspaces: rust-core
+      - name: Check formatting
+        if: steps.workspace.outputs.present == 'true'
+        working-directory: rust-core
+        run: cargo fmt --all -- --check
+      - name: Run clippy
+        if: steps.workspace.outputs.present == 'true'
+        working-directory: rust-core
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test workspace
+        if: steps.workspace.outputs.present == 'true'
+        working-directory: rust-core
+        run: cargo test --workspace
+      - name: Check Cargo metadata license expressions
+        if: steps.workspace.outputs.present == 'true'
+        working-directory: rust-core
+        run: |
+          cargo metadata --all-features --format-version 1 > "$RUNNER_TEMP/cargo-metadata.json"
+          python3 ../scripts/check_cargo_licenses.py "$RUNNER_TEMP/cargo-metadata.json"
+          echo 'Metadata SPDX check ran; cargo-deny, license-text audit, Gradle and APK audits remain required.' >> "$GITHUB_STEP_SUMMARY"
