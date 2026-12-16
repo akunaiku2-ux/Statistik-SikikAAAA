@@ -8,7 +8,9 @@ import kotlinx.serialization.json.doubleOrNull
 internal data class ChartPoint(val x: Double, val y: Double?, val low: Double?, val high: Double?)
 internal data class ChartSeries(val name: String, val kind: String, val points: List<ChartPoint?>)
 internal data class ChartBounds(val minX: Double, val maxX: Double, val minY: Double, val maxY: Double)
-internal data class ChartData(val series: List<ChartSeries>, val xLabel: String, val yLabel: String, val bounds: ChartBounds?)
+internal data class ChartData(val series: List<ChartSeries>, val xLabel: String, val yLabel: String, val bounds: ChartBounds?, val hasUnsupportedSeries: Boolean, val hasAnnotations: Boolean)
+
+private val supportedKinds = setOf("line", "points", "band", "bars", "step")
 
 /** Preserve missing points as gaps, ignore unknown fields, and never invent coordinates. */
 internal fun parseChart(block: JsonObject): ChartData {
@@ -26,7 +28,7 @@ internal fun parseChart(block: JsonObject): ChartData {
         val points = xs.mapIndexed { index, value ->
             number(value)?.let { x -> ChartPoint(x, number(ys?.getOrNull(index)), number(low?.getOrNull(index)), number(high?.getOrNull(index))) }
         }
-        ChartSeries((item["name"] as? JsonPrimitive)?.content.orEmpty(), (item["kind"] as? JsonPrimitive)?.content ?: "line", points)
+        ChartSeries((item["name"] as? JsonPrimitive)?.content.orEmpty(), (item["kind"] as? JsonPrimitive)?.content.orEmpty(), points)
     }
     val all = series.flatMap { it.points.filterNotNull() }.filter { it.y != null || (it.low != null && it.high != null) }
     val x = all.map { it.x }
@@ -43,5 +45,11 @@ internal fun parseChart(block: JsonObject): ChartData {
         val by = expand(y.minOrNull()!!, y.maxOrNull()!!)
         if (bx == null || by == null) null else ChartBounds(bx.first, bx.second, by.first, by.second)
     }
-    return ChartData(series, label("x_axis"), label("y_axis"), bounds)
+    val unsupported = (block["series"] as? JsonArray).orEmpty().size != series.size || series.any { it.kind !in supportedKinds }
+    val annotations = when (val value = block["annotations"]) {
+        null, is kotlinx.serialization.json.JsonNull -> false
+        is JsonArray -> value.isNotEmpty()
+        else -> true
+    }
+    return ChartData(series, label("x_axis"), label("y_axis"), bounds, unsupported, annotations)
 }

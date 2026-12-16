@@ -27,6 +27,7 @@ import id.statforge.engine.api.*
 import id.statforge.canvas.ModelSketch
 import id.statforge.datastudio.ColumnInspector
 import id.statforge.output.ResultChart
+import id.statforge.output.canExportChartSvg
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -571,7 +572,8 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
             }
             "chart" -> {
                 ResultChart(block)
-                OutlinedButton(onClick = onChartExport, enabled = !busy) { Text(stringResource(R.string.export_chart_svg)) }
+                val canExport = remember(block) { canExportChartSvg(block) }
+                OutlinedButton(onClick = onChartExport, enabled = !busy && canExport) { Text(stringResource(R.string.export_chart_svg)) }
             }
             "model_result" -> Text(stringResource(R.string.block_unavailable))
         }

@@ -37,4 +37,14 @@ class ChartSvgTest {
         } finally { java.util.Locale.setDefault(locale) }
     }
 
+    @Test fun refusesToMisrepresentUnknownSeriesOrOmitAnnotations() {
+        fun svg(json: String) = chartToSvg(Json.parseToJsonElement(json).jsonObject)
+        val unknown = Json.parseToJsonElement("""{"series":[{"kind":"future","x":[1,2],"y":[1,2]}]}""").jsonObject
+        assertFalse(canExportChartSvg(unknown))
+        assertNull(chartToSvg(unknown))
+        assertNull(svg("""{"series":[{"x":[1,2],"y":[1,2]}]}"""))
+        assertNull(svg("""{"series":[{"kind":"line","x":[1,2],"y":[1,2]}],"annotations":[{"label":"event"}]}"""))
+        assertNotNull(svg("""{"series":[{"kind":"line","x":[1,2],"y":[1,2]}],"annotations":[]}"""))
+    }
+
 }
