@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- CI Rust pada main gabungan `c4740f4`, run `49806301415/job/153451194876`: clippy, test workspace, tiga tes NIST, metadata SPDX dan `cargo deny check` **lulus**; fmt masih gagal sehingga job tetap merah. Issue #10 ditutup setelah bukti metadata, issue #9 tetap terbuka. Guard/actionlint dan kontrak mesin nyata lulus pada run `49806301325` dan `49806301283`.
-- Pin job PR lintas-agen diperbarui ke commit main `c4740f4` untuk menghindari laporan gagal dari SHA APP/CORE usang; hasil run baru tetap harus dibaca. Status mergeable bersih pada commit yang hanya mengubah dokumentasi tidak menggantikan pemeriksaan yang benar-benar dijalankan.
-- Pada `ce5a6fc`, GitHub Guard `49806840822` lulus YAML/invarian, actionlint, tes diagnostik, ownership, bridge readiness, ABI dan ELF. Check penerbit lintas-agen tidak lagi menambahkan status pin ke SHA base saat SHA yang diuji identik dengan base; hasil build tetap terlihat di job.
-- CI APP pada main SHA `c4740f4` sempat gagal resolusi artefak Maven/Google pada job `153452140906`, meskipun kode Android yang sama lulus di `4d025ce`; sebab gangguan belum dibuktikan. Issue #12 mencatat keduanya tanpa menganggap hasil lama berlaku untuk SHA baru.
+- Merancang probe performa Rust nyata 100.000 baris × 30 kolom, puncak RSS Linux dan pembatalan <=1 detik; comparator menolak input tidak valid dan mendeteksi regresi waktu/memori >25% hanya bila baseline tepercaya diberikan. Tiga tes comparator lulus lokal. CI belum dijalankan, baseline otomatis dan bootstrap 5.000× belum ada; tanpa baseline laporan tegas menyatakan perbandingan regresi tidak dijalankan.
+- APP SHA `6a77de4` lulus unit/lint/debug arm64, audit APK dan alur debug-signed, namun `assembleDebugAndroidTest` gagal unresolved import `assertExists`. Agen APP menghapus import pada SHA `963e313`; run instrumen baru masih berjalan. Emulator tidak diklaim lulus.
+- Probe performa nyata pada engine main `c4740f4`, run `49809849136/job/153463688139`: dataset deterministik 100.000 × 30, ringkasan 192,529 ms, peak RSS 100.488 KiB, respons cancel 5,117 ms dengan `E_CANCELLED` (runner GitHub, release mode, satu pengukuran). Tidak ada baseline tepercaya; CI menyatakan perbandingan regresi TIDAK DIJALANKAN. Belum ada bootstrap 5.000× dan angka tunggal bukan batas performa universal.
+- APP SHA `6a77de4` dan `963e313` masing-masing lulus build unit/lint/debug arm64, audit paket dan alur debug-signed; kompilasi APK instrumentasi gagal pada import `assertExists`, kemudian `assertDoesNotExist`. Agen APP memperbaiki keduanya; instrumen untuk SHA `7654fd5` sedang berjalan, emulator belum dibuktikan.
 
 ## Katalog
 
