@@ -55,6 +55,12 @@ class OwnershipIntegrationTest(unittest.TestCase):
             core = check('agent-core/test')
             self.assertEqual(core.returncode, 1)
             self.assertIn('android-app/source', core.stderr)
+            app = check('agent-app/test')
+            self.assertEqual(app.returncode, 1)
+            self.assertIn('rust-core/source', app.stderr)
+            platform = check('agent-platform/test')
+            self.assertEqual(platform.returncode, 1)
+            self.assertIn('rust-core/source', platform.stderr)
             self.assertEqual(check('human/test').returncode, 0)
 
 
