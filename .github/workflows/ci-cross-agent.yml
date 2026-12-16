@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      TARGET_SHA: ${{ github.event_name == 'pull_request' && '47fe430aad07400eb4bd90f8f77ba53dde417b76' || inputs.commit_sha }}
+      TARGET_SHA: ${{ github.event_name == 'pull_request' && '00106f7e17b25bd702e7384a80ca7d66c08b6c43' || inputs.commit_sha }}
     steps:
       - name: Validate immutable target
         run: |
@@ -64,7 +64,13 @@ jobs:
           cat "$RUNNER_TEMP/app-validation.log"
           if [[ "$status" -ne 0 ]]; then
             echo "::error::APP build exited with status $status"
-            python3 "$GITHUB_WORKSPACE/control/scripts/annotate_failure.py" "$RUNNER_TEMP/app-validation.log" APP
+            grep -iE -m 8 'FAILURE:|What went wrong:|^\* |^Caused by:|^Error:|^error:|exception|daemon disappeared' "$RUNNER_TEMP/app-validation.log" > "$RUNNER_TEMP/app-errors.log" || true
+            if [[ -s "$RUNNER_TEMP/app-errors.log" ]]; then
+              python3 "$GITHUB_WORKSPACE/control/scripts/annotate_failure.py" "$RUNNER_TEMP/app-errors.log" APP
+            else
+              tail -n 8 "$RUNNER_TEMP/app-validation.log" > "$RUNNER_TEMP/app-errors.log"
+              python3 "$GITHUB_WORKSPACE/control/scripts/annotate_failure.py" "$RUNNER_TEMP/app-errors.log" APP
+            fi
             daemon_log="$(find "$HOME/.gradle/daemon" -name 'daemon-*.out.log' -type f -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2- || true)"
             if [[ -n "$daemon_log" ]]; then
               tail -n 80 "$daemon_log" > "$RUNNER_TEMP/app-daemon.log"
@@ -87,7 +93,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      TARGET_SHA: ${{ github.event_name == 'pull_request' && '0c6af4d116577a5a3648c842ad09ec28bf7a30d3' || inputs.commit_sha }}
+      TARGET_SHA: ${{ github.event_name == 'pull_request' && 'b1ab4ced2060a97041c883bc9e5cb544f34ee599' || inputs.commit_sha }}
     steps:
       - name: Validate immutable target
         run: |
@@ -140,7 +146,7 @@ jobs:
       checks: write
     env:
       GH_TOKEN: ${{ github.token }}
-      TARGET_SHA: '47fe430aad07400eb4bd90f8f77ba53dde417b76'
+      TARGET_SHA: '00106f7e17b25bd702e7384a80ca7d66c08b6c43'
       RESULT: ${{ needs.app-integration.result }}
     steps:
       - name: Publish APP result for the tested SHA
@@ -161,7 +167,7 @@ jobs:
       checks: write
     env:
       GH_TOKEN: ${{ github.token }}
-      TARGET_SHA: '0c6af4d116577a5a3648c842ad09ec28bf7a30d3'
+      TARGET_SHA: 'b1ab4ced2060a97041c883bc9e5cb544f34ee599'
       RESULT: ${{ needs.core-integration.result }}
     steps:
       - name: Publish CORE result for the tested SHA
