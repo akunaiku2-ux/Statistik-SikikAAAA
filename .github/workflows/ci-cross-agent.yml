@@ -133,6 +133,8 @@ jobs:
             python3 "$GITHUB_WORKSPACE/control/scripts/summarize_build_error.py" "$RUNNER_TEMP/android-test-build.log"
           fi
           exit "$status"
+      - name: Test instrumentation result summarizer
+        run: python3 -m unittest discover -s control/qa/android-results -v
       - name: Configure emulator acceleration
         id: acceleration
         run: |
@@ -156,7 +158,19 @@ jobs:
           emulator-options: ${{ steps.acceleration.outputs.options }}
           emulator-boot-timeout: 1200
           working-directory: candidate/android-app
-          script: bash ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
+          script: |
+            touch "$RUNNER_TEMP/app-instrumentation-started"
+            adb shell getprop sys.boot_completed > "$RUNNER_TEMP/app-emulator-boot.txt"
+            bash ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
+      - name: Annotate available instrumentation results
+        if: ${{ always() && !cancelled() }}
+        run: |
+          started=()
+          if [[ -f "$RUNNER_TEMP/app-instrumentation-started" ]]; then
+            started=(--started)
+            echo "::notice::Emulator script started; sys.boot_completed=$(cat "$RUNNER_TEMP/app-emulator-boot.txt")"
+          fi
+          python3 control/scripts/summarize_android_results.py candidate/android-app/app/build/outputs/androidTest-results "${started[@]}"
       - name: Upload instrumentation results
         if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@v6

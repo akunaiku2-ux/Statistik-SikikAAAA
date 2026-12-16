@@ -68,11 +68,15 @@ jobs:
           java-version: '21'
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-linux-android
+          targets: aarch64-linux-android,x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: rust-core
+          workspaces: |
+            rust-core
+            qa/bridge-bindgen
       - uses: gradle/actions/setup-gradle@v5
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version 4.1.2 --locked
       - name: Install independent instrumented smoke test
         run: |
           target=android-app/app/src/androidTest/java/id/statforge/platforme2e
