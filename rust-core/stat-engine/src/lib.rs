@@ -280,9 +280,7 @@ fn numeric_value_at(column: &Column, row: usize) -> Result<Option<f64>, EngineEr
             None => None,
         },
         _ => {
-            return Err(EngineError::NumericColumnRequired(
-                column.name().to_owned(),
-            ));
+            return Err(EngineError::NumericColumnRequired(column.name().to_owned()));
         }
     };
     if let Some(number) = value {
