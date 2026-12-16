@@ -2804,7 +2804,10 @@ mod tests {
                 r#"{"op":"filter","condition":"x > 1"}"#.to_owned(),
             )
             .unwrap_err();
-        assert_eq!(ffi_error_code(&unsupported_operation), "E_METHOD_NOT_IMPLEMENTED");
+        assert_eq!(
+            ffi_error_code(&unsupported_operation),
+            "E_METHOD_NOT_IMPLEMENTED"
+        );
         let no_redo_after_new_change = parse_json(
             &session
                 .ffi_dataset_apply(
@@ -3020,8 +3023,14 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(measure.get("revision").and_then(JsonValue::as_u64), Some(1));
-        assert_eq!(measure.get("can_undo").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            measure.get("revision").and_then(JsonValue::as_u64),
+            Some(1)
+        );
+        assert_eq!(
+            measure.get("can_undo").and_then(JsonValue::as_bool),
+            Some(true)
+        );
         assert_eq!(
             measure
                 .get("columns")
@@ -3052,7 +3061,10 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(user_missing.get("revision").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(
+            user_missing.get("revision").and_then(JsonValue::as_u64),
+            Some(3)
+        );
         assert_eq!(
             user_missing
                 .get("columns")
@@ -3083,19 +3095,31 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(renamed.get("revision").and_then(JsonValue::as_u64), Some(5));
+        assert_eq!(
+            renamed.get("revision").and_then(JsonValue::as_u64),
+            Some(5)
+        );
         let dropped = parse_json(
             &session
                 .dataset_apply("d1", r#"{"op":"drop_column","column":"cohort"}"#)
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(dropped.get("revision").and_then(JsonValue::as_u64), Some(6));
+        assert_eq!(
+            dropped.get("revision").and_then(JsonValue::as_u64),
+            Some(6)
+        );
         assert_eq!(dropped.get("n_cols").and_then(JsonValue::as_u64), Some(2));
 
         let restored = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
-        assert_eq!(restored.get("revision").and_then(JsonValue::as_u64), Some(7));
-        assert_eq!(restored.get("can_redo").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            restored.get("revision").and_then(JsonValue::as_u64),
+            Some(7)
+        );
+        assert_eq!(
+            restored.get("can_redo").and_then(JsonValue::as_bool),
+            Some(true)
+        );
         assert_eq!(
             restored
                 .get("columns")
@@ -3106,7 +3130,10 @@ mod tests {
             Some("cohort")
         );
         let unrenamed = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
-        assert_eq!(unrenamed.get("revision").and_then(JsonValue::as_u64), Some(8));
+        assert_eq!(
+            unrenamed.get("revision").and_then(JsonValue::as_u64),
+            Some(8)
+        );
         assert_eq!(
             unrenamed
                 .get("columns")
