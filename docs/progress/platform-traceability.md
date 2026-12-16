@@ -7,7 +7,7 @@
 | B.2 CI, cache, rilis | `ci-guard.yml`; validasi YAML lokal | Parsial; workflow oracle/contract dan Rust bersyarat tersedia; Rust belum dijalankan, Android dan rilis belum ada |
 | B.3 kepemilikan | `.github/ownership.yml`, `scripts/check_ownership.py`, `qa/guard/` | Parsial; 9 tes unit/integrasi termasuk status; pemindai sederhana; belum PR uji atau kebijakan tepercaya dan penegakan tepercaya |
 | B.4 bridge/ELF | `scripts/verify_elf_alignment.*`, `scripts/check_bridge_readiness.py`, `qa/bridge/` | Parsial; ELF dan APK positif/negatif diuji, prasyarat bridge diperiksa; bridge belum ada |
-| B.5 oracle R/harness | `tools/oracle_r/`, `qa/oracle-harness/`, `ci-oracle.yml` | Parsial: 72 fixture dari 6 metode diuji di webR; 36 fixture versi sebelumnya diuji di CI R; pembanding Python diuji, belum ada Rust harness atau perbandingan mesin |
+| B.5 oracle R/harness | `tools/oracle_r/`, `qa/oracle-harness/`, `ci-oracle.yml` | Parsial: 108 fixture dari 9 metode diuji di webR dan CI R Linux, termasuk kecocokan snapshot; pembanding Python diuji, belum ada Rust harness atau perbandingan mesin |
 | B.6 schema, E2E, performa, lisensi | `contracts/v1/`, `qa/contract-tests/`, `ci-contract.yml` | Parsial: 8 skema, 7 tes contoh, pemeriksa katalog dan pemeriksa metadata lisensi; keluaran mesin, E2E, performa, cargo-deny dan audit APK belum ada |
 | B.7 dokumentasi/status | `README.md`, `docs/STATUS.md`, `docs/ci/`, `scripts/status.sh` | Parsial; status dapat dihasilkan otomatis, katalog/oracle nyata belum tersedia |
 | B.8–B.10 fallback, fase, DoD | `platform.md`, `docs/blockers/platform.md` | Belum selesai; dua putaran Completion Audit belum dilakukan |

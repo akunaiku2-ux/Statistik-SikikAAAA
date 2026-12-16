@@ -32,7 +32,7 @@ jobs:
         run: python3 qa/oracle/test_fixtures.py tools/oracle_r/fixtures
       - name: Check R fixture reproducibility
         run: python3 qa/oracle/check_fixture_drift.py tools/oracle_r/fixtures "$RUNNER_TEMP/statforge-fixtures"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: oracle-r-fixtures
           path: ${{ runner.temp }}/statforge-fixtures

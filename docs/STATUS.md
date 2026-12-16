@@ -24,10 +24,10 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 [Progres lengkap](progress/platform.md)
 
-- Pembanding oracle sekarang menghasilkan ringkasan per metode dalam JSON/Markdown dan menolak status planned/implemented yang saling bertentangan; `python3 -m unittest discover -s qa/oracle-harness -v` menghasilkan 6 tes lulus.
-- Memperluas crate QA NIST dengan Norris (intersep) dan NoInt1 (tanpa intersep), selain Longley, dari salinan sumber yang dipin dan didokumentasikan. Tes Rust baru ini belum dinyatakan lulus sebelum CI menjalankannya.
 - CI `49791578907` lulus pengujian NIST Longley, Norris dan NoInt1 terhadap `stat-linalg`, clippy, tes workspace dan metadata lisensi; job tetap gagal pada format CORE yang dilacak di #9.
 - Oracle diperluas ke 108 kasus/9 metode (menambah Spearman dan Kendall tau-b dengan ties, serta Shapiro–Wilk). Generator dijalankan di webR 4.6.0; validator independen dan seluruh skema request lulus. Snapshot 108 fixture disimpan di `tools/oracle_r/fixtures`; CI juga membandingkan nilai yang digenerasi ulang terhadap snapshot, bukan terhadap mesin.
+- CI oracle `49791937164` menghasilkan 108 fixture di R Linux, memvalidasi snapshot webR dan menemukan nilai referensi cocok dalam batas absolut 1e-10. Tidak ada keluaran mesin pada perbandingan ini. Peringatan Node 20 dari upload-artifact v4 ditangani dengan menaikkan ke `actions/upload-artifact@v6`, tag dan runtime Node 24 diverifikasi melalui GitHub API; hasil CI ulang belum diketahui.
+- Pemeriksa ELF diperketat untuk memeriksa kongruensi `p_offset` dan `p_vaddr` modulo 16 KB, selain alignment segmen. `python3 -m unittest discover -s qa/elf -v`: 3 tes lulus, termasuk ELF yang sengaja dibuat tidak kongruen. Ini tetap tidak menguji ZIP alignment APK.
 
 ## Katalog
 
