@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- Pada APP merge commit `4d025ceaea649b29131fbc2cf7c035a32f60f577`, run `49805315638` lulus `testDebugUnitTest`, `lintDebug`, `assembleDebug`; job audit APK lulus ABI arm64 saja, ELF 16 KiB, zipalign dan verifikasi tanda tangan. Job `app-release-flow` menjalankan skrip rilis nyata tanpa secret dan berhasil mengunggah APK debug-signed + checksum/catatan. Ini bukan APK produksi dan belum memuat bridge UniFFI; issue #12 telah diberi tautan bukti.
-- CORE PR #11 digabung ke main `c4740f4`; main terbaru sudah digabung ke branch PLATFORM. Pada SHA CORE `7226a17` yang diuji sebelumnya, katalog valid dan fmt masih gagal; clippy/test tidak menunjukkan anotasi kegagalan dan OLS masih partial. CI gabungan dan cargo-deny pada main baru harus dijalankan ulang, bukan diasumsikan hijau.
 - CI Rust pada main gabungan `c4740f4`, run `49806301415/job/153451194876`: clippy, test workspace, tiga tes NIST, metadata SPDX dan `cargo deny check` **lulus**; fmt masih gagal sehingga job tetap merah. Issue #10 ditutup setelah bukti metadata, issue #9 tetap terbuka. Guard/actionlint dan kontrak mesin nyata lulus pada run `49806301325` dan `49806301283`.
 - Pin job PR lintas-agen diperbarui ke commit main `c4740f4` untuk menghindari laporan gagal dari SHA APP/CORE usang; hasil run baru tetap harus dibaca. Status mergeable bersih pada commit yang hanya mengubah dokumentasi tidak menggantikan pemeriksaan yang benar-benar dijalankan.
+- Pada `ce5a6fc`, GitHub Guard `49806840822` lulus YAML/invarian, actionlint, tes diagnostik, ownership, bridge readiness, ABI dan ELF. Check penerbit lintas-agen tidak lagi menambahkan status pin ke SHA base saat SHA yang diuji identik dengan base; hasil build tetap terlihat di job.
+- CI APP pada main SHA `c4740f4` sempat gagal resolusi artefak Maven/Google pada job `153452140906`, meskipun kode Android yang sama lulus di `4d025ce`; sebab gangguan belum dibuktikan. Issue #12 mencatat keduanya tanpa menganggap hasil lama berlaku untuk SHA baru.
 
 ## Katalog
 
