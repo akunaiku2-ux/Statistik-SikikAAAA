@@ -232,6 +232,17 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun denseChartOffersExactValuesWithoutDrawing() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val numbers = (1..5001).joinToString(",")
+        val block = Json.parseToJsonElement("""{"series":[{"kind":"points","x":[$numbers],"y":[$numbers]}]}""").jsonObject
+        compose.setContent { StatForgeTheme { ResultChart(block) } }
+        compose.onNodeWithText(context.getString(id.statforge.feature.output.R.string.chart_too_dense)).assertExists()
+        compose.onNodeWithContentDescription(context.getString(id.statforge.feature.output.R.string.chart_description)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(id.statforge.feature.output.R.string.show_chart_values)).performClick()
+        compose.onNodeWithText("x=1 · y=1").assertExists()
+    }
+
     @Test fun chartDisclosesInvalidConfidenceBounds() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val block = Json.parseToJsonElement("""{"type":"chart","series":[{"kind":"line","x":[1],"y":[3],"lo":[5],"hi":[2]}]}""").jsonObject
