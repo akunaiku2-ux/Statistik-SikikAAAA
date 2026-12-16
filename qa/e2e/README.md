@@ -10,8 +10,9 @@ hasil job. Tidak memakai gateway palsu; batas waktu job 120 detik.
 Belum ada bridge UniFFI di tree saat ini dan runner sebelumnya tidak memiliki
 KVM. Keduanya adalah gerbang eksplisit: job gagal sebelum mengklaim E2E bila
 prasyarat belum ada, dan tidak menunggu 20 menit untuk emulator software yang
-sebelumnya timeout. Tes Kotlin, toolchain bridge x86_64, emulator dan pengukuran
-ANR belum diverifikasi; lulus smoke ini kelak tetap bukan bukti seluruh UI,
+sebelumnya timeout. Revisi tes `e00204c` terkompilasi pada run `49819626849`; ini bukan
+bukti eksekusi pada perangkat. Toolchain bridge x86_64, eksekusi emulator
+serta pengukuran ANR belum diverifikasi; lulus smoke ini kelak tetap bukan bukti seluruh UI,
 crash-freedom, ABI arm64 atau performa perangkat. Jangan klaim E2E hijau tanpa
 run aktual. Build bridge bertanggung jawab menyediakan dependensi build dan
 biner x86_64 yang sesuai untuk emulator.

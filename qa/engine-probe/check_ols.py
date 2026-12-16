@@ -45,6 +45,15 @@ def extract(result):
     return result_values
 
 
+def finite_number(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
 def compare(fixture, poll):
     if not isinstance(poll, dict):
         return {'status': 'fail', 'reason': 'job poll must be an object'}
@@ -56,13 +65,13 @@ def compare(fixture, poll):
         tolerance = fixture['tolerance']
         for key in ('abs', 'rel'):
             value = tolerance[key]
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+            if not finite_number(value) or value < 0:
                 raise ValueError(f'invalid fixture tolerance: {key}')
         for key in KEYS:
             value = fixture['expected'][key]
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            if not finite_number(value):
                 raise ValueError(f'invalid expected value: {key}')
-            if not math.isfinite(tolerance['abs'] + tolerance['rel'] * abs(value)):
+            if not finite_number(tolerance['abs'] + tolerance['rel'] * abs(value)):
                 raise ValueError(f'non-finite comparison bound: {key}')
         differences = {}
         missing = []
@@ -71,13 +80,13 @@ def compare(fixture, poll):
                 missing.append(key)
                 continue
             actual, expected = values[key], fixture['expected'][key]
-            if isinstance(actual, bool) or not isinstance(actual, (float, int)) or not math.isfinite(actual):
+            if not finite_number(actual):
                 differences[key] = {'actual': None, 'expected': expected, 'reason': 'invalid numeric output'}
                 values[key] = None
                 continue
             delta = abs(actual - expected)
             tolerance = fixture['tolerance']['abs'] + fixture['tolerance']['rel'] * abs(expected)
-            if not math.isfinite(delta):
+            if not finite_number(delta):
                 differences[key] = {'actual': actual, 'expected': expected, 'reason': 'difference overflow'}
                 continue
             if delta > tolerance:

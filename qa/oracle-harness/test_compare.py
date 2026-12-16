@@ -27,12 +27,18 @@ class CompareTest(unittest.TestCase):
     def test_invalid_or_overflowing_tolerance_never_passes(self):
         response = {'status': 'implemented', 'values': {'value': 10, 'other': 0}}
         for tolerance in ({'abs': float('nan'), 'rel': 0}, {'abs': float('inf'), 'rel': 0},
-                          {'abs': -1, 'rel': 0}, {'abs': True, 'rel': 0}, {'abs': 0}):
+                          {'abs': -1, 'rel': 0}, {'abs': True, 'rel': 0}, {'abs': 10**500, 'rel': 0}, {'abs': 0}):
             with self.subTest(tolerance=tolerance), self.assertRaises(ValueError):
                 compare({**FIXTURE, 'tolerance': tolerance}, response)
         with self.assertRaises(ValueError):
             compare({'expected': {'x': 1e308}, 'tolerance': {'abs': 1, 'rel': 1e308}},
                     {'status': 'implemented', 'values': {'x': 0}})
+
+    def test_invalid_fixture_is_rejected_even_for_unrun_or_planned(self):
+        invalid = {'expected': {}, 'tolerance': {'abs': 0, 'rel': 0}}
+        for response in (None, {'status': 'planned'}):
+            with self.assertRaises(ValueError):
+                compare(invalid, response)
 
     def test_difference_overflow_is_a_serializable_failure(self):
         result = compare({'expected': {'x': 1e308}, 'tolerance': {'abs': 0, 'rel': 0}},

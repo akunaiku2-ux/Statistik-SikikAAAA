@@ -32,7 +32,7 @@ class OlsTest(unittest.TestCase):
         self.poll['result']['blocks'][0]['columns'][1]['key'] = 'term'
         self.assertEqual(ols.compare(self.fixture, self.poll)['status'], 'fail')
     def test_invalid_fixture_tolerance_or_expected_fails(self):
-        for value in (float('nan'), float('inf'), -1, True):
+        for value in (float('nan'), float('inf'), -1, True, 10**500):
             fixture = {**self.fixture, 'tolerance': {'abs': value, 'rel': 0}}
             self.assertEqual(ols.compare(fixture, self.poll)['status'], 'fail')
         fixture = {**self.fixture, 'expected': {**self.fixture['expected'], 'slope': float('nan')}}

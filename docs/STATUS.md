@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- Menyiapkan tes instrumentasi independen `qa/e2e/NativeEngineSmokeTest.kt` dan workflow push main/jadwal/dispatch: mewajibkan bridge asli dan KVM, memuat sample, memvalidasi dan menjalankan satu metode melalui gateway nyata. Saat ini bridge dan KVM belum tersedia; Kotlin/tes emulator belum dijalankan. Tidak ada klaim E2E atau ANR lulus. YAML, actionlint fork dan lima tes workflow lokal lulus.
-- Rust CI `49818331058` pada PR tree yang mencakup main `142b273` lulus, termasuk cargo-deny; ini melengkapi bukti cross-agent exact main `49816496496`. Tidak mengubah status bug script #16 atau mengklaim audit distribusi APK.
-- APK instrumentasi yang memuat tes native independen berhasil **dikompilasi** pada `49818802508` (SHA `1d7fd36`); job emulator sengaja dilewati pada PR. Tes belum dieksekusi karena bridge/KVM belum tersedia. Sumber tes kemudian diperbaiki agar memilih kolom numerik yang lolos validasi; versi baru masih perlu dikompilasi ulang.
-- Memperkeras pembanding oracle/OLS agar toleransi NaN/tak hingga/negatif atau bound overflow tak pernah menghasilkan lulus palsu; galat nilai non-finite dan selisih overflow menghasilkan laporan JSON valid. Delapan tes harness dan sembilan tes OLS lokal lulus; CI pada perubahan ini masih menunggu.
+- Pada SHA `e00204c`, guard actionlint upstream `49819626758`, generator oracle `49819626823` dan audit POM `49819626778` lulus; kontrak skrip `49819626992` tetap gagal sah, issue #16. Kompilasi instrumentasi untuk SHA ini masih berjalan saat dicatat.
+- Pembanding oracle kini memvalidasi fixture dan toleransi bahkan untuk kasus `planned`/tidak dijalankan, serta menolak integer yang tidak dapat direpresentasikan sebagai float; ini mencegah fixture rusak dilaporkan sebagai status valid. Tes lokal mencakup batas ini.
+- Kuota API pulih. Mengirim uji APP PR #18 SHA `415eab0b842d84d6790c9789fe239893b2b4a89a` ke run `49820202277` (unit/lint/debug, audit APK dan alur debug-signed; emulator tidak diulang karena KVM). Hasil masih berjalan; issue #12 diperbarui.
+- Kompilasi tes instrumentasi native versi `e00204c` lulus `49819626849`; emulator/native-engine dilewati pada PR sesuai optimasi kuota. Tidak ada klaim eksekusi bridge atau uji ANR.
 
 ## Katalog
 
@@ -39,4 +39,8 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 ## Issue terbuka
 
-Daftar issue tidak diambil.
+- for:core: 1 (maksimum 100 issue terbaru diperiksa)
+  - [\[CORE\] Hasil run_script tidak sesuai bentuk Result pada job v1](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/16)
+- for:app: 0 (maksimum 100 issue terbaru diperiksa)
+- for:platform: 1 (maksimum 100 issue terbaru diperiksa)
+  - [\[PLATFORM\] Jalankan Android CI pada branch APP dan sediakan workflow dispatch](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/12)

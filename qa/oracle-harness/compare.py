@@ -11,7 +11,31 @@ import math
 from pathlib import Path
 
 
+def finite_number(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
 def compare(fixture, response):
+    if not isinstance(fixture, dict) or not isinstance(fixture.get('expected'), dict) or not fixture['expected']:
+        raise ValueError('fixture expected must be a non-empty object')
+    for key, value in fixture['expected'].items():
+        if not finite_number(value):
+            raise ValueError(f'invalid fixture expected value: {key}')
+    tolerance = fixture.get('tolerance')
+    if not isinstance(tolerance, dict):
+        raise ValueError('fixture tolerance must be an object')
+    for name in ('abs', 'rel'):
+        value = tolerance.get(name)
+        if not finite_number(value) or value < 0:
+            raise ValueError(f'invalid fixture tolerance: {name}')
+    for key, expected in fixture['expected'].items():
+        if not finite_number(tolerance['abs'] + tolerance['rel'] * abs(expected)):
+            raise ValueError(f'non-finite comparison bound: {key}')
     if response is None:
         return {'status': 'not_run', 'differences': []}
     if not isinstance(response, dict):
@@ -20,31 +44,19 @@ def compare(fixture, response):
         return {'status': 'not_implemented', 'differences': []}
     if response.get('status') != 'implemented' or not isinstance(response.get('values'), dict):
         return {'status': 'fail', 'differences': [{'error': 'invalid status or values'}]}
-    if not isinstance(fixture.get('expected'), dict) or not fixture['expected']:
-        raise ValueError('fixture expected must be a non-empty object')
-    for key, value in fixture['expected'].items():
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-            raise ValueError(f'invalid fixture expected value: {key}')
-    tolerance = fixture.get('tolerance')
-    if not isinstance(tolerance, dict):
-        raise ValueError('fixture tolerance must be an object')
-    for name in ('abs', 'rel'):
-        value = tolerance.get(name)
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
-            raise ValueError(f'invalid fixture tolerance: {name}')
     values = response['values']
     differences = []
     for key, expected in fixture['expected'].items():
         actual = values.get(key)
-        if isinstance(actual, bool) or not isinstance(actual, (int, float)) or not math.isfinite(actual):
+        if not finite_number(actual):
             differences.append({'key': key, 'expected': expected, 'actual': None, 'error': 'missing or non-finite number'})
             continue
         delta = abs(actual - expected)
         bound = tolerance['abs'] + tolerance['rel'] * abs(expected)
-        if not math.isfinite(delta):
+        if not finite_number(delta):
             differences.append({'key': key, 'expected': expected, 'actual': actual, 'error': 'difference overflow'})
             continue
-        if not math.isfinite(bound):
+        if not finite_number(bound):
             raise ValueError(f'non-finite comparison bound: {key}')
         if delta > bound:
             differences.append({'key': key, 'expected': expected, 'actual': actual, 'difference': delta, 'tolerance': bound})
