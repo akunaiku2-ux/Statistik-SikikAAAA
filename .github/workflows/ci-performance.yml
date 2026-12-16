@@ -46,6 +46,8 @@ jobs:
           fi
           python3 qa/perf/compare.py "$RUNNER_TEMP/performance.json" | tee "$RUNNER_TEMP/performance-summary.txt"
           cat "$RUNNER_TEMP/performance-summary.txt" >> "$GITHUB_STEP_SUMMARY"
+          python3 -c 'import json,os; d=json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "performance.json"))); print("::notice::Performance: " + json.dumps(d, sort_keys=True))'
+          echo '::notice::No trusted baseline supplied; regression comparison NOT RUN.'
       - name: Upload performance measurements
         if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@v6
