@@ -12,3 +12,13 @@
 ## Berikutnya
 
 Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber resmi dan siapkan toolchain yang sesuai. Tambahkan Gradle wrapper/proyek Android, parser bertipe dan tes kontrak; lalu implementasikan UI sesuai prompt. Belum ada APK, UI, hasil statistik, tes Gradle, atau audit penyelesaian.
+
+## 2026-12-16 — fondasi proyek dan parser (lanjutan)
+
+- `git fetch --all` berhasil; pemeriksaan issue label `for:app` tidak menghasilkan item. Tidak ada request masuk yang ditemukan.
+- Membuat kerangka Gradle `app` dan `engine-api`, wrapper dari contoh resmi Android Reply, serta penyertaan kondisional `engine-bridge`; versi dan keterbatasan dijelaskan pada `docs/adr/APP-0001-arsitektur-dan-versi.md`.
+- Menambahkan layar status mesin tanpa data palsu (Indonesia/Inggris), model katalog, sample, permintaan, validasi dan error, serta empat unit test yang **belum dijalankan**. Ini belum empat workspace atau alur analisis.
+- `curl` ke Google Maven, Gradle distributions, dan Maven Central masing-masing gagal `SSL_ERROR_SYSCALL`; `java`, `javac`, `kotlinc`, `gradle`, `adb`, `sdkmanager` tidak ditemukan. Karena itu verifikasi dependensi resmi dan build belum mungkin di sandbox ini.
+- Selanjutnya: verifikasi Gradle/SDK di lingkungan yang sesuai, jalankan unit test/lint/assemble dan perbaiki; selesaikan studi referensi A0, desain, parser dataset/result, empat workspace dan tes tertera di master prompt.
+
+- `python3` memvalidasi sintaks tiga berkas XML resource/manifest. `cd android-app && ./gradlew testDebugUnitTest` gagal sebelum build: `JAVA_HOME is not set and no 'java' command could be found`. Tidak ada tes Kotlin yang dinyatakan lulus.

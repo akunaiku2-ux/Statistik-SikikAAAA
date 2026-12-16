@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">StatForge</string>
+    <string name="loading">Memeriksa mesin statistik…</string>
+    <string name="engine_missing">Mesin statistik belum terpasang pada build ini.</string>
+    <string name="engine_ready">Mesin statistik terhubung. Ruang kerja masih dalam pengembangan.</string>
+    <string name="engine_failed">Mesin statistik tidak dapat dimulai pada build ini.</string>
+</resources>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">StatForge</string>
+    <string name="loading">Checking the statistics engine…</string>
+    <string name="engine_missing">The statistics engine is not installed in this build.</string>
+    <string name="engine_ready">Statistics engine connected. Workspaces are still in development.</string>
+    <string name="engine_failed">The statistics engine could not be started in this build.</string>
+</resources>
