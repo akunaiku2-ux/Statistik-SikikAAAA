@@ -35,6 +35,12 @@
 | C6 — Bahasa skrip & ekspor | Belum dimulai | Belum ada interpreter atau ekspor. |
 | C7 — Pengerasan & Completion Audit | Belum dimulai | Belum ada tes/benchmark biner; traceability saat ini adalah audit awal, bukan DoD selesai. |
 
+## Publikasi Git
+
+- Commit `e4e00f9` (`core: persist master prompt and record bootstrap audit`) berhasil dibuat pada branch aktif.
+- `git push origin arena/d83567af-statistik-sikikaaaa` selesai dengan exit 0; GitHub mengonfirmasi branch baru di origin.
+- Setelah push pertama, working tree bersih; catatan publikasi ini adalah tindak lanjut pada branch yang sama. Tidak ada PR yang dibuat karena perubahan saat ini hanya audit/bootstrap dan implementasi Rust masih terblokir.
+
 ## Langkah kerja berikutnya
 
 1. Saat sesi/toolchain memungkinkan, jalankan `rustc --version`, `cargo --version`, cek target Android dan akses registry; verifikasi versi crate, lisensi transitif, serta kompilasi ARM64 sebelum menambah dependensi.
