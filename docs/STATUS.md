@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- `origin/main` diperbarui ke `4d025ce` setelah PR APP #13 digabung; main kini memiliki proyek Gradle lengkap. Main digabung ke branch PLATFORM tanpa mengedit wilayah APP. APP terbaru memilih arm64 secara default dan x86_64 melalui opt-in; hasil uji build/ABI pada commit merge baru masih perlu dikonfirmasi, tidak menggunakan hasil SHA lama.
-- Menambahkan job dispatch isolasi tanpa secret untuk menjalankan `scripts/release_apk.sh` aktual terhadap SHA APP, dengan output jelas debug-signed, bukan rilis produksi. Hanya mengunggah bila gerbang ABI, ELF, zipalign dan signature lulus; hasil aktual masih menunggu CI. Artefak semacam ini tidak membuktikan keberadaan bridge.
 - Pada APP merge commit `4d025ceaea649b29131fbc2cf7c035a32f60f577`, run `49805315638` lulus `testDebugUnitTest`, `lintDebug`, `assembleDebug`; job audit APK lulus ABI arm64 saja, ELF 16 KiB, zipalign dan verifikasi tanda tangan. Job `app-release-flow` menjalankan skrip rilis nyata tanpa secret dan berhasil mengunggah APK debug-signed + checksum/catatan. Ini bukan APK produksi dan belum memuat bridge UniFFI; issue #12 telah diberi tautan bukti.
 - CORE PR #11 digabung ke main `c4740f4`; main terbaru sudah digabung ke branch PLATFORM. Pada SHA CORE `7226a17` yang diuji sebelumnya, katalog valid dan fmt masih gagal; clippy/test tidak menunjukkan anotasi kegagalan dan OLS masih partial. CI gabungan dan cargo-deny pada main baru harus dijalankan ulang, bukan diasumsikan hijau.
+- CI Rust pada main gabungan `c4740f4`, run `49806301415/job/153451194876`: clippy, test workspace, tiga tes NIST, metadata SPDX dan `cargo deny check` **lulus**; fmt masih gagal sehingga job tetap merah. Issue #10 ditutup setelah bukti metadata, issue #9 tetap terbuka. Guard/actionlint dan kontrak mesin nyata lulus pada run `49806301325` dan `49806301283`.
+- Pin job PR lintas-agen diperbarui ke commit main `c4740f4` untuk menghindari laporan gagal dari SHA APP/CORE usang; hasil run baru tetap harus dibaca. Status mergeable bersih pada commit yang hanya mengubah dokumentasi tidak menggantikan pemeriksaan yang benar-benar dijalankan.
 
 ## Katalog
 
@@ -39,10 +39,9 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 ## Issue terbuka
 
-- for:core: 4 (maksimum 100 issue terbaru diperiksa)
+- for:core: 3 (maksimum 100 issue terbaru diperiksa)
   - [\[CORE\] Hasil run_script tidak sesuai bentuk Result pada job v1](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/16)
   - [\[CORE\] OLS oracle: standard error koefisien belum tersedia dalam output](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/14)
-  - [\[CORE\] Cargo manifest lacks SPDX license metadata](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/10)
   - [\[CORE\] rustfmt check fails for rust-core on main](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/9)
 - for:app: 0 (maksimum 100 issue terbaru diperiksa)
 - for:platform: 1 (maksimum 100 issue terbaru diperiksa)
