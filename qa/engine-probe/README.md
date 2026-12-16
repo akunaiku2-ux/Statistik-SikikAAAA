@@ -10,8 +10,7 @@ python3 qa/contract-tests/check_catalog.py /tmp/catalog.json
 ```
 
 Checker membutuhkan `jsonschema` dan memvalidasi schema serta semua ID A.8.
-Ini bukan tes UniFFI/JNI dan belum menguji pekerjaan asinkron, dataset, atau
-perbandingan angka dengan oracle R. Jika crate/API belum tersedia, tes tidak
+Ini bukan tes UniFFI/JNI; mode tambahan di bawah menguji job asinkron, dataset dan perbandingan angka secara langsung melalui API Rust. Jika crate/API belum tersedia, tes tidak
 boleh dilaporkan lulus; jika API berubah, perbaiki adaptor sesuai kontrak nyata.
 
 `check_ols.py` menjalankan setiap dari 12 fixture OLS R lewat dataset in-memory
@@ -46,3 +45,7 @@ memanggil validasi dan menjalankan setiap ID terhadap dataset in-memory, lalu
 angka nol dilaporkan sebagai nol, bukan bukti ada metode yang diperiksa.
 Ini tetap API Rust langsung, bukan JNI; perubahan belum terbukti sampai CI
 menjalankan probe terhadap SHA tertentu.
+
+`check_summary.py` membandingkan 12 fixture R deskriptif termasuk missing dan
+quartile type 7 terhadap tabel job engine; kondisi gagal/tidak lengkap tidak
+dihitung lulus. CI pada SHA terkait harus diperiksa untuk bukti hasil nyata.

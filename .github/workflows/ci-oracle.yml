@@ -2,10 +2,10 @@ name: R oracle fixtures
 on:
   push:
     branches: [main]
-    paths: ['tools/oracle_r/**', 'qa/oracle/**', 'qa/oracle-harness/**', '.github/workflows/ci-oracle.yml']
+    paths: ['tools/oracle_r/**', 'qa/oracle/**', 'qa/oracle-harness/**', 'qa/engine-probe/**', 'rust-core/**', '.github/workflows/ci-oracle.yml']
   pull_request:
     branches: [main]
-    paths: ['tools/oracle_r/**', 'qa/oracle/**', 'qa/oracle-harness/**', '.github/workflows/ci-oracle.yml']
+    paths: ['tools/oracle_r/**', 'qa/oracle/**', 'qa/oracle-harness/**', 'qa/engine-probe/**', 'rust-core/**', '.github/workflows/ci-oracle.yml']
 permissions:
   contents: read
 concurrency:
@@ -38,3 +38,34 @@ jobs:
           path: ${{ runner.temp }}/statforge-fixtures
           retention-days: 7
           if-no-files-found: error
+  summary-engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-core
+      - name: Test summary comparator
+        run: python3 -m unittest discover -s qa/engine-probe -p 'test_summary.py' -v
+      - name: Build direct engine probe
+        run: cargo build --manifest-path qa/engine-probe/Cargo.toml
+      - name: Compare real summary jobs to R references
+        run: |
+          if python3 qa/engine-probe/check_summary.py qa/engine-probe/target/debug/statforge-catalog-probe tools/oracle_r/fixtures/general.descriptives.summary --output "$RUNNER_TEMP/summary-report.json" > "$RUNNER_TEMP/summary-log.txt" 2>&1; then
+            cat "$RUNNER_TEMP/summary-log.txt"
+            cat "$RUNNER_TEMP/summary-log.txt" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/summary-log.txt"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/summary-log.txt" CORE-summary-oracle
+            exit 1
+          fi
+      - name: Upload differential report
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: summary-r-oracle-report
+          path: ${{ runner.temp }}/summary-report.json
+          if-no-files-found: warn
+          retention-days: 7

@@ -418,11 +418,25 @@ jobs:
             python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/ols-summary.log" OLS-oracle
           fi
           exit "$status"
+      - name: Compare summary job against R fixtures
+        run: |
+          set +e
+          python3 control/qa/engine-probe/check_summary.py "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" control/tools/oracle_r/fixtures/general.descriptives.summary --output "$RUNNER_TEMP/summary-report.json" > "$RUNNER_TEMP/summary-log.txt" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/summary-log.txt"
+          cat "$RUNNER_TEMP/summary-log.txt" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$status" -ne 0 ]]; then
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/summary-log.txt" summary-oracle
+          fi
+          exit "$status"
       - name: Upload differential report
         if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@v6
         with:
           name: core-ols-oracle-report
-          path: ${{ runner.temp }}/ols-report.json
+          path: |
+            ${{ runner.temp }}/ols-report.json
+            ${{ runner.temp }}/summary-report.json
           if-no-files-found: warn
           retention-days: 7

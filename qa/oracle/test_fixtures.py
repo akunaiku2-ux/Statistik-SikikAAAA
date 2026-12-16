@@ -8,8 +8,8 @@ from pathlib import Path
 
 def validate(root):
     files = sorted(Path(root).glob('*/*.json'))
-    if len(files) != 108:
-        raise ValueError(f'expected 108 fixtures, got {len(files)}')
+    if len(files) != 120:
+        raise ValueError(f'expected 120 fixtures, got {len(files)}')
     counts = {}
     for path in files:
         fixture = json.loads(path.read_text(), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
@@ -24,7 +24,23 @@ def validate(root):
         assert len({len(v) for v in columns.values()}) == 1
         assert all(isinstance(v, (float, int)) and math.isfinite(v) for v in fixture['expected'].values())
         expected = fixture['expected']
-        if mid == 'general.reg.ols':
+        if mid == 'general.descriptives.summary':
+            source = columns['z']
+            values = sorted(v for v in source if v is not None)
+            n = len(values)
+            mean = sum(values) / n
+            sd = math.sqrt(sum((v - mean)**2 for v in values) / (n-1))
+            def quantile(p):
+                position = (n-1)*p
+                lower = math.floor(position)
+                return values[lower] + (position-lower)*(values[math.ceil(position)]-values[lower])
+            independent = {'n': n, 'missing': len(source)-n, 'mean': mean, 'sample_std_dev': sd,
+                           'standard_error_mean': sd/math.sqrt(n), 'min': values[0],
+                           'q1': quantile(.25), 'median': quantile(.5), 'q3': quantile(.75),
+                           'max': values[-1], 'iqr': quantile(.75)-quantile(.25)}
+            assert expected.keys() == independent.keys()
+            assert all(math.isclose(expected[k], v, abs_tol=1e-10, rel_tol=0) for k, v in independent.items())
+        elif mid == 'general.reg.ols':
             x, y = columns['x'], columns['y']
             mx, my = sum(x) / len(x), sum(y) / len(y)
             slope = sum((a-mx)*(b-my) for a, b in zip(x, y)) / sum((a-mx)**2 for a in x)

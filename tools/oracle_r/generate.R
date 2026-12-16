@@ -49,6 +49,20 @@ write_case <- function(id, case, data, roles, options, expected) {
 }
 # All input data are explicit deterministic arithmetic sequences, not random samples.
 for (i in seq_len(12L)) {
+  # Numeric summary: type-7 quartiles, sample SD and explicit system missings.
+  summary_values <- c(-7, -2, -2, 0, 1, 3, 6, 10, 15)[seq_len(5L + (i %% 5L))] + i / 8
+  if (i %% 2L == 0L) summary_values <- append(summary_values, NA_real_, after = 2L)
+  present <- summary_values[!is.na(summary_values)]
+  quartiles <- unname(quantile(present, probs = c(.25, .5, .75), type = 7))
+  summary_json <- lapply(summary_values, function(v) if (is.na(v)) NULL else v)
+  write_case('general.descriptives.summary', sprintf('summary_%02d', i), list(z = summary_json),
+             list(variables = I('z')), structure(list(), names = character()),
+             list(n = length(present), missing = sum(is.na(summary_values)),
+                  mean = mean(present), sample_std_dev = sd(present),
+                  standard_error_mean = sd(present) / sqrt(length(present)),
+                  min = min(present), q1 = quartiles[1], median = quartiles[2],
+                  q3 = quartiles[3], max = max(present), iqr = quartiles[3] - quartiles[1]))
+
   x <- seq_len(12L) - 6.5
   y <- 3 + i / 7 + (1.25 + i / 20) * x + rep(c(-1, 0.5, 0.25, 0.25), 3)
   fit <- lm(y ~ x)
@@ -128,4 +142,4 @@ for (i in seq_len(12L)) {
                           df_between = unname(an[['Df']][1]), df_within = unname(an[['Df']][2]),
                           p_value = unname(an[['Pr(>F)']][1])))
 }
-cat('Generated 108 base-R fixtures in', out, '\n')
+cat('Generated 120 base-R fixtures in', out, '\n')

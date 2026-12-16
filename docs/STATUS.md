@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- CI NIST `49822733604` lulus pengambilan dan perbandingan numerik Norris dan NoInt1 terhadap sumber primer, serta Longley; cakupan terbatas pada observasi, koefisien dan standard deviation, bukan seluruh byte/statistik.
 - CORE #21 masuk main `12789e5`, digabung ke PLATFORM. Exact CORE `1c60845` telah lulus `49822081462`; issue #9 ditutup, CI pada main baru masih harus dipantau.
 - Exact main `12789e5` lulus fmt/Clippy/workspace, kontrak termasuk planned dan oracle OLS pada dispatch `49822891377`; Rust/cargo-deny PR tree lulus `49822911163`. Meminta prasyarat UniFFI/cdylib yang dapat diuji di issue #22 dan request lintas agen; bridge dan JNI belum dibuat atau dibuktikan.
 - Memperketat pemeriksaan prasyarat bridge agar tidak menyatakan siap hanya karena UniFFI transitif ada di lockfile: `stat-ffi` harus menyatakan `cdylib` dan dependensi UniFFI langsung. Tiga tes unit lulus; ini masih sekadar pemeriksaan prasyarat, bukan validasi binding atau ABI. Checkout main belum menyediakan `rust-core/Cargo.lock`.
+- Menambah 12 referensi base-R deskriptif (nilai seri, panjang beragam, missing, quartile type 7) dan pembanding independen seluruh 11 statistik output engine. Fixture webR dan validasi aritmetika Python lulus lokal; comparator memiliki tes negatif, dan job CI PR serta dispatch CORE dipasang. Regenerasi native R dan perbandingan mesin nyata pada SHA baru masih menunggu CI; bukan JNI atau bukti semua kasus.
 
 ## Katalog
 
