@@ -15,19 +15,19 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/app.md)
 
-- Telaah sumber Orion `Theme.kt`, Rhythm loading/empty state, dan Jetcaster `Loading.kt` menambah keputusan reduced motion, teks state kosong dan pemisahan progress nyata/indeterminate dalam spesifikasi. Tidak ada kode/font/aset GPL disalin; belum merupakan pengujian reduced-motion APP.
-- Telaah tambahan komponen status Orion, toast/widget ArtCraft dan navigation drawer Material Design Kit dicatat dengan batas lisensi, tanpa menyalin kode atau aset; temuan memperkuat spesifikasi state dan hierarki aksi, bukan bukti audit UI APP.
-- Navigasi utama memakai ikon garis vektor yang digambar sendiri untuk grid, analisis, model dan laporan, menggantikan inisial huruf; label tujuan tetap menjadi semantik. Tidak ada aset pihak ketiga atau emoji. Build/perangkat dan audit visual kontras ikon untuk commit ini masih perlu verifikasi.
-- Memperbaiki validasi otomatis yang terputus ketika pengguna membuka inspector/halaman selama debounce: validasi dilanjutkan hanya bila form masih sama; pesan operasi gagal dipertahankan. Empat tes controller validasi lulus pada JVM dengan stub Android, termasuk pembacaan sukses dan gagal; CI Android untuk commit ini diperlukan.
+- Tombol batal job kini tersedia sejak operasi analisis/skrip dimulai, termasuk sebelum progress pertama; permintaan batal yang datang sebelum runner terpasang diteruskan ke runner yang tepat. Tes pembatalan segera dan 12 tes controller/fake lain lulus dengan stub Android. Native cancellation dan tampilan pada perangkat tetap memerlukan pengujian.
+- Pembatalan juga ditandai secara sinkron saat runner sedang memanggil validasi engine; tes dengan latch memastikan job belum dimulai setelah batal sebelum validasi kembali. 19 tes controller/runner lulus dengan stub Android. Pengujian UI tombol sebelum progress ditambahkan tetapi belum dijalankan pada perangkat.
+- Output tabel kini membedakan nilai non-skalar/tidak terwakili dari null, memperingatkan kolom/baris berbentuk tidak dikenal atau tidak persegi, dan menonaktifkan ekspor untuk bentuk yang tidak lengkap (juga divalidasi kembali di controller). Lima tes JVM bentuk/format lulus; tes Compose peringatan belum diuji perangkat.
+- Hasil CI: run 49827767973 (`e06093a`) dan 49828148957 (`cd27e64`) lulus integrasi unit/lint/assemble, audit paket, dan release-flow debug-signed; instrumentasi masing-masing masih menunggu emulator pada pemeriksaan terakhir. Harness langsung terbaru lulus 79 tes JVM lintas modul, 19 tes controller/format dengan stub Android, dan 9 guard. Run 49829308835 menargetkan `8282bb5`; jangan menyamakan hasil SHA berbeda.
 
 ## PLATFORM
 
 [Progres lengkap](progress/platform.md)
 
-- Menyelaraskan generator status dengan laporan oracle per metode dan format fixture lama: menolak data salah/tidak konsisten alih-alih mengisi nol palsu, membedakan satuan metode/fixture, menandai status planned dan asal/SHA masukan, serta tidak menimpa status bila input rusak. Job oracle menyiapkan snapshot status dari katalog dan laporan aktual dengan SHA run; 15 tes guard lokal serta validasi workflow/actionlint lulus, CI aktual masih menunggu.
 - CI `49829358916` pada `5ead508` lulus kedua pembanding oracle, guard cakupan, dan menghasilkan snapshot status dari katalog/laporan aktual. Snapshot PR terikat SHA merge yang diberikan CI, bukan jaminan main terbaru.
 - Menambah empat probe perilaku batas summary melalui job engine langsung: satu observasi, konstanta, seluruh missing, dan overflow; memeriksa bentuk hasil/null serta kode error tanpa hasil parsial. Tes validator lokal dan YAML/actionlint lulus; hasil terhadap engine asli di CI masih menunggu, bukan fixture R atau JNI.
 - CI `49829838111` pada `754cc86` lulus empat probe batas summary nyata, pembanding R dan snapshot status. Ditambah empat probe OLS langsung (listwise deletion/warning, singular, observasi kurang dan semua missing); tes negatif lokal dan validasi workflow/actionlint lulus, hasil aktual engine untuk probe baru menunggu CI.
+- CI oracle `49830201227` pada `7f2f26c` lulus pembanding R, empat kasus batas summary dan empat kasus batas OLS melalui job engine langsung, guard cakupan serta snapshot status; ini bukan cakupan JNI atau seluruh edge-case. Guard `49830200914`, Rust `49830201142`, kontrak `49830201088` dan Android `49830201051` juga lulus pada tree tersebut. Main maju ke `c33ec1f` (APP #25) dan digabung tanpa konflik; bukti Android pada head APP terdahulu tidak otomatis membuktikan SHA terakhir.
 
 ## Katalog
 
