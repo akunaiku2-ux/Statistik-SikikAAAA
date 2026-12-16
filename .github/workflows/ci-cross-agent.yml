@@ -64,13 +64,7 @@ jobs:
           cat "$RUNNER_TEMP/app-validation.log"
           if [[ "$status" -ne 0 ]]; then
             echo "::error::APP build exited with status $status"
-            grep -iE -m 8 'FAILURE:|What went wrong:|^\* |^Caused by:|^Error:|^error:|exception|daemon disappeared' "$RUNNER_TEMP/app-validation.log" > "$RUNNER_TEMP/app-errors.log" || true
-            if [[ -s "$RUNNER_TEMP/app-errors.log" ]]; then
-              python3 "$GITHUB_WORKSPACE/control/scripts/annotate_failure.py" "$RUNNER_TEMP/app-errors.log" APP
-            else
-              tail -n 8 "$RUNNER_TEMP/app-validation.log" > "$RUNNER_TEMP/app-errors.log"
-              python3 "$GITHUB_WORKSPACE/control/scripts/annotate_failure.py" "$RUNNER_TEMP/app-errors.log" APP
-            fi
+            python3 "$GITHUB_WORKSPACE/control/scripts/summarize_build_error.py" "$RUNNER_TEMP/app-validation.log"
             daemon_log="$(find "$HOME/.gradle/daemon" -name 'daemon-*.out.log' -type f -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2- || true)"
             if [[ -n "$daemon_log" ]]; then
               tail -n 80 "$daemon_log" > "$RUNNER_TEMP/app-daemon.log"
@@ -93,7 +87,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      TARGET_SHA: ${{ github.event_name == 'pull_request' && 'b1ab4ced2060a97041c883bc9e5cb544f34ee599' || inputs.commit_sha }}
+      TARGET_SHA: ${{ github.event_name == 'pull_request' && '26c3ec0a2d49e807ad3b32da4ef5495b5a228469' || inputs.commit_sha }}
     steps:
       - name: Validate immutable target
         run: |
@@ -167,7 +161,7 @@ jobs:
       checks: write
     env:
       GH_TOKEN: ${{ github.token }}
-      TARGET_SHA: 'b1ab4ced2060a97041c883bc9e5cb544f34ee599'
+      TARGET_SHA: '26c3ec0a2d49e807ad3b32da4ef5495b5a228469'
       RESULT: ${{ needs.core-integration.result }}
     steps:
       - name: Publish CORE result for the tested SHA

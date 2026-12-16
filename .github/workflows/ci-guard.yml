@@ -23,6 +23,8 @@ jobs:
         run: |
           python3 scripts/validate_workflows.py
           python3 -m unittest discover -s qa/workflows -v
+      - name: Test build diagnostics
+        run: python3 -m unittest discover -s qa/diagnostics -v
       - name: Test ownership rules
         run: python3 -m unittest discover -s qa/guard -p 'test_*.py' -v
       - name: Test bridge readiness checks
