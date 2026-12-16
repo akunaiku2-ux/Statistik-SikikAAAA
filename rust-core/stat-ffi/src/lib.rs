@@ -1690,6 +1690,7 @@ fn object(fields: Vec<(&str, JsonValue)>) -> JsonValue {
 mod tests {
     use std::collections::HashSet;
     use std::sync::{Arc, Barrier};
+    use std::time::{Duration, Instant};
 
     use super::{
         engine_info, list_methods, list_sample_datasets, new_session, parse_json, spawn_job,
@@ -1932,6 +1933,63 @@ mod tests {
                 .and_then(JsonValue::as_str),
             Some("E_CANCELLED")
         );
+    }
+
+    #[test]
+    fn cancelling_a_running_summary_job_returns_e_cancelled_within_one_second() {
+        let row_count = 1_000_000;
+        let values = (0..row_count)
+            .rev()
+            .map(|value| Some(value as f64))
+            .collect::<Vec<_>>();
+        let column = Column::new("x", ColumnData::F64(values)).unwrap();
+        let dataset =
+            Dataset::new("large", "Cancellation test", row_count, vec![column]).unwrap();
+        let session = new_session();
+        session.register_dataset(dataset).unwrap();
+        let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"large","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
+        let job = session.run_method(request).unwrap();
+
+        let running_deadline = Instant::now() + Duration::from_secs(1);
+        loop {
+            let poll = parse_json(&job.poll()).unwrap();
+            match poll.get("state").and_then(JsonValue::as_str) {
+                Some("running") => break,
+                Some("succeeded") | Some("failed") | Some("cancelled") => {
+                    panic!("large summary job completed before cancellation: {poll:?}");
+                }
+                _ => {
+                    assert!(Instant::now() < running_deadline, "job never started running");
+                    std::thread::yield_now();
+                }
+            }
+        }
+
+        let cancel_started = Instant::now();
+        job.cancel();
+        let cancel_deadline = cancel_started + Duration::from_secs(1);
+        loop {
+            let poll = parse_json(&job.poll()).unwrap();
+            match poll.get("state").and_then(JsonValue::as_str) {
+                Some("cancelled") => {
+                    assert!(cancel_started.elapsed() < Duration::from_secs(1));
+                    assert_eq!(
+                        poll.get("error")
+                            .and_then(|error| error.get("code"))
+                            .and_then(JsonValue::as_str),
+                        Some("E_CANCELLED")
+                    );
+                    break;
+                }
+                Some("succeeded") | Some("failed") => {
+                    panic!("summary job did not cancel: {poll:?}");
+                }
+                _ => {
+                    assert!(Instant::now() < cancel_deadline, "cancellation exceeded one second");
+                    std::thread::yield_now();
+                }
+            }
+        }
     }
 
     #[test]

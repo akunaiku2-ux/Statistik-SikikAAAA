@@ -6,8 +6,8 @@
 
 ## Ruang kerja dan hasil saat ini
 
-- Branch wajib sesi: `arena/d83567af-statistik-sikikaaaa`. Kode C1 ada pada commit `bbe6035` dengan pembaruan progres selanjutnya di branch aktif; branch berhasil direbase ke `origin/main=190bb7d`, dipush, dan PR #11 dibuka.
-- `git fetch --all --prune` menyelaraskan ref remote; `origin/main` kini `190bb7d`, yang memuat merge PR CORE #5. PR #5 berstatus merged; checks-nya bukan tes pada crate C1 baru. PR CORE #11 terbuka; run `49797399096` pada head awal `f46bf48` lulus Guard, ownership, dan actionlint, tetapi tidak ada job Rust/format pada workflow repo saat ini. PR PLATFORM #8 masih terbuka dan Rust check-nya gagal di `cargo fmt --all -- --check`; Issue #9 tetap terbuka untuk arm `VectorLengthMismatch`. Koreksi format diterapkan lokal tetapi belum diverifikasi dengan rustfmt.
+- Branch wajib sesi: `arena/d83567af-statistik-sikikaaaa`. Kode C1 ada pada commit `bbe6035`; pembaruan terakhir saat ini `ba640f5`. Branch berbasis `origin/main=190bb7d`, dipush, dan PR #11 terbuka pada head aktif.
+- `git fetch --all --prune` menyelaraskan ref remote; `origin/main` `190bb7d`, yang memuat merge PR CORE #5. PR CORE #11 terbuka; run terbaru `49797955213` pada head `ba640f5` lulus `guard`, `ownership`, dan `actionlint`, tetapi tidak ada job Rust/format. Issue #9 tetap terbuka karena koreksi arm `VectorLengthMismatch` pada PR #11 belum diverifikasi dengan rustfmt. Issue #10 melaporkan metadata lisensi crate; seluruh lima manifest kini menyatakan SPDX `GPL-3.0-only` mengikuti teks LICENSE akar dan arahan PLATFORM. Percobaan `cargo deny check` berhenti exit 127 karena `cargo` tidak tersedia.
 - `docs/progress/core-master-prompt.md` tetap salinan master prompt; SHA-256 sumber/lampiran dan file tersimpan: `48e9ce5685f4dc250273d828ecdfd9af36fdec7ec128d1de531f5b448ff1b42e`.
 - `rust-core/Cargo.toml` kini menyatakan lima anggota wajib: `stat-linalg`, `stat-data`, `stat-engine`, `stat-lang`, `stat-ffi`; semua lima manifest dan jalur dependency lokal terparse oleh Python `tomllib`.
 - `stat-data`: penyimpanan kolom bertipe (`f64`, `i64`, teks, bool, date/datetime), metadata measure/label, system-missing dan user-missing terpisah, validasi finite/tipe/baris/nama, metadata dataset, lookup kolom, dan row window selektif.
@@ -16,12 +16,12 @@
 - `stat-lang`: parser aman subset `summarize`/`regress` Stata, `DESCRIPTIVES`/`REGRESSION METHOD=ENTER` SPSS, serta `equation.ls`/`show … .stats` EViews. Pilihan yang belum didukung (contoh: opsi detail/qualifier Stata, klausa statistik SPSS, metode regresi selain ENTER, atau target `show` tambahan) ditolak secara eksplisit; source tidak dievaluasi sebagai kode.
 - `stat-ffi`: parser/serializer JSON standar-library, output engine/catalog/dataset/window/result/error, session in-memory, validasi peran/tipe dasar, ekspor tabel CSV/HTML/LaTeX, Job thread-safe dengan polling, pembatalan diteruskan ke engine dan panic catch di worker. Engine cancellation dipetakan ke `E_CANCELLED`; entry point API yang belum tersedia (codec file, mutasi/history, sampel, impor model/proyek) mengembalikan galat eksplisit.
 - **Batas penting:** facade tersebut belum memakai UniFFI, belum menghasilkan binding Kotlin, belum menjadi `cdylib` Android, dan belum menyelesaikan seluruh entry point A.7.1. `stat-ffi/Cargo.toml` sengaja belum menebak versi crate UniFFI.
-- `rust-core/stat-linalg` menyediakan Matrix/Householder thin QR/least-squares dan titik pemeriksaan cancellation; semua masih menunggu Cargo. Inventaris tes tertulis: `stat-data` 5, `stat-engine` 14 + registry 3, `stat-linalg` 8, `stat-lang` 5, JSON pada `stat-ffi` 4, facade `stat-ffi` 9, dan smoke-test integrasi 1 (total 49). Sumber tes mencakup shape katalog, boundary validasi, pengurutan kuantil, error cancellation, dan pemeriksaan cancellation asinkron dengan batas satu detik; **tidak satu pun tes Rust ini sudah dikompilasi/dijalankan**.
+- `rust-core/stat-linalg` menyediakan Matrix/Householder thin QR/least-squares dan titik pemeriksaan cancellation; semua masih menunggu Cargo. Inventaris tes tertulis: `stat-data` 5, `stat-engine` 14 + registry 3, `stat-linalg` 8, `stat-lang` 5, JSON pada `stat-ffi` 4, facade `stat-ffi` 10, dan smoke-test integrasi 1 (total 50). Tes facade kini juga mencakup pembatalan job summary nyata dengan target <=1 dtk. Semua tes Rust tetap **belum dikompilasi/dijalankan**.
 
 ## Bukti yang benar-benar dijalankan pada unit ini
 
 - Tree-sitter Rust (`tree-sitter==0.25.2`, `tree-sitter-rust==0.24.2`) mem-parsing seluruh 8 file `*.rs` setelah perbaikan sumber: `syntax errors/missing nodes: 0`. Ini hanya parsing grammar, bukan type-check/kompilasi.
-- Python `tomllib` mem-parsing workspace dan kelima manifest crate; seluruh lima anggota memiliki `src/lib.rs` serta path dependency yang dirujuk tersedia.
+- Python `tomllib` mem-parsing lima manifest crate dan memverifikasi masing-masing `license = "GPL-3.0-only"`, nama crate, dan edition 2021; seluruh lima anggota memiliki `src/lib.rs` serta path dependency yang dirujuk tersedia.
 - Python mirror algoritma bottom-up merge pass cocok dengan `sorted()` untuk panjang 0–2.048 (seed `20261216`). Ini mengecek logika contoh secara terpisah, bukan mengeksekusi implementasi Rust.
 - Skrip Python membandingkan registry sumber dengan A.8: tepat 121 ID, urutannya cocok. Ini bukan eksekusi tes unit Rust.
 - `grep` pada `rust-core`: tidak menemukan `unsafe`, `todo!()` atau `unimplemented!()`.
@@ -34,7 +34,7 @@
 
 ## Gerbang Rust/Android yang belum dijalankan
 
-`cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, dan `cargo test --workspace` masing-masing dicoba dari `rust-core` dan berhenti dengan exit 127: `/bin/bash: cargo: command not found`. Karena itu `proptest`, known-answer NIST/oracle, UniFFI binding generation, Android ARM64 build, serta `readelf` alignment 16 KB juga belum dapat dijalankan. Parsing Tree-sitter, Python mirror, Guard, dan schema CI bukan pengganti gerbang tersebut. Rust/registry/NDK tetap blocker aktif.
+`cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, dan `cargo deny check` dicoba dari `rust-core`; semuanya berhenti exit 127 karena `/bin/bash: cargo: command not found`. Karena itu, format/clippy/test Rust, pemeriksaan license dengan Cargo-deny, `proptest`, known-answer NIST/oracle, UniFFI binding generation, Android ARM64 build, dan `readelf` alignment 16 KB tetap belum terverifikasi. Parsing Tree-sitter, TOML/Python, Guard, dan schema CI bukan pengganti gerbang tersebut. Rust/registry/NDK tetap blocker aktif.
 
 ## Status fase
 
@@ -52,6 +52,6 @@
 ## Publikasi Git dan urutan lanjut
 
 - Commit CORE awal `e4e00f9`, `0df90ca`, `0c7cf7b`, `d782824` berada di riwayat branch aktif. PR #1 dan PR #5 sudah merged; PR PLATFORM #8 masih terbuka pada branch terpisah.
-- Commit C1 `bbe6035` berisi lima crate, kontrak/tes, pembetulan format `VectorLengthMismatch` dan cancellation kooperatif. Rebase dan push ke branch sesi berhasil; PR #11 terbuka. Run `49797399096` pada head awal lulus `guard`, `ownership`, `actionlint` saja. Workflow Rust belum ada; request fallback untuk PLATFORM ada di `docs/requests/from-core/20261216T123335Z-to-platform-rust-ci-for-core.md`. Jangan menyatakan CI sebagai pengganti Rust tests.
+- Commit C1 `bbe6035` berisi lima crate, kontrak/tes, pembetulan format `VectorLengthMismatch` dan cancellation kooperatif. Commit `ba640f5` menambahkan request Rust CI dan pembaruan bukti; run `49797955213` lulus `guard`, `ownership`, `actionlint` saja. Kelima manifest kini menyatakan `GPL-3.0-only` untuk mencerminkan LICENSE akar tanpa relisensi; pemeriksaan `cargo deny` belum tersedia. Workflow Rust belum ada; request fallback PLATFORM ada di `docs/requests/from-core/20261216T123335Z-to-platform-rust-ci-for-core.md`. Jangan menyatakan CI sebagai pengganti Rust tests.
 - Lanjutkan C1: review statis seluruh jalur, tambah uji kontrak pada boundary, catat/atasi semua kekurangan yang dapat dikerjakan tanpa toolchain; jangan menyebut C1 selesai sampai UniFFI, Rust gate, cancellation, dan Android alignment memiliki bukti nyata.
 - Setelah C1 benar-benar lolos, lanjutkan C2–C7 berurutan, perbarui traceability dan blocker per unit, serta jangan mengubah area milik APP/PLATFORM.
