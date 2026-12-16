@@ -33,10 +33,20 @@ pub enum EngineError {
     },
     InvalidRequest(String),
     ColumnNotFound(String),
-    NonFiniteInput { index: usize },
-    NonFiniteIntermediate { index: usize },
-    ResponseLengthMismatch { expected: usize, actual: usize },
-    TooFewObservations { observations: usize, parameters: usize },
+    NonFiniteInput {
+        index: usize,
+    },
+    NonFiniteIntermediate {
+        index: usize,
+    },
+    ResponseLengthMismatch {
+        expected: usize,
+        actual: usize,
+    },
+    TooFewObservations {
+        observations: usize,
+        parameters: usize,
+    },
     NoPredictors,
     AllocationFailed,
     Cancelled,
