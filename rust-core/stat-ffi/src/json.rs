@@ -294,18 +294,27 @@ impl Parser<'_> {
             let key = self.parse_string()?;
             self.skip_whitespace();
             if !self.take_if(b':') {
-                return Err(JsonError::new(self.position, "expected ':' after object key"));
+                return Err(JsonError::new(
+                    self.position,
+                    "expected ':' after object key",
+                ));
             }
             let value = self.parse_value(depth)?;
             if fields.insert(key.clone(), value).is_some() {
-                return Err(JsonError::new(key_offset, format!("duplicate object key: {key}")));
+                return Err(JsonError::new(
+                    key_offset,
+                    format!("duplicate object key: {key}"),
+                ));
             }
             self.skip_whitespace();
             if self.take_if(b'}') {
                 return Ok(JsonValue::Object(fields));
             }
             if !self.take_if(b',') {
-                return Err(JsonError::new(self.position, "expected ',' or '}' in object"));
+                return Err(JsonError::new(
+                    self.position,
+                    "expected ',' or '}' in object",
+                ));
             }
             self.skip_whitespace();
         }
@@ -345,15 +354,22 @@ impl Parser<'_> {
                             chunk_start = self.position;
                             continue;
                         }
-                        Some(_) => return Err(JsonError::new(self.position, "invalid string escape")),
-                        None => return Err(JsonError::new(self.position, "unterminated string escape")),
+                        Some(_) => {
+                            return Err(JsonError::new(self.position, "invalid string escape"));
+                        }
+                        None => {
+                            return Err(JsonError::new(self.position, "unterminated string escape"));
+                        }
                     };
                     output.push(escaped);
                     self.position += 1;
                     chunk_start = self.position;
                 }
                 0x00..=0x1f => {
-                    return Err(JsonError::new(self.position, "unescaped control character in string"));
+                    return Err(JsonError::new(
+                        self.position,
+                        "unescaped control character in string",
+                    ));
                 }
                 _ => {
                     let tail = std::str::from_utf8(&self.input[self.position..])
@@ -384,16 +400,25 @@ impl Parser<'_> {
         let first = self.parse_hex_quad()?;
         let scalar = if (0xd800..=0xdbff).contains(&first) {
             if self.input.get(self.position..self.position + 2) != Some(&b"\\u"[..]) {
-                return Err(JsonError::new(self.position, "high surrogate has no low surrogate"));
+                return Err(JsonError::new(
+                    self.position,
+                    "high surrogate has no low surrogate",
+                ));
             }
             self.position += 2;
             let second = self.parse_hex_quad()?;
             if !(0xdc00..=0xdfff).contains(&second) {
-                return Err(JsonError::new(self.position - 4, "invalid low surrogate"));
+                return Err(JsonError::new(
+                    self.position - 4,
+                    "invalid low surrogate",
+                ));
             }
             0x10000 + (((first as u32 - 0xd800) << 10) | (second as u32 - 0xdc00))
         } else if (0xdc00..=0xdfff).contains(&first) {
-            return Err(JsonError::new(self.position - 4, "unexpected low surrogate"));
+            return Err(JsonError::new(
+                self.position - 4,
+                "unexpected low surrogate",
+            ));
         } else {
             first as u32
         };

@@ -508,7 +508,7 @@ fn fit_ols_inner(
         .try_reserve_exact(nobs)
         .map_err(|_| EngineError::AllocationFailed)?;
 
-    for row in 0..nobs {
+    for (row, response_value) in response.iter().enumerate() {
         if row & 1023 == 0 {
             check_cancelled(cancelled)?;
         }
@@ -524,7 +524,7 @@ fn fit_ols_inner(
             compensation = (next - fitted) - adjusted;
             fitted = next;
         }
-        let residual = response[row] - fitted;
+        let residual = *response_value - fitted;
         if !fitted.is_finite() || !residual.is_finite() {
             return Err(EngineError::NonFiniteIntermediate { index: row });
         }
