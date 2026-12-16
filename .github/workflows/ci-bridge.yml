@@ -62,6 +62,7 @@ jobs:
             exit "$status"
           fi
           find "$RUNNER_TEMP/bridge-bindings" -type f -name '*.kt' | grep -q . || { echo '::error::No Kotlin binding generated'; exit 1; }
+          while IFS= read -r line; do echo "::notice title=Generated error API::$line"; done < <(grep -hE 'class .*Exception|class Json|errorJson|ErrorJson' "$RUNNER_TEMP"/bridge-bindings/**/*.kt "$RUNNER_TEMP"/bridge-bindings/*/*/*/*.kt 2>/dev/null | head -30 || true)
           echo 'Kotlin generated from host cdylib metadata; this is not JNI runtime validation.' >> "$GITHUB_STEP_SUMMARY"
       - name: Install cargo-ndk
         if: ${{ !cancelled() && steps.host.outcome == 'success' }}
