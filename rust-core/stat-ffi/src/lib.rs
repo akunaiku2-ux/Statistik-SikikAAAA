@@ -1,10 +1,12 @@
-//! Dependency-free Rust bridge facade for the StatForge v1 JSON contract.
+//! Rust bridge facade for the StatForge v1 JSON contract.
 //!
-//! This crate currently provides the typed session/job boundary and a strict
-//! JSON adapter. UniFFI annotations and generated Kotlin bindings are pending
-//! verified registry access; this crate is not yet a JNI-loadable engine.
+//! The typed Rust API remains usable by host probes, and a separate UniFFI
+//! proc-macro surface exposes the Android-facing JSON-string contract. The
+//! Kotlin/JNI binding generation and Android binary checks are downstream gates.
 
 mod json;
+
+uniffi::setup_scaffolding!("statforge");
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::error::Error;
@@ -28,11 +30,36 @@ pub use json::{
     parse_json as parse_json_value, JsonError as BridgeJsonError, JsonValue as BridgeJsonValue,
 };
 
-/// String-only error wrapper expected by the future UniFFI adapter.
+/// Stable Rust-side error value used by host probes and the JSON facade.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeError {
     pub error_json: String,
 }
+
+/// UniFFI's foreign exception carries the exact v1 error JSON as a field.
+/// The foreign type is named `BridgeError`; Kotlin receives
+/// `BridgeError.Json(errorJson)` and can forward that payload unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
+#[uniffi(name = "BridgeError")]
+pub enum UniFfiBridgeError {
+    Json { error_json: String },
+}
+
+impl UniFfiBridgeError {
+    fn error_json(&self) -> &str {
+        match self {
+            Self::Json { error_json } => error_json,
+        }
+    }
+}
+
+impl Display for UniFfiBridgeError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str(self.error_json())
+    }
+}
+
+impl Error for UniFfiBridgeError {}
 
 impl BridgeError {
     fn new(code: &str, message_id: &str, message_en: &str, technical: &str) -> Self {
@@ -47,6 +74,15 @@ impl BridgeError {
         Self {
             error_json: value.to_json(),
         }
+    }
+
+    fn internal_boundary_panic() -> Self {
+        Self::new(
+            "E_INTERNAL",
+            "Terjadi kesalahan internal.",
+            "An internal error occurred.",
+            "panic caught at the UniFFI boundary",
+        )
     }
 
     fn to_value(&self) -> JsonValue {
@@ -69,6 +105,14 @@ impl BridgeError {
     }
 }
 
+impl From<BridgeError> for UniFfiBridgeError {
+    fn from(error: BridgeError) -> Self {
+        Self::Json {
+            error_json: error.error_json,
+        }
+    }
+}
+
 impl Display for BridgeError {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_str(&self.error_json)
@@ -76,6 +120,37 @@ impl Display for BridgeError {
 }
 
 impl Error for BridgeError {}
+
+fn ffi_boundary<T>(
+    operation: impl FnOnce() -> Result<T, BridgeError>,
+) -> Result<T, UniFfiBridgeError> {
+    match catch_unwind(AssertUnwindSafe(operation)) {
+        Ok(Ok(value)) => Ok(value),
+        Ok(Err(error)) => Err(error.into()),
+        Err(_) => Err(BridgeError::internal_boundary_panic().into()),
+    }
+}
+
+fn ffi_json_boundary(operation: impl FnOnce() -> String) -> String {
+    catch_unwind(AssertUnwindSafe(operation))
+        .unwrap_or_else(|_| BridgeError::internal_boundary_panic().error_json)
+}
+
+fn ffi_job_poll_boundary(operation: impl FnOnce() -> String) -> String {
+    match catch_unwind(AssertUnwindSafe(operation)) {
+        Ok(value) => value,
+        Err(_) => {
+            let error = BridgeError::internal_boundary_panic();
+            object(vec![
+                ("state", JsonValue::string("failed")),
+                ("progress", JsonValue::Number("100".to_owned())),
+                ("stage", JsonValue::string("failed")),
+                ("error", error.to_value()),
+            ])
+            .to_json()
+        }
+    }
+}
 
 impl From<JsonError> for BridgeError {
     fn from(error: JsonError) -> Self {
@@ -239,6 +314,26 @@ pub fn list_sample_datasets() -> String {
     JsonValue::array().to_json()
 }
 
+#[uniffi::export(name = "engine_info")]
+pub fn ffi_engine_info() -> String {
+    ffi_json_boundary(engine_info)
+}
+
+#[uniffi::export(name = "list_methods")]
+pub fn ffi_list_methods() -> String {
+    ffi_json_boundary(list_methods)
+}
+
+#[uniffi::export(name = "list_sample_datasets")]
+pub fn ffi_list_sample_datasets() -> String {
+    ffi_json_boundary(list_sample_datasets)
+}
+
+#[uniffi::export(name = "new_session")]
+pub fn ffi_new_session() -> Result<Arc<Session>, UniFfiBridgeError> {
+    ffi_boundary(|| Ok(new_session()))
+}
+
 #[derive(Debug, Default)]
 struct SessionState {
     datasets: HashMap<String, Dataset>,
@@ -247,7 +342,7 @@ struct SessionState {
 /// Per-caller dataset state. The current walking skeleton supports in-memory
 /// dataset registration and read/analysis operations; mutation and codecs are
 /// added in their dedicated follow-on phase.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, uniffi::Object)]
 pub struct Session {
     state: Mutex<SessionState>,
 }
@@ -721,6 +816,127 @@ impl Session {
     }
 }
 
+/// UniFFI-only method adapters keep the existing host Rust API stable while
+/// mapping owned FFI values onto the borrowed JSON facade.
+#[uniffi::export]
+impl Session {
+    #[uniffi::method(name = "dataset_open")]
+    pub fn ffi_dataset_open(
+        &self,
+        path: String,
+        format: String,
+        options_json: String,
+    ) -> Result<String, UniFfiBridgeError> {
+        ffi_boundary(|| self.dataset_open(&path, &format, &options_json))
+    }
+
+    #[uniffi::method(name = "load_sample_dataset")]
+    pub fn ffi_load_sample_dataset(&self, sample_id: String) -> Result<String, UniFfiBridgeError> {
+        ffi_boundary(|| self.load_sample_dataset(&sample_id))
+    }
+
+    #[uniffi::method(name = "dataset_rows")]
+    pub fn ffi_dataset_rows(
+        &self,
+        dataset_id: String,
+        offset: u64,
+        limit: u32,
+        cols: Vec<u32>,
+    ) -> Result<String, UniFfiBridgeError> {
+        ffi_boundary(|| self.dataset_rows(&dataset_id, offset, limit, &cols))
+    }
+
+    #[uniffi::method(name = "dataset_column_profile")]
+    pub fn ffi_dataset_column_profile(
+        &self,
+        dataset_id: String,
+        col: u32,
+    ) -> Result<String, UniFfiBridgeError> {
+        ffi_boundary(|| self.dataset_column_profile(&dataset_id, col))
+    }
+
+    #[uniffi::method(name = "dataset_apply")]
+    pub fn ffi_dataset_apply(
+        &self,
+        dataset_id: String,
+        op_json: String,
+    ) -> Result<String, UniFfiBridgeError> {
+        ffi_boundary(|| self.dataset_apply(&dataset_id, &op_json))
+    }
+
+    #[uniffi::method(name = "dataset_undo")]
+    pub fn ffi_dataset_undo(&self, dataset_id: String) -> Result<String, UniFfiBridgeError> {
+        ffi_boundary(|| self.dataset_undo(&dataset_id))
+    }
+
+    #[uniffi::method(name = "dataset_redo")]
+    pub fn ffi_dataset_redo(&self, dataset_id: String) -> Result<String, UniFfiBridgeError> {
+        ffi_boundary(|| self.dataset_redo(&dataset_id))
+    }
+
+    #[uniffi::method(name = "dataset_save")]
+    pub fn ffi_dataset_save(
+        &self,
+        dataset_id: String,
+        path: String,
+        format: String,
+    ) -> Result<String, UniFfiBridgeError> {
+        ffi_boundary(|| self.dataset_save(&dataset_id, &path, &format))
+    }
+
+    #[uniffi::method(name = "validate_request")]
+    pub fn ffi_validate_request(&self, request_json: String) -> Result<String, UniFfiBridgeError> {
+        ffi_boundary(|| Ok(self.validate_request(&request_json)))
+    }
+
+    #[uniffi::method(name = "run_method")]
+    pub fn ffi_run_method(&self, request_json: String) -> Result<Arc<Job>, UniFfiBridgeError> {
+        ffi_boundary(|| self.run_method(&request_json))
+    }
+
+    #[uniffi::method(name = "run_script")]
+    pub fn ffi_run_script(
+        &self,
+        language: String,
+        source: String,
+        dataset_id: Option<String>,
+    ) -> Result<Arc<Job>, UniFfiBridgeError> {
+        ffi_boundary(|| self.run_script(&language, &source, dataset_id.as_deref().unwrap_or("")))
+    }
+
+    #[uniffi::method(name = "model_import")]
+    pub fn ffi_model_import(
+        &self,
+        path: String,
+        format: String,
+    ) -> Result<String, UniFfiBridgeError> {
+        ffi_boundary(|| self.model_import(&path, &format))
+    }
+
+    #[uniffi::method(name = "project_save")]
+    pub fn ffi_project_save(
+        &self,
+        path: String,
+        project_json: String,
+    ) -> Result<String, UniFfiBridgeError> {
+        ffi_boundary(|| self.project_save(&path, &project_json))
+    }
+
+    #[uniffi::method(name = "project_open")]
+    pub fn ffi_project_open(&self, path: String) -> Result<String, UniFfiBridgeError> {
+        ffi_boundary(|| self.project_open(&path))
+    }
+
+    #[uniffi::method(name = "export_table")]
+    pub fn ffi_export_table(
+        &self,
+        table_json: String,
+        format: String,
+    ) -> Result<String, UniFfiBridgeError> {
+        ffi_boundary(|| self.export_table(&table_json, &format))
+    }
+}
+
 #[derive(Debug, Clone)]
 struct JobSnapshot {
     state: String,
@@ -731,7 +947,7 @@ struct JobSnapshot {
 }
 
 /// Thread-safe job handle. A completed result remains available on every poll.
-#[derive(Debug)]
+#[derive(Debug, uniffi::Object)]
 pub struct Job {
     snapshot: Mutex<JobSnapshot>,
     cancelled: Arc<AtomicBool>,
@@ -772,6 +988,22 @@ impl Job {
         if snapshot.state == "queued" || snapshot.state == "running" {
             self.cancelled.store(true, Ordering::Release);
         }
+    }
+}
+
+#[uniffi::export]
+impl Job {
+    #[uniffi::method(name = "poll")]
+    pub fn ffi_poll(&self) -> String {
+        ffi_job_poll_boundary(|| self.poll())
+    }
+
+    #[uniffi::method(name = "cancel")]
+    pub fn ffi_cancel(&self) -> Result<(), UniFfiBridgeError> {
+        ffi_boundary(|| {
+            self.cancel();
+            Ok(())
+        })
     }
 }
 
@@ -1885,8 +2117,10 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        engine_info, list_methods, list_sample_datasets, new_session, parse_json, spawn_job,
-        BridgeError, Job, JsonValue,
+        engine_info, ffi_boundary, ffi_engine_info, ffi_job_poll_boundary, ffi_json_boundary,
+        ffi_list_methods, ffi_list_sample_datasets, ffi_new_session, list_methods,
+        list_sample_datasets, new_session, parse_json, spawn_job, BridgeError, Job, JsonValue,
+        UniFfiBridgeError,
     };
     use stat_data::{Column, ColumnData, Dataset};
     use stat_engine::EngineError;
@@ -1926,6 +2160,15 @@ mod tests {
         panic!("job did not reach a terminal state");
     }
 
+    fn ffi_error_code(error: &UniFfiBridgeError) -> String {
+        parse_json(error.error_json())
+            .unwrap()
+            .get("code")
+            .and_then(JsonValue::as_str)
+            .unwrap()
+            .to_owned()
+    }
+
     #[test]
     fn catalog_and_engine_info_are_valid_json_and_cover_all_registered_ids() {
         let info = parse_json(&engine_info()).unwrap();
@@ -1956,6 +2199,219 @@ mod tests {
                 .unwrap()
                 .len(),
             0
+        );
+    }
+
+    #[test]
+    fn uniffi_exports_preserve_error_json_nullable_inputs_and_panic_mapping() {
+        let info = parse_json(&ffi_engine_info()).unwrap();
+        assert_eq!(
+            info.get("contract_version").and_then(JsonValue::as_str),
+            Some("1.0")
+        );
+        let catalog = parse_json(&ffi_list_methods()).unwrap();
+        assert_eq!(
+            catalog
+                .get("methods")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .len(),
+            121
+        );
+        assert_eq!(
+            parse_json(&ffi_list_sample_datasets())
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .len(),
+            0
+        );
+
+        let session = ffi_new_session().unwrap();
+        let expected_error = session
+            .dataset_rows("missing", 0, 1, &[])
+            .unwrap_err()
+            .error_json;
+        let missing = session
+            .ffi_dataset_rows("missing".to_owned(), 0, 1, Vec::new())
+            .unwrap_err();
+        assert_eq!(missing.error_json(), expected_error);
+        assert_eq!(
+            parse_json(missing.error_json())
+                .unwrap()
+                .get("code")
+                .and_then(JsonValue::as_str),
+            Some("E_DATASET_NOT_FOUND")
+        );
+        let script_error = session
+            .ffi_run_script("stata".to_owned(), "summarize x".to_owned(), None)
+            .unwrap_err();
+        assert_eq!(
+            parse_json(script_error.error_json())
+                .unwrap()
+                .get("code")
+                .and_then(JsonValue::as_str),
+            Some("E_DATASET_NOT_FOUND")
+        );
+
+        let caught = ffi_boundary::<()>(|| panic!("test panic")).unwrap_err();
+        assert_eq!(
+            parse_json(caught.error_json())
+                .unwrap()
+                .get("code")
+                .and_then(JsonValue::as_str),
+            Some("E_INTERNAL")
+        );
+        let global_panic = parse_json(&ffi_json_boundary(|| panic!("test panic"))).unwrap();
+        assert_eq!(
+            global_panic.get("code").and_then(JsonValue::as_str),
+            Some("E_INTERNAL")
+        );
+        let poll_panic = parse_json(&ffi_job_poll_boundary(|| panic!("test panic"))).unwrap();
+        assert_eq!(
+            poll_panic.get("state").and_then(JsonValue::as_str),
+            Some("failed")
+        );
+        assert_eq!(
+            poll_panic
+                .get("error")
+                .and_then(|error| error.get("code"))
+                .and_then(JsonValue::as_str),
+            Some("E_INTERNAL")
+        );
+        assert!(matches!(caught, UniFfiBridgeError::Json { .. }));
+    }
+
+    #[test]
+    fn uniffi_session_and_job_adapters_cover_the_charter_surface() {
+        let session = ffi_new_session().unwrap();
+        let info = parse_json(&session.register_dataset(demo_dataset()).unwrap()).unwrap();
+        assert_eq!(info.get("n_rows").and_then(JsonValue::as_u64), Some(4));
+
+        assert_eq!(
+            ffi_error_code(
+                &session
+                    .ffi_dataset_open("data.csv".to_owned(), "csv".to_owned(), "{}".to_owned())
+                    .unwrap_err()
+            ),
+            "E_METHOD_NOT_IMPLEMENTED"
+        );
+        assert_eq!(
+            ffi_error_code(
+                &session
+                    .ffi_load_sample_dataset("sample.survey_likert_pls".to_owned())
+                    .unwrap_err()
+            ),
+            "E_METHOD_NOT_IMPLEMENTED"
+        );
+        let rows = parse_json(
+            &session
+                .ffi_dataset_rows("d1".to_owned(), 1, 2, vec![0, 2])
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(rows.get("offset").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(
+            parse_json(
+                &session
+                    .ffi_dataset_column_profile("d1".to_owned(), 2)
+                    .unwrap(),
+            )
+            .unwrap()
+            .get("n_unique")
+            .and_then(JsonValue::as_u64),
+            Some(2)
+        );
+        for error in [
+            session.ffi_dataset_apply("d1".to_owned(), "{}".to_owned()),
+            session.ffi_dataset_undo("d1".to_owned()),
+            session.ffi_dataset_redo("d1".to_owned()),
+            session.ffi_dataset_save("d1".to_owned(), "out.csv".to_owned(), "csv".to_owned()),
+            session.ffi_model_import("model.wf1".to_owned(), "wf1".to_owned()),
+            session.ffi_project_save("project.sforge".to_owned(), "{}".to_owned()),
+            session.ffi_project_open("project.sforge".to_owned()),
+        ] {
+            assert_eq!(
+                ffi_error_code(&error.unwrap_err()),
+                "E_METHOD_NOT_IMPLEMENTED"
+            );
+        }
+
+        let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"d1","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
+        assert_eq!(
+            parse_json(&session.ffi_validate_request(request.to_owned()).unwrap())
+                .unwrap()
+                .get("ok")
+                .and_then(JsonValue::as_bool),
+            Some(true)
+        );
+        let method_job = session.ffi_run_method(request.to_owned()).unwrap();
+        assert_eq!(
+            await_job(method_job.as_ref())
+                .get("state")
+                .and_then(JsonValue::as_str),
+            Some("succeeded")
+        );
+        let retained_poll = method_job.ffi_poll();
+        assert_eq!(retained_poll, method_job.ffi_poll());
+        assert_eq!(
+            parse_json(&retained_poll)
+                .unwrap()
+                .get("state")
+                .and_then(JsonValue::as_str),
+            Some("succeeded")
+        );
+        let script_job = session
+            .ffi_run_script(
+                "stata".to_owned(),
+                "summarize x".to_owned(),
+                Some("d1".to_owned()),
+            )
+            .unwrap();
+        assert_eq!(
+            await_job(script_job.as_ref())
+                .get("state")
+                .and_then(JsonValue::as_str),
+            Some("succeeded")
+        );
+        assert_eq!(
+            parse_json(
+                &session
+                    .ffi_export_table(
+                        r#"{"columns":[{"key":"x","label":"X"}],"rows":[[1.0]]}"#.to_owned(),
+                        "csv".to_owned(),
+                    )
+                    .unwrap(),
+            )
+            .unwrap()
+            .get("format")
+            .and_then(JsonValue::as_str),
+            Some("csv")
+        );
+
+        let gate = Arc::new(Barrier::new(2));
+        let worker_gate = Arc::clone(&gate);
+        let cancel_job = spawn_job(move |cancelled| {
+            worker_gate.wait();
+            while !cancelled.load(std::sync::atomic::Ordering::Acquire) {
+                std::thread::yield_now();
+            }
+            Err(super::cancelled_error())
+        })
+        .unwrap();
+        gate.wait();
+        cancel_job.ffi_cancel().unwrap();
+        let cancelled = await_job(cancel_job.as_ref());
+        assert_eq!(
+            cancelled.get("state").and_then(JsonValue::as_str),
+            Some("cancelled")
+        );
+        assert_eq!(
+            cancelled
+                .get("error")
+                .and_then(|error| error.get("code"))
+                .and_then(JsonValue::as_str),
+            Some("E_CANCELLED")
         );
     }
 

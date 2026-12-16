@@ -6,8 +6,10 @@ license = "GPL-3.0-only"
 
 [lib]
 name = "statforge"
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+uniffi = { version = "=0.33.0", default-features = false, features = ["macro-scaffolding"] }
 stat-data = { path = "../stat-data" }
 stat-engine = { path = "../stat-engine" }
 stat-lang = { path = "../stat-lang" }
