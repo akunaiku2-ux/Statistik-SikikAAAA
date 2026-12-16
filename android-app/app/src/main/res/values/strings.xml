@@ -70,4 +70,9 @@
     <string name="collapse_result">Collapse</string>
     <string name="expand_result">Expand</string>
     <string name="result_row_range">Rows %1$d–%2$d of %3$d</string>
+    <string name="user_missing_legend">† User-defined missing value; the stored value is shown. — means system missing.</string>
+    <string name="data_cell">%1$s, row %2$d: %3$s</string>
+    <string name="system_missing_cell">%1$s, row %2$d: system missing</string>
+    <string name="user_missing_cell">%1$s, row %2$d: %3$s, user-defined missing</string>
+    <string name="both_missing_cell">%1$s, row %2$d: system missing and flagged user-defined missing</string>
 </resources>

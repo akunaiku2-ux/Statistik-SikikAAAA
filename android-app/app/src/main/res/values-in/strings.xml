@@ -70,4 +70,9 @@
     <string name="collapse_result">Tutup</string>
     <string name="expand_result">Buka</string>
     <string name="result_row_range">Baris %1$d–%2$d dari %3$d</string>
+    <string name="user_missing_legend">† Nilai hilang yang ditentukan pengguna; nilai tersimpan tetap ditampilkan. — berarti hilang sistem.</string>
+    <string name="data_cell">%1$s, baris %2$d: %3$s</string>
+    <string name="system_missing_cell">%1$s, baris %2$d: hilang sistem</string>
+    <string name="user_missing_cell">%1$s, baris %2$d: %3$s, hilang yang ditentukan pengguna</string>
+    <string name="both_missing_cell">%1$s, baris %2$d: hilang sistem dan ditandai hilang oleh pengguna</string>
 </resources>

@@ -18,6 +18,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
@@ -208,11 +210,24 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 if (rows == null) TextButton(onClick = { controller.showPage(0) }, enabled = !state.busy) { Text(stringResource(R.string.retry_rows)) }
             }
             if (rows != null) {
+                if (rows.columns.any { column -> column.userMissingFlags.any { it } || column.values.any { it is JsonNull } }) item {
+                    Text(stringResource(R.string.user_missing_legend), style = MaterialTheme.typography.bodySmall)
+                }
                 items(rows.rowCount) { index ->
                     Row(Modifier.horizontalScroll(horizontal)) {
                         Text((rows.offset + index + 1).toString(), Modifier.width(64.dp))
                         rows.columns.forEach { column ->
-                            Text(cellText(column.values.getOrNull(index)), Modifier.width(140.dp), maxLines = 1)
+                            val value = column.values.getOrNull(index)
+                            val missing = cellMissing(value, column.userMissingFlags.getOrNull(index) == true)
+                            val raw = cellText(value)
+                            val description = when (missing) {
+                                CellMissing.NONE -> stringResource(R.string.data_cell, column.name, rows.offset + index + 1, raw)
+                                CellMissing.SYSTEM -> stringResource(R.string.system_missing_cell, column.name, rows.offset + index + 1)
+                                CellMissing.USER -> stringResource(R.string.user_missing_cell, column.name, rows.offset + index + 1, raw)
+                                CellMissing.SYSTEM_AND_USER -> stringResource(R.string.both_missing_cell, column.name, rows.offset + index + 1)
+                            }
+                            val display = if (missing == CellMissing.USER || missing == CellMissing.SYSTEM_AND_USER) "$raw †" else raw
+                            Text(display, Modifier.width(140.dp).semantics { contentDescription = description }, maxLines = 1)
                         }
                     }
                 }

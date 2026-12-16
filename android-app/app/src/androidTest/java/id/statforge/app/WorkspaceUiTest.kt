@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performClick
@@ -15,6 +16,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import id.statforge.canvas.ModelSketch
 import id.statforge.engine.api.ContractJson
+import id.statforge.engine.api.DatasetInfo
+import id.statforge.engine.api.DatasetColumn
+import id.statforge.engine.api.RowsWindow
+import id.statforge.engine.api.WindowColumn
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -102,6 +109,19 @@ class WorkspaceUiTest {
             compose.onNodeWithText("1. Alpha").performScrollTo().assertExists()
             compose.waitUntil(5_000) { preferences.getString("draft", null)?.let { it.contains("QWxwaGE") } == true }
         } finally { preferences.edit().clear().commit() }
+    }
+
+    @Test fun dataGridDistinguishesUserAndSystemMissing() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val controller = WorkspaceController(indonesian = false) { null }
+        val column = DatasetColumn(0, "score", null, "f64", "scale", missingCount = 2)
+        val dataset = DatasetInfo("d", "Data", 2, 1, 1, false, false, false, splitColumns = emptyList(), columns = listOf(column))
+        val rows = RowsWindow("d", 1, 0, 2, listOf(WindowColumn(0, "score", listOf(JsonPrimitive(99), JsonNull), listOf(true, false))))
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset, rows = rows), controller, indonesian = false) } }
+            compose.onNodeWithContentDescription(context.getString(R.string.user_missing_cell, "score", 1L, "99")).performScrollTo().assertExists()
+            compose.onNodeWithContentDescription(context.getString(R.string.system_missing_cell, "score", 2L)).performScrollTo().assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
     }
 
 }

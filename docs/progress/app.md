@@ -167,3 +167,8 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 - Jenis seri grafik yang hilang/tidak dikenal atau bentuk seri rusak tidak lagi digambar sebagai garis tebak-tebakan; pengguna melihat pesan keterbatasan. Anotasi yang belum dirender diberi peringatan eksplisit dan ekspor SVG dinonaktifkan untuk mencegah penghilangan diam-diam. SVG juga menolak seri yang tidak didukung. Ini mitigasi konservatif, bukan implementasi anotasi penuh.
 - Harness JVM dengan runtime serialisasi nyata lulus 54 tes, termasuk regresi jenis seri asing dan anotasi; Compose/Gradle untuk perubahan baru masih perlu CI. Pada run 49810146323, build Android dan APK tes lulus untuk `7654fd5`, tetapi KVM tidak tersedia sehingga tes perangkat belum berjalan.
+
+## 2026-12-16 — nilai hilang pada Data Studio
+
+- Grid kini membedakan null sistem (`—`) dari nilai yang ditandai hilang oleh pengguna (`†`, nilai tersimpan tetap terlihat), dengan legenda dan deskripsi aksesibilitas berisi nama kolom/nomor baris. Kombinasi flag dan null ditangani eksplisit; tidak ada imputasi atau perubahan nilai. Sebelumnya flag `user_missing_flags` tidak tampak di grid.
+- 55 tes JVM murni lulus, termasuk empat kombinasi nilai/flag; tes Compose untuk label aksesibilitas ditambahkan tetapi belum dijalankan atau dikompilasi pada SHA ini. Hasil belum merupakan audit TalkBack perangkat.
