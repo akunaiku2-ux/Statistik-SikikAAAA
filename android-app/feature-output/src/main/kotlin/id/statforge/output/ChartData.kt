@@ -30,10 +30,20 @@ internal fun parseChart(block: JsonObject): ChartData {
         }
         ChartSeries((item["name"] as? JsonPrimitive)?.content.orEmpty(), (item["kind"] as? JsonPrimitive)?.content.orEmpty(), points)
     }
-    val all = series.flatMap { it.points.filterNotNull() }.filter { it.y != null || (it.low != null && it.high != null) }
-    val x = all.map { it.x }
-    val y = all.flatMap { listOfNotNull(it.y, it.low, it.high) } + if (series.any { it.kind == "bars" && it.points.any { point -> point?.y != null } }) listOf(0.0) else emptyList()
-    val bounds = if (x.isEmpty() || y.isEmpty()) null else {
+    // Compute extents in one pass rather than creating several large temporary point lists.
+    var minX = Double.POSITIVE_INFINITY; var maxX = Double.NEGATIVE_INFINITY
+    var minY = Double.POSITIVE_INFINITY; var maxY = Double.NEGATIVE_INFINITY
+    var hasBars = false
+    for (line in series) for (point in line.points) {
+        if (point == null || (point.y == null && (point.low == null || point.high == null))) continue
+        minX = minOf(minX, point.x); maxX = maxOf(maxX, point.x)
+        point.y?.let { minY = minOf(minY, it); maxY = maxOf(maxY, it) }
+        point.low?.let { minY = minOf(minY, it); maxY = maxOf(maxY, it) }
+        point.high?.let { minY = minOf(minY, it); maxY = maxOf(maxY, it) }
+        if (line.kind == "bars" && point.y != null) hasBars = true
+    }
+    if (hasBars) { minY = minOf(minY, 0.0); maxY = maxOf(maxY, 0.0) }
+    val bounds = if (!minX.isFinite() || !minY.isFinite()) null else {
         fun expand(low: Double, high: Double): Pair<Double, Double>? {
             if (low < high && (high - low).isFinite()) return low to high
             if (low != high) return null
@@ -41,8 +51,8 @@ internal fun parseChart(block: JsonObject): ChartData {
             val a = low - margin; val b = high + margin
             return if (a.isFinite() && b.isFinite() && (b - a).isFinite() && a < b) a to b else null
         }
-        val bx = expand(x.minOrNull()!!, x.maxOrNull()!!)
-        val by = expand(y.minOrNull()!!, y.maxOrNull()!!)
+        val bx = expand(minX, maxX)
+        val by = expand(minY, maxY)
         if (bx == null || by == null) null else ChartBounds(bx.first, bx.second, by.first, by.second)
     }
     val unsupported = (block["series"] as? JsonArray).orEmpty().size != series.size || series.any { it.kind !in supportedKinds }
