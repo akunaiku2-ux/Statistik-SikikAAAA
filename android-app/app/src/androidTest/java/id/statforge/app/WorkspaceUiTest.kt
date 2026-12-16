@@ -47,6 +47,18 @@ class WorkspaceUiTest {
         compose.onNodeWithContentDescription(context.getString(id.statforge.feature.data.studio.R.string.distribution_description)).assertDoesNotExist()
     }
 
+    @Test fun denseDistributionExplainsTextAlternative() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val column = DatasetColumn(0, "score", "Score", "f64", "scale", emptyMap(), emptyList(), 0)
+        val bins = (1..501).joinToString(",")
+        val profile = parseColumnProfile("""{"sparkline_bins":[$bins]}""")
+        compose.setContent { StatForgeTheme { ColumnInspector(column, profile, onDismiss = {}) } }
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_too_dense)).performScrollTo().assertExists()
+        compose.onNodeWithContentDescription(context.getString(id.statforge.feature.data.studio.R.string.distribution_description)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.show_distribution_values)).performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_bin_value, 1, "1")).performScrollTo().assertExists()
+    }
+
     @Test fun inspectorShowsPagedLabelsAndUnknownMissingDefinitions() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val labels = (0..25).associate { it.toString() to "Label $it" }

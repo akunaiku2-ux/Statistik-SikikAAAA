@@ -43,3 +43,8 @@ fun parseColumnProfile(source: String): ColumnProfile {
     val originalValues = if (unsupported) emptyList() else array.orEmpty().map { (it as JsonPrimitive).content }
     return ColumnProfile(count("missing_count"), count("n_unique"), stats, bins, unsupported, originalValues)
 }
+
+/** Avoid overlapping dense bars and unbounded drawing work; exact values remain available as text. */
+const val MAX_PROFILE_CHART_BINS = 500
+fun canDrawProfileDistribution(profile: ColumnProfile): Boolean =
+    !profile.unsupportedSparkline && profile.sparkline.isNotEmpty() && profile.sparkline.size <= MAX_PROFILE_CHART_BINS

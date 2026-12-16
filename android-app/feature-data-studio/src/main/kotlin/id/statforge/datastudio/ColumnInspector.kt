@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import id.statforge.engine.api.ColumnProfile
 import id.statforge.engine.api.DatasetColumn
 import id.statforge.engine.api.missingDefinitionText
+import id.statforge.engine.api.canDrawProfileDistribution
 import id.statforge.feature.data.studio.R
 
 /** Read-only inspector for fields returned by the engine. */
@@ -75,14 +76,16 @@ fun ColumnInspector(column: DatasetColumn, profile: ColumnProfile, onDismiss: ()
             }
             if (profile.sparkline.isNotEmpty()) {
                 Text(stringResource(R.string.distribution), style = MaterialTheme.typography.titleMedium)
-                Canvas(Modifier.fillMaxWidth().height(72.dp).semantics { contentDescription = chartDescription }) {
-                    val maximum = profile.sparkline.maxOrNull() ?: 0.0
-                    val width = size.width / profile.sparkline.size
-                    if (maximum > 0) profile.sparkline.forEachIndexed { index, value ->
-                        val height = (value / maximum).toFloat() * size.height
-                        drawLine(primary, Offset((index + 0.5f) * width, size.height), Offset((index + 0.5f) * width, size.height - height), strokeWidth = (width * 0.7f).coerceAtLeast(1f))
+                if (canDrawProfileDistribution(profile)) {
+                    Canvas(Modifier.fillMaxWidth().height(72.dp).semantics { contentDescription = chartDescription }) {
+                        val maximum = profile.sparkline.maxOrNull() ?: 0.0
+                        val width = size.width / profile.sparkline.size
+                        if (maximum > 0) profile.sparkline.forEachIndexed { index, value ->
+                            val height = (value / maximum).toFloat() * size.height
+                            drawLine(primary, Offset((index + 0.5f) * width, size.height), Offset((index + 0.5f) * width, size.height - height), strokeWidth = (width * 0.7f).coerceAtLeast(1f))
+                        }
                     }
-                }
+                } else Text(stringResource(R.string.distribution_too_dense), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { showBins = !showBins }) {
                     Text(stringResource(if (showBins) R.string.hide_distribution_values else R.string.show_distribution_values))
                 }

@@ -20,4 +20,5 @@
     <string name="metadata_range">Entries %1$d–%2$d of %3$d</string>
     <string name="previous_metadata">Previous entries</string>
     <string name="next_metadata">Next entries</string>
+    <string name="distribution_too_dense">Too many bins to draw clearly; the values are available below.</string>
 </resources>

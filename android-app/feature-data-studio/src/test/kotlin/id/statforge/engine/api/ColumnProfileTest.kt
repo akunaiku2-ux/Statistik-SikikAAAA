@@ -37,4 +37,13 @@ class ColumnProfileTest {
     @Test fun rejectsNonObjects() {
         assertThrows(IllegalArgumentException::class.java) { parseColumnProfile("[]") }
     }
+    @Test fun denseDistributionsRemainAvailableAsTextWithoutDrawing() {
+        val bins = (1..501).joinToString(",")
+        val profile = parseColumnProfile("""{"sparkline_bins":[$bins]}""")
+        assertFalse(canDrawProfileDistribution(profile))
+        assertEquals("501", profile.sparklineValues.last())
+        assertTrue(canDrawProfileDistribution(parseColumnProfile("""{"sparkline_bins":[1,2]}""")))
+        assertFalse(canDrawProfileDistribution(parseColumnProfile("{}")))
+    }
+
 }
