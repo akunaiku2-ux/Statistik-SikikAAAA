@@ -3,6 +3,7 @@ package id.statforge.app
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -10,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -135,10 +137,33 @@ private fun Workspace.label(): Int = when (this) {
     Workspace.Output -> R.string.output
 }
 
+private data class DataCellDetail(val column: String, val row: Long, val value: String, val missing: CellMissing)
+
 @Composable
 private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
     val dataset = state.dataset
     val context = LocalContext.current
+    var cellDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
+    cellDetail?.let { detail ->
+        AlertDialog(
+            onDismissRequest = { cellDetail = null },
+            title = { Text(stringResource(R.string.cell_detail_title, detail.column, detail.row)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val status = when (detail.missing) {
+                        CellMissing.NONE -> R.string.cell_regular
+                        CellMissing.SYSTEM -> R.string.cell_system_missing
+                        CellMissing.USER -> R.string.cell_user_missing
+                        CellMissing.SYSTEM_AND_USER -> R.string.cell_both_missing
+                    }
+                    Text(stringResource(status), style = MaterialTheme.typography.labelMedium)
+                    SelectionContainer { Text(detail.value.take(4096), Modifier.testTag("cell_detail_value")) }
+                    if (detail.value.length > 4096) Text(stringResource(R.string.cell_value_truncated), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = { TextButton(onClick = { cellDetail = null }, modifier = Modifier.testTag("cell_detail_close")) { Text(stringResource(R.string.dismiss)) } },
+        )
+    }
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) controller.openDocument(context.contentResolver, uri, context.cacheDir)
     }
@@ -237,7 +262,10 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                                 CellMissing.SYSTEM_AND_USER -> stringResource(R.string.both_missing_cell, column.name, rows.offset + index + 1)
                             }
                             val display = if (missing == CellMissing.USER || missing == CellMissing.SYSTEM_AND_USER) "$raw †" else raw
-                            Text(display, Modifier.width(140.dp).semantics { contentDescription = description }, maxLines = 1)
+                            val actionLabel = stringResource(R.string.open_cell_detail)
+                            Text(display, Modifier.width(140.dp).heightIn(min = 48.dp)
+                                .clickable(onClickLabel = actionLabel) { cellDetail = DataCellDetail(column.name, rows.offset + index + 1, raw, missing) }
+                                .semantics { contentDescription = description }.testTag("data_cell_${column.index}_${rows.offset + index}"), maxLines = 1)
                         }
                     }
                 }

@@ -99,4 +99,11 @@
     <string name="option_path_hint">Option paths use JSON Pointer notation.</string>
     <string name="option_path_too_long">Option path is too long to display.</string>
     <string name="option_limit_reached">Additional options are not displayed.</string>
+    <string name="cell_detail_title">%1$s · row %2$d</string>
+    <string name="cell_regular">Stored value</string>
+    <string name="cell_system_missing">System missing</string>
+    <string name="cell_user_missing">User-defined missing value; stored value shown</string>
+    <string name="cell_both_missing">System missing; also marked user-defined missing</string>
+    <string name="cell_value_truncated">Only the first 4,096 characters are shown.</string>
+    <string name="open_cell_detail">Inspect cell</string>
 </resources>

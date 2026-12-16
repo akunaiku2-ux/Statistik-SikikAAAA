@@ -122,6 +122,10 @@ class WorkspaceUiTest {
             compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset, rows = rows), controller, indonesian = false) } }
             compose.onNodeWithContentDescription(context.getString(R.string.user_missing_cell, "score", 1L, "99")).performScrollTo().assertExists()
             compose.onNodeWithContentDescription(context.getString(R.string.system_missing_cell, "score", 2L)).performScrollTo().assertExists()
+            compose.onNodeWithTag("data_cell_0_0").performScrollTo().performClick()
+            compose.onNodeWithTag("cell_detail_value").assertTextContains("99")
+            compose.onNodeWithText(context.getString(R.string.cell_user_missing)).assertExists()
+            compose.onNodeWithTag("cell_detail_close").performClick()
         } finally { compose.runOnIdle { controller.close() } }
     }
 
