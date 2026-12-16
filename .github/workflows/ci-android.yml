@@ -68,5 +68,6 @@ jobs:
           path: |
             ${{ runner.temp }}/gradle-license-audit/gradle-license-metadata.json
             ${{ runner.temp }}/gradle-license-audit/gradle-license-report.json
+            ${{ runner.temp }}/gradle-license-audit/gradle-license-gradle.log
           if-no-files-found: warn
           retention-days: 7

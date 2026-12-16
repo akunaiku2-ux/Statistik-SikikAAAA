@@ -58,7 +58,7 @@ class GradleLicenseShellTest(unittest.TestCase):
             root = Path(temporary)
             for directory in ('scripts', 'qa/gradle-license', 'android-app'):
                 (root / directory).mkdir(parents=True, exist_ok=True)
-            for name in ('audit_gradle_licenses.sh', 'check_gradle_licenses.py'):
+            for name in ('audit_gradle_licenses.sh', 'check_gradle_licenses.py', 'summarize_build_error.py'):
                 shutil.copy(repository / 'scripts' / name, root / 'scripts' / name)
             shutil.copy(repository / 'qa/gradle-license/audit.init.gradle', root / 'qa/gradle-license/audit.init.gradle')
             gradlew = root / 'android-app/gradlew'
