@@ -32,8 +32,9 @@ dan `docs/blockers/platform.md` untuk bukti dan keterbatasan terkini.
   gagal jelas bila bridge atau KVM belum tersedia. Tes menggunakan gateway nyata,
   bukan fake, dan belum pernah dijalankan pada emulator. Lihat `qa/e2e/README.md`.
 - **Rilis** (`release.yml`): tes alur release pada PR menggunakan tool uji;
-  kandidat arm64 hanya pada push dan tetap harus melewati gerbang ABI, ELF,
-  ZIP alignment, signature, kualitas dan lisensi. Lihat `docs/release/README.md`.
+  kandidat arm64 hanya pada push dan melewati audit metadata POM, ABI, ELF,
+  ZIP alignment dan signature. Kualitas mesin, kontrak, E2E dan audit distribusi
+  harus diperiksa terpisah; workflow kandidat tidak menegakkan semuanya. Lihat `docs/release/README.md`.
 - **Uji lintas-agen** (`ci-cross-agent.yml`): `workflow_dispatch` menerima
   target `app`/`core` dan SHA penuh; kandidat di-checkout detached tanpa
   kredensial, build hanya izin baca. Pada PR, kandidat adalah SHA base yang

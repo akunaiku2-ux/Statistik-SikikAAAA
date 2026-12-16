@@ -25,6 +25,13 @@ def compare(fixture, response):
     for key, value in fixture['expected'].items():
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
             raise ValueError(f'invalid fixture expected value: {key}')
+    tolerance = fixture.get('tolerance')
+    if not isinstance(tolerance, dict):
+        raise ValueError('fixture tolerance must be an object')
+    for name in ('abs', 'rel'):
+        value = tolerance.get(name)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+            raise ValueError(f'invalid fixture tolerance: {name}')
     values = response['values']
     differences = []
     for key, expected in fixture['expected'].items():
@@ -33,7 +40,12 @@ def compare(fixture, response):
             differences.append({'key': key, 'expected': expected, 'actual': None, 'error': 'missing or non-finite number'})
             continue
         delta = abs(actual - expected)
-        bound = fixture['tolerance']['abs'] + fixture['tolerance']['rel'] * abs(expected)
+        bound = tolerance['abs'] + tolerance['rel'] * abs(expected)
+        if not math.isfinite(delta):
+            differences.append({'key': key, 'expected': expected, 'actual': actual, 'error': 'difference overflow'})
+            continue
+        if not math.isfinite(bound):
+            raise ValueError(f'non-finite comparison bound: {key}')
         if delta > bound:
             differences.append({'key': key, 'expected': expected, 'actual': actual, 'difference': delta, 'tolerance': bound})
     return {'status': 'fail' if differences else 'pass', 'differences': differences}

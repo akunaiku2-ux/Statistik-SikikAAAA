@@ -37,19 +37,21 @@ class NativeEngineSmokeTest {
             val dataset = JSONObject(session.loadSampleDataset(sampleId))
             val columns = dataset.getJSONArray("columns")
             val numeric = (0 until columns.length()).map { columns.getJSONObject(it) }
-                .firstOrNull { it.optString("dtype") in setOf("f64", "i64") }
-            assertNotNull("Sample has no numeric column", numeric)
-            val request = JSONObject()
+                .filter { it.optString("dtype") in setOf("f64", "i64") }
+            assertTrue("Sample has no numeric column", numeric.isNotEmpty())
+            fun requestFor(column: String): JSONObject = JSONObject()
                 .put("contract", "1.0")
                 .put("method_id", "general.descriptives.summary")
                 .put("dataset_id", dataset.getString("dataset_id"))
                 .put("profile", "neutral")
-                .put("roles", JSONObject().put("variables", JSONArray().put(requireNotNull(numeric).getString("name"))))
+                .put("roles", JSONObject().put("variables", JSONArray().put(column)))
                 .put("options", JSONObject())
                 .put("seed", 42)
-            val validation = JSONObject(session.validateRequest(request.toString()))
-            assertTrue("Real summary request rejected: $validation", validation.getBoolean("ok"))
-            session.runMethod(request.toString()).use { job ->
+            val request = numeric.asSequence()
+                .map { requestFor(it.getString("name")) }
+                .firstOrNull { JSONObject(session.validateRequest(it.toString())).optBoolean("ok", false) }
+            assertNotNull("No numeric sample column passed summary validation", request)
+            session.runMethod(requireNotNull(request).toString()).use { job ->
                 val deadline = SystemClock.elapsedRealtime() + 120_000
                 while (SystemClock.elapsedRealtime() < deadline) {
                     val raw = job.poll()

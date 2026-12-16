@@ -24,6 +24,22 @@ class CompareTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare({'expected': {}, 'tolerance': {'abs': 1e-10, 'rel': 1e-10}}, {'status': 'implemented', 'values': {}})
 
+    def test_invalid_or_overflowing_tolerance_never_passes(self):
+        response = {'status': 'implemented', 'values': {'value': 10, 'other': 0}}
+        for tolerance in ({'abs': float('nan'), 'rel': 0}, {'abs': float('inf'), 'rel': 0},
+                          {'abs': -1, 'rel': 0}, {'abs': True, 'rel': 0}, {'abs': 0}):
+            with self.subTest(tolerance=tolerance), self.assertRaises(ValueError):
+                compare({**FIXTURE, 'tolerance': tolerance}, response)
+        with self.assertRaises(ValueError):
+            compare({'expected': {'x': 1e308}, 'tolerance': {'abs': 1, 'rel': 1e308}},
+                    {'status': 'implemented', 'values': {'x': 0}})
+
+    def test_difference_overflow_is_a_serializable_failure(self):
+        result = compare({'expected': {'x': 1e308}, 'tolerance': {'abs': 0, 'rel': 0}},
+                         {'status': 'implemented', 'values': {'x': -1e308}})
+        self.assertEqual(result['status'], 'fail')
+        json.dumps(result, allow_nan=False)
+
     def test_method_reporting_and_inconsistent_status(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

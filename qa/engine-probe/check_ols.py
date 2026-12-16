@@ -11,6 +11,8 @@ KEYS = ('intercept', 'slope', 'residual_df', 'r_squared', 'intercept_se', 'slope
 
 
 def extract(result):
+    if not isinstance(result, dict):
+        raise ValueError('result must be an object')
     if result.get('method_id') != 'general.reg.ols':
         raise ValueError('result method_id does not match OLS request')
     tables = [b for b in result['blocks'] if b.get('type') == 'table']
@@ -44,10 +46,24 @@ def extract(result):
 
 
 def compare(fixture, poll):
+    if not isinstance(poll, dict):
+        return {'status': 'fail', 'reason': 'job poll must be an object'}
     if poll.get('state') != 'succeeded':
-        return {'status': 'fail', 'reason': 'job did not succeed', 'poll': poll}
+        state = poll.get('state')
+        return {'status': 'fail', 'reason': 'job did not succeed', 'state': state if isinstance(state, str) else None}
     try:
         values = extract(poll['result'])
+        tolerance = fixture['tolerance']
+        for key in ('abs', 'rel'):
+            value = tolerance[key]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                raise ValueError(f'invalid fixture tolerance: {key}')
+        for key in KEYS:
+            value = fixture['expected'][key]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError(f'invalid expected value: {key}')
+            if not math.isfinite(tolerance['abs'] + tolerance['rel'] * abs(value)):
+                raise ValueError(f'non-finite comparison bound: {key}')
         differences = {}
         missing = []
         for key in KEYS:
@@ -56,15 +72,19 @@ def compare(fixture, poll):
                 continue
             actual, expected = values[key], fixture['expected'][key]
             if isinstance(actual, bool) or not isinstance(actual, (float, int)) or not math.isfinite(actual):
-                differences[key] = {'actual': actual, 'expected': expected, 'reason': 'invalid numeric output'}
+                differences[key] = {'actual': None, 'expected': expected, 'reason': 'invalid numeric output'}
+                values[key] = None
                 continue
             delta = abs(actual - expected)
             tolerance = fixture['tolerance']['abs'] + fixture['tolerance']['rel'] * abs(expected)
+            if not math.isfinite(delta):
+                differences[key] = {'actual': actual, 'expected': expected, 'reason': 'difference overflow'}
+                continue
             if delta > tolerance:
                 differences[key] = {'actual': actual, 'expected': expected, 'delta': delta, 'tolerance': tolerance}
         return {'status': 'fail' if differences else 'partial' if missing else 'pass',
                 'differences': differences, 'not_checked': missing, 'values': values}
-    except (KeyError, TypeError, ValueError, IndexError) as exc:
+    except (AttributeError, KeyError, TypeError, ValueError, IndexError) as exc:
         return {'status': 'fail', 'reason': f'invalid result structure: {exc}'}
 
 
@@ -80,7 +100,7 @@ def main():
         return 1
     reports = {}
     for case in cases:
-        fixture = json.loads(case.read_text())
+        fixture = json.loads(case.read_text(), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(f'invalid JSON number: {value}')))
         request = dict(fixture['request'])
         # Equivalent role/option names required by current CORE catalog, recorded explicitly.
         request['roles'] = {'dependent': request['roles']['y'], 'predictors': request['roles']['x']}
@@ -91,7 +111,7 @@ def main():
             if process.returncode:
                 reports[case.name] = {'status': 'fail', 'reason': process.stderr[-2000:]}
             else:
-                reports[case.name] = compare(fixture, json.loads(process.stdout))
+                reports[case.name] = compare(fixture, json.loads(process.stdout, parse_constant=lambda value: (_ for _ in ()).throw(ValueError(f'invalid JSON number: {value}'))))
         except (subprocess.TimeoutExpired, ValueError, OSError) as exc:
             reports[case.name] = {'status': 'fail', 'reason': str(exc)}
     args.output.write_text(json.dumps(reports, indent=2, allow_nan=False) + '\n')
