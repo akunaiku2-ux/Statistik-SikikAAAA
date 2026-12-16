@@ -27,7 +27,10 @@ pub enum EngineError {
     NumericColumnRequired(String),
     UnknownMethod(String),
     MethodNotImplemented(String),
-    UnsupportedProfile { method_id: String, profile: String },
+    UnsupportedProfile {
+        method_id: String,
+        profile: String,
+    },
     InvalidRequest(String),
     ColumnNotFound(String),
     NonFiniteInput { index: usize },
