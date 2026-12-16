@@ -555,10 +555,7 @@ impl Display for DataError {
                 column,
                 expected,
                 actual,
-            } => write!(
-                f,
-                "column {column} has {actual} rows; expected {expected}"
-            ),
+            } => write!(f, "column {column} has {actual} rows; expected {expected}"),
             Self::UserMissingTypeMismatch {
                 column,
                 expected,
