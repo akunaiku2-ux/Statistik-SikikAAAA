@@ -59,6 +59,27 @@ jobs:
           java -version
       - name: Configure Gradle cache
         uses: gradle/actions/setup-gradle@v5
+      - name: Detect candidate native bridge inputs
+        id: native
+        run: |
+          if [[ -f candidate/android-app/engine-bridge/build.gradle.kts && -f candidate/rust-core/Cargo.lock ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          workspaces: |
+            candidate/rust-core
+            candidate/qa/bridge-bindgen
+      - name: Install cargo-ndk for candidate native bridge
+        if: steps.native.outputs.enabled == 'true'
+        run: cargo install cargo-ndk --version 4.1.2 --locked
       - name: Run APP tests, lint and debug build
         working-directory: candidate/android-app
         run: |
@@ -121,6 +142,27 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5
+      - name: Detect candidate native bridge inputs
+        id: native
+        run: |
+          if [[ -f candidate/android-app/engine-bridge/build.gradle.kts && -f candidate/rust-core/Cargo.lock ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          workspaces: |
+            candidate/rust-core
+            candidate/qa/bridge-bindgen
+      - name: Install cargo-ndk for candidate native bridge
+        if: steps.native.outputs.enabled == 'true'
+        run: cargo install cargo-ndk --version 4.1.2 --locked
       - name: Assemble instrumentation APK (default emulator-compatible ABIs)
         working-directory: candidate/android-app
         run: |
@@ -248,6 +290,27 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5
+      - name: Detect candidate native bridge inputs
+        id: native
+        run: |
+          if [[ -f candidate/android-app/engine-bridge/build.gradle.kts && -f candidate/rust-core/Cargo.lock ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          workspaces: |
+            candidate/rust-core
+            candidate/qa/bridge-bindgen
+      - name: Install cargo-ndk for candidate native bridge
+        if: steps.native.outputs.enabled == 'true'
+        run: cargo install cargo-ndk --version 4.1.2 --locked
       - name: Build and audit debug-signed candidate (no signing secrets)
         run: |
           mkdir -p candidate/scripts

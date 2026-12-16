@@ -2,10 +2,10 @@ name: Android checks
 on:
   push:
     branches: [main]
-    paths: ['android-app/**', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'scripts/audit_gradle_licenses.sh', 'scripts/summarize_build_error.py', 'qa/gradle-license/**', '.github/workflows/ci-android.yml']
+    paths: ['android-app/**', 'rust-core/**', 'qa/bridge-bindgen/**', 'scripts/check_bridge_version.py', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'scripts/audit_gradle_licenses.sh', 'scripts/summarize_build_error.py', 'qa/gradle-license/**', '.github/workflows/ci-android.yml']
   pull_request:
     branches: [main]
-    paths: ['android-app/**', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'scripts/audit_gradle_licenses.sh', 'scripts/summarize_build_error.py', 'qa/gradle-license/**', '.github/workflows/ci-android.yml']
+    paths: ['android-app/**', 'rust-core/**', 'qa/bridge-bindgen/**', 'scripts/check_bridge_version.py', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'scripts/audit_gradle_licenses.sh', 'scripts/summarize_build_error.py', 'qa/gradle-license/**', '.github/workflows/ci-android.yml']
 permissions:
   contents: read
 concurrency:
@@ -40,6 +40,28 @@ jobs:
       - name: Configure Gradle cache
         if: steps.project.outputs.present == 'true'
         uses: gradle/actions/setup-gradle@v5
+      - name: Detect native bridge inputs
+        id: native
+        run: |
+          if [[ -f android-app/engine-bridge/build.gradle.kts && -f rust-core/Cargo.lock ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+            echo 'Native bridge disabled: required lockfile or module absent.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          workspaces: |
+            rust-core
+            qa/bridge-bindgen
+      - name: Install cargo-ndk for native bridge
+        if: steps.native.outputs.enabled == 'true'
+        run: cargo install cargo-ndk --version 4.1.2 --locked
       - name: Test, lint and build debug
         if: steps.project.outputs.present == 'true'
         working-directory: android-app

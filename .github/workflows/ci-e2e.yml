@@ -28,6 +28,27 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5
+      - name: Detect native bridge inputs
+        id: native
+        run: |
+          if [[ -f android-app/engine-bridge/build.gradle.kts && -f rust-core/Cargo.lock ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          workspaces: |
+            rust-core
+            qa/bridge-bindgen
+      - name: Install cargo-ndk for native bridge
+        if: steps.native.outputs.enabled == 'true'
+        run: cargo install cargo-ndk --version 4.1.2 --locked
       - name: Compile independent test without claiming device execution
         run: |
           target=android-app/app/src/androidTest/java/id/statforge/platforme2e

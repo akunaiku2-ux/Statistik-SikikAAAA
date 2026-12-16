@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths: ['android-app/**', 'rust-core/**', 'scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/verify_elf_alignment.*', '.github/workflows/release.yml']
+    paths: ['android-app/**', 'rust-core/**', 'qa/bridge-bindgen/**', 'scripts/check_bridge_version.py', 'scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/verify_elf_alignment.*', '.github/workflows/release.yml']
   pull_request:
     branches: [main]
     paths: ['scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/verify_elf_alignment.*', 'qa/release/**', '.github/workflows/release.yml']
@@ -60,6 +60,29 @@ jobs:
           path: ${{ runner.temp }}/gradle-license-audit/
           if-no-files-found: warn
           retention-days: 7
+      - name: Detect native bridge inputs
+        id: native
+        if: steps.project.outputs.present == 'true'
+        run: |
+          if [[ -f android-app/engine-bridge/build.gradle.kts && -f rust-core/Cargo.lock ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+            echo 'Native bridge disabled: required lockfile or module absent.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          workspaces: |
+            rust-core
+            qa/bridge-bindgen
+      - name: Install cargo-ndk for native bridge
+        if: steps.native.outputs.enabled == 'true'
+        run: cargo install cargo-ndk --version 4.1.2 --locked
       - name: Build and verify arm64 candidate
         if: steps.project.outputs.present == 'true'
         env:

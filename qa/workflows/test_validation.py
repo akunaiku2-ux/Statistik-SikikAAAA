@@ -45,6 +45,23 @@ class WorkflowValidationTest(unittest.TestCase):
         for job in data['jobs'].values():
             self.assertNotEqual(job.get('permissions', {}).get('checks'), 'write')
 
+    def test_native_build_toolchain_is_conditionally_installed(self):
+        root = Path(__file__).resolve().parents[2] / '.github/workflows'
+        checks = [('ci-android.yml', 'android', 'Test, lint and build debug', 'aarch64-linux-android,x86_64-linux-android'),
+                  ('release.yml', 'release', 'Build and verify arm64 candidate', 'aarch64-linux-android'),
+                  ('ci-e2e.yml', 'compile-test', 'Compile independent test without claiming device execution', 'aarch64-linux-android,x86_64-linux-android'),
+                  ('ci-cross-agent.yml', 'app-integration', 'Run APP tests, lint and debug build', 'aarch64-linux-android'),
+                  ('ci-cross-agent.yml', 'app-instrumentation', 'Assemble instrumentation APK (default emulator-compatible ABIs)', 'aarch64-linux-android,x86_64-linux-android'),
+                  ('ci-cross-agent.yml', 'app-release-flow', 'Build and audit debug-signed candidate (no signing secrets)', 'aarch64-linux-android')]
+        for file, job, build_name, targets in checks:
+            steps = module.yaml.load((root / file).read_text(), Loader=module.yaml.BaseLoader)['jobs'][job]['steps']
+            build = next(i for i, step in enumerate(steps) if step.get('name') == build_name)
+            setup = [step for step in steps[:build] if step.get('uses', '').startswith('dtolnay/rust-toolchain@')]
+            self.assertEqual(len(setup), 1, (file, job))
+            self.assertEqual(setup[0]['with']['targets'], targets)
+            self.assertIn("steps.native.outputs.enabled == 'true'", setup[0]['if'])
+            self.assertTrue(any('cargo install cargo-ndk --version 4.1.2 --locked' in step.get('run', '') for step in steps[:build]))
+
     def test_native_e2e_is_not_a_fake_or_a_pr_emulator(self):
         root = Path(__file__).resolve().parents[2]
         data = module.yaml.load((root / '.github/workflows/ci-e2e.yml').read_text(), Loader=module.yaml.BaseLoader)
