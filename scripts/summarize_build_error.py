@@ -30,13 +30,14 @@ def extract(text):
     return ' '.join(line.strip() for line in lines[-8:] if line.strip()) or 'Build failed without log output.'
 
 
-def annotations(text):
+def annotations(text, label="APP"):
     text = re.sub(r'\x1b\[[0-9;]*[A-Za-z]', '', extract(text))
+    label = re.sub(r'[^A-Za-z0-9_-]', '_', label)[:40] or 'BUILD'
     # One Actions step is limited to 10 annotations, including the exit-status annotation.
     for start in range(0, min(len(text), 7200), 900):
         chunk = text[start:start + 900].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-        print(f'::error::APP: {chunk}')
+        print(f'::error::{label}: {chunk}')
 
 
 if __name__ == '__main__':
-    annotations(Path(sys.argv[1]).read_text(encoding='utf-8', errors='replace'))
+    annotations(Path(sys.argv[1]).read_text(encoding='utf-8', errors='replace'), sys.argv[2] if len(sys.argv) > 2 else 'APP')

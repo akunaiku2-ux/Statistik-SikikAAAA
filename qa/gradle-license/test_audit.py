@@ -36,6 +36,31 @@ class GradleLicenseTest(unittest.TestCase):
         # A dependency's dependency-management license must not be mistaken for its own.
         self.assertTrue(audit.audit(metadata('<project><dependencyManagement>' + pom('MIT') + '</dependencyManagement></project>'))[1])
 
+    def test_explicit_parent_inheritance_and_fail_closed(self):
+        child = '<project><parent><groupId>example</groupId><artifactId>parent</artifactId><version>2</version></parent></project>'
+        parent = {'group': 'example', 'name': 'parent', 'version': '2', 'pom': pom('Apache License, Version 2.0')}
+        data = metadata(child)
+        data['components'][0]['parents'] = [parent]
+        report, findings = audit.audit(data)
+        self.assertFalse(findings)
+        self.assertEqual(report[0]['parent_depth'], 1)
+        parent['name'] = 'wrong'
+        self.assertTrue(audit.audit(data)[1])
+        parent['name'] = 'parent'
+        parent['pom'] = pom('GPL-3.0-only')
+        self.assertTrue(audit.audit(data)[1])
+        parent['pom'] = child  # self-reference must not loop or grant a license
+        self.assertTrue(audit.audit(data)[1])
+        data['components'][0]['parents'] = []
+        self.assertTrue(audit.audit(data)[1])
+        data['components'][0]['pom'] = child.replace('<version>2</version>', '<version>${revision}</version>')
+        self.assertTrue(audit.audit(data)[1])
+
+    def test_direct_license_never_overridden_by_parent(self):
+        data = metadata(pom('GPL-3.0-only'))
+        data['components'][0]['parents'] = [{'group': 'example', 'name': 'parent', 'version': '2', 'pom': pom('MIT')}]
+        self.assertTrue(audit.audit(data)[1])
+
     def test_bad_graph_rejected(self):
         for data in ({}, {'configuration': 'releaseRuntimeClasspath', 'components': []},
                      {'configuration': 'debugRuntimeClasspath', 'components': metadata(pom('MIT'))['components']}):
@@ -74,10 +99,17 @@ class GradleLicenseShellTest(unittest.TestCase):
             gradlew.write_text('#!/bin/sh\nprintf "* What went wrong:\nMissing runtime dependency\n* Try:\n"\nexit 7\n')
             run = subprocess.run(['bash', str(root / 'scripts/audit_gradle_licenses.sh'), str(output)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 7)
-            self.assertIn('::error::APP: Missing runtime dependency', run.stdout)
+            self.assertIn('::error::GRADLE-LICENSE: Missing runtime dependency', run.stdout)
             self.assertIn('Missing runtime dependency', (output / 'gradle-license-gradle.log').read_text())
             self.assertFalse((output / 'gradle-license-report.json').exists())
             self.assertFalse((output / 'gradle-license-metadata.json').exists())
+            payload = json.dumps(metadata(pom('MIT License')))
+            gradlew.write_text('#!/bin/sh\ncat > "$STATFORGE_LICENSE_METADATA" <<\'END\'\n' + payload + '\nEND\n')
+            run = subprocess.run(['bash', str(root / 'scripts/audit_gradle_licenses.sh'), str(output)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            report = json.loads((output / 'gradle-license-report.json').read_text())
+            self.assertFalse(report['findings'])
+            self.assertFalse(report['complete_distribution_audit'])
 
 class GradleLicenseCliTest(unittest.TestCase):
     def test_annotation_escapes_untrusted_license_text(self):

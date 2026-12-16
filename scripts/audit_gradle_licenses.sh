@@ -18,7 +18,7 @@ status=$?
 set -e
 cat "$output_dir/gradle-license-gradle.log"
 if [[ "$status" -ne 0 ]]; then
-  python3 "$repo_root/scripts/summarize_build_error.py" "$output_dir/gradle-license-gradle.log"
+  python3 "$repo_root/scripts/summarize_build_error.py" "$output_dir/gradle-license-gradle.log" GRADLE-LICENSE
   exit "$status"
 fi
 python3 "$repo_root/scripts/check_gradle_licenses.py" "$STATFORGE_LICENSE_METADATA" \

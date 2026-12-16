@@ -36,6 +36,10 @@ Caused by: SomeException
         lines = output.getvalue().splitlines()
         self.assertLessEqual(len(lines), 8)
         self.assertIn('%25', lines[0])
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            summary.annotations('broken', 'LICENSE\n::error::injected')
+        self.assertEqual(len(output.getvalue().splitlines()), 1)
+        self.assertIn('LICENSE___error__injected', output.getvalue())
 
 if __name__ == '__main__':
     unittest.main()

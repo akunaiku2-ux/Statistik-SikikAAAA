@@ -30,7 +30,11 @@ COORD = re.compile(r'^[A-Za-z0-9_.+\-]+$')
 MAX_POM = 2_000_000
 
 
-def pom_licenses(pom):
+class MissingDirectLicenses(ValueError):
+    pass
+
+
+def parse_pom(pom):
     if not isinstance(pom, str) or not pom or len(pom.encode('utf-8')) > MAX_POM:
         raise ValueError('missing or oversized Maven POM')
     if re.search(r'<!\s*(DOCTYPE|ENTITY)', pom, flags=re.I):
@@ -43,9 +47,20 @@ def pom_licenses(pom):
         return tag.rsplit('}', 1)[-1]
     if local(root.tag) != 'project':
         raise ValueError('POM root is not project')
+    return root
+
+
+def local(tag):
+    return tag.rsplit('}', 1)[-1]
+
+
+def pom_licenses(pom):
+    root = parse_pom(pom)
     containers = [node for node in root if local(node.tag) == 'licenses']
+    if not containers:
+        raise MissingDirectLicenses('POM has no direct licenses declaration')
     if len(containers) != 1:
-        raise ValueError('POM has no unambiguous direct licenses declaration (inherited metadata requires review)')
+        raise ValueError('POM has ambiguous direct licenses declarations')
     result = []
     for license_node in containers[0]:
         if local(license_node.tag) != 'license':
@@ -60,6 +75,44 @@ def pom_licenses(pom):
     if not result:
         raise ValueError('POM has no direct license entries')
     return result
+
+
+def declared_parent(pom):
+    root = parse_pom(pom)
+    parents = [node for node in root if local(node.tag) == 'parent']
+    if len(parents) != 1:
+        raise ValueError('missing or ambiguous parent POM')
+    values = []
+    for tag in ('groupId', 'artifactId', 'version'):
+        nodes = [node for node in parents[0] if local(node.tag) == tag]
+        value = (nodes[0].text or '').strip() if len(nodes) == 1 else ''
+        if not COORD.fullmatch(value):
+            raise ValueError('parent coordinates missing, invalid or require interpolation')
+        values.append(value)
+    return tuple(values)
+
+
+def effective_licenses(item):
+    source = item.get('pom')
+    parents = item.get('parents', [])
+    if not isinstance(parents, list) or len(parents) > 8:
+        raise ValueError('invalid parent metadata chain')
+    visited = set()
+    for depth in range(9):
+        try:
+            return pom_licenses(source), depth
+        except MissingDirectLicenses:
+            expected = declared_parent(source)
+            if expected in visited:
+                raise ValueError('parent POM cycle')
+            visited.add(expected)
+            if depth >= len(parents):
+                raise ValueError('parent POM license metadata unavailable')
+            parent = parents[depth]
+            if not isinstance(parent, dict) or tuple(parent.get(k) for k in ('group', 'name', 'version')) != expected:
+                raise ValueError('parent metadata does not match declared coordinates')
+            source = parent.get('pom')
+    raise ValueError('parent POM chain exceeds limit')
 
 
 def audit(data):
@@ -77,14 +130,14 @@ def audit(data):
             raise ValueError(f'duplicate coordinate: {coordinate}')
         seen.add(coordinate)
         try:
-            licenses = pom_licenses(item.get('pom'))
+            licenses, depth = effective_licenses(item)
             unknown = [entry['name'] for entry in licenses if entry['spdx'] is None]
             if unknown:
                 findings.append({'component': coordinate, 'reason': 'unapproved or unknown license declaration', 'licenses': unknown})
         except ValueError as exc:
-            licenses = []
+            licenses, depth = [], None
             findings.append({'component': coordinate, 'reason': str(exc)})
-        report.append({'component': coordinate, 'licenses': licenses})
+        report.append({'component': coordinate, 'licenses': licenses, 'parent_depth': depth})
     return report, findings
 
 

@@ -4,8 +4,10 @@ Job `runtime-license-audit` meresolusi `:app:releaseRuntimeClasspath` nyata,
 termasuk transitif, dan mengambil POM Maven tiap komponen eksternal dengan
 Gradle Artifact Resolution Query. Komponen proyek sendiri tidak dikecualikan
 beserta transitifnya. Resolusi gagal, komponen/artifact opaque, POM hilang,
-metadata diwariskan tanpa deklarasi langsung, lisensi tidak dikenal atau yang
-bukan allowlist menggagalkan job. POM yang memuat beberapa lisensi hanya lulus
+rantai parent POM yang hilang/tidak konsisten/tidak bisa diresolusi, lisensi
+tidak dikenal atau yang bukan allowlist menggagalkan job. Jika deklarasi lisensi
+anak tidak ada, parent eksplisit diresolusi berdasarkan koordinat tepat hingga
+maksimal delapan tingkat; interpolasi koordinat dan siklus ditolak. POM yang memuat beberapa lisensi hanya lulus
 bila **semuanya** diizinkan, karena hubungan AND/OR tidak selalu jelas di POM.
 Daftar nama lisensi yang diterima dikurasi di `check_gradle_licenses.py`.
 
