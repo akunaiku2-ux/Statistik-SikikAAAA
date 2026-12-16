@@ -24,10 +24,10 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 [Progres lengkap](progress/platform.md)
 
-- PR #6 di-merge ke main setelah GitHub Actions pada commit `a7f9c6f`: guard, actionlint dan generator oracle sukses. Ini menyelesaikan unit kerja, bukan seluruh DoD.
-- `python3 scripts/check_bridge_readiness.py` melaporkan `ready: false`: antarmuka engine-api ada, tetapi manifest workspace/FFI, lock UniFFI, wrapper dan konfigurasi Gradle lengkap belum ada pada main yang diperiksa. `python3 -m unittest discover -s qa/bridge -v`: 2 tes lulus, termasuk versi UniFFI ambigu dan TOML tidak valid.
 - Tidak membuat direktori `android-app/engine-bridge` placeholder, karena itu dapat memicu include modul yang tidak bisa dibangun oleh APP. Rencana dan batas pemeriksaan ada di `qa/bridge/README.md` dan `docs/release/README.md`. Rilis dan APK tetap belum ada.
 - Memisahkan job ownership agar mengambil skrip dan peta dari commit base, bukan checkout head PR, dan mengambil ref PR untuk diff. Ini mengurangi risiko PR mengubah aturan evaluasi sendiri, tetapi belum merupakan batas keamanan penuh karena definisi workflow PR masih dapat diubah; ruleset/workflow wajib yang tepercaya tetap diperlukan. Perubahan job harus diuji pada Actions.
+- GitHub Actions `49789628593` pada commit `a599775`: guard, actionlint dan job ownership menggunakan base policy lulus. Job ownership pada PR sesi ini memeriksa branch tanpa prefix agen, sehingga hasil ini belum membuktikan penolakan PR yang melanggar prefix.
+- Runner memberi peringatan deprecation Node 20 untuk checkout v4. Tag `actions/checkout@v6` dan `actions/setup-go@v6` serta runtime Node 24 diverifikasi melalui GitHub API; workflow diperbarui, menunggu hasil CI ulang.
 
 ## Katalog
 
