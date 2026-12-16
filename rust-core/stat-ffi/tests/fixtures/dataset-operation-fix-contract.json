@@ -1,0 +1,136 @@
+{
+  "contract": "1.0",
+  "supported_operations": [
+    {
+      "request": {
+        "op": "set_measure",
+        "column": "group",
+        "measure": "ordinal"
+      },
+      "revision": 1
+    },
+    {
+      "request": {
+        "op": "set_value_labels",
+        "column": "group",
+        "labels": {
+          "A": "Control",
+          "B": "Treatment"
+        }
+      },
+      "revision": 2
+    },
+    {
+      "request": {
+        "op": "set_user_missing",
+        "column": "x",
+        "values": [4.0]
+      },
+      "revision": 3
+    },
+    {
+      "request": {
+        "op": "edit_cell",
+        "column": "x",
+        "row": 0,
+        "value": 5.0
+      },
+      "revision": 4
+    },
+    {
+      "request": {
+        "op": "edit_cell",
+        "column": "x",
+        "row": 1,
+        "value": null
+      },
+      "revision": 5
+    },
+    {
+      "request": {
+        "op": "rename",
+        "column": "group",
+        "new_name": "cohort"
+      },
+      "revision": 6
+    },
+    {
+      "request": {
+        "op": "drop_column",
+        "column": "cohort"
+      },
+      "revision": 7
+    }
+  ],
+  "recognized_not_implemented": [
+    {
+      "request": {
+        "op": "compute"
+      },
+      "error_code": "E_METHOD_NOT_IMPLEMENTED"
+    },
+    {
+      "request": {
+        "op": "recode"
+      },
+      "error_code": "E_METHOD_NOT_IMPLEMENTED"
+    },
+    {
+      "request": {
+        "op": "filter"
+      },
+      "error_code": "E_METHOD_NOT_IMPLEMENTED"
+    },
+    {
+      "request": {
+        "op": "split"
+      },
+      "error_code": "E_METHOD_NOT_IMPLEMENTED"
+    },
+    {
+      "request": {
+        "op": "weight"
+      },
+      "error_code": "E_METHOD_NOT_IMPLEMENTED"
+    },
+    {
+      "request": {
+        "op": "sort"
+      },
+      "error_code": "E_METHOD_NOT_IMPLEMENTED"
+    },
+    {
+      "request": {
+        "op": "make_dummies"
+      },
+      "error_code": "E_METHOD_NOT_IMPLEMENTED"
+    }
+  ],
+  "unknown_operations": [
+    {
+      "request": {
+        "op": "unregistered_operation"
+      },
+      "error_code": "E_INVALID_REQUEST"
+    }
+  ],
+  "validation_fix": {
+    "allowed_action_ids": [],
+    "issue_fix": null,
+    "error_suggested_actions": [],
+    "unapproved_fix_payload": {
+      "request": {
+        "op": "set_measure",
+        "column": "group",
+        "measure": "nominal",
+        "fix": {
+          "action_id": "unapproved",
+          "payload": {
+            "measure": "nominal"
+          }
+        }
+      },
+      "error_code": "E_INVALID_REQUEST"
+    }
+  }
+}

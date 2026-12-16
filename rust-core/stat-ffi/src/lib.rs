@@ -535,6 +535,17 @@ impl Session {
         .to_json())
     }
 
+    /// Returns the current session-owned dataset metadata, including history flags.
+    /// This is a snapshot of the live in-memory dataset; it never reopens its source.
+    pub fn dataset_info(&self, dataset_id: &str) -> Result<String, BridgeError> {
+        let state = lock_unpoisoned(&self.state);
+        let history = state
+            .datasets
+            .get(dataset_id)
+            .ok_or_else(|| dataset_not_found_error(dataset_id))?;
+        Ok(dataset_info_value(&history.info()).to_json())
+    }
+
     pub fn dataset_apply(
         &self,
         dataset_id: &str,
@@ -690,10 +701,10 @@ impl Session {
         })
     }
 
-    /// Runs the supported read-only script subset in source order. A successful
-    /// batch returns one v1 Result with command outputs flattened into ordered
-    /// blocks; any parse/runtime failure or cancellation publishes no partial
-    /// Result, and these supported commands do not mutate the dataset.
+    /// Runs the supported read-only script subset against a dataset snapshot
+    /// captured at submission time. A successful Result carries its dataset ID
+    /// and snapshot revision; failure or cancellation publishes no partial
+    /// Result. Supported commands never mutate session data in any terminal state.
     pub fn run_script(
         &self,
         language: &str,
@@ -719,6 +730,7 @@ impl Session {
             dataset_id_or_empty.to_owned()
         };
         let dataset = self.dataset(&dataset_id)?;
+        let dataset_revision = dataset.revision();
         let ScriptPlan { language, commands } = plan;
         spawn_job(move |cancelled| {
             let mut results = Vec::new();
@@ -764,7 +776,7 @@ impl Session {
                     method_result_value(&result),
                 ));
             }
-            script_result_value(language, results)
+            script_result_value(language, &dataset_id, dataset_revision, results)
         })
     }
 
@@ -918,6 +930,11 @@ impl Session {
         cols: Vec<u32>,
     ) -> Result<String, UniFfiBridgeError> {
         ffi_boundary(|| self.dataset_rows(&dataset_id, offset, limit, &cols))
+    }
+
+    #[uniffi::method(name = "dataset_info")]
+    pub fn ffi_dataset_info(&self, dataset_id: String) -> Result<String, UniFfiBridgeError> {
+        ffi_boundary(|| self.dataset_info(&dataset_id))
     }
 
     #[uniffi::method(name = "dataset_column_profile")]
@@ -1542,6 +1559,8 @@ fn method_result_value(result: &MethodResult) -> JsonValue {
 
 fn script_result_value(
     language: ScriptLanguage,
+    dataset_id: &str,
+    dataset_revision: u64,
     command_results: Vec<(usize, usize, String, JsonValue)>,
 ) -> Result<JsonValue, BridgeError> {
     let mut command_options = Vec::new();
@@ -1594,6 +1613,8 @@ fn script_result_value(
             "method_id",
             JsonValue::string(format!("script.run.{}", language.as_str())),
         ),
+        ("dataset_id", JsonValue::string(dataset_id)),
+        ("dataset_revision", JsonValue::number_u64(dataset_revision)),
         (
             "profile",
             JsonValue::string(CompatibilityProfile::Neutral.as_str()),
@@ -2618,6 +2639,31 @@ mod tests {
         let session = ffi_new_session().unwrap();
         let info = parse_json(&session.register_dataset(demo_dataset()).unwrap()).unwrap();
         assert_eq!(info.get("n_rows").and_then(JsonValue::as_u64), Some(4));
+        let initial_info = parse_json(&session.ffi_dataset_info("d1".to_owned()).unwrap()).unwrap();
+        assert_eq!(
+            initial_info.get("dataset_id").and_then(JsonValue::as_str),
+            Some("d1")
+        );
+        assert_eq!(
+            initial_info.get("revision").and_then(JsonValue::as_u64),
+            Some(0)
+        );
+        assert_eq!(
+            initial_info.get("can_undo").and_then(JsonValue::as_bool),
+            Some(false)
+        );
+        assert_eq!(
+            initial_info.get("can_redo").and_then(JsonValue::as_bool),
+            Some(false)
+        );
+        assert_eq!(
+            ffi_error_code(
+                &session
+                    .ffi_dataset_info("missing".to_owned())
+                    .unwrap_err()
+            ),
+            "E_DATASET_NOT_FOUND"
+        );
 
         let input_path = temp_file_path("csv");
         let output_path = temp_file_path("tsv");
@@ -2792,11 +2838,39 @@ mod tests {
             undone.get("can_redo").and_then(JsonValue::as_bool),
             Some(true)
         );
+        let info_after_undo =
+            parse_json(&session.ffi_dataset_info("d1".to_owned()).unwrap()).unwrap();
+        assert_eq!(
+            info_after_undo.get("revision").and_then(JsonValue::as_u64),
+            Some(2)
+        );
+        assert_eq!(
+            info_after_undo.get("can_undo").and_then(JsonValue::as_bool),
+            Some(false)
+        );
+        assert_eq!(
+            info_after_undo.get("can_redo").and_then(JsonValue::as_bool),
+            Some(true)
+        );
         let redone = parse_json(&session.ffi_dataset_redo("d1".to_owned()).unwrap()).unwrap();
         assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(3));
         assert_eq!(
             redone.get("can_undo").and_then(JsonValue::as_bool),
             Some(true)
+        );
+        let info_after_redo =
+            parse_json(&session.ffi_dataset_info("d1".to_owned()).unwrap()).unwrap();
+        assert_eq!(
+            info_after_redo.get("revision").and_then(JsonValue::as_u64),
+            Some(3)
+        );
+        assert_eq!(
+            info_after_redo.get("can_undo").and_then(JsonValue::as_bool),
+            Some(true)
+        );
+        assert_eq!(
+            info_after_redo.get("can_redo").and_then(JsonValue::as_bool),
+            Some(false)
         );
         let unsupported_operation = session
             .ffi_dataset_apply(
@@ -2821,6 +2895,19 @@ mod tests {
             no_redo_after_new_change
                 .get("can_redo")
                 .and_then(JsonValue::as_bool),
+            Some(false)
+        );
+        let live_info = parse_json(&session.ffi_dataset_info("d1".to_owned()).unwrap()).unwrap();
+        assert_eq!(
+            live_info.get("revision").and_then(JsonValue::as_u64),
+            Some(4)
+        );
+        assert_eq!(
+            live_info.get("can_undo").and_then(JsonValue::as_bool),
+            Some(true)
+        );
+        assert_eq!(
+            live_info.get("can_redo").and_then(JsonValue::as_bool),
             Some(false)
         );
         for error in [
@@ -3226,6 +3313,171 @@ mod tests {
     }
 
     #[test]
+    fn dataset_operation_and_fix_contract_fixture_is_enforced() {
+        let fixture = parse_json(include_str!(
+            "../tests/fixtures/dataset-operation-fix-contract.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            fixture.get("contract").and_then(JsonValue::as_str),
+            Some("1.0")
+        );
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+
+        for case in fixture
+            .get("supported_operations")
+            .and_then(JsonValue::as_array)
+            .unwrap()
+        {
+            let request = case.get("request").unwrap();
+            let expected_revision = case
+                .get("revision")
+                .and_then(JsonValue::as_u64)
+                .unwrap();
+            let info = parse_json(
+                &session
+                    .dataset_apply("d1", &request.to_json())
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(
+                info.get("revision").and_then(JsonValue::as_u64),
+                Some(expected_revision)
+            );
+        }
+        let info_after_supported = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
+        let info_columns = info_after_supported
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        assert_eq!(
+            info_columns[0].get("n_missing").and_then(JsonValue::as_u64),
+            Some(2)
+        );
+        let rows_after_supported =
+            parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1]).unwrap()).unwrap();
+        let x_window = &rows_after_supported
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0];
+        assert!(matches!(
+            x_window
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .get(1),
+            Some(JsonValue::Null)
+        ));
+        assert_eq!(
+            x_window
+                .get("user_missing_flags")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .get(1)
+                .and_then(JsonValue::as_bool),
+            Some(false)
+        );
+
+        let fix_contract = fixture.get("validation_fix").unwrap();
+        assert!(fix_contract
+            .get("allowed_action_ids")
+            .and_then(JsonValue::as_array)
+            .unwrap()
+            .is_empty());
+        let expected_suggested_actions = fix_contract.get("error_suggested_actions").unwrap();
+        let mut first_error_value = None;
+        for case in fixture
+            .get("recognized_not_implemented")
+            .and_then(JsonValue::as_array)
+            .unwrap()
+        {
+            let request = case.get("request").unwrap();
+            let expected_code = case
+                .get("error_code")
+                .and_then(JsonValue::as_str)
+                .unwrap();
+            let error = session
+                .dataset_apply("d1", &request.to_json())
+                .unwrap_err();
+            let error_value = parse_json(&error.error_json).unwrap();
+            assert_eq!(
+                error_value.get("code").and_then(JsonValue::as_str),
+                Some(expected_code)
+            );
+            assert_eq!(
+                error_value.get("suggested_actions"),
+                Some(expected_suggested_actions)
+            );
+            if first_error_value.is_none() {
+                first_error_value = Some(error_value);
+            }
+        }
+        for case in fixture
+            .get("unknown_operations")
+            .and_then(JsonValue::as_array)
+            .unwrap()
+        {
+            let request = case.get("request").unwrap();
+            let expected_code = case
+                .get("error_code")
+                .and_then(JsonValue::as_str)
+                .unwrap();
+            let error = session
+                .dataset_apply("d1", &request.to_json())
+                .unwrap_err();
+            let error_value = parse_json(&error.error_json).unwrap();
+            assert_eq!(
+                error_value.get("code").and_then(JsonValue::as_str),
+                Some(expected_code)
+            );
+            assert_eq!(
+                error_value.get("suggested_actions"),
+                Some(expected_suggested_actions)
+            );
+        }
+        let unapproved_fix = fix_contract.get("unapproved_fix_payload").unwrap();
+        let unapproved_fix_error = session
+            .dataset_apply(
+                "d1",
+                &unapproved_fix.get("request").unwrap().to_json(),
+            )
+            .unwrap_err();
+        let unapproved_fix_error_value = parse_json(&unapproved_fix_error.error_json).unwrap();
+        assert_eq!(
+            unapproved_fix_error_value
+                .get("code")
+                .and_then(JsonValue::as_str),
+            unapproved_fix
+                .get("error_code")
+                .and_then(JsonValue::as_str)
+        );
+        assert_eq!(
+            unapproved_fix_error_value.get("suggested_actions"),
+            Some(expected_suggested_actions)
+        );
+        assert_eq!(
+            parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+            info_after_supported
+        );
+        assert_eq!(
+            parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1]).unwrap()).unwrap(),
+            rows_after_supported
+        );
+
+        let validation_request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"d1","profile":"neutral","roles":{"variables":["missing"]},"options":{},"seed":1}"#;
+        let validation = parse_json(&session.validate_request(validation_request)).unwrap();
+        let issue = &validation.get("issues").and_then(JsonValue::as_array).unwrap()[0];
+        assert_eq!(issue.get("fix"), fix_contract.get("issue_fix"));
+        assert_eq!(
+            first_error_value
+                .as_ref()
+                .and_then(|error| error.get("suggested_actions")),
+            Some(expected_suggested_actions)
+        );
+    }
+
+    #[test]
     fn request_validation_and_table_export_reject_or_escape_safely() {
         let session = new_session();
         session.register_dataset(demo_dataset()).unwrap();
@@ -3247,6 +3499,7 @@ mod tests {
             first_issue.get("column").and_then(JsonValue::as_str),
             Some("group")
         );
+        assert!(matches!(first_issue.get("fix"), Some(JsonValue::Null)));
         let missing_role = r#"{"contract":"1.0","method_id":"general.reg.ols","dataset_id":"d1","profile":"neutral","roles":{"dependent":["y"],"predictors":[]},"options":{},"seed":3}"#;
         let role_issue = parse_json(&session.validate_request(missing_role)).unwrap();
         let role_issue = &role_issue
@@ -3258,6 +3511,7 @@ mod tests {
             Some("predictors")
         );
         assert!(matches!(role_issue.get("column"), Some(JsonValue::Null)));
+        assert!(matches!(role_issue.get("fix"), Some(JsonValue::Null)));
         assert!(role_issue
             .get("message_id")
             .and_then(JsonValue::as_str)
@@ -3280,6 +3534,7 @@ mod tests {
         let session = new_session();
         session.register_dataset(demo_dataset()).unwrap();
         let before = parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1, 2]).unwrap()).unwrap();
+        let before_info = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
         let job = session
             .run_script("stata", "summarize x\n\nregress y x", "d1")
             .unwrap();
@@ -3288,6 +3543,9 @@ mod tests {
             poll.get("state").and_then(JsonValue::as_str),
             Some("succeeded")
         );
+        assert_eq!(poll.get("progress").and_then(JsonValue::as_u64), Some(100));
+        assert_eq!(poll.get("stage").and_then(JsonValue::as_str), Some("complete"));
+        assert!(poll.get("error").is_none());
 
         let result = poll.get("result").unwrap();
         assert!(
@@ -3297,6 +3555,8 @@ mod tests {
         for key in [
             "contract",
             "method_id",
+            "dataset_id",
+            "dataset_revision",
             "profile",
             "seed",
             "engine_version",
@@ -3314,6 +3574,14 @@ mod tests {
         assert_eq!(
             result.get("method_id").and_then(JsonValue::as_str),
             Some("script.run.stata")
+        );
+        assert_eq!(
+            result.get("dataset_id").and_then(JsonValue::as_str),
+            Some("d1")
+        );
+        assert_eq!(
+            result.get("dataset_revision").and_then(JsonValue::as_u64),
+            Some(0)
         );
         assert_eq!(
             result.get("profile").and_then(JsonValue::as_str),
@@ -3404,6 +3672,51 @@ mod tests {
             before,
             "read-only script commands must not mutate the dataset"
         );
+        assert_eq!(
+            parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+            before_info,
+            "read-only scripts leave DatasetInfo and the live revision unchanged"
+        );
+        let stable_poll = parse_json(&job.poll()).unwrap();
+        job.cancel();
+        assert_eq!(parse_json(&job.poll()).unwrap(), stable_poll);
+        assert_eq!(stable_poll, poll);
+    }
+
+    #[test]
+    fn script_result_identifies_its_dataset_snapshot_after_a_later_edit() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let job = session
+            .run_script("stata", "summarize x", "d1")
+            .unwrap();
+        session
+            .dataset_apply(
+                "d1",
+                r#"{"op":"set_measure","column":"group","measure":"ordinal"}"#,
+            )
+            .unwrap();
+
+        let poll = await_job(&job);
+        assert_eq!(
+            poll.get("state").and_then(JsonValue::as_str),
+            Some("succeeded")
+        );
+        let result = poll.get("result").unwrap();
+        assert_eq!(
+            result.get("dataset_id").and_then(JsonValue::as_str),
+            Some("d1")
+        );
+        assert_eq!(
+            result.get("dataset_revision").and_then(JsonValue::as_u64),
+            Some(0)
+        );
+        let current = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
+        assert_eq!(current.get("revision").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(
+            current.get("can_undo").and_then(JsonValue::as_bool),
+            Some(true)
+        );
     }
 
     #[test]
@@ -3428,12 +3741,23 @@ mod tests {
         .unwrap();
         let result = super::script_result_value(
             super::ScriptLanguage::Stata,
+            "d1",
+            7,
             vec![
                 (1, 2, "general.descriptives.summary".to_owned(), first),
                 (2, 5, "general.reg.ols".to_owned(), second),
             ],
         )
         .unwrap();
+
+        assert_eq!(
+            result.get("dataset_id").and_then(JsonValue::as_str),
+            Some("d1")
+        );
+        assert_eq!(
+            result.get("dataset_revision").and_then(JsonValue::as_u64),
+            Some(7)
+        );
 
         let warnings = result
             .get("warnings")
@@ -3526,6 +3850,7 @@ mod tests {
         let session = new_session();
         session.register_dataset(demo_dataset()).unwrap();
         let before = parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1, 2]).unwrap()).unwrap();
+        let before_info = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
         let job = session
             .run_script("stata", "summarize x\nregress y missing_predictor", "d1")
             .unwrap();
@@ -3535,7 +3860,15 @@ mod tests {
             poll.get("state").and_then(JsonValue::as_str),
             Some("failed")
         );
+        assert_eq!(poll.get("progress").and_then(JsonValue::as_u64), Some(100));
+        assert_eq!(poll.get("stage").and_then(JsonValue::as_str), Some("failed"));
         assert!(poll.get("error").is_some());
+        assert_eq!(
+            poll.get("error")
+                .and_then(|error| error.get("code"))
+                .and_then(JsonValue::as_str),
+            Some("E_TYPE_MISMATCH")
+        );
         assert!(
             poll.get("result").is_none(),
             "script batches are fail-fast and never publish partial Result objects"
@@ -3545,6 +3878,84 @@ mod tests {
             before,
             "failed script commands must not mutate the dataset"
         );
+        assert_eq!(
+            parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+            before_info,
+            "failed scripts leave DatasetInfo and the live revision unchanged"
+        );
+        let stable_poll = parse_json(&job.poll()).unwrap();
+        job.cancel();
+        assert_eq!(parse_json(&job.poll()).unwrap(), stable_poll);
+        assert_eq!(stable_poll, poll);
+    }
+
+    #[test]
+    fn script_preflight_error_is_synchronous_and_non_mutating() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let before_info = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
+        let error = session.run_script("stata", "drop x", "d1").unwrap_err();
+        let error_value = parse_json(&error.error_json).unwrap();
+        assert_eq!(
+            error_value.get("code").and_then(JsonValue::as_str),
+            Some("E_INVALID_REQUEST")
+        );
+        assert_eq!(
+            parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+            before_info
+        );
+    }
+
+    #[test]
+    fn cancelling_a_script_discards_results_and_preserves_dataset_state() {
+        let row_count = 1_000_000;
+        let values = (0..row_count)
+            .rev()
+            .map(|value| Some(value as f64))
+            .collect::<Vec<_>>();
+        let column = Column::new("x", ColumnData::F64(values)).unwrap();
+        let dataset =
+            Dataset::new("large", "Script cancellation test", row_count, vec![column]).unwrap();
+        let session = new_session();
+        session.register_dataset(dataset).unwrap();
+        let before_info = parse_json(&session.dataset_info("large").unwrap()).unwrap();
+        let before_rows = parse_json(&session.dataset_rows("large", 0, 1, &[0]).unwrap()).unwrap();
+        let source = "summarize x\n".repeat(64);
+        let job = session.run_script("stata", &source, "large").unwrap();
+        let cancel_started = Instant::now();
+        job.cancel();
+        let poll = await_job(&job);
+
+        assert_eq!(
+            poll.get("state").and_then(JsonValue::as_str),
+            Some("cancelled")
+        );
+        assert!(cancel_started.elapsed() < Duration::from_secs(1));
+        assert_eq!(poll.get("progress").and_then(JsonValue::as_u64), Some(100));
+        assert_eq!(
+            poll.get("stage").and_then(JsonValue::as_str),
+            Some("cancelled")
+        );
+        assert_eq!(
+            poll.get("error")
+                .and_then(|error| error.get("code"))
+                .and_then(JsonValue::as_str),
+            Some("E_CANCELLED")
+        );
+        assert!(poll.get("result").is_none());
+        assert_eq!(
+            parse_json(&session.dataset_info("large").unwrap()).unwrap(),
+            before_info
+        );
+        assert_eq!(
+            parse_json(&session.dataset_rows("large", 0, 1, &[0]).unwrap()).unwrap(),
+            before_rows
+        );
+
+        let stable_poll = parse_json(&job.poll()).unwrap();
+        job.cancel();
+        assert_eq!(parse_json(&job.poll()).unwrap(), stable_poll);
+        assert_eq!(stable_poll, poll);
     }
 
     #[test]
@@ -3572,6 +3983,15 @@ mod tests {
                 .and_then(JsonValue::as_str),
             Some("E_CANCELLED")
         );
+        assert_eq!(poll.get("progress").and_then(JsonValue::as_u64), Some(100));
+        assert_eq!(
+            poll.get("stage").and_then(JsonValue::as_str),
+            Some("cancelled")
+        );
+        assert!(poll.get("result").is_none());
+        let terminal_poll = parse_json(&job.poll()).unwrap();
+        job.cancel();
+        assert_eq!(parse_json(&job.poll()).unwrap(), terminal_poll);
     }
 
     #[test]

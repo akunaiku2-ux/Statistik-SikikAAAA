@@ -1,14 +1,16 @@
 # CORE-0003: Atomic dataset mutation subset and reversible history
 
-- **Status:** accepted for the initial C1 subset; hosted exact-target validation pending.
+- **Status:** accepted for the initial C1 subset; exact-target host validation passed on CORE SHA `df4698e3825a3ac03fa484af6a22d69685bc1619` (run `49845184413`). Follow-up script snapshot/terminal and fixture work is in progress and requires a new exact-target run.
 - **Date:** 2026-12-16 UTC.
-- **Scope:** Rust-owned `stat-data::DatasetHistory` and `stat-ffi::Session::{dataset_apply,dataset_undo,dataset_redo}`. This does not complete C1 or the broader C2 transformation engine.
+- **Scope:** Rust-owned `stat-data::DatasetHistory` and `stat-ffi::Session::{dataset_info,dataset_apply,dataset_undo,dataset_redo}`. This does not complete C1 or the broader C2 transformation engine.
 
 ## Decision
 
 Implement typed, deterministic mutations as explicit JSON operations. Reject unknown fields and implicit type coercions rather than silently accepting UI payloads. Each successful mutation is one history transaction; invalid or unsupported requests do not change the dataset or revision.
 
-`dataset_apply(dataset_id, op_json)` returns the updated `DatasetInfo` JSON, including the current `revision`, `can_undo`, and `can_redo`. `dataset_undo` and `dataset_redo` return the same shape. Row indices are zero-based. `dataset_rows` exposes the current revision, so consumers can refresh a session without reopening its source. Existing script commands remain read-only snapshots; they do not mutate dataset state on success, failure, or cancellation.
+`dataset_apply(dataset_id, op_json)`, `dataset_undo(dataset_id)`, and `dataset_redo(dataset_id)` return the updated `DatasetInfo` JSON, including the current `revision`, `can_undo`, and `can_redo`. The additive `dataset_info(dataset_id)` method returns the same live in-session shape without reopening the source. Row indices are zero-based; `dataset_rows` also exposes the current revision.
+
+The supported `run_script` commands remain read-only and execute against the dataset snapshot copied at submission time. A successful script `Result` carries `dataset_id` and `dataset_revision` so callers can detect a later session edit. Runtime failure and cancellation discard all partial output and never mutate the session. After any terminal state, `dataset_info` returns the current live metadata; undo/redo continue through their existing methods and revisions.
 
 ## Implemented operation forms
 
@@ -44,7 +46,9 @@ The following operations are implemented by this first subset:
 
 A small reversible history allows the v1 session API to support real metadata, cell-edit, rename, and drop actions without pretending that the full transform language exists. Patch-based history avoids cloning every dataset for ordinary edits; dropping a column retains only that removed column for undo. The history bound limits retained deltas. More complex row-changing transforms and expression evaluation need separate semantics and tests before they are enabled.
 
-This ADR deliberately does **not** claim support for compute/recode/filter/split/weight/sort/dummy generation, Parquet/SAV/DTA, sample data, or project persistence. Those remain C1/C2 gaps and will continue to return explicit errors until implemented.
+This ADR deliberately does **not** claim support for compute/recode/filter/split/weight/sort/dummy generation, Parquet/SAV/DTA, sample data, or project persistence. The first seven operation names are recognized but return `E_METHOD_NOT_IMPLEMENTED` without changing state; the JSON fixture records this boundary. Transform implementation remains a C1/C2 gap and must not be inferred from the supported subset.
+
+The current `validate_request` fix allowlist is empty: every emitted `ValidationIssue.fix` is `null`, and `error_json.suggested_actions` is an empty array. Charter A.7.5 examples are not currently enabled action IDs. No arbitrary fix payload is accepted or executed. A future non-null fix must name an explicitly allowlisted action, define an exact payload schema, and state whether it maps to an undoable `datasetApply` operation or a request-only option change.
 
 ## Validation
 

@@ -1,14 +1,15 @@
-# CORE → APP: initial dataset mutation and revision contract
+# CORE → APP: bounded dataset-mutation and script-provenance contract
 
 **Related APP requests:**
 - `docs/requests/from-app/20261216T131500Z-to-core-data-operation-fix-contract.md`
 - `docs/requests/from-app/20261216T130000Z-to-core-script-dataset-revision.md`
+- `docs/requests/from-app/20261216T132000Z-to-core-script-job-result.md`
 
-**Status:** first bounded subset implemented in CORE's active branch; exact-target hosted validation is pending. CORE has not modified APP-owned files.
+**Status:** the supported mutation subset is implemented in CORE. Historical host validation covers the mutation baseline at SHA `df4698e3825a3ac03fa484af6a22d69685bc1619` (run `49845184413`), not the later `dataset_info`, script snapshot-provenance, terminal-poll, preflight, and fixture follow-up currently in the working tree. That follow-up requires exact-target validation before it is recorded as passed. CORE has not modified APP- or PLATFORM-owned files.
 
-## Initial supported `datasetApply` subset
+## Supported `datasetApply` subset
 
-`op_json` is a strict JSON object. CORE currently implements:
+`op_json` is a strict JSON object. The implemented operations are:
 
 ```json
 {"op":"set_measure","column":"score","measure":"scale"}
@@ -20,12 +21,22 @@
 {"op":"drop_column","column":"cohort"}
 ```
 
-Types are checked without implicit conversion. `null` in `edit_cell` sets system-missing; `set_user_missing.values` must contain non-null values matching the column storage type. `rename` rejects blank and duplicate names. `drop_column` is reversible. Unknown keys are rejected (`E_INVALID_REQUEST`). Recognized operations still pending—`compute`, `recode`, `filter`, `split`, `weight`, `sort`, and `make_dummies`—return `E_METHOD_NOT_IMPLEMENTED`; they do not silently succeed.
+Types are checked without implicit conversion. `null` in `edit_cell` sets system-missing; `set_user_missing.values` must contain non-null values matching the column storage type. `rename` rejects blank and duplicate names. `drop_column` is reversible. Unknown fields are rejected as `E_INVALID_REQUEST`.
 
-Successful `datasetApply`, `datasetUndo`, and `datasetRedo` each return the updated `DatasetInfo`, including `revision`, `can_undo`, and `can_redo`. Revisions begin at zero and advance monotonically after each successful mutation/history action. Failed operations and empty undo/redo stacks leave state and revision unchanged. A new mutation clears redo; history retains at most 32 actions per dataset and evicts the oldest undoable action at the bound. See `docs/adr/CORE-0003-dataset-mutation-history.md` for exact semantics.
+Charter-listed `compute`, `recode`, `filter`, `split`, `weight`, `sort`, and `make_dummies` are recognized but return `E_METHOD_NOT_IMPLEMENTED` without changing dataset contents, metadata, history, or revision. Unknown operation names return `E_INVALID_REQUEST` and are likewise non-mutating. The fixture-backed FFI test records supported operations, recognized-unimplemented operations, unknown operations, a null cell edit, and the empty validation-fix allowlist at `rust-core/stat-ffi/tests/fixtures/dataset-operation-fix-contract.json`.
 
-The supported `.do/.sps/.prg` commands remain read-only snapshots: success, failure, or cancellation does not mutate the dataset. The existing API exposes the current row-window revision via `datasetRows`; no source reopen is required. Mutation methods return `DatasetInfo` directly so an APP session can refresh columns/metadata after an edit or history action.
+Successful `datasetApply`, `datasetUndo`, and `datasetRedo` return the updated `DatasetInfo`, including `revision`, `can_undo`, and `can_redo`. Revisions begin at zero and advance monotonically after each successful mutation/history action. Failed operations and empty undo/redo stacks leave state and revision unchanged. A new mutation clears redo; history retains at most 32 actions per dataset. See `docs/adr/CORE-0003-dataset-mutation-history.md` for the exact semantics.
 
-## Compatibility boundary
+The additive session-owned `dataset_info(dataset_id)` method returns the current live `DatasetInfo`—including history flags—without reopening the source. It is exposed through the Rust facade and UniFFI adapter. `datasetRows` also reports the current revision.
 
-This is an additive implementation behind the frozen v1 `datasetApply` JSON-string method; no A.7.1 signature or existing field meaning changes. It is not a full operation schema for the remaining transformations. CORE will add each operation only with its input validation, type/measure rules, revision behavior, error handling, and undo/redo fixtures documented. APP should continue validating requests and should not execute unknown or arbitrary fixes.
+## Script snapshot and terminal-state contract
+
+The accepted `.do`/`.sps`/`.prg` subset remains read-only: success, failure, cancellation, and synchronous preflight rejection do not mutate session-owned dataset state. `run_script` snapshots the dataset when the job is submitted. A successful Result includes the selected `dataset_id` and that snapshot's `dataset_revision`; if the live session is edited later, the result keeps its submission-time revision and `dataset_info` reports the current revision. Runtime failure and cancellation publish no partial Result. A terminal job poll is stable, including after a later `cancel()` call.
+
+The parser/engine coverage remains partial; `script.run.*` stays `planned` in the method catalog. This contract does not request APP to enable Run or imply full script-language support.
+
+## Validation fixes and scope boundary
+
+The `validate_request` fix allowlist is empty: emitted `ValidationIssue.fix` is `null`, and `error_json.suggested_actions` is an empty array. Charter A.7.5 examples are not enabled action IDs. No arbitrary fix payload is accepted or executed; an unapproved fix field is rejected by the strict operation parser without mutation.
+
+This is a bounded C1 dataset-operation subset, not full C1 or C2 transformation support. No additional charter operations are implied by the behavior above. Exact-target host validation of the follow-up remains pending; no Android/JNI/device result is inferred.
