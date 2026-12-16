@@ -24,10 +24,10 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 [Progres lengkap](progress/platform.md)
 
-- Oracle diperluas ke 108 kasus/9 metode (menambah Spearman dan Kendall tau-b dengan ties, serta Shapiro–Wilk). Generator dijalankan di webR 4.6.0; validator independen dan seluruh skema request lulus. Snapshot 108 fixture disimpan di `tools/oracle_r/fixtures`; CI juga membandingkan nilai yang digenerasi ulang terhadap snapshot, bukan terhadap mesin.
 - CI oracle `49791937164` menghasilkan 108 fixture di R Linux, memvalidasi snapshot webR dan menemukan nilai referensi cocok dalam batas absolut 1e-10. Tidak ada keluaran mesin pada perbandingan ini. Peringatan Node 20 dari upload-artifact v4 ditangani dengan menaikkan ke `actions/upload-artifact@v6`, tag dan runtime Node 24 diverifikasi melalui GitHub API; hasil CI ulang belum diketahui.
 - Pemeriksa ELF diperketat untuk memeriksa kongruensi `p_offset` dan `p_vaddr` modulo 16 KB, selain alignment segmen. `python3 -m unittest discover -s qa/elf -v`: 3 tes lulus, termasuk ELF yang sengaja dibuat tidak kongruen. Ini tetap tidak menguji ZIP alignment APK.
 - CI `49792143755` kembali memvalidasi oracle Linux dan upload artifact v6; CI `49792143769` kembali lulus clippy, tes workspace, tiga NIST dan audit metadata, tetapi gagal format CORE. Agar temuan lintas-agen dapat didiagnosis meski sandbox tidak dapat mengunduh log, CI sekarang menerbitkan hingga 30 baris output rustfmt sebagai anotasi error dan tetap mengembalikan exit code gagal.
+- Menyiapkan `ci-nist.yml` untuk mengunduh Longley dari URL primer NIST pada CI dan membandingkan 16 observasi serta tujuh koefisien/standard error dengan salinan dipin. Dua tes parser/negatif lulus lokal, termasuk data rusak dan file terpotong; koneksi sumber primer belum dapat diuji di sandbox dan hasil CI belum diketahui.
 
 ## Katalog
 

@@ -1,0 +1,28 @@
+name: NIST source verification
+on:
+  pull_request:
+    branches: [main]
+    paths: ['tools/oracle_r/nist/**', 'qa/oracle/test_nist_source.py', '.github/workflows/ci-nist.yml']
+  push:
+    branches: [main]
+    paths: ['tools/oracle_r/nist/**', 'qa/oracle/test_nist_source.py', '.github/workflows/ci-nist.yml']
+  schedule:
+    - cron: '15 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: Test parser
+        run: python3 -m unittest discover -s qa/oracle -p 'test_nist_source.py' -v
+      - name: Retrieve NIST Longley original
+        run: tools/oracle_r/nist/fetch_longley.sh "$RUNNER_TEMP/nist-longley.dat"
+      - name: Compare NIST and stored numerical values
+        run: python3 tools/oracle_r/nist/compare_longley.py tools/oracle_r/nist/Longley.dat "$RUNNER_TEMP/nist-longley.dat"
