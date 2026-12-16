@@ -7,6 +7,11 @@ on:
     branches: [main]
     paths: ['rust-core/**', 'qa/bridge-bindgen/**', 'android-app/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'qa/bridge/**', 'qa/lock-transfer/**', 'scripts/encode_lock_evidence.py', 'scripts/inventory_apk.py', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'scripts/audit_gradle_licenses.sh', 'qa/gradle-license/**', '.github/workflows/ci-bridge.yml']
   workflow_dispatch:
+    inputs:
+      transfer_lock:
+        description: 'Expose temporary Cargo.lock via numbered, checksum-verified check annotations'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -43,6 +48,7 @@ jobs:
           fi
           cp rust-core/Cargo.lock "$RUNNER_TEMP/core-Cargo.lock"
       - name: Publish temporary lockfile as verifiable annotations
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.transfer_lock }}
         run: |
           python3 -m unittest discover -s qa/lock-transfer -v
           python3 scripts/encode_lock_evidence.py "$RUNNER_TEMP/core-Cargo.lock"
