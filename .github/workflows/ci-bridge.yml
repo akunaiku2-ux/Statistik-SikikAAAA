@@ -109,6 +109,9 @@ jobs:
           "$build_tools/apksigner" verify "$apk"
           python3 scripts/inventory_apk.py "$apk" "$RUNNER_TEMP/native-apk-inventory.json"
           echo 'Native-enabled debug APK ABI/ELF/ZIP alignment and signature checked; not a distribution license audit.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Audit native-enabled Gradle runtime POM licenses
+        if: ${{ !cancelled() && steps.ndk.outcome == 'success' }}
+        run: scripts/audit_gradle_licenses.sh "$RUNNER_TEMP/native-gradle-license"
       - name: Upload lockfile and binding evidence
         if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@v6
@@ -119,6 +122,7 @@ jobs:
             ${{ runner.temp }}/bindgen.log
             ${{ runner.temp }}/bridge-gradle.log
             ${{ runner.temp }}/native-apk-inventory.json
+            ${{ runner.temp }}/native-gradle-license/
             ${{ runner.temp }}/bridge-bindings/
           if-no-files-found: warn
           retention-days: 7
