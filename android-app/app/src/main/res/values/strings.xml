@@ -56,4 +56,5 @@
     <string name="retry_rows">Retry loading rows</string>
     <string name="export_chart_svg">Export chart SVG</string>
     <string name="validating_request">Checking the request with the engine…</string>
+    <string name="suggested_actions">Suggested next steps</string>
 </resources>

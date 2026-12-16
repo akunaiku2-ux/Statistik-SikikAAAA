@@ -84,9 +84,13 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                         }
                     }
                     state.error?.let { message ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(message, Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
-                            TextButton(onClick = controller::dismissError) { Text(stringResource(R.string.dismiss)) }
+                        Column {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(message, Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
+                                TextButton(onClick = controller::dismissError) { Text(stringResource(R.string.dismiss)) }
+                            }
+                            if (state.errorActions.isNotEmpty()) Text(stringResource(R.string.suggested_actions), style = MaterialTheme.typography.labelMedium)
+                            state.errorActions.forEach { label -> Text("• $label", style = MaterialTheme.typography.bodySmall) }
                         }
                     }
                     when (state.connection) {

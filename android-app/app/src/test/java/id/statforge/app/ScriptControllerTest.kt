@@ -94,4 +94,34 @@ class ScriptControllerTest {
         }
     }
 
+    @Test fun displaysLocalizedActionLabelsWithoutPayloadOrTechnicalData() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        val session = object : EngineSession by fake.session {
+            override fun loadSampleDataset(sampleId: String): String = throw id.statforge.engine.api.EngineException(
+                """{"code":"E_SAMPLE","message_id":"Gagal memuat","message_en":"Could not load","technical":"private diagnostic","suggested_actions":[{"action_id":"retry","label_id":"Coba lagi","label_en":"Try again","payload":{"secret":"do not display"}}]}"""
+            )
+        }
+        val gateway = object : EngineGateway by fake {
+            override fun newSession() = session
+        }
+        val controller = WorkspaceController(indonesian = true, dispatcher = dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { controller.start() }
+            withTimeout(5000) { controller.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { controller.loadSample("sample.test") }
+            val failed = withTimeout(5000) { controller.state.first { it.error != null && !it.busy } }
+            assertEquals("Gagal memuat", failed.error)
+            assertEquals(listOf("Coba lagi"), failed.errorActions)
+            assertFalse(failed.toString().contains("private diagnostic"))
+            assertFalse(failed.toString().contains("do not display"))
+            withContext(dispatcher) { controller.dismissError() }
+            assertTrue(controller.state.value.errorActions.isEmpty())
+        } finally {
+            withContext(dispatcher) { controller.close() }
+            withTimeout(5000) { while (!fake.session.closed) delay(10) }
+            dispatcher.close()
+        }
+    }
+
 }

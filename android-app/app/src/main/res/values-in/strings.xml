@@ -56,4 +56,5 @@
     <string name="retry_rows">Coba lagi memuat baris</string>
     <string name="export_chart_svg">Ekspor grafik SVG</string>
     <string name="validating_request">Memeriksa permintaan dengan mesin…</string>
+    <string name="suggested_actions">Saran langkah berikutnya</string>
 </resources>

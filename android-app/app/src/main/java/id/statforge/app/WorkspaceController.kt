@@ -268,10 +268,10 @@ class WorkspaceController(
         val snapshot = mutable.value
         val form = snapshot.form
         if (closing || snapshot.busy || form == null || form.problems().isNotEmpty() || snapshot.invalidOptions.isNotEmpty() || snapshot.seedInvalid) {
-            mutable.update { it.copy(validating = false) }
+            mutable.update { it.copy(validating = false, error = null, errorActions = emptyList()) }
             return
         }
-        mutable.update { it.copy(validation = null, validating = true) }
+        mutable.update { it.copy(validation = null, validating = true, error = null, errorActions = emptyList()) }
         validationJob = scope.launch {
             try {
                 if (delayMillis > 0) delay(delayMillis)
@@ -286,7 +286,7 @@ class WorkspaceController(
                 }
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) {
-                if (version == validationVersion.get() && !closing) mutable.update { it.copy(error = humanizeEngineError(e, indonesian).message) }
+                if (version == validationVersion.get() && !closing) reportException(e)
             } catch (e: LinkageError) {
                 if (version == validationVersion.get() && !closing) mutable.update { it.copy(connection = Connection.Failed, error = genericError()) }
             } finally {
@@ -309,7 +309,7 @@ class WorkspaceController(
                 when (outcome) {
                     is AnalysisOutcome.Success -> mutable.update { it.copy(result = outcome.result, workspace = Workspace.Output) }
                     is AnalysisOutcome.Invalid -> mutable.update { it.copy(validation = outcome.validation) }
-                    is AnalysisOutcome.Failed -> mutable.update { it.copy(error = outcome.error?.let(::engineMessage) ?: genericError()) }
+                    is AnalysisOutcome.Failed -> reportJobError(outcome.error)
                     AnalysisOutcome.Cancelled -> Unit
                 }
             } finally {
@@ -331,7 +331,7 @@ class WorkspaceController(
                 if (closing) runner.cancel()
                 when (val outcome = runner.run { progress -> mutable.update { it.copy(progress = progress.progress.coerceIn(0, 100)) } }) {
                     is AnalysisOutcome.Success -> mutable.update { it.copy(result = outcome.result, workspace = Workspace.Output) }
-                    is AnalysisOutcome.Failed -> mutable.update { it.copy(error = outcome.error?.let(::engineMessage) ?: genericError()) }
+                    is AnalysisOutcome.Failed -> reportJobError(outcome.error)
                     is AnalysisOutcome.Invalid -> mutable.update { it.copy(validation = outcome.validation) }
                     AnalysisOutcome.Cancelled -> Unit
                 }
@@ -351,10 +351,10 @@ class WorkspaceController(
 
     fun cancelRun() {
         if (closing) return
-        scope.launch { try { active.get()?.cancel() } catch (e: Exception) { mutable.update { it.copy(error = humanizeEngineError(e, indonesian).message) } } }
+        scope.launch { try { active.get()?.cancel() } catch (e: Exception) { reportException(e) } }
     }
 
-    fun dismissError() { mutable.update { it.copy(error = null, notice = null) } }
+    fun dismissError() { mutable.update { it.copy(error = null, errorActions = emptyList(), notice = null) } }
 
     /** The current job is cancelled before the session is closed; both operations stay off Main. */
     fun close() {
@@ -385,7 +385,7 @@ class WorkspaceController(
     private fun perform(block: suspend () -> Unit) {
         if (closing || mutable.value.busy) return
         cancelValidation()
-        mutable.update { it.copy(busy = true, validating = false, error = null, notice = null, progress = null) }
+        mutable.update { it.copy(busy = true, validating = false, error = null, errorActions = emptyList(), notice = null, progress = null) }
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { lock.withLock { block() } }
@@ -393,15 +393,26 @@ class WorkspaceController(
             } catch (e: InputProblem) {
                 mutable.update { it.copy(error = e.userMessage) }
             } catch (e: Exception) {
-                mutable.update { it.copy(connection = if (it.connection == Connection.Loading) Connection.Failed else it.connection, error = humanizeEngineError(e, indonesian).message) }
+                reportException(e, connectionFailed = mutable.value.connection == Connection.Loading)
             } catch (e: LinkageError) {
                 mutable.update { it.copy(connection = Connection.Failed, error = genericError()) }
             } finally { mutable.update { it.copy(busy = false, progress = null) } }
         }
     }
 
-    private fun engineMessage(error: EngineError): String =
-        safeEngineMessage(if (indonesian) error.messageId else error.messageEn, indonesian)
+    private fun actionLabels(actions: List<SuggestedAction>): List<String> = actions.mapNotNull { action ->
+        val label = if (indonesian) action.labelId else action.labelEn
+        label.takeIf { it.isNotBlank() }?.let { safeEngineMessage(it, indonesian) }
+    }
+    private fun reportException(error: Exception, connectionFailed: Boolean = false) {
+        val human = humanizeEngineError(error, indonesian)
+        mutable.update { it.copy(connection = if (connectionFailed) Connection.Failed else it.connection,
+            error = human.message, errorActions = actionLabels(human.actions)) }
+    }
+    private fun reportJobError(error: EngineError?) {
+        mutable.update { it.copy(error = error?.let { issue -> safeEngineMessage(if (indonesian) issue.messageId else issue.messageEn, indonesian) } ?: genericError(),
+            errorActions = actionLabels(error?.suggestedActions.orEmpty())) }
+    }
     private fun genericError() = safeEngineMessage(null, indonesian)
 }
 
@@ -417,6 +428,7 @@ data class WorkspaceState(
     val busy: Boolean = false,
     val progress: Int? = null,
     val error: String? = null,
+    val errorActions: List<String> = emptyList(),
     val notice: String? = null,
     val samples: List<SampleDataset> = emptyList(),
     val methods: List<Method> = emptyList(),
