@@ -133,16 +133,17 @@ fun ResultChart(block: JsonObject) {
         }
         if (showValues) {
             val start = valuePage * 25
-            values.subList(start, minOf(start + 25, values.size)).forEach { selection ->
+            val end = start + minOf(25, values.size - start)
+            values.subList(start, end).forEach { selection ->
                 val point = selection.point
                 Text(listOfNotNull(selection.series.takeIf(String::isNotBlank), "x=${point.xText}",
                     point.yText?.let { "y=$it" }, point.lowText?.let { "lo=$it" }, point.highText?.let { "hi=$it" }).joinToString(" · "))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { valuePage-- }, enabled = valuePage > 0) { Text(stringResource(R.string.chart_previous)) }
-                OutlinedButton(onClick = { valuePage++ }, enabled = start + 25 < values.size) { Text(stringResource(R.string.chart_next)) }
+                OutlinedButton(onClick = { valuePage++ }, enabled = end < values.size) { Text(stringResource(R.string.chart_next)) }
             }
-            Text(stringResource(R.string.chart_value_range, start + 1, minOf(start + 25, values.size), values.size), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.chart_value_range, start + 1, end, values.size), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
