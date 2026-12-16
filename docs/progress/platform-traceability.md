@@ -11,3 +11,14 @@
 | B.6 schema, E2E, performa, lisensi | `contracts/v1/`, `qa/contract-tests/`, `ci-contract.yml` | Parsial: 8 skema, pemeriksa katalog, metadata lisensi dan konfigurasi cargo-deny tersedia; katalog CORE nyata SHA 8bae70a lulus schema dan 121 ID di Actions; E2E, performa dan audit APK belum ada |
 | B.7 dokumentasi/status | `README.md`, `docs/STATUS.md`, `docs/ci/`, `scripts/status.sh` | Parsial; status dapat dihasilkan otomatis, katalog/oracle nyata belum tersedia |
 | B.8–B.10 fallback, fase, DoD | `platform.md`, `docs/blockers/platform.md` | Belum selesai; dua putaran Completion Audit belum dilakukan |
+
+## Bukti tambahan 2026-12-16
+
+- Android standalone main `4d025ce`: `49805315638` lulus unit/lint/debug,
+  pemeriksaan ABI/ELF/ZIP/signature dan skrip kandidat debug-signed nyata;
+  bridge JNI, audit distribusi dan release produksi belum dibuktikan.
+- CORE main `c4740f4`: Rust CI `49806301415` lulus clippy, workspace, NIST,
+  metadata SPDX dan cargo-deny, tetapi fmt gagal; guard `49806301325` dan
+  katalog nyata `49806301283` lulus. OLS oracle masih partial karena SE hilang.
+- Pelanggaran prefix diuji dengan repositori Git sementara, bukan PR melanggar
+  pada branch baru: pembatasan branch sesi menghalangi eksperimen GitHub itu.
