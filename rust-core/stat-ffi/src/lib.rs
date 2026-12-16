@@ -831,10 +831,7 @@ impl Session {
     }
 
     #[uniffi::method(name = "load_sample_dataset")]
-    pub fn ffi_load_sample_dataset(
-        &self,
-        sample_id: String,
-    ) -> Result<String, UniFfiBridgeError> {
+    pub fn ffi_load_sample_dataset(&self, sample_id: String) -> Result<String, UniFfiBridgeError> {
         ffi_boundary(|| self.load_sample_dataset(&sample_id))
     }
 
@@ -868,18 +865,12 @@ impl Session {
     }
 
     #[uniffi::method(name = "dataset_undo")]
-    pub fn ffi_dataset_undo(
-        &self,
-        dataset_id: String,
-    ) -> Result<String, UniFfiBridgeError> {
+    pub fn ffi_dataset_undo(&self, dataset_id: String) -> Result<String, UniFfiBridgeError> {
         ffi_boundary(|| self.dataset_undo(&dataset_id))
     }
 
     #[uniffi::method(name = "dataset_redo")]
-    pub fn ffi_dataset_redo(
-        &self,
-        dataset_id: String,
-    ) -> Result<String, UniFfiBridgeError> {
+    pub fn ffi_dataset_redo(&self, dataset_id: String) -> Result<String, UniFfiBridgeError> {
         ffi_boundary(|| self.dataset_redo(&dataset_id))
     }
 
@@ -894,18 +885,12 @@ impl Session {
     }
 
     #[uniffi::method(name = "validate_request")]
-    pub fn ffi_validate_request(
-        &self,
-        request_json: String,
-    ) -> Result<String, UniFfiBridgeError> {
+    pub fn ffi_validate_request(&self, request_json: String) -> Result<String, UniFfiBridgeError> {
         ffi_boundary(|| Ok(self.validate_request(&request_json)))
     }
 
     #[uniffi::method(name = "run_method")]
-    pub fn ffi_run_method(
-        &self,
-        request_json: String,
-    ) -> Result<Arc<Job>, UniFfiBridgeError> {
+    pub fn ffi_run_method(&self, request_json: String) -> Result<Arc<Job>, UniFfiBridgeError> {
         ffi_boundary(|| self.run_method(&request_json))
     }
 
@@ -916,9 +901,7 @@ impl Session {
         source: String,
         dataset_id: Option<String>,
     ) -> Result<Arc<Job>, UniFfiBridgeError> {
-        ffi_boundary(|| {
-            self.run_script(&language, &source, dataset_id.as_deref().unwrap_or(""))
-        })
+        ffi_boundary(|| self.run_script(&language, &source, dataset_id.as_deref().unwrap_or("")))
     }
 
     #[uniffi::method(name = "model_import")]
@@ -2271,10 +2254,12 @@ mod tests {
             Some("E_DATASET_NOT_FOUND")
         );
 
-        let caught = ffi_boundary::<(), _>(|| panic!("test panic"))
-            .unwrap_err();
+        let caught = ffi_boundary::<()>(|| panic!("test panic")).unwrap_err();
         assert_eq!(
-            parse_json(caught.error_json()).unwrap().get("code").and_then(JsonValue::as_str),
+            parse_json(caught.error_json())
+                .unwrap()
+                .get("code")
+                .and_then(JsonValue::as_str),
             Some("E_INTERNAL")
         );
         let global_panic = parse_json(&ffi_json_boundary(|| panic!("test panic"))).unwrap();
