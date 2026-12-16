@@ -3,10 +3,10 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths: ['android-app/**', 'rust-core/**', 'scripts/release_apk.sh', 'scripts/check_apk_abi.py', 'scripts/verify_elf_alignment.*', '.github/workflows/release.yml']
+    paths: ['android-app/**', 'rust-core/**', 'scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/check_gradle_licenses.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/verify_elf_alignment.*', '.github/workflows/release.yml']
   pull_request:
     branches: [main]
-    paths: ['scripts/release_apk.sh', 'scripts/check_apk_abi.py', 'scripts/verify_elf_alignment.*', 'qa/release/**', '.github/workflows/release.yml']
+    paths: ['scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/check_gradle_licenses.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/verify_elf_alignment.*', 'qa/release/**', '.github/workflows/release.yml']
 permissions:
   contents: read
 concurrency:
@@ -49,6 +49,17 @@ jobs:
       - name: Configure Gradle cache
         if: steps.project.outputs.present == 'true'
         uses: gradle/actions/setup-gradle@v5
+      - name: Audit release runtime dependency POM licenses
+        if: steps.project.outputs.present == 'true'
+        run: scripts/audit_gradle_licenses.sh "$RUNNER_TEMP/gradle-license-audit"
+      - name: Upload license audit evidence
+        if: ${{ always() && !cancelled() && steps.project.outputs.present == 'true' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: gradle-license-audit
+          path: ${{ runner.temp }}/gradle-license-audit/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Build and verify arm64 candidate
         if: steps.project.outputs.present == 'true'
         env:

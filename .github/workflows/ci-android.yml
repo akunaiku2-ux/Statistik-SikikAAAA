@@ -2,10 +2,10 @@ name: Android checks
 on:
   push:
     branches: [main]
-    paths: ['android-app/**', '.github/workflows/ci-android.yml']
+    paths: ['android-app/**', 'scripts/check_gradle_licenses.py', 'scripts/audit_gradle_licenses.sh', 'qa/gradle-license/**', '.github/workflows/ci-android.yml']
   pull_request:
     branches: [main]
-    paths: ['android-app/**', '.github/workflows/ci-android.yml']
+    paths: ['android-app/**', 'scripts/check_gradle_licenses.py', 'scripts/audit_gradle_licenses.sh', 'qa/gradle-license/**', '.github/workflows/ci-android.yml']
 permissions:
   contents: read
 concurrency:
@@ -44,3 +44,29 @@ jobs:
         if: steps.project.outputs.present == 'true'
         working-directory: android-app
         run: bash ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
+  runtime-license-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - name: Test POM license policy
+        run: python3 -m unittest discover -s qa/gradle-license -v
+      - name: Require Android project
+        run: test -f android-app/gradlew && test -f android-app/settings.gradle.kts
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Audit resolved release runtime POM metadata
+        run: scripts/audit_gradle_licenses.sh "$RUNNER_TEMP/gradle-license-audit"
+      - name: Upload audit evidence
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: gradle-runtime-license-metadata
+          path: |
+            ${{ runner.temp }}/gradle-license-audit/gradle-license-metadata.json
+            ${{ runner.temp }}/gradle-license-audit/gradle-license-report.json
+          if-no-files-found: warn
+          retention-days: 7

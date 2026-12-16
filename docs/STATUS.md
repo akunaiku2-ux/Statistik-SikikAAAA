@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- CI perbandingan performa nyata `49810450613`: tiga sampel bergantian pada runner yang sama, median base 241,201 ms/100.440 KiB dan kandidat 236,974 ms/100.528 KiB; perbandingan >25% lulus, pembatalan median sekitar 5,08 ms. Keduanya memakai engine yang sama pada base saat itu; hasil ini tidak membuktikan seluruh performa aplikasi. Bootstrap 5.000× belum ada.
-- Menambahkan pelapor issue `for:core` otomatis khusus push main bila regresi median >25%; job berizin issues terpisah dan tidak menjalankan kode kandidat. Dua tes CLI tambahan memeriksa regresi dan ketiadaan baseline; tujuh tes perf lokal lulus. Pelaporan issue nyata belum diuji dengan regresi sungguhan.
 - APP `7654fd5` lulus kompilasi APK instrumentasi serta unit/lint/build, audit arm64 dan alur debug-signed (`49810146323`); job emulator semula gagal karena `/dev/kvm` tidak tersedia, bukan karena tes APP. Fallback software dicoba di `49811219767`: kompilasi instrumentasi, build APP, audit dan release-flow lulus; emulator masih berjalan, belum ada hasil tes. APP head `9179b48` tidak berbeda pada `android-app/` dari SHA teruji.
 - Guard `49811241151` lulus validasi YAML/invarian dan actionlint asli setelah perubahan emulator. Performance `49811241262` lulus, pelapor issue dilewati karena tidak ada regresi.
+- Menambahkan audit fail-closed deklarasi POM untuk graf Gradle `releaseRuntimeClasspath` transitif, penolakan POM hilang/tidak dikenal/opaque/GPL, laporan inventaris dan gate sebelum build kandidat di `release.yml`; lima tes unit/integrasi shell menggunakan Gradle palsu lulus, pemeriksaan YAML lokal lulus. Pemeriksaan ini belum pernah dijalankan pada Gradle nyata karena JDK/Gradle lokal tidak tersedia dan koneksi GitHub gagal; jangan mengklaim CI hijau. Ini bukan audit isi APK/teks lisensi atau `THIRD_PARTY_LICENSES` untuk distribusi.
+- Setelah perubahan workflow, fork actionlint `actionlint.kjanat.dev 1.17.1` dari paket npm diperiksa lokal dan lulus. Ini berbeda dari actionlint upstream yang lulus pada CI sebelum perubahan; CI actionlint upstream untuk perubahan terbaru masih belum diverifikasi karena GitHub tidak terjangkau.
 
 ## Katalog
 
@@ -39,9 +39,4 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 ## Issue terbuka
 
-- for:core: 2 (maksimum 100 issue terbaru diperiksa)
-  - [\[CORE\] Hasil run_script tidak sesuai bentuk Result pada job v1](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/16)
-  - [\[CORE\] rustfmt check fails for rust-core on main](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/9)
-- for:app: 0 (maksimum 100 issue terbaru diperiksa)
-- for:platform: 1 (maksimum 100 issue terbaru diperiksa)
-  - [\[PLATFORM\] Jalankan Android CI pada branch APP dan sediakan workflow dispatch](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/12)
+Daftar issue tidak diambil.
