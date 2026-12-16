@@ -20,7 +20,7 @@ if [[ "$secret_count" != 0 && "$secret_count" != 4 ]]; then
 fi
 out="$RUNNER_TEMP/statforge-release"
 mkdir -p "$out"
-rm -f "$out"/*.apk "$out"/SHA256SUMS "$out"/RELEASE_NOTES.md
+rm -f "$out"/*.apk "$out"/SHA256SUMS "$out"/RELEASE_NOTES.md "$out"/APK_CONTENT_INVENTORY.json
 cd "$root/android-app"
 if [[ "$secret_count" == 4 ]]; then
   env -u STATFORGE_KEYSTORE_BASE64 -u STATFORGE_KEY_ALIAS -u STATFORGE_STORE_PASSWORD -u STATFORGE_KEY_PASSWORD \
@@ -51,6 +51,7 @@ python3 "$root/scripts/check_apk_abi.py" "$apk"
 "$root/scripts/verify_elf_alignment.sh" "$apk"
 "$zipalign" -c -P 16 4 "$apk"
 "$apksigner" verify --verbose "$apk"
+python3 "$root/scripts/inventory_apk.py" "$apk" "$out/APK_CONTENT_INVENTORY.json"
 (cd "$out" && sha256sum "$(basename "$apk")" > SHA256SUMS)
 {
   printf '# StatForge build candidate\n\n%s\n\n' "$mode"

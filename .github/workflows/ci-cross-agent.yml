@@ -314,7 +314,7 @@ jobs:
       - name: Build and audit debug-signed candidate (no signing secrets)
         run: |
           mkdir -p candidate/scripts
-          cp control/scripts/release_apk.sh control/scripts/check_apk_abi.py control/scripts/verify_elf_alignment.sh control/scripts/verify_elf_alignment.py candidate/scripts/
+          cp control/scripts/release_apk.sh control/scripts/check_apk_abi.py control/scripts/verify_elf_alignment.sh control/scripts/verify_elf_alignment.py control/scripts/inventory_apk.py candidate/scripts/
           set +e
           env -u STATFORGE_KEYSTORE_BASE64 -u STATFORGE_KEY_ALIAS -u STATFORGE_STORE_PASSWORD -u STATFORGE_KEY_PASSWORD bash candidate/scripts/release_apk.sh > "$RUNNER_TEMP/app-release-flow.log" 2>&1
           status=$?

@@ -16,7 +16,7 @@ class ReleaseFlowTest(unittest.TestCase):
         self.root = Path(self.temp.name)
         for directory in ('scripts', 'android-app', 'sdk/build-tools/36.0.0', 'temp'):
             (self.root / directory).mkdir(parents=True)
-        for name in ('release_apk.sh', 'check_apk_abi.py', 'verify_elf_alignment.sh', 'verify_elf_alignment.py'):
+        for name in ('release_apk.sh', 'check_apk_abi.py', 'verify_elf_alignment.sh', 'verify_elf_alignment.py', 'inventory_apk.py'):
             shutil.copy(ROOT / 'scripts' / name, self.root / 'scripts' / name)
         source = self.root / 'sample.c'
         source.write_text('int f(void) {return 1;}\n')
@@ -73,6 +73,7 @@ cp "$input" "$out"
         self.assertTrue((out / 'statforge-arm64-debug-signed.apk').exists())
         self.assertIn('DEBUG-SIGNED TEST ARTIFACT ONLY', (out / 'RELEASE_NOTES.md').read_text())
         self.assertTrue((out / 'SHA256SUMS').exists())
+        self.assertTrue((out / 'APK_CONTENT_INVENTORY.json').exists())
 
     def test_partial_secrets_fail_closed(self):
         self.env['STATFORGE_KEY_ALIAS'] = 'alias'

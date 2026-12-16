@@ -11,3 +11,10 @@ Secret repositori yang diperlukan untuk kandidat release-signed:
 - `STATFORGE_KEY_PASSWORD`: kata sandi kunci.
 
 Jangan masukkan secret ke Git. Nama secret ini belum diuji dengan keystore nyata. Tes lokal menggunakan alat signing/zipalign palsu untuk memeriksa alur dan pembersihan, **bukan** menguji kriptografi atau APK nyata. Workflow mengunggah kandidat sebagai artefak Actions, tidak otomatis mempublikasikan GitHub Release. Sebelum distribusi: selesaikan tes mesin/aplikasi/kontrak/oracle/emulator, audit Cargo dan Gradle, hasilkan `THIRD_PARTY_LICENSES`, serta penuhi kewajiban GPL dan lisensi pihak ketiga. R atau pustakanya tidak boleh masuk APK.
+
+Kandidat juga memuat `APK_CONTENT_INVENTORY.json`: daftar deterministik nama,
+ukuran dan SHA-256 tiap file ZIP beserta hash APK keseluruhan. Nama ambigu atau
+duplikat ditolak. Inventaris ini membantu memeriksa isi aktual APK, tetapi
+**tidak** memetakan kode ke dependensi/lisensi, bukan teks lisensi pihak ketiga,
+dan bukan izin distribusi. Inventaris POM, Cargo dan inventaris APK harus
+direkonsiliasi sebelum rilis; khususnya file `.so` bawaan AAR perlu ditinjau.
