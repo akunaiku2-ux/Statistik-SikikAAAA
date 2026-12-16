@@ -49,3 +49,7 @@ untuk instalasi actionlint tidak menggunakan cache. Artefak dan log diagnostik
 berumur pendek. `workflow_dispatch` telah berhasil terhadap branch PLATFORM di
 sesi ini, tetapi ketersediaan workflow/izin GitHub bisa berubah; jangan
 menganggap workflow sudah berada di default branch sebelum PR digabung.
+
+### Snapshot status dari CI oracle
+
+Job oracle mengunggah `engine-status.md` jika katalog dan laporan cakupan tersedia, dengan SHA run yang diberikan CI. Katalog dan laporan diperiksa konsistensinya; angka `pass` pada laporan baru dihitung per **metode**, bukan jumlah fixture. `planned` bukan kelulusan numerik. Snapshot PR menggunakan tree yang diperiksa workflow (dapat berupa merge commit), bukan otomatis main terbaru; asal/sha tetap perlu diverifikasi. Issue tidak diambil di job ini. Tanpa masukan, generator status lokal tetap menyatakan data tidak tersedia.

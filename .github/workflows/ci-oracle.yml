@@ -77,6 +77,14 @@ jobs:
         run: |
           qa/engine-probe/target/debug/statforge-catalog-probe > "$RUNNER_TEMP/oracle-catalog.json"
           python3 qa/engine-probe/check_coverage.py "$RUNNER_TEMP/oracle-catalog.json" tools/oracle_r/fixtures "$RUNNER_TEMP" --output "$RUNNER_TEMP/coverage-report.json" --markdown "$RUNNER_TEMP/coverage-report.md"
+      - name: Generate status snapshot from engine evidence
+        if: ${{ !cancelled() }}
+        run: |
+          if [[ -f "$RUNNER_TEMP/oracle-catalog.json" && -f "$RUNNER_TEMP/coverage-report.json" ]]; then
+            python3 scripts/status.py --catalog "$RUNNER_TEMP/oracle-catalog.json" --oracle-report "$RUNNER_TEMP/coverage-report.json" --source-sha "$GITHUB_SHA" --output "$RUNNER_TEMP/engine-status.md"
+          else
+            echo '::notice::Status snapshot not generated: catalog or oracle report missing.'
+          fi
       - name: Upload differential report
         if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@v6
@@ -87,5 +95,6 @@ jobs:
             ${{ runner.temp }}/ols-report.json
             ${{ runner.temp }}/coverage-report.json
             ${{ runner.temp }}/coverage-report.md
+            ${{ runner.temp }}/engine-status.md
           if-no-files-found: warn
           retention-days: 7
