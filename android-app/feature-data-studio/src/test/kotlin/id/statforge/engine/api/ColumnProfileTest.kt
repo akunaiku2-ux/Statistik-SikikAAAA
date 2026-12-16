@@ -11,6 +11,7 @@ class ColumnProfileTest {
         assertEquals("2.5", value.stats["mean"])
         assertFalse(value.stats.containsKey("ignored"))
         assertEquals(listOf(0.0, 2.0, 4.0), value.sparkline)
+        assertEquals(listOf("0", "2", "4"), value.sparklineValues)
     }
     @Test fun invalidOrUnknownShapesDoNotBecomeFakeNumbers() {
         val value = parseColumnProfile("""{"missing_count":"2","n_unique":-1,"stats":null,"sparkline_bins":["3",null,-1,{"count":2}]}""")
@@ -28,6 +29,10 @@ class ColumnProfileTest {
         }
         assertFalse(parseColumnProfile("""{"sparkline_bins":null}""").unsupportedSparkline)
         assertFalse(parseColumnProfile("{}").unsupportedSparkline)
+    }
+    @Test fun textPreservesExactEngineNumbers() {
+        val profile = parseColumnProfile("""{"sparkline_bins":[9007199254740993,1.234567890123456789]}""")
+        assertEquals(listOf("9007199254740993", "1.234567890123456789"), profile.sparklineValues)
     }
     @Test fun rejectsNonObjects() {
         assertThrows(IllegalArgumentException::class.java) { parseColumnProfile("[]") }

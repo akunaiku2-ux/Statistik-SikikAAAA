@@ -51,9 +51,9 @@ class WorkspaceUiTest {
         val profile = parseColumnProfile("""{"sparkline_bins":[$bins]}""")
         compose.setContent { StatForgeTheme { ColumnInspector(column, profile, onDismiss = {}) } }
         compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.show_distribution_values)).performClick()
-        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_bin_value, 1, "1.0")).performScrollTo().assertExists()
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_bin_value, 1, "1")).performScrollTo().assertExists()
         compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.next_bins)).performScrollTo().performClick()
-        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_bin_value, 26, "26.0")).performScrollTo().assertExists()
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_bin_value, 26, "26")).performScrollTo().assertExists()
     }
 
     @Test fun sampleToResultAndAllWorkspaces() {

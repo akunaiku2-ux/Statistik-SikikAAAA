@@ -15,6 +15,7 @@ data class ColumnProfile(
     val stats: Map<String, String>,
     val sparkline: List<Double>,
     val unsupportedSparkline: Boolean = false,
+    val sparklineValues: List<String> = sparkline.map { it.toString() },
 )
 
 fun parseColumnProfile(source: String): ColumnProfile {
@@ -39,5 +40,6 @@ fun parseColumnProfile(source: String): ColumnProfile {
     val unsupported = (rawBins != null && rawBins !is JsonNull && array == null) || parsed?.any { it == null } == true
     // Dropping individual invalid bins would change their positions and misrepresent the distribution.
     val bins = if (unsupported) emptyList() else parsed.orEmpty().filterNotNull()
-    return ColumnProfile(count("missing_count"), count("n_unique"), stats, bins, unsupported)
+    val originalValues = if (unsupported) emptyList() else array.orEmpty().map { (it as JsonPrimitive).content }
+    return ColumnProfile(count("missing_count"), count("n_unique"), stats, bins, unsupported, originalValues)
 }

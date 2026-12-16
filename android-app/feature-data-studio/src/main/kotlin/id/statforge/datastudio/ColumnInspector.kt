@@ -58,8 +58,8 @@ fun ColumnInspector(column: DatasetColumn, profile: ColumnProfile, onDismiss: ()
                 }
                 if (showBins) {
                     val end = minOf(binOffset + 25, profile.sparkline.size)
-                    profile.sparkline.subList(binOffset, end).forEachIndexed { index, value ->
-                        Text(stringResource(R.string.distribution_bin_value, binOffset + index + 1, value.toString()))
+                    profile.sparklineValues.subList(binOffset, end).forEachIndexed { index, value ->
+                        Text(stringResource(R.string.distribution_bin_value, binOffset + index + 1, value))
                     }
                     if (profile.sparkline.size > 25) {
                         Text(stringResource(R.string.distribution_bin_range, binOffset + 1, end, profile.sparkline.size))
