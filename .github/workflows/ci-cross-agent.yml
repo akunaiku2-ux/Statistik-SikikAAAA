@@ -82,6 +82,52 @@ jobs:
             ${{ runner.temp }}/app-daemon.log
           if-no-files-found: warn
           retention-days: 7
+      - name: Upload standalone debug APK (not a release)
+        uses: actions/upload-artifact@v6
+        with:
+          name: app-standalone-debug-unverified
+          path: candidate/android-app/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 3
+  app-package-audit:
+    if: ${{ !cancelled() && needs.app-integration.result == 'success' }}
+    needs: [app-integration]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout PLATFORM audit scripts
+        uses: actions/checkout@v6
+        with:
+          path: control
+          persist-credentials: false
+      - name: Download standalone debug APK
+        uses: actions/download-artifact@v8
+        with:
+          name: app-standalone-debug-unverified
+          path: apk
+      - name: Audit debug APK ABI, ELF, ZIP alignment and signature
+        run: |
+          mapfile -d '' apks < <(find apk -type f -name '*.apk' -print0)
+          [[ ${#apks[@]} == 1 ]] || { echo '::error::Expected exactly one debug APK'; exit 1; }
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d -print | sort -V | tail -1)"
+          status=0
+          for check in abi elf zip signature; do
+            case "$check" in
+              abi) command=(python3 control/scripts/check_apk_abi.py "${apks[0]}");;
+              elf) command=(bash control/scripts/verify_elf_alignment.sh "${apks[0]}");;
+              zip) command=("$build_tools/zipalign" -c -P 16 4 "${apks[0]}");;
+              signature) command=("$build_tools/apksigner" verify --verbose "${apks[0]}");;
+            esac
+            if "${command[@]}" > "$RUNNER_TEMP/apk-$check.log" 2>&1; then
+              echo "APK $check passed" >> "$GITHUB_STEP_SUMMARY"
+            else
+              status=1
+              echo "APK $check failed" >> "$GITHUB_STEP_SUMMARY"
+              python3 control/scripts/summarize_rust_check.py "$RUNNER_TEMP/apk-$check.log" "APK-$check"
+            fi
+            cat "$RUNNER_TEMP/apk-$check.log"
+          done
+          exit "$status"
   core-integration:
     if: ${{ github.event_name == 'pull_request' || inputs.target == 'core' }}
     runs-on: ubuntu-latest
@@ -128,7 +174,7 @@ jobs:
               if [[ "$check" == fmt ]]; then
                 python3 "$GITHUB_WORKSPACE/control/scripts/summarize_rustfmt.py" "$RUNNER_TEMP/core-$check.log" CORE-fmt
               else
-                python3 "$GITHUB_WORKSPACE/control/scripts/annotate_failure.py" "$RUNNER_TEMP/core-$check.log" "CORE-$check"
+                python3 "$GITHUB_WORKSPACE/control/scripts/summarize_rust_check.py" "$RUNNER_TEMP/core-$check.log" "CORE-$check"
               fi
             fi
             cat "$RUNNER_TEMP/core-$check.log"

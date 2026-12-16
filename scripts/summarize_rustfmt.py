@@ -16,7 +16,7 @@ def extract(text):
 
 def annotations(text, label):
     text = re.sub(r'\x1b\[[0-9;]*[A-Za-z]', '', extract(text))
-    for start in range(0, min(len(text), 7200), 900):
+    for start in range(0, min(len(text), 2700), 900):
         chunk = text[start:start + 900].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
         print(f'::error::{label}: {chunk}')
 

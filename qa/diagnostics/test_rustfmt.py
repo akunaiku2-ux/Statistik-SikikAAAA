@@ -16,7 +16,7 @@ class RustfmtSummaryTest(unittest.TestCase):
     def test_bounded(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             rustfmt.annotations('+' + 'x%' * 6000, 'fmt')
-        self.assertLessEqual(len(out.getvalue().splitlines()), 8)
+        self.assertLessEqual(len(out.getvalue().splitlines()), 3)
         self.assertIn('%25', out.getvalue())
 
 if __name__ == '__main__': unittest.main()
