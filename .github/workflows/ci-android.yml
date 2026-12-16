@@ -28,7 +28,13 @@ jobs:
             echo '::notice::Android Gradle project is incomplete; no Android build was run.'
             echo 'Android project incomplete: tests, lint and APK builds were not run.' >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Show runner Java version
+      - name: Set up JDK 21
+        if: steps.project.outputs.present == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Show Java version
         if: steps.project.outputs.present == 'true'
         run: java -version
       - name: Configure Gradle cache

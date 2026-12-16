@@ -2,10 +2,10 @@ name: Rust checks
 on:
   push:
     branches: [main]
-    paths: ['rust-core/**', 'qa/**', 'tools/oracle_r/nist/**', 'scripts/check_cargo_licenses.py', 'scripts/annotate_failure.py', 'scripts/summarize_cargo_deny.py', 'deny.toml', '.github/workflows/ci-rust.yml']
+    paths: ['rust-core/**', 'qa/**', 'tools/oracle_r/nist/**', 'scripts/check_cargo_licenses.py', 'scripts/annotate_failure.py', 'scripts/summarize_rustfmt.py', 'scripts/summarize_cargo_deny.py', 'deny.toml', '.github/workflows/ci-rust.yml']
   pull_request:
     branches: [main]
-    paths: ['rust-core/**', 'qa/**', 'tools/oracle_r/nist/**', 'scripts/check_cargo_licenses.py', 'scripts/annotate_failure.py', 'scripts/summarize_cargo_deny.py', 'deny.toml', '.github/workflows/ci-rust.yml']
+    paths: ['rust-core/**', 'qa/**', 'tools/oracle_r/nist/**', 'scripts/check_cargo_licenses.py', 'scripts/annotate_failure.py', 'scripts/summarize_rustfmt.py', 'scripts/summarize_cargo_deny.py', 'deny.toml', '.github/workflows/ci-rust.yml']
 permissions:
   contents: read
 concurrency:
@@ -51,7 +51,7 @@ jobs:
           set -e
           cat "$RUNNER_TEMP/rustfmt-output.txt"
           if [[ "$status" -ne 0 ]]; then
-            python3 ../scripts/annotate_failure.py "$RUNNER_TEMP/rustfmt-output.txt"
+            python3 ../scripts/summarize_rustfmt.py "$RUNNER_TEMP/rustfmt-output.txt"
           fi
           exit "$status"
       - name: Run clippy

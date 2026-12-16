@@ -40,6 +40,12 @@ jobs:
             echo '::notice::No complete Android Gradle project; no APK was built or released.'
             echo 'No APK built: Android project is incomplete.' >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Set up JDK 21
+        if: steps.project.outputs.present == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
       - name: Configure Gradle cache
         if: steps.project.outputs.present == 'true'
         uses: gradle/actions/setup-gradle@v5
