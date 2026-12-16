@@ -7,7 +7,7 @@ import org.junit.Test
 
 class NumbersTest {
     @Test fun nativeErrorPayloadIsForwardedWithoutModification() {
-        val payload = "{\"code\":\"E_INVALID_REQUEST\",\"detail\":\"é\"}"
+        val payload = """{"code":"E_INVALID_REQUEST","detail":"é"}"""
         val error = assertThrows(EngineException::class.java) { nativeCall<Unit> { throw BridgeException.Json(payload) } }
         assertEquals(payload, error.errorJson)
     }

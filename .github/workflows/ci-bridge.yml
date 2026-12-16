@@ -91,7 +91,18 @@ jobs:
             grep -E '^e: |^e: file:|^e:.*\.kt:' "$RUNNER_TEMP/bridge-gradle.log" | head -20 | while IFS= read -r line; do echo "::error::$line"; done || true
             exit "$status"
           fi
-          echo 'Bridge and app compiled; unit tests ran, but JNI/device not tested.' >> "$GITHUB_STEP_SUMMARY"
+          python3 ../scripts/verify_bridge_junit.py engine-bridge/build/test-results/testDebugUnitTest
+          echo 'Bridge and app compiled; selected adapter unit tests ran, but JNI/device not tested.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Audit native-enabled debug APK
+        if: ${{ !cancelled() && success() }}
+        run: |
+          apk=android-app/app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/check_apk_abi.py "$apk"
+          bash scripts/verify_elf_alignment.sh "$apk"
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d -print | sort -V | tail -1)"
+          "$build_tools/zipalign" -c -P 16 4 "$apk"
+          "$build_tools/apksigner" verify "$apk"
+          echo 'Native-enabled debug APK ABI/ELF/ZIP alignment and signature checked; not a distribution license audit.' >> "$GITHUB_STEP_SUMMARY"
       - name: Upload lockfile and binding evidence
         if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@v6

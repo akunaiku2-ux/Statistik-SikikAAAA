@@ -4,7 +4,7 @@ plugins { id("com.android.library") }
 
 val coreDir = rootProject.layout.projectDirectory.dir("../rust-core")
 val coreLock = coreDir.file("Cargo.lock").asFile
-// No native code is exposed until CORE has supplied a reproducible dependency resolution.
+// A present lock enables native code, but an untracked/generated lock is not reproducible evidence.
 val nativeEnabled = coreDir.file("Cargo.toml").asFile.isFile && coreLock.isFile
 val generatedKotlin = layout.buildDirectory.dir("generated/uniffi")
 val generatedJni = layout.buildDirectory.dir("generated/jniLibs")
