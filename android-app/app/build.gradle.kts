@@ -15,6 +15,11 @@ android {
         targetSdk = providers.gradleProperty("statforge.targetSdk").get().toInt()
         versionCode = 1
         versionName = "0.1.0"
+        ndk {
+            abiFilters += "arm64-v8a"
+            // Opt in only for standalone UI testing on x86_64 emulators.
+            if (providers.gradleProperty("statforge.includeEmulatorAbi").orNull == "true") abiFilters += "x86_64"
+        }
     }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

@@ -60,4 +60,7 @@
     <string name="validation_error">Error</string>
     <string name="validation_warning">Warning</string>
     <string name="validation_info">Information</string>
+    <string name="import_script">Import script file</string>
+    <string name="importing_script">Reading script…</string>
+    <string name="script_import_failed">Unable to read this file as UTF-8, or it exceeds the script size limit.</string>
 </resources>

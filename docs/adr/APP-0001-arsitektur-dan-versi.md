@@ -19,3 +19,7 @@ Modul dipisah menjadi `engine-api`, `core-common`, `core-designsystem`, `feature
 Runner GitHub-hosted berhasil mengunduh Gradle/artefak dan menemukan Compose 1.13.1 memerlukan compile SDK 37.1, bukan 37.0. Modul APP kini membaca `statforge.compileSdk=37` dan `statforge.compileSdkMinor=1` pada DSL compileSdk; properti major tetap kompatibel dengan kontrak bridge. `minSdk=26` dan `targetSdk=37` tidak diubah. Build pada SHA `78799d6` melewati pemeriksaan metadata tetapi gagal di `:app:lintDebug` karena pembacaan konfigurasi Compose; koreksi telah dikirim. Ketersediaan CI untuk SHA berikutnya dan hasil semua task masih harus diverifikasi; tidak mengklaim APK atau uji Android berhasil.
 
 Runner kemudian meluluskan `testDebugUnitTest lintDebug assembleDebug` standalone pada SHA `4433107` (run 49802542472). Ini hanya bukti untuk SHA tersebut; bukan integrasi bridge, uji perangkat, release, atau verifikasi lisensi transitif.
+
+## ABI kandidat Android
+
+Audit debug APK pada SHA `289c0f9` menemukan library untuk arm64-v8a, armeabi-v7a, x86 dan x86_64, sedangkan gerbang kandidat PLATFORM mensyaratkan arm64-v8a saja. APP mengatur `ndk.abiFilters` default ke `arm64-v8a`; untuk eksperimen UI standalone pada emulator x86_64 dapat memilih `-Pstatforge.includeEmulatorAbi=true`, yang **bukan** APK kandidat arm64 dan tidak membuktikan bridge native x86_64 tersedia. Pengaturan baru harus diuji ulang lewat Gradle dan audit APK, termasuk 16 KB ELF/ZIP alignment serta signature; jangan mengklaim gerbang lolos sebelum ada bukti SHA baru.

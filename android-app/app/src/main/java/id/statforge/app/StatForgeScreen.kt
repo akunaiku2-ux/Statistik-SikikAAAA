@@ -26,6 +26,9 @@ import id.statforge.engine.api.*
 import id.statforge.canvas.ModelSketch
 import id.statforge.datastudio.ColumnInspector
 import id.statforge.output.ResultChart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -331,9 +334,33 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
     var stataSource by rememberSaveable { mutableStateOf("") }
     var spssSource by rememberSaveable { mutableStateOf("") }
     var eviewsSource by rememberSaveable { mutableStateOf("") }
+    var importLanguage by rememberSaveable { mutableStateOf<String?>(null) }
+    var importing by remember { mutableStateOf(false) }
+    var importError by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val target = importLanguage
+        importLanguage = null
+        if (uri != null && target != null) {
+            importing = true
+            importError = false
+            scope.launch {
+                val text = withContext(Dispatchers.IO) {
+                    runCatching { context.contentResolver.openInputStream(uri)?.use(::readScriptDocument) }.getOrNull()
+                }
+                if (text == null) importError = true else when (target) {
+                    "stata" -> stataSource = text
+                    "spss" -> spssSource = text
+                    "eviews" -> eviewsSource = text
+                }
+                importing = false
+            }
+        }
+    }
     val source = when (language) { "stata" -> stataSource; "spss" -> spssSource; else -> eviewsSource }
     fun updateSource(value: String) {
-        if (value.length <= 100_000) when (language) {
+        if (value.length <= MAX_SCRIPT_CHARS) when (language) {
             "stata" -> stataSource = value
             "spss" -> spssSource = value
             else -> eviewsSource = value
@@ -344,17 +371,21 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
         Text(stringResource(R.string.script_notice), style = MaterialTheme.typography.bodySmall)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("stata", "spss", "eviews").forEach { choice ->
-                FilterChip(selected = language == choice, onClick = { language = choice }, label = { Text(choice) }, enabled = !state.busy)
+                FilterChip(selected = language == choice, onClick = { language = choice }, label = { Text(choice) }, enabled = !state.busy && !importing)
             }
         }
         if (!available) Text(stringResource(R.string.script_unavailable))
+        OutlinedButton(onClick = { importLanguage = language; importer.launch(arrayOf("*/*")) },
+            enabled = !state.busy && !importing) { Text(stringResource(R.string.import_script)) }
+        if (importing) Text(stringResource(R.string.importing_script))
+        if (importError) Text(stringResource(R.string.script_import_failed), color = MaterialTheme.colorScheme.error)
         val snippet = when (language) { "stata" -> "describe"; "spss" -> "DISPLAY DICTIONARY."; else -> "' EViews" }
-        OutlinedButton(onClick = { updateSource(source + (if (source.isBlank()) "" else "\n") + snippet) }, enabled = !state.busy) {
+        OutlinedButton(onClick = { updateSource(source + (if (source.isBlank()) "" else "\n") + snippet) }, enabled = !state.busy && !importing) {
             Text(stringResource(R.string.insert_snippet, snippet))
         }
         OutlinedTextField(value = source, onValueChange = ::updateSource,
-            label = { Text(stringResource(R.string.script_source)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp), enabled = !state.busy)
-        Button(onClick = { controller.runScript(language, source) }, enabled = !state.busy && available && source.isNotBlank()) {
+            label = { Text(stringResource(R.string.script_source)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp), enabled = !state.busy && !importing)
+        Button(onClick = { controller.runScript(language, source) }, enabled = !state.busy && !importing && available && source.isNotBlank()) {
             Text(stringResource(R.string.run))
         }
     }

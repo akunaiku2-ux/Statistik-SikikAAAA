@@ -60,4 +60,7 @@
     <string name="validation_error">Kesalahan</string>
     <string name="validation_warning">Peringatan</string>
     <string name="validation_info">Informasi</string>
+    <string name="import_script">Impor file skrip</string>
+    <string name="importing_script">Membaca skrip…</string>
+    <string name="script_import_failed">File tidak dapat dibaca sebagai UTF-8 atau melebihi batas ukuran skrip.</string>
 </resources>
