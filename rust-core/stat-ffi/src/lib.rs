@@ -2657,11 +2657,7 @@ mod tests {
             Some(false)
         );
         assert_eq!(
-            ffi_error_code(
-                &session
-                    .ffi_dataset_info("missing".to_owned())
-                    .unwrap_err()
-            ),
+            ffi_error_code(&session.ffi_dataset_info("missing".to_owned()).unwrap_err()),
             "E_DATASET_NOT_FOUND"
         );
 
@@ -3331,16 +3327,9 @@ mod tests {
             .unwrap()
         {
             let request = case.get("request").unwrap();
-            let expected_revision = case
-                .get("revision")
-                .and_then(JsonValue::as_u64)
-                .unwrap();
-            let info = parse_json(
-                &session
-                    .dataset_apply("d1", &request.to_json())
-                    .unwrap(),
-            )
-            .unwrap();
+            let expected_revision = case.get("revision").and_then(JsonValue::as_u64).unwrap();
+            let info =
+                parse_json(&session.dataset_apply("d1", &request.to_json()).unwrap()).unwrap();
             assert_eq!(
                 info.get("revision").and_then(JsonValue::as_u64),
                 Some(expected_revision)
@@ -3393,13 +3382,8 @@ mod tests {
             .unwrap()
         {
             let request = case.get("request").unwrap();
-            let expected_code = case
-                .get("error_code")
-                .and_then(JsonValue::as_str)
-                .unwrap();
-            let error = session
-                .dataset_apply("d1", &request.to_json())
-                .unwrap_err();
+            let expected_code = case.get("error_code").and_then(JsonValue::as_str).unwrap();
+            let error = session.dataset_apply("d1", &request.to_json()).unwrap_err();
             let error_value = parse_json(&error.error_json).unwrap();
             assert_eq!(
                 error_value.get("code").and_then(JsonValue::as_str),
@@ -3419,13 +3403,8 @@ mod tests {
             .unwrap()
         {
             let request = case.get("request").unwrap();
-            let expected_code = case
-                .get("error_code")
-                .and_then(JsonValue::as_str)
-                .unwrap();
-            let error = session
-                .dataset_apply("d1", &request.to_json())
-                .unwrap_err();
+            let expected_code = case.get("error_code").and_then(JsonValue::as_str).unwrap();
+            let error = session.dataset_apply("d1", &request.to_json()).unwrap_err();
             let error_value = parse_json(&error.error_json).unwrap();
             assert_eq!(
                 error_value.get("code").and_then(JsonValue::as_str),
@@ -3438,10 +3417,7 @@ mod tests {
         }
         let unapproved_fix = fix_contract.get("unapproved_fix_payload").unwrap();
         let unapproved_fix_error = session
-            .dataset_apply(
-                "d1",
-                &unapproved_fix.get("request").unwrap().to_json(),
-            )
+            .dataset_apply("d1", &unapproved_fix.get("request").unwrap().to_json())
             .unwrap_err();
         let unapproved_fix_error_value = parse_json(&unapproved_fix_error.error_json).unwrap();
         assert_eq!(
