@@ -2288,12 +2288,7 @@ mod tests {
         let result = super::script_result_value(
             super::ScriptLanguage::Stata,
             vec![
-                (
-                    1,
-                    2,
-                    "general.descriptives.summary".to_owned(),
-                    first,
-                ),
+                (1, 2, "general.descriptives.summary".to_owned(), first),
                 (2, 5, "general.reg.ols".to_owned(), second),
             ],
         )
@@ -2322,6 +2317,10 @@ mod tests {
             Some("W_SECOND")
         );
         assert_eq!(
+            warnings[1].get("command_index").and_then(JsonValue::as_u64),
+            Some(2)
+        );
+        assert_eq!(
             warnings[1].get("source_line").and_then(JsonValue::as_u64),
             Some(5)
         );
@@ -2331,6 +2330,18 @@ mod tests {
         assert_eq!(
             blocks[0].get("id").and_then(JsonValue::as_str),
             Some("block_first")
+        );
+        assert_eq!(
+            blocks[0].get("command_index").and_then(JsonValue::as_u64),
+            Some(1)
+        );
+        assert_eq!(
+            blocks[0].get("source_line").and_then(JsonValue::as_u64),
+            Some(2)
+        );
+        assert_eq!(
+            blocks[0].get("method_id").and_then(JsonValue::as_str),
+            Some("general.descriptives.summary")
         );
         assert_eq!(
             blocks[1].get("command_index").and_then(JsonValue::as_u64),
@@ -2345,6 +2356,20 @@ mod tests {
         assert_eq!(
             references[0].get("id").and_then(JsonValue::as_str),
             Some("ref_first")
+        );
+        assert_eq!(
+            references[0]
+                .get("command_index")
+                .and_then(JsonValue::as_u64),
+            Some(1)
+        );
+        assert_eq!(
+            references[0].get("source_line").and_then(JsonValue::as_u64),
+            Some(2)
+        );
+        assert_eq!(
+            references[1].get("source_line").and_then(JsonValue::as_u64),
+            Some(5)
         );
         assert_eq!(
             references[1].get("method_id").and_then(JsonValue::as_str),
