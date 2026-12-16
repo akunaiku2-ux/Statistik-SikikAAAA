@@ -1055,7 +1055,10 @@ fn method_descriptor_value(method: &MethodDescriptor) -> JsonValue {
         ("slots", JsonValue::Array(slots)),
         ("options", JsonValue::Array(options)),
         ("references", JsonValue::Array(references)),
-        ("supports_canvas", JsonValue::Boolean(method.supports_canvas)),
+        (
+            "supports_canvas",
+            JsonValue::Boolean(method.supports_canvas),
+        ),
     ])
 }
 
@@ -1110,37 +1113,43 @@ fn dataset_info_value(info: &DatasetInfo) -> JsonValue {
         ),
         (
             "split_cols",
-            JsonValue::array_from(info.split_cols.iter().map(|value| {
-                JsonValue::number_u64(u64::from(*value))
-            })),
+            JsonValue::array_from(
+                info.split_cols
+                    .iter()
+                    .map(|value| JsonValue::number_u64(u64::from(*value))),
+            ),
         ),
         ("columns", JsonValue::Array(columns)),
     ])
 }
 
 fn rows_window_value(window: &RowsWindow) -> JsonValue {
-    let columns = window
-        .columns
-        .iter()
-        .map(|column| {
-            object(vec![
-                ("index", JsonValue::number_u64(u64::from(column.index))),
-                ("name", JsonValue::string(column.name.clone())),
-                (
-                    "values",
-                    JsonValue::array_from(column.values.iter().map(|value| {
-                        value.as_ref().map(value_json).unwrap_or(JsonValue::Null)
-                    })),
-                ),
-                (
-                    "user_missing_flags",
-                    JsonValue::array_from(column.user_missing_flags.iter().map(|flag| {
-                        JsonValue::Boolean(*flag)
-                    })),
-                ),
-            ])
-        })
-        .collect::<Vec<_>>();
+    let columns =
+        window
+            .columns
+            .iter()
+            .map(|column| {
+                object(vec![
+                    ("index", JsonValue::number_u64(u64::from(column.index))),
+                    ("name", JsonValue::string(column.name.clone())),
+                    (
+                        "values",
+                        JsonValue::array_from(column.values.iter().map(|value| {
+                            value.as_ref().map(value_json).unwrap_or(JsonValue::Null)
+                        })),
+                    ),
+                    (
+                        "user_missing_flags",
+                        JsonValue::array_from(
+                            column
+                                .user_missing_flags
+                                .iter()
+                                .map(|flag| JsonValue::Boolean(*flag)),
+                        ),
+                    ),
+                ])
+            })
+            .collect::<Vec<_>>();
     object(vec![
         ("dataset_id", JsonValue::string(window.dataset_id.clone())),
         ("revision", JsonValue::number_u64(window.revision)),
