@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- CI `49833605975` lulus pembangkitan Kotlin dari metadata host dan pembangunan `.so` Android arm64/cek alignment 16 KiB; lockfile sementara dan binding diunggah. Gateway disiapkan di `android-app/engine-bridge`: fallback kosong bila lockfile tidak ada; bila tersedia, build wajib memverifikasi versi UniFFI dan mengompilasi binding, Rust Android, dan adapter. Pengujian build/adapter baru menunggu CI, bukan bukti JNI.
 - Bridge CI `49837152588` pada `a3c11d1` lulus generasi Kotlin UniFFI, build ARM64/ELF 16 KiB, kompilasi adapter dan app serta task JVM dengan lockfile sementara. Nama error hasil generator sebenarnya `BridgeException.Json`; penerusan JSON dan konversi bilangan diuji di JVM, bukan JNI/perangkat. Penguatan berikutnya memastikan tes benar-benar berjalan dan mengaudit seluruh ELF/ZIP/signature APK yang memuat bridge; belum ada klaim rilis/lisensi. APP #26 masuk main `3d55b14` dan diintegrasikan.
 - CI `49838044142` pada `32981d1` lulus kompilasi bridge/app, memverifikasi dua tes JVM konversi dan penerusan JSON benar-benar berjalan, serta audit ABI, semua ELF 16 KiB, ZIP alignment dan signature APK debug dengan bridge aktif memakai lockfile sementara. Ini bukan JNI/perangkat atau audit lisensi distribusi. Issue adapter #29 ditutup; #22 tetap terbuka.
 - Menambah diagnostik instrumentation untuk menandai skrip emulator dimulai dan merangkum XML uji yang tersedia; run lama `49835129613` tidak dapat didiagnosis lebih jauh karena annotation generik dan host log/artifak EOF. Tidak mengklaim tes telah berjalan.
+- Run `49854240269` lulus generasi binding, bridge/JVM, APK native arm64 dan transfer lock sementara via annotation; file dipulihkan dan SHA-256 diverifikasi di `docs/requests/from-platform/20261216-core-lock-evidence-Cargo.lock.txt`. Ini bukan lock yang telah diadopsi CORE atau bukti JNI. Android check `49854240900` dan guard `49854240253` lulus pada `e2a74cf`; penyebab kegagalan Android run lama tetap tidak diketahui.
 
 ## Katalog
 
