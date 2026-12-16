@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- Run `49854240269` lulus generasi binding, bridge/JVM, APK native arm64 dan transfer lock sementara via annotation; file dipulihkan dan SHA-256 diverifikasi di `docs/requests/from-platform/20261216-core-lock-evidence-Cargo.lock.txt`. Ini bukan lock yang telah diadopsi CORE atau bukti JNI. Android check `49854240900` dan guard `49854240253` lulus pada `e2a74cf`; penyebab kegagalan Android run lama tetap tidak diketahui.
-- Workflow Android, release, E2E dan dispatch APP kini menyiapkan Rust/cargo-ndk secara kondisional saat modul dan lockfile bridge tersedia; uji konfigurasi dan actionlint lulus, verifikasi Actions untuk perubahan ini masih menunggu. Menambah inventaris SHA-256 setiap entri APK yang dihasilkan release/bridge, dengan penolakan entri duplikat/tidak aman. Ini membantu rekonsiliasi, bukan audit lisensi atau penyediaan teks lisensi.
 - Native bridge CI `49855991157` awalnya menemukan POM JNA mendeklarasikan LGPL bersama Apache. Bukti upstream JNA tag 5.18.1 menyatakan OR dengan pilihan penerima; kebijakan kini memilih Apache-2.0 secara sempit hanya untuk koordinat dan dua deklarasi tepat tersebut, dengan bukti sumber dan teks di `docs/licenses/`. CI `49857168540` pada `98cf84e` lulus audit POM bridge aktif, build binding/ARM64, dua tes JVM, dan audit/inventaris APK debug. Ini bukan audit lisensi/notice lengkap, verifikasi integritas AAR, JNI, atau persetujuan distribusi.
 - Inventaris APK hashing/duplikasi dan toolchain Rust kondisional telah ditambahkan; tes lokal lintas 15 suite dan validasi YAML/actionlint lulus. Main APP #30 (`eafa8cd`) terintegrasi; jalankan ulang bukti terhadap SHA yang tepat.
+- Pada `04cd8c1`, bridge CI `49858413725` lulus termasuk verifikasi `libstatforge.so` benar-benar ada dalam APK debug arm64, inventaris APK dan audit metadata POM bridge aktif; release-flow unit `49858413546`, Android `49858413730`, dan guard `49858413910` lulus. Kandidat bertanda tangan kini ditolak bila bridge/lockfile tidak ada atau APK tidak mengandung engine; ini belum bukti penandatanganan produksi/JNI/perangkat.
+- Cross-agent PR `49858413956` percobaan pertama gagal resolusi classpath Gradle terhadap base main `eafa8cd`; rerun job gagal telah dimulai. Tes instrumentasi APP `49854898971` dan `49855302905` masih berjalan saat dicatat, belum ada kesimpulan perangkat. Dua laporan awal fail tidak boleh disamakan dengan hasil rerun.
 
 ## Katalog
 
