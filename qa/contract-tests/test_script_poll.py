@@ -7,7 +7,8 @@ spec.loader.exec_module(checker)
 
 class ScriptPollTest(unittest.TestCase):
     def test_array_result_is_rejected(self):
-        self.assertTrue(checker.validate({'state': 'succeeded', 'progress': 100, 'stage': 'complete', 'result': []}))
+        errors = checker.validate({'state': 'succeeded', 'progress': 100, 'stage': 'complete', 'result': []})
+        self.assertIn('result: expected object, got array', errors)
     def test_success_without_result_rejected(self):
         self.assertTrue(checker.validate({'state': 'succeeded', 'progress': 100, 'stage': 'complete'}))
     def test_canonical_result_accepted(self):

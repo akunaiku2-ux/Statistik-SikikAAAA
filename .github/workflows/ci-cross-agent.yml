@@ -416,10 +416,16 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TARGET_SHA: 'c4740f4e71dbdaabf61a5cebbcc61acdebc07c98'
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
       RESULT: ${{ needs.app-integration.result }}
     steps:
       - name: Publish APP result for the tested SHA
         run: |
+          relation="$(gh api "repos/$GITHUB_REPOSITORY/compare/$TARGET_SHA...$BASE_SHA" --jq .status)"
+          if [[ "$relation" == identical || "$relation" == ahead ]]; then
+            echo "Target is already on the base branch; do not publish a candidate check to main."
+            exit 0
+          fi
           if [[ "$RESULT" == success ]]; then conclusion=success; else conclusion=failure; fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" \
             -f name='PLATFORM Android integration (pinned SHA)' -f head_sha="$TARGET_SHA" \
@@ -437,10 +443,16 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TARGET_SHA: 'c4740f4e71dbdaabf61a5cebbcc61acdebc07c98'
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
       RESULT: ${{ needs.core-integration.result }}
     steps:
       - name: Publish CORE result for the tested SHA
         run: |
+          relation="$(gh api "repos/$GITHUB_REPOSITORY/compare/$TARGET_SHA...$BASE_SHA" --jq .status)"
+          if [[ "$relation" == identical || "$relation" == ahead ]]; then
+            echo "Target is already on the base branch; do not publish a candidate check to main."
+            exit 0
+          fi
           if [[ "$RESULT" == success ]]; then conclusion=success; else conclusion=failure; fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" \
             -f name='PLATFORM Rust integration (pinned SHA)' -f head_sha="$TARGET_SHA" \

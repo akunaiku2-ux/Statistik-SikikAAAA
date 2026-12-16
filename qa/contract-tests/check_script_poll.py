@@ -12,8 +12,14 @@ REGISTRY = Registry().with_resources((v['$id'], Resource.from_contents(v)) for v
 
 
 def validate(poll):
-    errors = [f"{'.'.join(map(str, error.absolute_path)) or '<root>'}: {error.message}"
-              for error in Draft202012Validator(SCHEMAS['job-poll'], registry=REGISTRY).iter_errors(poll)]
+    errors = []
+    for error in Draft202012Validator(SCHEMAS['job-poll'], registry=REGISTRY).iter_errors(poll):
+        path = '.'.join(map(str, error.absolute_path)) or '<root>'
+        if error.validator == 'type':
+            actual = 'array' if isinstance(error.instance, list) else type(error.instance).__name__
+            errors.append(f'{path}: expected {error.validator_value}, got {actual}')
+        else:
+            errors.append(f'{path}: {error.message[:500]}')
     if isinstance(poll, dict) and poll.get('state') != 'succeeded':
         errors.append('supported script did not complete successfully')
     if isinstance(poll, dict) and poll.get('state') == 'succeeded' and 'result' not in poll:
