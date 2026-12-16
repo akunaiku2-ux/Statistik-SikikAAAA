@@ -203,7 +203,8 @@ fn summarize_numeric_inner(
     } else {
         None
     };
-    let standard_error_mean = sample_std_dev.map(|std_dev| std_dev / (observed.len() as f64).sqrt());
+    let standard_error_mean =
+        sample_std_dev.map(|std_dev| std_dev / (observed.len() as f64).sqrt());
 
     check_cancelled(cancelled)?;
     Ok(DescriptiveSummary {
