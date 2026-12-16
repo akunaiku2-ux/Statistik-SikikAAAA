@@ -974,15 +974,19 @@ fn method_descriptor_value(method: &MethodDescriptor) -> JsonValue {
                     object(vec![
                         (
                             "measures",
-                            JsonValue::array_from(slot.measures.iter().map(|measure| {
-                                JsonValue::string(measure_name(*measure))
-                            })),
+                            JsonValue::array_from(
+                                slot.measures
+                                    .iter()
+                                    .map(|measure| JsonValue::string(measure_name(*measure))),
+                            ),
                         ),
                         (
                             "dtypes",
-                            JsonValue::array_from(slot.data_types.iter().map(|data_type| {
-                                JsonValue::string(data_type.to_string())
-                            })),
+                            JsonValue::array_from(
+                                slot.data_types
+                                    .iter()
+                                    .map(|data_type| JsonValue::string(data_type.to_string())),
+                            ),
                         ),
                     ]),
                 ),
@@ -1012,7 +1016,10 @@ fn method_descriptor_value(method: &MethodDescriptor) -> JsonValue {
         .map(|reference| {
             object(vec![
                 ("id", JsonValue::string(reference.id.clone())),
-                ("citation_text", JsonValue::string(reference.citation_text.clone())),
+                (
+                    "citation_text",
+                    JsonValue::string(reference.citation_text.clone()),
+                ),
                 ("doi", optional_string(reference.doi.as_deref())),
                 ("url", optional_string(reference.url.as_deref())),
                 ("why_id", JsonValue::string(reference.why_id.clone())),
@@ -1027,14 +1034,23 @@ fn method_descriptor_value(method: &MethodDescriptor) -> JsonValue {
         ("family", JsonValue::string(method.family.clone())),
         ("title_id", JsonValue::string(method.title_id.clone())),
         ("title_en", JsonValue::string(method.title_en.clone())),
-        ("description_id", JsonValue::string(method.description_id.clone())),
-        ("description_en", JsonValue::string(method.description_en.clone())),
+        (
+            "description_id",
+            JsonValue::string(method.description_id.clone()),
+        ),
+        (
+            "description_en",
+            JsonValue::string(method.description_en.clone()),
+        ),
         ("status", JsonValue::string(method.status.as_str())),
         (
             "profiles_supported",
-            JsonValue::array_from(method.profiles_supported.iter().map(|profile| {
-                JsonValue::string(profile.as_str())
-            })),
+            JsonValue::array_from(
+                method
+                    .profiles_supported
+                    .iter()
+                    .map(|profile| JsonValue::string(profile.as_str())),
+            ),
         ),
         ("slots", JsonValue::Array(slots)),
         ("options", JsonValue::Array(options)),
@@ -1159,7 +1175,10 @@ fn method_result_value(result: &MethodResult) -> JsonValue {
         .map(|reference| {
             object(vec![
                 ("id", JsonValue::string(reference.id.clone())),
-                ("citation_text", JsonValue::string(reference.citation_text.clone())),
+                (
+                    "citation_text",
+                    JsonValue::string(reference.citation_text.clone()),
+                ),
                 ("doi", optional_string(reference.doi.as_deref())),
                 ("url", optional_string(reference.url.as_deref())),
                 ("why_id", JsonValue::string(reference.why_id.clone())),
