@@ -16,7 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Device tests use the shared test-only gateway; production never installs a fake engine. */
+/** Device tests use a test-only gateway; production never installs a fake engine. */
 @RunWith(AndroidJUnit4::class)
 class WorkspaceUiTest {
     @get:Rule val compose = createComposeRule()
