@@ -503,6 +503,7 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.output), style = MaterialTheme.typography.headlineSmall) }
+        item { ResultMetadata(result) }
         items(result.warnings) { warning ->
             Column {
                 ProvenanceLabel(resultProvenance(warning.commandIndex, warning.sourceLine, warning.methodId))
@@ -526,6 +527,48 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
         }
         if (result.references.isNotEmpty()) item { Text(stringResource(R.string.references), style = MaterialTheme.typography.titleMedium) }
         items(result.references) { reference -> ReferenceCard(reference, indonesian) }
+    }
+}
+
+/** Preserve engine-supplied reproducibility information; do not invent option defaults. */
+@Composable
+private fun ResultMetadata(result: AnalysisResult) {
+    var expanded by rememberSaveable(result.methodId, result.seed, result.engineVersion, result.optionsEffective) { mutableStateOf(false) }
+    var page by rememberSaveable(result.methodId, result.seed, result.engineVersion, result.optionsEffective) { mutableIntStateOf(0) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.testTag("result_metadata")) {
+        Text(stringResource(R.string.result_method, result.methodId), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.result_profile, result.profile), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.result_seed, result.seed.toString()), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.result_engine_version, result.engineVersion), style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("result_options_toggle")) {
+            Text(stringResource(if (expanded) R.string.hide_effective_options else R.string.show_effective_options))
+        }
+        if (expanded) {
+            val options = remember(result.optionsEffective) { result.optionsEffective.entries.toList() }
+            val range = resultRowWindow(options.size, page)
+            if (range == null) Text(stringResource(R.string.no_effective_options), style = MaterialTheme.typography.bodySmall)
+            else {
+                range.forEach { index ->
+                    val (key, value) = options[index]
+                    val display = when (value) {
+                        is JsonNull -> "—"
+                        is JsonPrimitive -> if (value.content.length <= 4096) value.content else stringResource(R.string.option_value_too_large)
+                        else -> stringResource(R.string.option_value_nested)
+                    }
+                    Column(Modifier.fillMaxWidth().testTag("effective_option_$index")) {
+                        Text(key, style = MaterialTheme.typography.labelMedium)
+                        Text(display, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (options.size > 50) {
+                    Text(stringResource(R.string.result_row_range, range.first + 1, range.last + 1, options.size), Modifier.testTag("effective_options_range"), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { page-- }, enabled = page > 0, modifier = Modifier.testTag("effective_options_previous")) { Text(stringResource(R.string.previous)) }
+                        OutlinedButton(onClick = { page++ }, enabled = range.last + 1 < options.size, modifier = Modifier.testTag("effective_options_next")) { Text(stringResource(R.string.next)) }
+                    }
+                }
+            }
+        }
     }
 }
 

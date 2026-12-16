@@ -164,4 +164,19 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun outputShowsEngineMetadataAndEffectiveOptions() {
+        val controller = WorkspaceController(indonesian = false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val result = ContractJson.result("""{"contract":"1.0","method_id":"test.method","profile":"neutral","seed":18446744073709551615,"engine_version":"test-version","options_effective":{"alpha":0.05,"complex":{"x":1}},"warnings":[],"blocks":[],"references":[]}""")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Output, result = result), controller, indonesian = false) } }
+            compose.onNodeWithText(context.getString(R.string.result_seed, "18446744073709551615")).performScrollTo().assertExists()
+            compose.onNodeWithText(context.getString(R.string.result_engine_version, "test-version")).performScrollTo().assertExists()
+            compose.onNodeWithTag("result_options_toggle").performScrollTo().performClick()
+            compose.onNodeWithText("alpha").performScrollTo().assertExists()
+            compose.onNodeWithText("0.05").performScrollTo().assertExists()
+            compose.onNodeWithText(context.getString(R.string.option_value_nested)).performScrollTo().assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
 }

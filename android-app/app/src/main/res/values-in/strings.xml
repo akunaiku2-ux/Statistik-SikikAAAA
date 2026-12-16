@@ -87,4 +87,13 @@
     <string name="source_command">Perintah %1$d</string>
     <string name="source_line">Baris sumber %1$d</string>
     <string name="source_method">Metode %1$s</string>
+    <string name="result_method">Metode: %1$s</string>
+    <string name="result_profile">Profil: %1$s</string>
+    <string name="result_seed">Seed: %1$s</string>
+    <string name="result_engine_version">Versi mesin: %1$s</string>
+    <string name="show_effective_options">Tampilkan opsi efektif</string>
+    <string name="hide_effective_options">Sembunyikan opsi efektif</string>
+    <string name="no_effective_options">Tidak ada opsi efektif yang diberikan.</string>
+    <string name="option_value_too_large">Nilai terlalu besar untuk ditampilkan.</string>
+    <string name="option_value_nested">Nilai opsi bertingkat belum ditampilkan pada build ini.</string>
 </resources>

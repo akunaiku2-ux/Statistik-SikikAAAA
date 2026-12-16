@@ -87,4 +87,13 @@
     <string name="source_command">Command %1$d</string>
     <string name="source_line">Source line %1$d</string>
     <string name="source_method">Method %1$s</string>
+    <string name="result_method">Method: %1$s</string>
+    <string name="result_profile">Profile: %1$s</string>
+    <string name="result_seed">Seed: %1$s</string>
+    <string name="result_engine_version">Engine version: %1$s</string>
+    <string name="show_effective_options">Show effective options</string>
+    <string name="hide_effective_options">Hide effective options</string>
+    <string name="no_effective_options">No effective options were supplied.</string>
+    <string name="option_value_too_large">Value is too large to display.</string>
+    <string name="option_value_nested">Nested option value is not displayed in this build.</string>
 </resources>
