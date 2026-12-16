@@ -1,0 +1,8 @@
+[package]
+name = "stat-engine"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+stat-data = { path = "../stat-data" }
+stat-linalg = { path = "../stat-linalg" }

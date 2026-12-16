@@ -1,0 +1,1985 @@
+//! Dependency-free Rust bridge facade for the StatForge v1 JSON contract.
+//!
+//! This crate currently provides the typed session/job boundary and a strict
+//! JSON adapter. UniFFI annotations and generated Kotlin bindings are pending
+//! verified registry access; this crate is not yet a JNI-loadable engine.
+
+mod json;
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::error::Error;
+use std::fmt::{self, Display, Formatter};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread;
+
+use json::{parse_json, JsonError, JsonValue};
+use stat_data::{Column, ColumnData, DataError, Dataset, DatasetInfo, Measure, RowsWindow, Value};
+use stat_engine::{
+    method_catalog, method_descriptor, run_method_cancellable as execute_method_cancellable,
+    summarize_column, CompatibilityProfile, EngineError, MethodDescriptor, MethodOptionKind,
+    MethodOptionValue,
+    MethodRequest, MethodResult, MethodStatus, ResultBlock, TableBlock, TableCell, ENGINE_VERSION,
+};
+use stat_lang::{parse_script, ScriptOption};
+
+pub use json::{
+    parse_json as parse_json_value, JsonError as BridgeJsonError,
+    JsonValue as BridgeJsonValue,
+};
+
+/// String-only error wrapper expected by the future UniFFI adapter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeError {
+    pub error_json: String,
+}
+
+impl BridgeError {
+    fn new(code: &str, message_id: &str, message_en: &str, technical: &str) -> Self {
+        let value = object(vec![
+            ("code", JsonValue::string(code)),
+            ("message_id", JsonValue::string(message_id)),
+            ("message_en", JsonValue::string(message_en)),
+            ("suggested_actions", JsonValue::array()),
+            ("details", JsonValue::object()),
+            ("technical", JsonValue::string(technical)),
+        ]);
+        Self {
+            error_json: value.to_json(),
+        }
+    }
+
+    fn to_value(&self) -> JsonValue {
+        parse_json(&self.error_json).unwrap_or_else(|_| {
+            object(vec![
+                ("code", JsonValue::string("E_INTERNAL")),
+                ("message_id", JsonValue::string("Terjadi kesalahan internal.")),
+                ("message_en", JsonValue::string("An internal error occurred.")),
+                ("suggested_actions", JsonValue::array()),
+                ("details", JsonValue::object()),
+                ("technical", JsonValue::string("error serialization failed")),
+            ])
+        })
+    }
+}
+
+impl Display for BridgeError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.error_json)
+    }
+}
+
+impl Error for BridgeError {}
+
+impl From<JsonError> for BridgeError {
+    fn from(error: JsonError) -> Self {
+        Self::new(
+            "E_INVALID_REQUEST",
+            "Permintaan tidak valid. Periksa format JSON.",
+            "The request is invalid. Check the JSON format.",
+            &error.to_string(),
+        )
+    }
+}
+
+impl From<DataError> for BridgeError {
+    fn from(error: DataError) -> Self {
+        Self::new(
+            "E_INVALID_REQUEST",
+            "Struktur dataset tidak valid.",
+            "The dataset structure is invalid.",
+            &error.to_string(),
+        )
+    }
+}
+
+impl From<EngineError> for BridgeError {
+    fn from(error: EngineError) -> Self {
+        let technical = error.to_string();
+        let (code, message_id, message_en) = match &error {
+            EngineError::EmptySample => (
+                "E_NOT_ENOUGH_OBS",
+                "Tidak ada observasi valid untuk analisis.",
+                "There are no valid observations for this analysis.",
+            ),
+            EngineError::NumericColumnRequired(_) => (
+                "E_TYPE_MISMATCH",
+                "Pilih variabel numerik untuk analisis ini.",
+                "Select a numeric variable for this analysis.",
+            ),
+            EngineError::UnknownMethod(_) => (
+                "E_UNKNOWN_METHOD",
+                "Metode analisis tidak dikenal.",
+                "The analysis method is not recognized.",
+            ),
+            EngineError::MethodNotImplemented(_) => (
+                "E_METHOD_NOT_IMPLEMENTED",
+                "Metode ini belum tersedia.",
+                "This method is not implemented yet.",
+            ),
+            EngineError::UnsupportedProfile { .. } => (
+                "E_INVALID_REQUEST",
+                "Profil kompatibilitas ini belum didukung oleh metode tersebut.",
+                "This compatibility profile is not supported by the method.",
+            ),
+            EngineError::InvalidRequest(_) => (
+                "E_INVALID_REQUEST",
+                "Periksa pilihan variabel dan opsi analisis.",
+                "Check the selected variables and analysis options.",
+            ),
+            EngineError::ColumnNotFound(_) => (
+                "E_TYPE_MISMATCH",
+                "Satu atau beberapa variabel tidak ditemukan pada dataset.",
+                "One or more variables were not found in the dataset.",
+            ),
+            EngineError::NonFiniteInput { .. } | EngineError::NonFiniteIntermediate { .. } => (
+                "E_INVALID_REQUEST",
+                "Data atau hasil perhitungan berada di luar rentang numerik yang didukung.",
+                "The data or a calculation is outside the supported numeric range.",
+            ),
+            EngineError::TooFewObservations { .. } => (
+                "E_NOT_ENOUGH_OBS",
+                "Jumlah observasi tidak cukup untuk model ini.",
+                "There are not enough observations for this model.",
+            ),
+            EngineError::NoPredictors => (
+                "E_INVALID_REQUEST",
+                "Tambahkan setidaknya satu prediktor.",
+                "Add at least one predictor.",
+            ),
+            EngineError::Cancelled => (
+                "E_CANCELLED",
+                "Analisis dibatalkan.",
+                "The analysis was cancelled.",
+            ),
+            EngineError::AllocationFailed => (
+                "E_INTERNAL",
+                "Memori tidak cukup untuk menyelesaikan analisis.",
+                "There is not enough memory to complete the analysis.",
+            ),
+            EngineError::ResponseLengthMismatch { .. } => (
+                "E_INVALID_REQUEST",
+                "Panjang respons tidak sesuai dengan jumlah baris prediktor.",
+                "The response length does not match the predictor row count.",
+            ),
+            EngineError::Linalg(linear_error) => match linear_error {
+                stat_linalg::LinalgError::RankDeficient { .. } => (
+                    "E_SINGULAR_MATRIX",
+                    "Matriks model tidak memiliki rank penuh; periksa kolinearitas variabel.",
+                    "The model matrix is not full rank; check for collinear variables.",
+                ),
+                stat_linalg::LinalgError::Underdetermined { .. } => (
+                    "E_NOT_ENOUGH_OBS",
+                    "Jumlah observasi lebih kecil daripada jumlah parameter.",
+                    "There are fewer observations than model parameters.",
+                ),
+                _ => (
+                    "E_INVALID_REQUEST",
+                    "Matriks model tidak dapat dihitung dengan data ini.",
+                    "The model matrix cannot be computed from these data.",
+                ),
+            },
+        };
+        Self::new(code, message_id, message_en, &technical)
+    }
+}
+
+/// Creates a new isolated engine session.
+pub fn new_session() -> Arc<Session> {
+    Arc::new(Session::new())
+}
+
+/// Reports the actual implemented and planned method IDs.
+pub fn engine_info() -> String {
+    let catalog = method_catalog();
+    let implemented = catalog
+        .iter()
+        .filter(|method| method.status == MethodStatus::Implemented)
+        .map(|method| JsonValue::string(method.id.clone()))
+        .collect::<Vec<_>>();
+    let planned = catalog
+        .iter()
+        .filter(|method| method.status == MethodStatus::Planned)
+        .map(|method| JsonValue::string(method.id.clone()))
+        .collect::<Vec<_>>();
+    object(vec![
+        ("engine_version", JsonValue::string(ENGINE_VERSION)),
+        ("contract_version", JsonValue::string("1.0")),
+        (
+            "git_sha",
+            JsonValue::string(option_env!("GIT_SHA").unwrap_or("unknown")),
+        ),
+        ("methods_implemented", JsonValue::Array(implemented)),
+        ("methods_planned", JsonValue::Array(planned)),
+    ])
+    .to_json()
+}
+
+/// Returns the complete v1 method registry, including honest planned states.
+pub fn list_methods() -> String {
+    let methods = method_catalog()
+        .iter()
+        .map(method_descriptor_value)
+        .collect::<Vec<_>>();
+    object(vec![
+        ("contract", JsonValue::string("1.0")),
+        ("methods", JsonValue::Array(methods)),
+    ])
+    .to_json()
+}
+
+/// Sample data are not listed until their deterministic embedded fixtures exist.
+pub fn list_sample_datasets() -> String {
+    JsonValue::array().to_json()
+}
+
+#[derive(Debug, Default)]
+struct SessionState {
+    datasets: HashMap<String, Dataset>,
+}
+
+/// Per-caller dataset state. The current walking skeleton supports in-memory
+/// dataset registration and read/analysis operations; mutation and codecs are
+/// added in their dedicated follow-on phase.
+#[derive(Debug, Default)]
+pub struct Session {
+    state: Mutex<SessionState>,
+}
+
+impl Session {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Registers an already validated in-memory dataset and returns DatasetInfo.
+    pub fn register_dataset(&self, dataset: Dataset) -> Result<String, BridgeError> {
+        let info = dataset.info();
+        let mut state = lock_unpoisoned(&self.state);
+        if state.datasets.contains_key(dataset.dataset_id()) {
+            return Err(BridgeError::new(
+                "E_INVALID_REQUEST",
+                "ID dataset sudah digunakan pada sesi ini.",
+                "This dataset ID is already in use in this session.",
+                dataset.dataset_id(),
+            ));
+        }
+        state.datasets.insert(dataset.dataset_id().to_owned(), dataset);
+        Ok(dataset_info_value(&info).to_json())
+    }
+
+    /// Opens only file codecs implemented by the data layer. The current C1
+    /// build reports the supported-but-not-yet-added codecs rather than faking
+    /// an import.
+    pub fn dataset_open(
+        &self,
+        _path: &str,
+        format: &str,
+        _options_json: &str,
+    ) -> Result<String, BridgeError> {
+        let normalized = format.to_ascii_lowercase();
+        let message = match normalized.as_str() {
+            "csv" | "tsv" | "parquet" | "sav" | "zsav" | "dta" | "sforge" => (
+                "E_METHOD_NOT_IMPLEMENTED",
+                "Impor format ini belum tersedia pada build saat ini.",
+                "Import for this format is not implemented in the current build.",
+            ),
+            _ => (
+                "E_FILE_FORMAT_UNSUPPORTED",
+                "Format file tidak didukung.",
+                "The file format is not supported.",
+            ),
+        };
+        Err(BridgeError::new(message.0, message.1, message.2, &normalized))
+    }
+
+    pub fn load_sample_dataset(&self, sample_id: &str) -> Result<String, BridgeError> {
+        let known_sample = sample_id == "sample.survey_likert_pls"
+            || sample_id == "sample.panel_econ_did"
+            || sample_id == "sample.timeseries_finance"
+            || sample_id == "sample.clinical_experiment";
+        let (code, message_id, message_en) = if known_sample {
+            (
+                "E_METHOD_NOT_IMPLEMENTED",
+                "Dataset contoh ini belum tertanam pada build saat ini.",
+                "This sample dataset is not embedded in the current build.",
+            )
+        } else {
+            (
+                "E_INVALID_REQUEST",
+                "ID dataset contoh tidak dikenal.",
+                "The sample dataset ID is not recognized.",
+            )
+        };
+        Err(BridgeError::new(code, message_id, message_en, sample_id))
+    }
+
+    pub fn dataset_rows(
+        &self,
+        dataset_id: &str,
+        offset: u64,
+        limit: u32,
+        columns: &[u32],
+    ) -> Result<String, BridgeError> {
+        let dataset = self.dataset(dataset_id)?;
+        let window = dataset.window(offset, limit, columns).map_err(data_error)?;
+        Ok(rows_window_value(&window).to_json())
+    }
+
+    pub fn dataset_column_profile(
+        &self,
+        dataset_id: &str,
+        column_index: u32,
+    ) -> Result<String, BridgeError> {
+        let dataset = self.dataset(dataset_id)?;
+        let index = usize::try_from(column_index).map_err(|_| {
+            BridgeError::new(
+                "E_INVALID_REQUEST",
+                "Indeks kolom tidak valid.",
+                "The column index is invalid.",
+                &column_index.to_string(),
+            )
+        })?;
+        let column = dataset.columns().get(index).ok_or_else(|| {
+            BridgeError::new(
+                "E_INVALID_REQUEST",
+                "Kolom tidak ditemukan.",
+                "The column was not found.",
+                &column_index.to_string(),
+            )
+        })?;
+        let mut unique = HashSet::new();
+        for row in 0..dataset.row_count() {
+            if let Some(value) = dataset.value(column.name(), row) {
+                if !column.user_missing().contains(&value) {
+                    unique.insert(value_key(&value));
+                }
+            }
+        }
+        let info = dataset.info();
+        let missing_count = info
+            .columns
+            .get(index)
+            .map(|entry| entry.n_missing)
+            .unwrap_or(0);
+        let summary = summarize_column(column).ok();
+        let stats = summary
+            .as_ref()
+            .map(summary_value)
+            .unwrap_or(JsonValue::Null);
+        let bins = sparkline_bins(column, dataset.row_count());
+        Ok(object(vec![
+            ("dataset_id", JsonValue::string(dataset_id)),
+            ("column", JsonValue::string(column.name())),
+            ("missing_count", JsonValue::number_usize(missing_count)),
+            ("n_unique", JsonValue::number_usize(unique.len())),
+            ("stats", stats),
+            (
+                "sparkline_bins",
+                JsonValue::array_from(bins.into_iter().map(JsonValue::number_usize)),
+            ),
+        ])
+        .to_json())
+    }
+
+    pub fn dataset_apply(
+        &self,
+        dataset_id: &str,
+        _operation_json: &str,
+    ) -> Result<String, BridgeError> {
+        let _dataset = self.dataset(dataset_id)?;
+        Err(BridgeError::new(
+            "E_METHOD_NOT_IMPLEMENTED",
+            "Operasi manipulasi dataset belum tersedia.",
+            "Dataset mutation operations are not implemented yet.",
+            "",
+        ))
+    }
+
+    pub fn dataset_undo(&self, dataset_id: &str) -> Result<String, BridgeError> {
+        let _dataset = self.dataset(dataset_id)?;
+        Err(BridgeError::new(
+            "E_METHOD_NOT_IMPLEMENTED",
+            "Riwayat dataset belum tersedia pada build saat ini.",
+            "Dataset history is not implemented in the current build.",
+            "undo",
+        ))
+    }
+
+    pub fn dataset_redo(&self, dataset_id: &str) -> Result<String, BridgeError> {
+        let _dataset = self.dataset(dataset_id)?;
+        Err(BridgeError::new(
+            "E_METHOD_NOT_IMPLEMENTED",
+            "Riwayat dataset belum tersedia pada build saat ini.",
+            "Dataset history is not implemented in the current build.",
+            "redo",
+        ))
+    }
+
+    pub fn dataset_save(
+        &self,
+        dataset_id: &str,
+        _path: &str,
+        format: &str,
+    ) -> Result<String, BridgeError> {
+        let _dataset = self.dataset(dataset_id)?;
+        let normalized = format.to_ascii_lowercase();
+        let message = match normalized.as_str() {
+            "csv" | "tsv" | "parquet" | "sav" | "zsav" | "dta" => (
+                "E_METHOD_NOT_IMPLEMENTED",
+                "Ekspor dataset untuk format ini belum tersedia.",
+                "Dataset export for this format is not implemented yet.",
+            ),
+            _ => (
+                "E_FILE_FORMAT_UNSUPPORTED",
+                "Format ekspor tidak didukung.",
+                "The export format is not supported.",
+            ),
+        };
+        Err(BridgeError::new(message.0, message.1, message.2, &normalized))
+    }
+
+    pub fn validate_request(&self, request_json: &str) -> String {
+        let request = match parse_method_request(request_json) {
+            Ok(request) => request,
+            Err(error) => return validation_issue_from_error(&error).to_json(),
+        };
+        let descriptor = match method_descriptor(&request.method_id) {
+            Some(descriptor) => descriptor,
+            None => {
+                return validation_issue(
+                    "E_UNKNOWN_METHOD",
+                    "Metode analisis tidak dikenal.",
+                    "The analysis method is not recognized.",
+                    None,
+                )
+                .to_json();
+            }
+        };
+        if descriptor.status == MethodStatus::Planned {
+            return validation_issue(
+                "E_METHOD_NOT_IMPLEMENTED",
+                "Metode ini tercatat tetapi belum tersedia.",
+                "This method is listed but not implemented yet.",
+                None,
+            )
+            .to_json();
+        }
+        if !descriptor.profiles_supported.contains(&request.profile) {
+            return validation_issue(
+                "E_INVALID_REQUEST",
+                "Profil kompatibilitas ini belum didukung.",
+                "This compatibility profile is not supported.",
+                None,
+            )
+            .to_json();
+        }
+        let dataset = match self.dataset(&request.dataset_id) {
+            Ok(dataset) => dataset,
+            Err(error) => return validation_issue_from_error(&error).to_json(),
+        };
+        match validate_roles(&descriptor, &request, &dataset) {
+            Ok(()) => object(vec![
+                ("ok", JsonValue::Boolean(true)),
+                ("issues", JsonValue::array()),
+            ])
+            .to_json(),
+            Err(ValidationFailure {
+                message_id,
+                message_en,
+                slot,
+                column,
+            }) => validation_issue(
+                "E_INVALID_REQUEST",
+                message_id,
+                message_en,
+                slot.map(|slot| (Some(slot), column)),
+            )
+            .to_json(),
+        }
+    }
+
+    pub fn run_method(&self, request_json: &str) -> Result<Arc<Job>, BridgeError> {
+        let request = parse_method_request(request_json)?;
+        let dataset = self.dataset(&request.dataset_id)?;
+        let request_copy = request.clone();
+        spawn_job(move |cancelled| {
+            if cancelled.load(Ordering::Acquire) {
+                return Err(cancelled_error());
+            }
+            let result = execute_method_cancellable(&dataset, &request_copy, cancelled)
+                .map_err(BridgeError::from)?;
+            if cancelled.load(Ordering::Acquire) {
+                return Err(cancelled_error());
+            }
+            Ok(method_result_value(&result))
+        })
+    }
+
+    pub fn run_script(
+        &self,
+        language: &str,
+        source: &str,
+        dataset_id_or_empty: &str,
+    ) -> Result<Arc<Job>, BridgeError> {
+        let plan = parse_script(language, source).map_err(|error| {
+            BridgeError::new(
+                "E_INVALID_REQUEST",
+                "Skrip berisi perintah yang tidak didukung atau sintaks yang salah.",
+                "The script contains an unsupported command or invalid syntax.",
+                &error.to_string(),
+            )
+        })?;
+        let dataset_id = if dataset_id_or_empty.is_empty() {
+            return Err(BridgeError::new(
+                "E_DATASET_NOT_FOUND",
+                "Pilih dataset sebelum menjalankan skrip statistik.",
+                "Select a dataset before running a statistical script.",
+                "dataset id is empty",
+            ));
+        } else {
+            dataset_id_or_empty.to_owned()
+        };
+        let dataset = self.dataset(&dataset_id)?;
+        spawn_job(move |cancelled| {
+            let mut results = Vec::new();
+            results
+                .try_reserve_exact(plan.commands.len())
+                .map_err(|_| allocation_error())?;
+            for command in &plan.commands {
+                if cancelled.load(Ordering::Acquire) {
+                    return Err(cancelled_error());
+                }
+                let mut request = MethodRequest::new(
+                    command.method_id.clone(),
+                    dataset_id.clone(),
+                    CompatibilityProfile::Neutral,
+                );
+                request.roles = command.roles.clone();
+                request.options = command
+                    .options
+                    .iter()
+                    .map(|(key, value)| {
+                        let value = match value {
+                            ScriptOption::Boolean(value) => MethodOptionValue::Boolean(*value),
+                            ScriptOption::Integer(value) => MethodOptionValue::Integer(*value),
+                            ScriptOption::Text(value) => MethodOptionValue::String(value.clone()),
+                        };
+                        (key.clone(), value)
+                    })
+                    .collect();
+                let result = execute_method_cancellable(&dataset, &request, cancelled)
+                    .map_err(BridgeError::from)?;
+                results.push(method_result_value(&result));
+            }
+            Ok(JsonValue::Array(results))
+        })
+    }
+
+    pub fn model_import(&self, path: &str, format: &str) -> Result<String, BridgeError> {
+        let normalized = format.to_ascii_lowercase();
+        let supported_name = normalized == "splsm" || normalized == "wf1";
+        let (code, message_id, message_en) = if supported_name {
+            (
+                "E_METHOD_NOT_IMPLEMENTED",
+                "Impor model belum tersedia pada build saat ini.",
+                "Model import is not implemented in the current build.",
+            )
+        } else {
+            (
+                "E_FILE_FORMAT_UNSUPPORTED",
+                "Format model tidak didukung.",
+                "The model format is not supported.",
+            )
+        };
+        Err(BridgeError::new(
+            code,
+            message_id,
+            message_en,
+            &format!("{normalized}: {path}"),
+        ))
+    }
+
+    pub fn project_save(&self, _path: &str, _project_json: &str) -> Result<String, BridgeError> {
+        Err(BridgeError::new(
+            "E_METHOD_NOT_IMPLEMENTED",
+            "Penyimpanan proyek .sforge belum tersedia.",
+            "Saving .sforge projects is not implemented yet.",
+            "",
+        ))
+    }
+
+    pub fn project_open(&self, _path: &str) -> Result<String, BridgeError> {
+        Err(BridgeError::new(
+            "E_METHOD_NOT_IMPLEMENTED",
+            "Pembukaan proyek .sforge belum tersedia.",
+            "Opening .sforge projects is not implemented yet.",
+            "",
+        ))
+    }
+
+    pub fn export_table(&self, table_json: &str, format: &str) -> Result<String, BridgeError> {
+        let table = parse_json(table_json)?;
+        let format = format.to_ascii_lowercase();
+        let columns = table
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .ok_or_else(|| invalid_export_error("table.columns must be an array"))?;
+        let rows = table
+            .get("rows")
+            .and_then(JsonValue::as_array)
+            .ok_or_else(|| invalid_export_error("table.rows must be an array"))?;
+        let labels = columns
+            .iter()
+            .map(|column| {
+                column
+                    .get("label")
+                    .and_then(JsonValue::as_str)
+                    .or_else(|| column.get("key").and_then(JsonValue::as_str))
+                    .map(str::to_owned)
+                    .ok_or_else(|| invalid_export_error("each column requires label or key"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        for row in rows {
+            let cells = row
+                .as_array()
+                .ok_or_else(|| invalid_export_error("each row must be an array"))?;
+            if cells.len() != columns.len() {
+                return Err(invalid_export_error("row width does not match table columns"));
+            }
+        }
+        let content = match format.as_str() {
+            "csv" => render_csv(&labels, rows),
+            "html" => render_html(&labels, rows),
+            "latex_booktabs" => render_latex(&labels, rows, columns),
+            _ => {
+                return Err(BridgeError::new(
+                    "E_FILE_FORMAT_UNSUPPORTED",
+                    "Format ekspor tabel tidak didukung.",
+                    "The table export format is not supported.",
+                    &format,
+                ));
+            }
+        };
+        Ok(object(vec![
+            ("format", JsonValue::string(format)),
+            ("content", JsonValue::string(content)),
+        ])
+        .to_json())
+    }
+
+    fn dataset(&self, dataset_id: &str) -> Result<Dataset, BridgeError> {
+        lock_unpoisoned(&self.state)
+            .datasets
+            .get(dataset_id)
+            .cloned()
+            .ok_or_else(|| {
+                BridgeError::new(
+                    "E_DATASET_NOT_FOUND",
+                    "Dataset tidak ditemukan pada sesi ini.",
+                    "The dataset was not found in this session.",
+                    dataset_id,
+                )
+            })
+    }
+}
+
+#[derive(Debug, Clone)]
+struct JobSnapshot {
+    state: String,
+    progress: u8,
+    stage: String,
+    result: Option<JsonValue>,
+    error: Option<JsonValue>,
+}
+
+/// Thread-safe job handle. A completed result remains available on every poll.
+#[derive(Debug)]
+pub struct Job {
+    snapshot: Mutex<JobSnapshot>,
+    cancelled: Arc<AtomicBool>,
+}
+
+impl Job {
+    fn new() -> Self {
+        Self {
+            snapshot: Mutex::new(JobSnapshot {
+                state: "queued".to_owned(),
+                progress: 0,
+                stage: "queued".to_owned(),
+                result: None,
+                error: None,
+            }),
+            cancelled: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    pub fn poll(&self) -> String {
+        let snapshot = lock_unpoisoned(&self.snapshot);
+        let mut fields = vec![
+            ("state", JsonValue::string(snapshot.state.clone())),
+            ("progress", JsonValue::Number(snapshot.progress.to_string())),
+            ("stage", JsonValue::string(snapshot.stage.clone())),
+        ];
+        if let Some(result) = &snapshot.result {
+            fields.push(("result", result.clone()));
+        }
+        if let Some(error) = &snapshot.error {
+            fields.push(("error", error.clone()));
+        }
+        object(fields).to_json()
+    }
+
+    pub fn cancel(&self) {
+        let snapshot = lock_unpoisoned(&self.snapshot);
+        if snapshot.state == "queued" || snapshot.state == "running" {
+            self.cancelled.store(true, Ordering::Release);
+        }
+    }
+}
+
+fn spawn_job<F>(operation: F) -> Result<Arc<Job>, BridgeError>
+where
+    F: FnOnce(&AtomicBool) -> Result<JsonValue, BridgeError> + Send + 'static,
+{
+    let job = Arc::new(Job::new());
+    let worker_job = Arc::clone(&job);
+    let cancellation = Arc::clone(&job.cancelled);
+    let _worker = thread::Builder::new()
+        .name("statforge-job".to_owned())
+        .spawn(move || {
+            {
+                let mut snapshot = lock_unpoisoned(&worker_job.snapshot);
+                snapshot.state = "running".to_owned();
+                snapshot.progress = 5;
+                snapshot.stage = "running".to_owned();
+            }
+            let outcome = catch_unwind(AssertUnwindSafe(|| operation(&cancellation)));
+            let mut snapshot = lock_unpoisoned(&worker_job.snapshot);
+            if cancellation.load(Ordering::Acquire) {
+                let error = cancelled_error();
+                snapshot.state = "cancelled".to_owned();
+                snapshot.progress = 100;
+                snapshot.stage = "cancelled".to_owned();
+                snapshot.error = Some(error.to_value());
+                snapshot.result = None;
+                return;
+            }
+            match outcome {
+                Ok(Ok(result)) => {
+                    snapshot.state = "succeeded".to_owned();
+                    snapshot.progress = 100;
+                    snapshot.stage = "complete".to_owned();
+                    snapshot.result = Some(result);
+                    snapshot.error = None;
+                }
+                Ok(Err(error)) => {
+                    snapshot.state = "failed".to_owned();
+                    snapshot.progress = 100;
+                    snapshot.stage = "failed".to_owned();
+                    snapshot.error = Some(error.to_value());
+                    snapshot.result = None;
+                }
+                Err(_) => {
+                    let error = BridgeError::new(
+                        "E_INTERNAL",
+                        "Terjadi kesalahan internal saat menjalankan analisis.",
+                        "An internal error occurred while running the analysis.",
+                        "panic caught at the job boundary",
+                    );
+                    snapshot.state = "failed".to_owned();
+                    snapshot.progress = 100;
+                    snapshot.stage = "failed".to_owned();
+                    snapshot.error = Some(error.to_value());
+                    snapshot.result = None;
+                }
+            }
+        })
+        .map_err(|error| {
+            BridgeError::new(
+                "E_INTERNAL",
+                "Pekerjaan analisis tidak dapat dimulai.",
+                "The analysis job could not be started.",
+                &error.to_string(),
+            )
+        })?;
+    Ok(job)
+}
+
+fn parse_method_request(input: &str) -> Result<MethodRequest, BridgeError> {
+    let value = parse_json(input)?;
+    if value.get("contract").and_then(JsonValue::as_str) != Some("1.0") {
+        return Err(BridgeError::new(
+            "E_INVALID_REQUEST",
+            "Versi kontrak harus 1.0.",
+            "The contract version must be 1.0.",
+            "contract",
+        ));
+    }
+    let required_string = |key: &str| -> Result<String, BridgeError> {
+        value
+            .get(key)
+            .and_then(JsonValue::as_str)
+            .map(str::to_owned)
+            .ok_or_else(|| {
+                BridgeError::new(
+                    "E_INVALID_REQUEST",
+                    "Permintaan tidak memiliki field teks yang wajib.",
+                    "The request is missing a required string field.",
+                    key,
+                )
+            })
+    };
+    let method_id = required_string("method_id")?;
+    let dataset_id = required_string("dataset_id")?;
+    let profile_text = required_string("profile")?;
+    let profile = CompatibilityProfile::parse(&profile_text).ok_or_else(|| {
+        BridgeError::new(
+            "E_INVALID_REQUEST",
+            "Profil kompatibilitas tidak dikenal.",
+            "The compatibility profile is not recognized.",
+            &profile_text,
+        )
+    })?;
+    let seed = value
+        .get("seed")
+        .and_then(JsonValue::as_u64)
+        .ok_or_else(|| {
+            BridgeError::new(
+                "E_INVALID_REQUEST",
+                "Seed harus berupa bilangan bulat unsigned 64-bit.",
+                "Seed must be an unsigned 64-bit integer.",
+                "seed",
+            )
+        })?;
+    let roles_value = value
+        .get("roles")
+        .and_then(JsonValue::as_object)
+        .ok_or_else(|| {
+            BridgeError::new(
+                "E_INVALID_REQUEST",
+                "Field roles harus berupa objek JSON.",
+                "The roles field must be a JSON object.",
+                "roles",
+            )
+        })?;
+    let mut roles = BTreeMap::new();
+    for (key, values) in roles_value {
+        let items = values.as_array().ok_or_else(|| {
+            BridgeError::new(
+                "E_INVALID_REQUEST",
+                "Setiap role harus berupa daftar nama variabel.",
+                "Each role must be an array of variable names.",
+                key,
+            )
+        })?;
+        let mut names = Vec::new();
+        names
+            .try_reserve_exact(items.len())
+            .map_err(|_| allocation_error())?;
+        for item in items {
+            names.push(item.as_str().map(str::to_owned).ok_or_else(|| {
+                BridgeError::new(
+                    "E_INVALID_REQUEST",
+                    "Nama variabel pada role harus berupa teks.",
+                    "Role variable names must be strings.",
+                    key,
+                )
+            })?);
+        }
+        roles.insert(key.clone(), names);
+    }
+    let options_value = value
+        .get("options")
+        .and_then(JsonValue::as_object)
+        .ok_or_else(|| {
+            BridgeError::new(
+                "E_INVALID_REQUEST",
+                "Field options harus berupa objek JSON.",
+                "The options field must be a JSON object.",
+                "options",
+            )
+        })?;
+    let mut options = BTreeMap::new();
+    for (key, option) in options_value {
+        let value = match option {
+            JsonValue::Boolean(value) => MethodOptionValue::Boolean(*value),
+            JsonValue::Number(value) => match value.parse::<i64>() {
+                Ok(integer) if !value.contains('.') && !value.contains('e') && !value.contains('E') => {
+                    MethodOptionValue::Integer(integer)
+                }
+                _ => MethodOptionValue::Number(option.as_f64().ok_or_else(|| {
+                    BridgeError::new(
+                        "E_INVALID_REQUEST",
+                        "Opsi numerik harus berhingga.",
+                        "Numeric options must be finite.",
+                        key,
+                    )
+                })?),
+            },
+            JsonValue::String(value) => MethodOptionValue::String(value.clone()),
+            _ => {
+                return Err(BridgeError::new(
+                    "E_INVALID_REQUEST",
+                    "Tipe opsi tidak didukung.",
+                    "The option value type is not supported.",
+                    key,
+                ));
+            }
+        };
+        options.insert(key.clone(), value);
+    }
+    Ok(MethodRequest {
+        method_id,
+        dataset_id,
+        profile,
+        roles,
+        options,
+        seed,
+    })
+}
+
+fn method_descriptor_value(method: &MethodDescriptor) -> JsonValue {
+    let slots = method
+        .slots
+        .iter()
+        .map(|slot| {
+            object(vec![
+                ("key", JsonValue::string(slot.key.clone())),
+                ("label_id", JsonValue::string(slot.label_id.clone())),
+                ("label_en", JsonValue::string(slot.label_en.clone())),
+                (
+                    "accepts",
+                    object(vec![
+                        (
+                            "measures",
+                            JsonValue::array_from(slot.measures.iter().map(|measure| {
+                                JsonValue::string(measure_name(*measure))
+                            })),
+                        ),
+                        (
+                            "dtypes",
+                            JsonValue::array_from(slot.data_types.iter().map(|data_type| {
+                                JsonValue::string(data_type.to_string())
+                            })),
+                        ),
+                    ]),
+                ),
+                ("min", JsonValue::number_usize(slot.min)),
+                ("max", JsonValue::number_usize(slot.max)),
+                ("required", JsonValue::Boolean(slot.required)),
+            ])
+        })
+        .collect::<Vec<_>>();
+    let options = method
+        .options
+        .iter()
+        .map(|option| {
+            object(vec![
+                ("key", JsonValue::string(option.key.clone())),
+                ("type", JsonValue::string(option.kind.as_str())),
+                ("default", option_value(&option.default)),
+                ("advanced", JsonValue::Boolean(option.advanced)),
+                ("label_id", JsonValue::string(option.label_id.clone())),
+                ("label_en", JsonValue::string(option.label_en.clone())),
+            ])
+        })
+        .collect::<Vec<_>>();
+    let references = method
+        .references
+        .iter()
+        .map(|reference| {
+            object(vec![
+                ("id", JsonValue::string(reference.id.clone())),
+                ("citation_text", JsonValue::string(reference.citation_text.clone())),
+                ("doi", optional_string(reference.doi.as_deref())),
+                ("url", optional_string(reference.url.as_deref())),
+                ("why_id", JsonValue::string(reference.why_id.clone())),
+                ("why_en", JsonValue::string(reference.why_en.clone())),
+                ("verified", JsonValue::Boolean(reference.verified)),
+            ])
+        })
+        .collect::<Vec<_>>();
+    object(vec![
+        ("id", JsonValue::string(method.id.clone())),
+        ("tier", JsonValue::string(method.tier.clone())),
+        ("family", JsonValue::string(method.family.clone())),
+        ("title_id", JsonValue::string(method.title_id.clone())),
+        ("title_en", JsonValue::string(method.title_en.clone())),
+        ("description_id", JsonValue::string(method.description_id.clone())),
+        ("description_en", JsonValue::string(method.description_en.clone())),
+        ("status", JsonValue::string(method.status.as_str())),
+        (
+            "profiles_supported",
+            JsonValue::array_from(method.profiles_supported.iter().map(|profile| {
+                JsonValue::string(profile.as_str())
+            })),
+        ),
+        ("slots", JsonValue::Array(slots)),
+        ("options", JsonValue::Array(options)),
+        ("references", JsonValue::Array(references)),
+        ("supports_canvas", JsonValue::Boolean(method.supports_canvas)),
+    ])
+}
+
+fn dataset_info_value(info: &DatasetInfo) -> JsonValue {
+    let columns = info
+        .columns
+        .iter()
+        .map(|column| {
+            let labels = JsonValue::Object(
+                column
+                    .value_labels
+                    .iter()
+                    .map(|(key, value)| (key.clone(), JsonValue::string(value.clone())))
+                    .collect(),
+            );
+            object(vec![
+                ("index", JsonValue::number_u64(u64::from(column.index))),
+                ("name", JsonValue::string(column.name.clone())),
+                (
+                    "label",
+                    column
+                        .label
+                        .as_ref()
+                        .map(|label| JsonValue::string(label.clone()))
+                        .unwrap_or_else(|| JsonValue::string("")),
+                ),
+                ("dtype", JsonValue::string(column.data_type.to_string())),
+                ("measure", JsonValue::string(measure_name(column.measure))),
+                ("value_labels", labels),
+                (
+                    "user_missing",
+                    JsonValue::array_from(column.user_missing.iter().map(value_json)),
+                ),
+                ("n_missing", JsonValue::number_usize(column.n_missing)),
+            ])
+        })
+        .collect::<Vec<_>>();
+    object(vec![
+        ("dataset_id", JsonValue::string(info.dataset_id.clone())),
+        ("name", JsonValue::string(info.name.clone())),
+        ("n_rows", JsonValue::number_usize(info.n_rows)),
+        ("n_cols", JsonValue::number_usize(info.n_cols)),
+        ("revision", JsonValue::number_u64(info.revision)),
+        ("can_undo", JsonValue::Boolean(info.can_undo)),
+        ("can_redo", JsonValue::Boolean(info.can_redo)),
+        ("filter_active", JsonValue::Boolean(info.filter_active)),
+        (
+            "weight_col",
+            info.weight_col
+                .map(|value| JsonValue::number_u64(u64::from(value)))
+                .unwrap_or(JsonValue::Null),
+        ),
+        (
+            "split_cols",
+            JsonValue::array_from(info.split_cols.iter().map(|value| {
+                JsonValue::number_u64(u64::from(*value))
+            })),
+        ),
+        ("columns", JsonValue::Array(columns)),
+    ])
+}
+
+fn rows_window_value(window: &RowsWindow) -> JsonValue {
+    let columns = window
+        .columns
+        .iter()
+        .map(|column| {
+            object(vec![
+                ("index", JsonValue::number_u64(u64::from(column.index))),
+                ("name", JsonValue::string(column.name.clone())),
+                (
+                    "values",
+                    JsonValue::array_from(column.values.iter().map(|value| {
+                        value.as_ref().map(value_json).unwrap_or(JsonValue::Null)
+                    })),
+                ),
+                (
+                    "user_missing_flags",
+                    JsonValue::array_from(column.user_missing_flags.iter().map(|flag| {
+                        JsonValue::Boolean(*flag)
+                    })),
+                ),
+            ])
+        })
+        .collect::<Vec<_>>();
+    object(vec![
+        ("dataset_id", JsonValue::string(window.dataset_id.clone())),
+        ("revision", JsonValue::number_u64(window.revision)),
+        ("offset", JsonValue::number_u64(window.offset)),
+        ("row_count", JsonValue::number_usize(window.row_count)),
+        ("columns", JsonValue::Array(columns)),
+    ])
+}
+
+fn method_result_value(result: &MethodResult) -> JsonValue {
+    let warnings = result
+        .warnings
+        .iter()
+        .map(|warning| {
+            object(vec![
+                ("code", JsonValue::string(warning.code.clone())),
+                ("message_id", JsonValue::string(warning.message_id.clone())),
+                ("message_en", JsonValue::string(warning.message_en.clone())),
+            ])
+        })
+        .collect::<Vec<_>>();
+    let blocks = result
+        .blocks
+        .iter()
+        .map(|block| match block {
+            ResultBlock::Table(table) => table_value(table),
+        })
+        .collect::<Vec<_>>();
+    let references = result
+        .references
+        .iter()
+        .map(|reference| {
+            object(vec![
+                ("id", JsonValue::string(reference.id.clone())),
+                ("citation_text", JsonValue::string(reference.citation_text.clone())),
+                ("doi", optional_string(reference.doi.as_deref())),
+                ("url", optional_string(reference.url.as_deref())),
+                ("why_id", JsonValue::string(reference.why_id.clone())),
+                ("why_en", JsonValue::string(reference.why_en.clone())),
+                ("verified", JsonValue::Boolean(reference.verified)),
+            ])
+        })
+        .collect::<Vec<_>>();
+    let options = JsonValue::Object(
+        result
+            .options_effective
+            .iter()
+            .map(|(key, value)| (key.clone(), option_value(value)))
+            .collect(),
+    );
+    object(vec![
+        ("contract", JsonValue::string(result.contract)),
+        ("method_id", JsonValue::string(result.method_id.clone())),
+        ("profile", JsonValue::string(result.profile.as_str())),
+        ("seed", JsonValue::number_u64(result.seed)),
+        ("engine_version", JsonValue::string(result.engine_version)),
+        ("options_effective", options),
+        ("warnings", JsonValue::Array(warnings)),
+        ("blocks", JsonValue::Array(blocks)),
+        ("references", JsonValue::Array(references)),
+    ])
+}
+
+fn table_value(table: &TableBlock) -> JsonValue {
+    let columns = table
+        .columns
+        .iter()
+        .map(|column| {
+            object(vec![
+                ("key", JsonValue::string(column.key.clone())),
+                ("label", JsonValue::string(column.label.clone())),
+                ("align", JsonValue::string(column.align.clone())),
+                ("format", JsonValue::string(column.format.clone())),
+                ("decimals", JsonValue::number_u64(u64::from(column.decimals))),
+            ])
+        })
+        .collect::<Vec<_>>();
+    let rows = table
+        .rows
+        .iter()
+        .map(|row| JsonValue::array_from(row.iter().map(cell_value)))
+        .collect::<Vec<_>>();
+    object(vec![
+        ("type", JsonValue::string("table")),
+        ("id", JsonValue::string(table.id.clone())),
+        ("title", JsonValue::string(table.title.clone())),
+        ("columns", JsonValue::Array(columns)),
+        ("rows", JsonValue::Array(rows)),
+        (
+            "notes",
+            JsonValue::array_from(table.notes.iter().map(|note| JsonValue::string(note.clone()))),
+        ),
+    ])
+}
+
+fn summary_value(summary: &stat_engine::DescriptiveSummary) -> JsonValue {
+    object(vec![
+        ("n", JsonValue::number_usize(summary.n)),
+        ("missing", JsonValue::number_usize(summary.missing)),
+        ("mean", number_json(summary.mean)),
+        ("sample_std_dev", option_number_json(summary.sample_std_dev)),
+        (
+            "standard_error_mean",
+            option_number_json(summary.standard_error_mean),
+        ),
+        ("min", number_json(summary.min)),
+        ("q1", number_json(summary.q1)),
+        ("median", number_json(summary.median)),
+        ("q3", number_json(summary.q3)),
+        ("max", number_json(summary.max)),
+        ("iqr", number_json(summary.iqr)),
+    ])
+}
+
+fn sparkline_bins(column: &Column, row_count: usize) -> Vec<usize> {
+    let mut values = Vec::new();
+    if values.try_reserve_exact(row_count).is_err() {
+        return Vec::new();
+    }
+    for row in 0..row_count {
+        if let Some(value) = numeric_column_value(column, row) {
+            values.push(value);
+        }
+    }
+    let mut bins = vec![0usize; 8];
+    if values.is_empty() {
+        return bins;
+    }
+    let min = values.iter().copied().fold(f64::INFINITY, f64::min);
+    let max = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    if min == max {
+        bins[3] = values.len();
+        return bins;
+    }
+    let span = max - min;
+    let scale = max.abs().max(min.abs());
+    let scaled_min = if span.is_finite() { min } else { min / scale };
+    let scaled_max = if span.is_finite() { max } else { max / scale };
+    let denominator = if span.is_finite() {
+        span
+    } else {
+        scaled_max - scaled_min
+    };
+    if denominator <= 0.0 || !denominator.is_finite() {
+        bins[3] = values.len();
+        return bins;
+    }
+    for value in values {
+        let numerator = if span.is_finite() {
+            value - min
+        } else {
+            value / scale - scaled_min
+        };
+        let position = (numerator / denominator * 7.0).floor();
+        let index = if position.is_finite() {
+            (position as isize).clamp(0, 7) as usize
+        } else {
+            3
+        };
+        bins[index] += 1;
+    }
+    bins
+}
+
+fn numeric_column_value(column: &Column, row: usize) -> Option<f64> {
+    match column.data() {
+        ColumnData::F64(values) => values
+            .get(row)
+            .copied()
+            .flatten()
+            .filter(|value| !column.user_missing().contains(&Value::F64(*value))),
+        ColumnData::I64(values) => values
+            .get(row)
+            .copied()
+            .flatten()
+            .filter(|value| !column.user_missing().contains(&Value::I64(*value)))
+            .map(|value| value as f64),
+        _ => None,
+    }
+}
+
+fn value_key(value: &Value) -> String {
+    match value {
+        Value::F64(value) if *value == 0.0 => "f64:0".to_owned(),
+        Value::F64(value) => format!("f64:{:016x}", value.to_bits()),
+        Value::I64(value) => format!("i64:{value}"),
+        Value::Str(value) => format!("str:{value}"),
+        Value::Bool(value) => format!("bool:{value}"),
+        Value::Date(value) => format!("date:{value}"),
+        Value::DateTime(value) => format!("datetime:{value}"),
+    }
+}
+
+fn value_json(value: &Value) -> JsonValue {
+    match value {
+        Value::F64(value) => number_json(*value),
+        Value::I64(value) => JsonValue::number_i64(*value),
+        Value::Str(value) => JsonValue::string(value.clone()),
+        Value::Bool(value) => JsonValue::Boolean(*value),
+        Value::Date(value) => JsonValue::Number(value.to_string()),
+        Value::DateTime(value) => JsonValue::number_i64(*value),
+    }
+}
+
+fn cell_value(value: &TableCell) -> JsonValue {
+    match value {
+        TableCell::Number(value) => option_number_json(*value),
+        TableCell::Integer(value) => JsonValue::number_usize(*value),
+        TableCell::Text(value) => JsonValue::string(value.clone()),
+    }
+}
+
+fn option_value(value: &MethodOptionValue) -> JsonValue {
+    match value {
+        MethodOptionValue::Boolean(value) => JsonValue::Boolean(*value),
+        MethodOptionValue::Integer(value) => JsonValue::number_i64(*value),
+        MethodOptionValue::Number(value) => number_json(*value),
+        MethodOptionValue::String(value) => JsonValue::string(value.clone()),
+    }
+}
+
+fn number_json(value: f64) -> JsonValue {
+    JsonValue::number_f64(value).unwrap_or(JsonValue::Null)
+}
+
+fn option_number_json(value: Option<f64>) -> JsonValue {
+    value.map(number_json).unwrap_or(JsonValue::Null)
+}
+
+fn optional_string(value: Option<&str>) -> JsonValue {
+    value.map(JsonValue::string).unwrap_or(JsonValue::Null)
+}
+
+fn measure_name(measure: Measure) -> &'static str {
+    match measure {
+        Measure::Nominal => "nominal",
+        Measure::Ordinal => "ordinal",
+        Measure::Scale => "scale",
+    }
+}
+
+#[derive(Debug)]
+struct ValidationFailure {
+    message_id: &'static str,
+    message_en: &'static str,
+    slot: Option<String>,
+    column: Option<String>,
+}
+
+fn role_validation_failure(
+    message_id: &'static str,
+    message_en: &'static str,
+    slot: Option<String>,
+    column: Option<String>,
+) -> ValidationFailure {
+    ValidationFailure {
+        message_id,
+        message_en,
+        slot,
+        column,
+    }
+}
+
+fn validate_roles(
+    descriptor: &MethodDescriptor,
+    request: &MethodRequest,
+    dataset: &Dataset,
+) -> Result<(), ValidationFailure> {
+    for role in request.roles.keys() {
+        if !descriptor.slots.iter().any(|slot| &slot.key == role) {
+            return Err(role_validation_failure(
+                "Slot peran tidak ditentukan untuk metode ini.",
+                "The role slot is not defined for this method.",
+                Some(role.clone()),
+                None,
+            ));
+        }
+    }
+    for slot in &descriptor.slots {
+        let variables = request.roles.get(&slot.key);
+        let count = variables.map_or(0, Vec::len);
+        if slot.required && count < slot.min {
+            return Err(role_validation_failure(
+                "Peran variabel wajib belum diisi.",
+                "A required variable role is missing.",
+                Some(slot.key.clone()),
+                None,
+            ));
+        }
+        if count > slot.max {
+            return Err(role_validation_failure(
+                "Jumlah variabel melebihi batas untuk peran ini.",
+                "Too many variables were selected for this role.",
+                Some(slot.key.clone()),
+                None,
+            ));
+        }
+        if let Some(variables) = variables {
+            for name in variables {
+                let column = dataset.column(name).ok_or_else(|| {
+                    role_validation_failure(
+                        "Variabel yang dipilih tidak ditemukan.",
+                        "A selected variable was not found.",
+                        Some(slot.key.clone()),
+                        Some(name.clone()),
+                    )
+                })?;
+                if !slot.data_types.contains(&column.data_type())
+                    || !slot.measures.contains(&column.measure())
+                {
+                    return Err(role_validation_failure(
+                        "Tipe atau tingkat pengukuran variabel tidak sesuai.",
+                        "The selected variable has an incompatible type or measurement level.",
+                        Some(slot.key.clone()),
+                        Some(name.clone()),
+                    ));
+                }
+            }
+        }
+    }
+    for key in request.options.keys() {
+        if !descriptor.options.iter().any(|option| &option.key == key) {
+            return Err(role_validation_failure(
+                "Opsi tidak dikenal untuk metode ini.",
+                "An option is not defined for this method.",
+                None,
+                None,
+            ));
+        }
+    }
+    for option in &descriptor.options {
+        if let Some(value) = request.options.get(&option.key) {
+            let valid_type = matches!(
+                (option.kind, value),
+                (MethodOptionKind::Boolean, MethodOptionValue::Boolean(_))
+                    | (MethodOptionKind::Integer, MethodOptionValue::Integer(_))
+                    | (MethodOptionKind::Float, MethodOptionValue::Number(_))
+                    | (MethodOptionKind::String, MethodOptionValue::String(_))
+            );
+            if !valid_type {
+                return Err(role_validation_failure(
+                    "Tipe nilai opsi tidak sesuai.",
+                    "An option value has the wrong type.",
+                    None,
+                    None,
+                ));
+            }
+            if matches!(value, MethodOptionValue::Number(number) if !number.is_finite()) {
+                return Err(role_validation_failure(
+                    "Nilai numerik opsi harus berhingga.",
+                    "An option number must be finite.",
+                    None,
+                    None,
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validation_issue(
+    code: &str,
+    message_id: &str,
+    message_en: &str,
+    location: Option<(Option<String>, Option<String>)>,
+) -> JsonValue {
+    let issue = object(vec![
+        ("severity", JsonValue::string("error")),
+        (
+            "slot",
+            location
+                .as_ref()
+                .and_then(|(slot, _)| slot.as_ref())
+                .map(|slot| JsonValue::string(slot.clone()))
+                .unwrap_or(JsonValue::Null),
+        ),
+        (
+            "column",
+            location
+                .as_ref()
+                .and_then(|(_, column)| column.as_ref())
+                .map(|column| JsonValue::string(column.clone()))
+                .unwrap_or(JsonValue::Null),
+        ),
+        ("code", JsonValue::string(code)),
+        ("message_id", JsonValue::string(message_id)),
+        ("message_en", JsonValue::string(message_en)),
+        ("fix", JsonValue::Null),
+    ]);
+    let mut issues = JsonValue::array();
+    if let JsonValue::Array(values) = &mut issues {
+        values.push(issue);
+    }
+    object(vec![
+        ("ok", JsonValue::Boolean(false)),
+        ("issues", issues),
+    ])
+}
+
+fn validation_issue_from_error(error: &BridgeError) -> JsonValue {
+    let error_value = error.to_value();
+    let code = error_value
+        .get("code")
+        .and_then(JsonValue::as_str)
+        .unwrap_or("E_INVALID_REQUEST");
+    let message_id = error_value
+        .get("message_id")
+        .and_then(JsonValue::as_str)
+        .unwrap_or("Permintaan tidak valid.");
+    let message_en = error_value
+        .get("message_en")
+        .and_then(JsonValue::as_str)
+        .unwrap_or("The request is invalid.");
+    validation_issue(code, message_id, message_en, None)
+}
+
+fn render_csv(labels: &[String], rows: &[JsonValue]) -> String {
+    let mut output = labels
+        .iter()
+        .map(|label| csv_field(label))
+        .collect::<Vec<_>>()
+        .join(",");
+    output.push('\n');
+    for row in rows {
+        if let Some(values) = row.as_array() {
+            output.push_str(
+                &values
+                    .iter()
+                    .map(json_cell_text)
+                    .map(|value| csv_field(&value))
+                    .collect::<Vec<_>>()
+                    .join(","),
+            );
+            output.push('\n');
+        }
+    }
+    output
+}
+
+fn csv_field(value: &str) -> String {
+    if value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r') {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_owned()
+    }
+}
+
+fn render_html(labels: &[String], rows: &[JsonValue]) -> String {
+    let mut output = String::from("<table><thead><tr>");
+    for label in labels {
+        output.push_str("<th>");
+        output.push_str(&html_escape(label));
+        output.push_str("</th>");
+    }
+    output.push_str("</tr></thead><tbody>");
+    for row in rows {
+        output.push_str("<tr>");
+        if let Some(values) = row.as_array() {
+            for value in values {
+                output.push_str("<td>");
+                output.push_str(&html_escape(&json_cell_text(value)));
+                output.push_str("</td>");
+            }
+        }
+        output.push_str("</tr>");
+    }
+    output.push_str("</tbody></table>");
+    output
+}
+
+fn render_latex(labels: &[String], rows: &[JsonValue], columns: &[JsonValue]) -> String {
+    let alignment = columns
+        .iter()
+        .map(|column| match column.get("align").and_then(JsonValue::as_str) {
+            Some("right") => 'r',
+            Some("center") => 'c',
+            _ => 'l',
+        })
+        .collect::<String>();
+    let mut output = format!("\\begin{{tabular}}{{{alignment}}}\n\\toprule\n");
+    output.push_str(&labels.iter().map(|label| latex_escape(label)).collect::<Vec<_>>().join(" & "));
+    output.push_str(" \\\\");
+    output.push('\n');
+    output.push_str("\\midrule\n");
+    for row in rows {
+        if let Some(values) = row.as_array() {
+            output.push_str(
+                &values
+                    .iter()
+                    .map(json_cell_text)
+                    .map(|value| latex_escape(&value))
+                    .collect::<Vec<_>>()
+                    .join(" & "),
+            );
+            output.push_str(" \\\\");
+            output.push('\n');
+        }
+    }
+    output.push_str("\\bottomrule\n\\end{tabular}\n");
+    output
+}
+
+fn json_cell_text(value: &JsonValue) -> String {
+    match value {
+        JsonValue::Null => String::new(),
+        JsonValue::String(value) => value.clone(),
+        _ => value.to_json(),
+    }
+}
+
+fn html_escape(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+fn latex_escape(value: &str) -> String {
+    let mut escaped = String::new();
+    for character in value.chars() {
+        match character {
+            '\\' => escaped.push_str("\\textbackslash{}"),
+            '&' => escaped.push_str("\\&"),
+            '%' => escaped.push_str("\\%"),
+            '$' => escaped.push_str("\\$"),
+            '#' => escaped.push_str("\\#"),
+            '_' => escaped.push_str("\\_"),
+            '{' => escaped.push_str("\\{"),
+            '}' => escaped.push_str("\\}"),
+            '~' => escaped.push_str("\\textasciitilde{}"),
+            '^' => escaped.push_str("\\textasciicircum{}"),
+            character => escaped.push(character),
+        }
+    }
+    escaped
+}
+
+fn data_error(error: DataError) -> BridgeError {
+    BridgeError::from(error)
+}
+
+fn invalid_export_error(technical: &str) -> BridgeError {
+    BridgeError::new(
+        "E_INVALID_REQUEST",
+        "Struktur tabel yang akan diekspor tidak valid.",
+        "The table supplied for export is invalid.",
+        technical,
+    )
+}
+
+fn allocation_error() -> BridgeError {
+    BridgeError::new(
+        "E_INTERNAL",
+        "Memori tidak cukup untuk menyiapkan pekerjaan.",
+        "There is not enough memory to prepare the job.",
+        "allocation failed",
+    )
+}
+
+fn cancelled_error() -> BridgeError {
+    BridgeError::new(
+        "E_CANCELLED",
+        "Analisis dibatalkan.",
+        "The analysis was cancelled.",
+        "cooperative cancellation requested",
+    )
+}
+
+fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn object(fields: Vec<(&str, JsonValue)>) -> JsonValue {
+    let mut value = JsonValue::object();
+    for (key, field) in fields {
+        let _ = value.insert(key, field);
+    }
+    value
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+    use std::sync::{Arc, Barrier};
+
+    use super::{
+        engine_info, list_methods, list_sample_datasets, new_session, parse_json, spawn_job,
+        BridgeError, Job, JsonValue,
+    };
+    use stat_data::{Column, ColumnData, Dataset};
+    use stat_engine::EngineError;
+
+    fn demo_dataset() -> Dataset {
+        let x = Column::new(
+            "x",
+            ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0)]),
+        )
+        .unwrap();
+        let y = Column::new(
+            "y",
+            ColumnData::F64(vec![Some(6.0), Some(6.5), Some(7.0), Some(7.5)]),
+        )
+        .unwrap();
+        let group = Column::new(
+            "group",
+            ColumnData::Str(vec![
+                Some("A".to_owned()),
+                Some("A".to_owned()),
+                Some("B".to_owned()),
+                None,
+            ]),
+        )
+        .unwrap();
+        Dataset::new("d1", "Demo", 4, vec![x, y, group]).unwrap()
+    }
+
+    fn await_job(job: &Job) -> JsonValue {
+        for _ in 0..100_000 {
+            let poll = parse_json(&job.poll()).unwrap();
+            match poll.get("state").and_then(JsonValue::as_str) {
+                Some("succeeded") | Some("failed") | Some("cancelled") => return poll,
+                _ => std::thread::yield_now(),
+            }
+        }
+        panic!("job did not reach a terminal state");
+    }
+
+    #[test]
+    fn catalog_and_engine_info_are_valid_json_and_cover_all_registered_ids() {
+        let info = parse_json(&engine_info()).unwrap();
+        assert_eq!(info.get("contract_version").and_then(JsonValue::as_str), Some("1.0"));
+        assert_eq!(
+            info.get("methods_implemented")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .len(),
+            2
+        );
+        let catalog = parse_json(&list_methods()).unwrap();
+        assert_eq!(catalog.get("methods").and_then(JsonValue::as_array).unwrap().len(), 121);
+        assert_eq!(parse_json(&list_sample_datasets()).unwrap().as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn every_catalog_entry_has_the_complete_v1_descriptor_shape() {
+        let catalog = parse_json(&list_methods()).unwrap();
+        let methods = catalog.get("methods").and_then(JsonValue::as_array).unwrap();
+        let mut ids = HashSet::new();
+        let mut implemented = 0usize;
+        let mut planned = 0usize;
+        for method in methods {
+            for key in [
+                "id",
+                "tier",
+                "family",
+                "title_id",
+                "title_en",
+                "description_id",
+                "description_en",
+                "status",
+                "profiles_supported",
+                "slots",
+                "options",
+                "references",
+                "supports_canvas",
+            ] {
+                assert!(method.get(key).is_some(), "catalog method is missing {key}");
+            }
+            let id = method.get("id").and_then(JsonValue::as_str).unwrap();
+            assert!(ids.insert(id), "duplicate catalog method ID: {id}");
+            match method.get("status").and_then(JsonValue::as_str) {
+                Some("implemented") => implemented += 1,
+                Some("planned") => planned += 1,
+                other => panic!("invalid method status: {other:?}"),
+            }
+            for slot in method.get("slots").and_then(JsonValue::as_array).unwrap() {
+                for key in ["key", "label_id", "label_en", "accepts", "min", "max", "required"] {
+                    assert!(slot.get(key).is_some(), "slot is missing {key} for method {id}");
+                }
+            }
+        }
+        assert_eq!(methods.len(), 121);
+        assert_eq!(ids.len(), 121);
+        assert_eq!(implemented, 2);
+        assert_eq!(planned, 119);
+    }
+
+    #[test]
+    fn registered_dataset_rows_and_profiles_obey_the_contract_shapes() {
+        let session = new_session();
+        let info = parse_json(&session.register_dataset(demo_dataset()).unwrap()).unwrap();
+        assert_eq!(info.get("n_rows").and_then(JsonValue::as_u64), Some(4));
+        assert_eq!(info.get("can_undo").and_then(JsonValue::as_bool), Some(false));
+        let rows = parse_json(&session.dataset_rows("d1", 1, 2, &[0, 2]).unwrap()).unwrap();
+        assert_eq!(rows.get("offset").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(rows.get("row_count").and_then(JsonValue::as_u64), Some(2));
+        let missing_rows = parse_json(&session.dataset_rows("d1", 3, 1, &[2]).unwrap()).unwrap();
+        let missing_column = &missing_rows.get("columns").and_then(JsonValue::as_array).unwrap()[0];
+        assert!(matches!(
+            missing_column.get("values").and_then(JsonValue::as_array).unwrap()[0],
+            JsonValue::Null
+        ));
+        assert_eq!(
+            missing_column
+                .get("user_missing_flags")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .as_bool(),
+            Some(false)
+        );
+        let profile = parse_json(&session.dataset_column_profile("d1", 2).unwrap()).unwrap();
+        assert_eq!(profile.get("n_unique").and_then(JsonValue::as_u64), Some(2));
+        assert_eq!(profile.get("missing_count").and_then(JsonValue::as_u64), Some(1));
+    }
+
+    #[test]
+    fn method_job_returns_stable_result_and_human_readable_error_json() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"d1","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
+        let job = session.run_method(request).unwrap();
+        let poll = await_job(&job);
+        assert_eq!(poll.get("state").and_then(JsonValue::as_str), Some("succeeded"));
+        let result = poll.get("result").unwrap();
+        for key in [
+            "contract",
+            "method_id",
+            "profile",
+            "seed",
+            "engine_version",
+            "options_effective",
+            "warnings",
+            "blocks",
+            "references",
+        ] {
+            assert!(result.get(key).is_some(), "result is missing {key}");
+        }
+        assert_eq!(
+            result.get("method_id").and_then(JsonValue::as_str),
+            Some("general.descriptives.summary")
+        );
+        assert_eq!(job.poll(), job.poll());
+
+        let planned = r#"{"contract":"1.0","method_id":"general.ttest.one_sample","dataset_id":"d1","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
+        let failed = await_job(&session.run_method(planned).unwrap());
+        assert_eq!(failed.get("state").and_then(JsonValue::as_str), Some("failed"));
+        let error = failed.get("error").unwrap();
+        for key in [
+            "code",
+            "message_id",
+            "message_en",
+            "suggested_actions",
+            "details",
+            "technical",
+        ] {
+            assert!(error.get(key).is_some(), "error is missing {key}");
+        }
+        assert_eq!(
+            error.get("code").and_then(JsonValue::as_str),
+            Some("E_METHOD_NOT_IMPLEMENTED")
+        );
+    }
+
+    #[test]
+    fn request_validation_and_table_export_reject_or_escape_safely() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let request = r#"{"contract":"1.0","method_id":"general.reg.ols","dataset_id":"d1","profile":"neutral","roles":{"dependent":["y"],"predictors":["x"]},"options":{"include_intercept":true},"seed":3}"#;
+        let validation = parse_json(&session.validate_request(request)).unwrap();
+        assert_eq!(validation.get("ok").and_then(JsonValue::as_bool), Some(true));
+        let incompatible = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"d1","profile":"neutral","roles":{"variables":["group"]},"options":{},"seed":3}"#;
+        let issue = parse_json(&session.validate_request(incompatible)).unwrap();
+        assert_eq!(issue.get("ok").and_then(JsonValue::as_bool), Some(false));
+        let first_issue = issue.get("issues").and_then(JsonValue::as_array).unwrap()[0].clone();
+        assert_eq!(first_issue.get("slot").and_then(JsonValue::as_str), Some("variables"));
+        assert_eq!(first_issue.get("column").and_then(JsonValue::as_str), Some("group"));
+        let missing_role = r#"{"contract":"1.0","method_id":"general.reg.ols","dataset_id":"d1","profile":"neutral","roles":{"dependent":["y"],"predictors":[]},"options":{},"seed":3}"#;
+        let role_issue = parse_json(&session.validate_request(missing_role)).unwrap();
+        let role_issue = &role_issue.get("issues").and_then(JsonValue::as_array).unwrap()[0];
+        assert_eq!(role_issue.get("slot").and_then(JsonValue::as_str), Some("predictors"));
+        assert!(matches!(role_issue.get("column"), Some(JsonValue::Null)));
+        assert!(role_issue.get("message_id").and_then(JsonValue::as_str).is_some());
+        assert!(role_issue.get("message_en").and_then(JsonValue::as_str).is_some());
+        let table = r#"{"columns":[{"key":"value","label":"Value"}],"rows":[["<script>"]]}"#;
+        let html = parse_json(&session.export_table(table, "html").unwrap()).unwrap();
+        assert!(html
+            .get("content")
+            .and_then(JsonValue::as_str)
+            .unwrap()
+            .contains("&lt;script&gt;"));
+    }
+
+    #[test]
+    fn supported_script_subset_runs_through_the_method_job_path() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let job = session
+            .run_script("stata", "summarize x\nregress y x", "d1")
+            .unwrap();
+        let poll = await_job(&job);
+        assert_eq!(poll.get("state").and_then(JsonValue::as_str), Some("succeeded"));
+        assert_eq!(poll.get("result").and_then(JsonValue::as_array).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn cooperative_job_cancellation_reaches_a_terminal_state() {
+        let barrier = Arc::new(Barrier::new(2));
+        let worker_barrier = Arc::clone(&barrier);
+        let job = spawn_job(move |cancelled| {
+            worker_barrier.wait();
+            while !cancelled.load(std::sync::atomic::Ordering::Acquire) {
+                std::thread::yield_now();
+            }
+            Err(super::cancelled_error())
+        })
+        .unwrap();
+        barrier.wait();
+        job.cancel();
+        let poll = await_job(&job);
+        assert_eq!(poll.get("state").and_then(JsonValue::as_str), Some("cancelled"));
+        assert_eq!(
+            poll.get("error")
+                .and_then(|error| error.get("code"))
+                .and_then(JsonValue::as_str),
+            Some("E_CANCELLED")
+        );
+    }
+
+    #[test]
+    fn engine_cancellation_uses_the_canonical_bridge_error_code() {
+        let error = BridgeError::from(EngineError::Cancelled);
+        let value = parse_json(&error.error_json).unwrap();
+        assert_eq!(value.get("code").and_then(JsonValue::as_str), Some("E_CANCELLED"));
+        assert_eq!(
+            value.get("message_id").and_then(JsonValue::as_str),
+            Some("Analisis dibatalkan.")
+        );
+        assert_eq!(
+            value.get("message_en").and_then(JsonValue::as_str),
+            Some("The analysis was cancelled.")
+        );
+    }
+
+    #[test]
+    fn unfinished_codecs_mutations_history_and_samples_return_explicit_errors() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let error = session.dataset_open("data.csv", "csv", "{}").unwrap_err();
+        assert_eq!(
+            parse_json(&error.error_json)
+                .unwrap()
+                .get("code")
+                .and_then(JsonValue::as_str),
+            Some("E_METHOD_NOT_IMPLEMENTED")
+        );
+        for error in [
+            session.dataset_apply("d1", "{}"),
+            session.dataset_undo("d1"),
+            session.dataset_redo("d1"),
+        ] {
+            assert_eq!(
+                parse_json(&error.unwrap_err().error_json)
+                    .unwrap()
+                    .get("code")
+                    .and_then(JsonValue::as_str),
+                Some("E_METHOD_NOT_IMPLEMENTED")
+            );
+        }
+        assert_eq!(
+            parse_json(&session.load_sample_dataset("sample.survey_likert_pls").unwrap_err().error_json)
+                .unwrap()
+                .get("code")
+                .and_then(JsonValue::as_str),
+            Some("E_METHOD_NOT_IMPLEMENTED")
+        );
+    }
+}

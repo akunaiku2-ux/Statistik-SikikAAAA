@@ -7,6 +7,7 @@
 
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Errors produced by the linear algebra primitives.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +48,7 @@ pub enum LinalgError {
     },
     SizeOverflow,
     AllocationFailed,
+    Cancelled,
 }
 
 impl Display for LinalgError {
@@ -62,10 +64,9 @@ impl Display for LinalgError {
                 f,
                 "matrix product dimensions do not agree: {left_cols} != {right_rows}"
             ),
-            Self::VectorLengthMismatch { expected, actual } => write!(
-                f,
-                "vector length must be {expected} but received {actual}"
-            ),
+            Self::VectorLengthMismatch { expected, actual } => {
+                write!(f, "vector length must be {expected} but received {actual}")
+            }
             Self::IndexOutOfBounds {
                 row,
                 col,
@@ -94,6 +95,7 @@ impl Display for LinalgError {
             }
             Self::SizeOverflow => f.write_str("matrix dimensions overflow addressable size"),
             Self::AllocationFailed => f.write_str("unable to allocate matrix storage"),
+            Self::Cancelled => f.write_str("operation was cancelled"),
         }
     }
 }
@@ -128,6 +130,25 @@ impl Matrix {
         data.try_reserve_exact(len)
             .map_err(|_| LinalgError::AllocationFailed)?;
         data.resize(len, 0.0);
+        Ok(Self { rows, cols, data })
+    }
+
+    fn zeros_cancellable(
+        rows: usize,
+        cols: usize,
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<Self, LinalgError> {
+        check_cancellation(cancelled)?;
+        let len = rows.checked_mul(cols).ok_or(LinalgError::SizeOverflow)?;
+        let mut data = Vec::new();
+        data.try_reserve_exact(len)
+            .map_err(|_| LinalgError::AllocationFailed)?;
+        for index in 0..len {
+            if index & 1023 == 0 {
+                check_cancellation(cancelled)?;
+            }
+            data.push(0.0);
+        }
         Ok(Self { rows, cols, data })
     }
 
@@ -194,8 +215,8 @@ impl Matrix {
                 right_rows: rhs.rows,
             });
         }
-        self.validate_finite()?;
-        rhs.validate_finite()?;
+        self.validate_finite(None)?;
+        rhs.validate_finite(None)?;
 
         let mut product = Self::zeros(self.rows, rhs.cols)?;
         for row in 0..self.rows {
@@ -229,18 +250,39 @@ impl Matrix {
     /// a singular design. Reflectors are stored in the lower part of a working
     /// copy, keeping storage linear in the input matrix size.
     pub fn qr_decompose(&self) -> Result<QrDecomposition, LinalgError> {
+        self.qr_decompose_inner(None)
+    }
+
+    /// Computes QR while checking `cancelled` at bounded intervals in heavy
+    /// loops. The token is observed with acquire ordering.
+    pub fn qr_decompose_cancellable(
+        &self,
+        cancelled: &AtomicBool,
+    ) -> Result<QrDecomposition, LinalgError> {
+        self.qr_decompose_inner(Some(cancelled))
+    }
+
+    fn qr_decompose_inner(
+        &self,
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<QrDecomposition, LinalgError> {
+        check_cancellation(cancelled)?;
         let rows = self.rows;
         let cols = self.cols;
         if rows < cols {
             return Err(LinalgError::Underdetermined { rows, cols });
         }
-        self.validate_finite()?;
+        self.validate_finite(cancelled)?;
 
-        let mut r_work = Self::zeros(rows, cols)?;
-        let mut column_scales = zero_vector(cols)?;
+        let mut r_work = Self::zeros_cancellable(rows, cols, cancelled)?;
+        let mut column_scales = zero_vector(cols, cancelled)?;
         for col in 0..cols {
+            check_cancellation(cancelled)?;
             let mut column_scale = 0.0_f64;
             for row in 0..rows {
+                if row & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
                 column_scale = column_scale.hypot(self.data[row * cols + col]);
             }
             if !column_scale.is_finite() {
@@ -254,22 +296,29 @@ impl Matrix {
             }
             column_scales[col] = column_scale;
             for row in 0..rows {
+                if row & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
                 let index = row * cols + col;
                 r_work.data[index] = self.data[index] / column_scale;
             }
         }
 
-        let scale = r_work.frobenius_norm();
+        let scale = r_work.frobenius_norm_cancellable(cancelled)?;
         if !scale.is_finite() {
             return Err(LinalgError::NonFiniteIntermediate { row: 0, col: 0 });
         }
         let tolerance = f64::EPSILON * rows.max(cols) as f64 * scale;
-        let mut reflector_head = zero_vector(cols)?;
-        let mut reflector_beta = zero_vector(cols)?;
+        let mut reflector_head = zero_vector(cols, cancelled)?;
+        let mut reflector_beta = zero_vector(cols, cancelled)?;
 
         for column in 0..cols {
+            check_cancellation(cancelled)?;
             let mut column_norm = 0.0_f64;
             for row in column..rows {
+                if row & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
                 column_norm = column_norm.hypot(r_work.data[row * cols + column]);
             }
             if !column_norm.is_finite() {
@@ -293,6 +342,9 @@ impl Matrix {
             // Store the normalized reflector tail below the diagonal. Those
             // entries are no longer part of the upper-triangular R factor.
             for row in column + 1..rows {
+                if row & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
                 let index = row * cols + column;
                 let tail = r_work.data[index] / column_norm;
                 r_work.data[index] = tail;
@@ -312,8 +364,12 @@ impl Matrix {
 
             // Apply the reflector to the remaining columns of R.
             for target_col in column + 1..cols {
+                check_cancellation(cancelled)?;
                 let mut dot = head * r_work.data[column * cols + target_col];
                 for row in column + 1..rows {
+                    if row & 1023 == 0 {
+                        check_cancellation(cancelled)?;
+                    }
                     dot += r_work.data[row * cols + column]
                         * r_work.data[row * cols + target_col];
                 }
@@ -327,6 +383,9 @@ impl Matrix {
                     });
                 }
                 for row in column + 1..rows {
+                    if row & 1023 == 0 {
+                        check_cancellation(cancelled)?;
+                    }
                     let index = row * cols + target_col;
                     r_work.data[index] -= factor * r_work.data[row * cols + column];
                     if !r_work.data[index].is_finite() {
@@ -342,16 +401,22 @@ impl Matrix {
 
         // Q = H_0 H_1 ... H_(n-1). Starting from the first n columns of I,
         // apply the stored reflectors from right to left to obtain thin Q.
-        let mut q = Self::zeros(rows, cols)?;
+        let mut q = Self::zeros_cancellable(rows, cols, cancelled)?;
         for i in 0..cols {
+            check_cancellation(cancelled)?;
             q.data[i * cols + i] = 1.0;
         }
         for column in (0..cols).rev() {
+            check_cancellation(cancelled)?;
             let head = reflector_head[column];
             let beta = reflector_beta[column];
             for target_col in 0..cols {
+                check_cancellation(cancelled)?;
                 let mut dot = head * q.data[column * cols + target_col];
                 for row in column + 1..rows {
+                    if row & 1023 == 0 {
+                        check_cancellation(cancelled)?;
+                    }
                     dot += r_work.data[row * cols + column]
                         * q.data[row * cols + target_col];
                 }
@@ -365,6 +430,9 @@ impl Matrix {
                     });
                 }
                 for row in column + 1..rows {
+                    if row & 1023 == 0 {
+                        check_cancellation(cancelled)?;
+                    }
                     let index = row * cols + target_col;
                     q.data[index] -= factor * r_work.data[row * cols + column];
                     if !q.data[index].is_finite() {
@@ -377,9 +445,13 @@ impl Matrix {
             }
         }
 
-        let mut r = Self::zeros(cols, cols)?;
+        let mut r = Self::zeros_cancellable(cols, cols, cancelled)?;
         for row in 0..cols {
+            check_cancellation(cancelled)?;
             for col in row..cols {
+                if col & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
                 let value = r_work.data[row * cols + col] * column_scales[col];
                 if !value.is_finite() {
                     return Err(LinalgError::NonFiniteIntermediate { row, col });
@@ -387,12 +459,32 @@ impl Matrix {
                 r.data[row * cols + col] = value;
             }
         }
+        check_cancellation(cancelled)?;
         Ok(QrDecomposition { q, r })
     }
 
     /// Solves the full-column-rank least-squares problem `min ||Ax - b||₂`
     /// using thin Householder QR and backward substitution.
     pub fn solve_least_squares(&self, rhs: &[f64]) -> Result<Vec<f64>, LinalgError> {
+        self.solve_least_squares_inner(rhs, None)
+    }
+
+    /// Solves a least-squares system while checking a shared cancellation flag
+    /// in validation, QR, projection, and back-substitution loops.
+    pub fn solve_least_squares_cancellable(
+        &self,
+        rhs: &[f64],
+        cancelled: &AtomicBool,
+    ) -> Result<Vec<f64>, LinalgError> {
+        self.solve_least_squares_inner(rhs, Some(cancelled))
+    }
+
+    fn solve_least_squares_inner(
+        &self,
+        rhs: &[f64],
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<Vec<f64>, LinalgError> {
+        check_cancellation(cancelled)?;
         if rhs.len() != self.rows {
             return Err(LinalgError::VectorLengthMismatch {
                 expected: self.rows,
@@ -400,16 +492,23 @@ impl Matrix {
             });
         }
         for (row, value) in rhs.iter().enumerate() {
+            if row & 1023 == 0 {
+                check_cancellation(cancelled)?;
+            }
             if !value.is_finite() {
                 return Err(LinalgError::NonFiniteInput { row, col: 0 });
             }
         }
 
-        let qr = self.qr_decompose()?;
-        let mut projected = zero_vector(self.cols)?;
+        let qr = self.qr_decompose_inner(cancelled)?;
+        let mut projected = zero_vector(self.cols, cancelled)?;
         for (col, projected_value) in projected.iter_mut().enumerate() {
+            check_cancellation(cancelled)?;
             let mut value = 0.0;
             for (row, rhs_value) in rhs.iter().enumerate() {
+                if row & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
                 value += qr.q.data[row * self.cols + col] * rhs_value;
             }
             if !value.is_finite() {
@@ -418,10 +517,14 @@ impl Matrix {
             *projected_value = value;
         }
 
-        let mut solution = zero_vector(self.cols)?;
+        let mut solution = zero_vector(self.cols, cancelled)?;
         for row in (0..self.cols).rev() {
+            check_cancellation(cancelled)?;
             let mut value = projected[row];
             for col in row + 1..self.cols {
+                if col & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
                 value -= qr.r.data[row * self.cols + col] * solution[col];
             }
             let diagonal = qr.r.data[row * self.cols + row];
@@ -436,11 +539,29 @@ impl Matrix {
                 return Err(LinalgError::NonFiniteIntermediate { row, col: 0 });
             }
         }
+        check_cancellation(cancelled)?;
         Ok(solution)
     }
 
-    fn validate_finite(&self) -> Result<(), LinalgError> {
+    fn frobenius_norm_cancellable(
+        &self,
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<f64, LinalgError> {
+        let mut norm = 0.0_f64;
         for (index, value) in self.data.iter().enumerate() {
+            if index & 1023 == 0 {
+                check_cancellation(cancelled)?;
+            }
+            norm = norm.hypot(*value);
+        }
+        Ok(norm)
+    }
+
+    fn validate_finite(&self, cancelled: Option<&AtomicBool>) -> Result<(), LinalgError> {
+        for (index, value) in self.data.iter().enumerate() {
+            if index & 1023 == 0 {
+                check_cancellation(cancelled)?;
+            }
             if !value.is_finite() {
                 return Err(LinalgError::NonFiniteInput {
                     row: index / self.cols.max(1),
@@ -452,6 +573,14 @@ impl Matrix {
     }
 }
 
+fn check_cancellation(cancelled: Option<&AtomicBool>) -> Result<(), LinalgError> {
+    if cancelled.map_or(false, |flag| flag.load(Ordering::Acquire)) {
+        Err(LinalgError::Cancelled)
+    } else {
+        Ok(())
+    }
+}
+
 /// Thin QR factors. `q` is `m x n`; `r` is `n x n`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct QrDecomposition {
@@ -459,17 +588,30 @@ pub struct QrDecomposition {
     pub r: Matrix,
 }
 
-fn zero_vector(length: usize) -> Result<Vec<f64>, LinalgError> {
+fn zero_vector(
+    length: usize,
+    cancelled: Option<&AtomicBool>,
+) -> Result<Vec<f64>, LinalgError> {
+    check_cancellation(cancelled)?;
     let mut values = Vec::new();
     values
         .try_reserve_exact(length)
         .map_err(|_| LinalgError::AllocationFailed)?;
-    values.resize(length, 0.0);
+    for index in 0..length {
+        if index & 1023 == 0 {
+            check_cancellation(cancelled)?;
+        }
+        values.push(0.0);
+    }
     Ok(values)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Barrier};
+    use std::time::{Duration, Instant};
+
     use super::{LinalgError, Matrix};
 
     fn assert_close(actual: f64, expected: f64, tolerance: f64) {
@@ -575,6 +717,40 @@ mod tests {
             underdetermined.qr_decompose(),
             Err(LinalgError::Underdetermined { .. })
         ));
+    }
+
+    #[test]
+    fn cancellable_factorization_and_solve_honor_pre_requested_cancellation() {
+        let design = Matrix::new(3, 1, vec![1.0, 2.0, 3.0]).unwrap();
+        let cancellation = AtomicBool::new(true);
+        assert!(matches!(
+            design.qr_decompose_cancellable(&cancellation),
+            Err(LinalgError::Cancelled)
+        ));
+        assert!(matches!(
+            design.solve_least_squares_cancellable(&[2.0, 4.0, 6.0], &cancellation),
+            Err(LinalgError::Cancelled)
+        ));
+    }
+
+    #[test]
+    fn qr_observes_async_cancellation_within_one_second() {
+        let matrix = Matrix::new(500_000, 1, vec![1.0; 500_000]).unwrap();
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let worker_cancelled = Arc::clone(&cancelled);
+        let barrier = Arc::new(Barrier::new(2));
+        let worker_barrier = Arc::clone(&barrier);
+        let worker = std::thread::spawn(move || {
+            worker_barrier.wait();
+            matrix.qr_decompose_cancellable(&worker_cancelled)
+        });
+
+        barrier.wait();
+        std::thread::sleep(Duration::from_millis(5));
+        let cancel_started = Instant::now();
+        cancelled.store(true, Ordering::Release);
+        assert!(matches!(worker.join().unwrap(), Err(LinalgError::Cancelled)));
+        assert!(cancel_started.elapsed() < Duration::from_secs(1));
     }
 
     #[test]

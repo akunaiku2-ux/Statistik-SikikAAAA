@@ -1,0 +1,13 @@
+[package]
+name = "stat-ffi"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "statforge"
+
+[dependencies]
+stat-data = { path = "../stat-data" }
+stat-engine = { path = "../stat-engine" }
+stat-lang = { path = "../stat-lang" }
+stat-linalg = { path = "../stat-linalg" }

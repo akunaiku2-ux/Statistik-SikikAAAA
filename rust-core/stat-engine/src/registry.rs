@@ -1,0 +1,417 @@
+//! Canonical method catalogue derived from Charter A.8. Methods not yet
+//! backed by the executable engine are exposed honestly as `planned`.
+
+use stat_data::{DataType, Measure};
+
+pub const DESCRIPTIVES_SUMMARY_ID: &str = "general.descriptives.summary";
+pub const OLS_ID: &str = "general.reg.ols";
+
+const METHOD_IDS: &[&str] = &[
+    "general.descriptives.summary",
+    "general.descriptives.explore",
+    "general.crosstabs.association",
+    "general.assumptions.shapiro_wilk",
+    "general.assumptions.ks_lilliefors",
+    "general.assumptions.levene",
+    "general.assumptions.bartlett",
+    "general.ttest.one_sample",
+    "general.ttest.independent",
+    "general.ttest.paired",
+    "general.anova.oneway",
+    "general.anova.twoway",
+    "general.anova.ancova",
+    "general.anova.manova",
+    "general.posthoc.tukey",
+    "general.posthoc.bonferroni",
+    "general.posthoc.games_howell",
+    "general.nonpar.mann_whitney",
+    "general.nonpar.wilcoxon",
+    "general.nonpar.kruskal_wallis",
+    "general.nonpar.friedman",
+    "general.corr.pearson",
+    "general.corr.spearman",
+    "general.corr.kendall_tau_b",
+    "general.corr.partial",
+    "general.reliability.cronbach_alpha",
+    "general.reliability.mcdonald_omega",
+    "general.dimred.efa",
+    "general.dimred.pca",
+    "general.cluster.kmeans",
+    "general.cluster.hierarchical",
+    "general.discriminant.lda",
+    "general.reg.ols",
+    "general.reg.logit_binary",
+    "general.reg.logit_multinomial",
+    "general.reg.ordinal",
+    "general.glm.poisson",
+    "general.glm.negbin",
+    "general.mixed.lmm",
+    "general.survival.kaplan_meier",
+    "general.survival.cox",
+    "general.diag.roc_auc",
+    "econ.ts.unitroot_adf",
+    "econ.ts.unitroot_pp",
+    "econ.ts.unitroot_kpss",
+    "econ.ts.unitroot_zivot_andrews",
+    "econ.ts.filter_hp",
+    "econ.ts.stl",
+    "econ.ts.lag_selection",
+    "econ.ts.arima",
+    "econ.ts.sarimax",
+    "econ.ts.ardl_bounds",
+    "econ.ts.coint_engle_granger",
+    "econ.ts.coint_johansen",
+    "econ.ts.var",
+    "econ.ts.svar",
+    "econ.ts.vecm",
+    "econ.ts.granger",
+    "econ.ts.garch",
+    "econ.ts.egarch",
+    "econ.ts.gjr_garch",
+    "econ.ts.forecast_eval",
+    "econ.diag.breusch_godfrey",
+    "econ.diag.arch_lm",
+    "econ.diag.jarque_bera",
+    "econ.diag.chow",
+    "econ.diag.quandt_andrews",
+    "econ.diag.bai_perron",
+    "econ.diag.cusum",
+    "econ.diag.cusumsq",
+    "econ.panel.pooled_ols",
+    "econ.panel.fixed_effects",
+    "econ.panel.random_effects",
+    "econ.panel.first_difference",
+    "econ.panel.specification_tests",
+    "econ.panel.hdfe",
+    "econ.panel.iv_2sls",
+    "econ.panel.gmm_ab_diff",
+    "econ.panel.gmm_ab_sys",
+    "econ.micro.margins",
+    "econ.micro.tobit",
+    "econ.micro.heckman_two_step",
+    "econ.micro.quantile_regression",
+    "econ.post.wald_test",
+    "econ.post.lincom",
+    "econ.post.nlcom",
+    "causal.did.callaway_santanna",
+    "causal.did.sun_abraham",
+    "causal.did.imputation_borusyak",
+    "causal.did.lp_did",
+    "causal.did.honest_did",
+    "causal.did.event_study",
+    "causal.sdid.synthetic_did",
+    "causal.matching.psm",
+    "causal.matching.aipw",
+    "causal.rdd.sharp",
+    "causal.rdd.fuzzy",
+    "causal.dml.dml",
+    "sem.pls.pls_sem",
+    "sem.pls.plsc",
+    "sem.pls.bootstrap",
+    "sem.pls.mediation",
+    "sem.pls.moderation",
+    "sem.pls.quadratic",
+    "sem.pls.higher_order",
+    "sem.pls.mga",
+    "sem.pls.micom",
+    "sem.pls.fimix",
+    "sem.pls.copula_endogeneity",
+    "sem.pls.plspredict",
+    "sem.pls.cvpat",
+    "sem.pls.ipma",
+    "sem.pls.nca",
+    "sem.eval.htmt",
+    "sem.eval.fornell_larcker",
+    "sem.eval.blindfolding_q2",
+    "sem.cb.cbsem_ml",
+    "sem.cb.cbsem_mlm",
+    "script.run.stata",
+    "script.run.spss",
+    "script.run.eviews",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MethodStatus {
+    Implemented,
+    Planned,
+}
+
+impl MethodStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Implemented => "implemented",
+            Self::Planned => "planned",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CompatibilityProfile {
+    Neutral,
+    Spss,
+    Stata,
+    Eviews,
+    SmartPls,
+}
+
+impl CompatibilityProfile {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Neutral => "neutral",
+            Self::Spss => "spss",
+            Self::Stata => "stata",
+            Self::Eviews => "eviews",
+            Self::SmartPls => "smartpls",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "neutral" => Some(Self::Neutral),
+            "spss" => Some(Self::Spss),
+            "stata" => Some(Self::Stata),
+            "eviews" => Some(Self::Eviews),
+            "smartpls" => Some(Self::SmartPls),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum MethodOptionValue {
+    Boolean(bool),
+    Integer(i64),
+    Number(f64),
+    String(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MethodOptionKind {
+    Boolean,
+    Integer,
+    Float,
+    String,
+}
+
+impl MethodOptionKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Boolean => "bool",
+            Self::Integer => "int",
+            Self::Float => "float",
+            Self::String => "string",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MethodOptionDescriptor {
+    pub key: String,
+    pub kind: MethodOptionKind,
+    pub default: MethodOptionValue,
+    pub advanced: bool,
+    pub label_id: String,
+    pub label_en: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MethodSlot {
+    pub key: String,
+    pub label_id: String,
+    pub label_en: String,
+    pub measures: Vec<Measure>,
+    pub data_types: Vec<DataType>,
+    pub min: usize,
+    pub max: usize,
+    pub required: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MethodReferenceDescriptor {
+    pub id: String,
+    pub citation_text: String,
+    pub doi: Option<String>,
+    pub url: Option<String>,
+    pub why_id: String,
+    pub why_en: String,
+    pub verified: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MethodDescriptor {
+    pub id: String,
+    pub tier: String,
+    pub family: String,
+    pub title_id: String,
+    pub title_en: String,
+    pub description_id: String,
+    pub description_en: String,
+    pub status: MethodStatus,
+    pub profiles_supported: Vec<CompatibilityProfile>,
+    pub slots: Vec<MethodSlot>,
+    pub options: Vec<MethodOptionDescriptor>,
+    pub references: Vec<MethodReferenceDescriptor>,
+    pub supports_canvas: bool,
+}
+
+/// Returns the v1 registry IDs in the order defined by Charter A.8.
+pub fn method_ids() -> &'static [&'static str] {
+    METHOD_IDS
+}
+
+/// Returns descriptors for all 121 canonical v1 registry entries.
+/// Only methods with a working engine dispatch are marked `implemented`.
+pub fn method_catalog() -> Vec<MethodDescriptor> {
+    METHOD_IDS.iter().map(|id| descriptor(id)).collect()
+}
+
+pub fn method_descriptor(method_id: &str) -> Option<MethodDescriptor> {
+    METHOD_IDS
+        .iter()
+        .find(|id| **id == method_id)
+        .map(|id| descriptor(id))
+}
+
+fn descriptor(method_id: &str) -> MethodDescriptor {
+    let mut parts = method_id.split('.');
+    let tier = parts.next().unwrap_or_default();
+    let family = parts.next().unwrap_or_default();
+    let method = parts.collect::<Vec<_>>().join(".");
+    let is_descriptives = method_id == DESCRIPTIVES_SUMMARY_ID;
+    let is_ols = method_id == OLS_ID;
+    let implemented = is_descriptives || is_ols;
+    let title_en = humanize(&method);
+    let title_id = if is_descriptives {
+        "Ringkasan deskriptif".to_owned()
+    } else if is_ols {
+        "Regresi kuadrat terkecil biasa".to_owned()
+    } else {
+        format!("Metode {}", title_en)
+    };
+    let description_id = if is_descriptives {
+        "Ringkasan numerik dengan simpangan baku sampel dan kuantil tipe 7.".to_owned()
+    } else if is_ols {
+        "Estimasi koefisien OLS ber-rank penuh dan statistik kecocokan; galat baku dan uji inferensial belum tersedia.".to_owned()
+    } else {
+        "Metode tercatat dalam registri dan belum tersedia.".to_owned()
+    };
+    let description_en = if is_descriptives {
+        "Numeric summary with sample standard deviation and type-7 quantiles.".to_owned()
+    } else if is_ols {
+        "Full-rank OLS coefficient estimates and fit statistics; standard errors and inferential tests are not yet available.".to_owned()
+    } else {
+        "This method is registered but not yet implemented.".to_owned()
+    };
+    let slots = if is_descriptives {
+        vec![numeric_slot("variables", "Variabel", "Variables", 1, 64)]
+    } else if is_ols {
+        vec![
+            numeric_slot("dependent", "Variabel dependen", "Dependent variable", 1, 1),
+            numeric_slot("predictors", "Prediktor", "Predictors", 1, u32::MAX as usize),
+        ]
+    } else {
+        Vec::new()
+    };
+    let options = if is_ols {
+        vec![MethodOptionDescriptor {
+            key: "include_intercept".to_owned(),
+            kind: MethodOptionKind::Boolean,
+            default: MethodOptionValue::Boolean(true),
+            advanced: false,
+            label_id: "Sertakan intersep".to_owned(),
+            label_en: "Include intercept".to_owned(),
+        }]
+    } else {
+        Vec::new()
+    };
+
+    MethodDescriptor {
+        id: method_id.to_owned(),
+        tier: tier.to_owned(),
+        family: family.to_owned(),
+        title_id,
+        title_en,
+        description_id,
+        description_en,
+        status: if implemented { MethodStatus::Implemented } else { MethodStatus::Planned },
+        profiles_supported: if implemented {
+            vec![CompatibilityProfile::Neutral]
+        } else {
+            Vec::new()
+        },
+        slots,
+        options,
+        references: Vec::new(),
+        supports_canvas: false,
+    }
+}
+
+fn numeric_slot(
+    key: &str,
+    label_id: &str,
+    label_en: &str,
+    min: usize,
+    max: usize,
+) -> MethodSlot {
+    MethodSlot {
+        key: key.to_owned(),
+        label_id: label_id.to_owned(),
+        label_en: label_en.to_owned(),
+        measures: vec![Measure::Scale],
+        data_types: vec![DataType::F64, DataType::I64],
+        min,
+        max,
+        required: true,
+    }
+}
+
+fn humanize(value: &str) -> String {
+    value
+        .split('_')
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let mut characters = part.chars();
+            match characters.next() {
+                Some(first) => first.to_uppercase().chain(characters).collect::<String>(),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{method_catalog, method_descriptor, method_ids, MethodStatus, OLS_ID};
+
+    #[test]
+    fn catalog_contains_all_canonical_v1_ids_once() {
+        let catalog = method_catalog();
+        assert_eq!(catalog.len(), 121);
+        assert_eq!(method_ids().len(), 121);
+        for (descriptor, expected_id) in catalog.iter().zip(method_ids()) {
+            assert_eq!(descriptor.id, *expected_id);
+        }
+        let mut unique = method_ids().to_vec();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), method_ids().len());
+    }
+
+    #[test]
+    fn planned_methods_never_claim_profile_support() {
+        for descriptor in method_catalog() {
+            if descriptor.status == MethodStatus::Planned {
+                assert!(descriptor.profiles_supported.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn ols_catalog_descriptor_exposes_the_actual_intercept_option() {
+        let descriptor = method_descriptor(OLS_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.options.len(), 1);
+        assert_eq!(descriptor.options[0].key, "include_intercept");
+    }
+}
