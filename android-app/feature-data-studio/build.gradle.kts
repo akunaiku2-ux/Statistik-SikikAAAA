@@ -4,7 +4,11 @@ plugins {
 }
 android {
     namespace = "id.statforge.feature.data.studio"
-    compileSdk = providers.gradleProperty("statforge.compileSdk").get().toInt()
+    compileSdk {
+        version = release(providers.gradleProperty("statforge.compileSdk").get().toInt()) {
+            minorApiLevel = providers.gradleProperty("statforge.compileSdkMinor").get().toInt()
+        }
+    }
     defaultConfig { minSdk = providers.gradleProperty("statforge.minSdk").get().toInt() }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
