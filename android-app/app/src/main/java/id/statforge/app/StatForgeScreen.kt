@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.LocalContext
@@ -50,6 +51,7 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                         Workspace.entries.forEach { destination ->
                             NavigationBarItem(
                                 selected = state.workspace == destination,
+                                modifier = Modifier.testTag("workspace_${destination.name}"),
                                 onClick = { controller.navigate(destination) },
                                 icon = { Text(destination.initial()) },
                                 label = { Text(stringResource(destination.label())) },
@@ -65,6 +67,7 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                         Workspace.entries.forEach { destination ->
                             NavigationRailItem(
                                 selected = state.workspace == destination,
+                                modifier = Modifier.testTag("workspace_${destination.name}"),
                                 onClick = { controller.navigate(destination) },
                                 icon = { Text(destination.initial()) },
                                 label = { Text(stringResource(destination.label())) },
@@ -98,7 +101,7 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                     }
                     when (state.connection) {
                         Connection.Loading -> Text(stringResource(R.string.loading))
-                        Connection.Missing -> Text(stringResource(R.string.engine_missing))
+                        Connection.Missing -> Text(stringResource(R.string.engine_missing), Modifier.testTag("engine_missing"))
                         Connection.Failed -> Text(stringResource(R.string.engine_failed))
                         Connection.Ready -> workspaceStateHolder.SaveableStateProvider(state.workspace.name) {
                             when (state.workspace) {
@@ -154,7 +157,7 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
         if (dataset == null) {
             item { Text(stringResource(R.string.sample_hint)) }
             items(state.samples, key = { it.id }) { sample ->
-                OutlinedButton(onClick = { controller.loadSample(sample.id) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { controller.loadSample(sample.id) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth().testTag("sample_${sample.id}")) {
                     Text(if (indonesian) sample.titleId else sample.titleEn)
                 }
             }
@@ -261,7 +264,7 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                 items(filtered, key = { it.id }) { method ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         Text("${method.tier} / ${method.family}", style = MaterialTheme.typography.labelSmall)
-                        TextButton(onClick = { controller.chooseMethod(method) }, enabled = !state.busy && method.status == "implemented") {
+                        TextButton(onClick = { controller.chooseMethod(method) }, enabled = !state.busy && method.status == "implemented", modifier = Modifier.testTag("method_${method.id}")) {
                             Text((if (indonesian) method.titleId else method.titleEn) + if (method.status != "implemented") " · ${stringResource(R.string.coming_soon)}" else "")
                         }
                     }
@@ -283,7 +286,7 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                 Text(if (indonesian) slot.labelId else slot.labelEn, style = MaterialTheme.typography.titleMedium)
                 dataset.columns.filter { it.measure in slot.accepts.measures && it.dtype in slot.accepts.dtypes }.forEach { column ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                        Checkbox(checked = column.name in form.roles[slot.key].orEmpty(), onCheckedChange = { controller.toggleColumn(slot.key, column.name) }, enabled = !state.busy)
+                        Checkbox(checked = column.name in form.roles[slot.key].orEmpty(), onCheckedChange = { controller.toggleColumn(slot.key, column.name) }, enabled = !state.busy, modifier = Modifier.testTag("slot_${slot.key}_${column.index}"))
                         Text(column.label?.takeIf { it.isNotBlank() } ?: column.name, Modifier.padding(top = 12.dp))
                     }
                 }
@@ -321,7 +324,7 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = controller::validate, enabled = !state.busy && form.problems().isEmpty() && state.invalidOptions.isEmpty() && !state.seedInvalid) { Text(stringResource(R.string.check)) }
-                Button(onClick = controller::run, enabled = !state.busy && !state.validating && state.validation?.ok == true && state.validation.issues.none { it.severity == "error" }) { Text(stringResource(R.string.run)) }
+                Button(onClick = controller::run, enabled = !state.busy && !state.validating && state.validation?.ok == true && state.validation.issues.none { it.severity == "error" }, modifier = Modifier.testTag("run_analysis")) { Text(stringResource(R.string.run)) }
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -517,7 +520,8 @@ private fun ReferenceCard(reference: JournalReference, indonesian: Boolean) {
 private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> Unit, onExport: (String) -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     val kind = cellText(block["type"])
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val blockId = (block["id"] as? JsonPrimitive)?.content.orEmpty()
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("result_block_$blockId"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         (block["title"] as? JsonPrimitive)?.content?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
         when (kind) {
             "text" -> Text(cellText(block["markdown"]))
