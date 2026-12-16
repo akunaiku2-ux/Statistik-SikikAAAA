@@ -22,6 +22,7 @@ class ResultFormattingTest {
     }
     @Test fun rejectsNumbersOutsideFiniteDoubleRangeWithoutFabricatingZero() {
         assertEquals("—", formatResultCell(Json.parseToJsonElement("1e999999"), "num", 2, Locale.US))
+        assertEquals("—", formatResultCell(Json.parseToJsonElement("1".repeat(5000)), "num", 2, Locale.US))
         assertEquals("—", formatResultCell(Json.parseToJsonElement("1e-999999"), "p", 3, Locale.US))
         assertEquals("< .001", formatResultCell(Json.parseToJsonElement("5e-324"), "p", 3, Locale.US))
     }
