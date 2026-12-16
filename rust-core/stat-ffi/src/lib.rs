@@ -19,8 +19,8 @@ use stat_data::{Column, ColumnData, DataError, Dataset, DatasetInfo, Measure, Ro
 use stat_engine::{
     method_catalog, method_descriptor, run_method_cancellable as execute_method_cancellable,
     summarize_column, CompatibilityProfile, EngineError, MethodDescriptor, MethodOptionKind,
-    MethodOptionValue,
-    MethodRequest, MethodResult, MethodStatus, ResultBlock, TableBlock, TableCell, ENGINE_VERSION,
+    MethodOptionValue, MethodRequest, MethodResult, MethodStatus, ResultBlock, TableBlock,
+    TableCell, ENGINE_VERSION,
 };
 use stat_lang::{parse_script, ScriptOption};
 
