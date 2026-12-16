@@ -150,7 +150,8 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
             title = { Text(stringResource(R.string.cell_detail_title, detail.column, detail.row)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val status = if (detail.unsupported) R.string.cell_unsupported else when (detail.missing) {
+                    val status = if (detail.unsupported && detail.missing == CellMissing.USER) R.string.cell_unsupported_user_missing
+                    else if (detail.unsupported) R.string.cell_unsupported else when (detail.missing) {
                         CellMissing.NONE -> R.string.cell_regular
                         CellMissing.SYSTEM -> R.string.cell_system_missing
                         CellMissing.USER -> R.string.cell_user_missing

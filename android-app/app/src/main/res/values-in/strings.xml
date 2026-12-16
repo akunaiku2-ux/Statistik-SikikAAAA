@@ -108,4 +108,5 @@
     <string name="open_cell_detail">Tampilkan rincian sel</string>
     <string name="sample_recommended">Metode yang disarankan untuk sampel ini</string>
     <string name="cell_unsupported">Nilai sel belum didukung</string>
+    <string name="cell_unsupported_user_missing">Nilai sel belum didukung; ditandai hilang oleh pengguna</string>
 </resources>
