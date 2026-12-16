@@ -99,3 +99,14 @@ jobs:
             python3 scripts/annotate_failure.py "$RUNNER_TEMP/script-check.log" CORE-script-contract
             exit 1
           fi
+      - name: Check real multi-command script semantics
+        run: |
+          cargo run --quiet --manifest-path qa/engine-probe/Cargo.toml -- script-semantics > "$RUNNER_TEMP/script-semantics.json"
+          if python3 qa/contract-tests/check_script_semantics.py "$RUNNER_TEMP/script-semantics.json" > "$RUNNER_TEMP/script-semantics-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/script-semantics-check.log"
+            cat "$RUNNER_TEMP/script-semantics-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/script-semantics-check.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/script-semantics-check.log" CORE-script-semantics
+            exit 1
+          fi

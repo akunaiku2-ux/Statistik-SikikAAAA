@@ -86,6 +86,27 @@ fn script_smoke() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+// Exercise the documented read-only, fail-fast batch semantics through the public facade.
+fn script_semantics() -> Result<(), Box<dyn Error>> {
+    let session = new_session();
+    let x = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0)]))?;
+    let y = Column::new("y", ColumnData::F64(vec![Some(3.0), Some(5.0), Some(6.0), Some(9.0)]))?;
+    session.register_dataset(Dataset::new("fixture", "Script semantics", 4, vec![x, y])?)?;
+    let before = session.dataset_rows("fixture", 0, 4, &[0, 1])?;
+    let success_job = session.run_script("stata", "summarize x\n\nregress y x", "fixture")?;
+    let success = await_job(success_job.as_ref())?;
+    let after_success = session.dataset_rows("fixture", 0, 4, &[0, 1])?;
+    let failure_job = session.run_script("stata", "summarize x\nregress y missing_predictor", "fixture")?;
+    let failure = await_job(failure_job.as_ref())?;
+    let after_failure = session.dataset_rows("fixture", 0, 4, &[0, 1])?;
+    let parse_error = match session.run_script("stata", "not_a_supported_command x", "fixture") {
+        Ok(_) => return Err("unsupported script unexpectedly accepted".into()),
+        Err(err) => err.error_json,
+    };
+    println!(r#"{{"before":{before},"success":{success},"after_success":{after_success},"failure":{failure},"after_failure":{after_failure},"parse_error":{parse_error}}}"#);
+    Ok(())
+}
+
 fn performance_probe() -> Result<(), Box<dyn Error>> {
     const ROWS: usize = 100_000;
     const COLS: usize = 30;
@@ -137,6 +158,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     if args.len() == 2 && args[1] == "contract-smoke" { return contract_smoke(); }
     if args.len() == 2 && args[1] == "script-smoke" { return script_smoke(); }
+    if args.len() == 2 && args[1] == "script-semantics" { return script_semantics(); }
     if args.len() == 2 && args[1] == "planned-smoke" { return planned_smoke(); }
     if args.len() == 2 && args[1] == "performance" { return performance_probe(); }
     if args.len() != 3 || args[1] != "run-fixture" {

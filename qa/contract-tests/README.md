@@ -25,3 +25,11 @@ objek Result, bukan array. Setelah perbaikan CORE #19, run `49821607046` lulus
 untuk satu skrip `summarize x` dan issue #16 ditutup; ini bukan bukti seluruh
 semantik skrip atau setiap kombinasi perintah. Semua probe ini memakai API Rust
 langsung, bukan JNI atau aplikasi Android; lihat `qa/engine-probe/README.md`.
+
+Probe `script-semantics` tambahan menjalankan batch Stata dua perintah pada
+engine langsung: memeriksa schema, urutan dan provenance kedua output,
+penolakan parse sinkron, serta tidak adanya hasil parsial pada kegagalan
+runtime. Jendela semua baris dan revision dibandingkan sebelum/sesudah sukses
+dan gagal. Tes ini bukan bukti seluruh tata bahasa, pembatalan skrip, JNI,
+atau efek pada metadata lain. Lihat job `script-contract` pada SHA terkait
+untuk hasil aktualnya.

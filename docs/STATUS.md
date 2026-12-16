@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- Run CORE exact main `49821291082` pada probe `f48ce99` lulus fmt/Clippy/workspace, OLS dan kontrak termasuk 119 planned serta retensi hasil pada poll berikutnya. CI `49821305279` Rust/cargo-deny dan performa `49821305535` juga lulus pada tree itu; tes script #16 masih gagal secara terpisah pada tree itu (sebelum CORE #19).
 - Menambah pemeriksaan status bootstrap pada katalog engine nyata di CI performa: ketika `sem.pls.bootstrap` masih planned, ringkasan menyatakan benchmark 5.000× NOT RUN; bila berubah menjadi implemented, job gagal sampai workload nyata disiapkan. Sepuluh tes performa lokal lulus; ini belum benchmark bootstrap dan perubahan CI belum diverifikasi.
 - Main maju ke `ab30afb` (CORE #19 dan APP #18); digabung ke branch PLATFORM tanpa konflik. CORE memperbaiki `run_script`: job script-contract nyata lulus `49821607046`, issue #16 ditutup, dengan cakupan hanya contoh skrip teruji. Perubahan CORE baru menyebabkan regresi fmt di `49821475242` pada `stat-ffi`; issue #9 dibuka kembali dengan bukti, tanpa menyentuh file milik CORE. Clippy/tests tetap dijalankan terpisah.
 - Validasi ulang: performance `49821607012` pada `d5714eb` lulus dengan guard readiness bootstrap; ini bukan benchmark bootstrap. Guard/actionlint upstream `49821840762` dan performance `49821840278` lulus pada `8d686fe`. Dispatch exact main `ab30afb` run `49821819678` lulus kontrak dan OLS, tetapi integrasi gagal fmt; issue #9 tetap terbuka.
+- Menambah probe independen batch script dua perintah untuk schema, urutan/provenance, penolakan sintaks, kegagalan tanpa hasil parsial dan kesamaan jendela semua baris/revision setelah sukses maupun gagal. Enam tes negatif/positif validator dan 24 tes kontrak lokal lulus; CI engine untuk probe baru masih menunggu, bukan bukti seluruh semantik, pembatalan, atau JNI.
 
 ## Katalog
 
