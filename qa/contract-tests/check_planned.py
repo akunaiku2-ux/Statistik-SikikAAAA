@@ -35,14 +35,18 @@ def validate(catalog, records):
             errors.append(f'{identity}: job must fail with E_METHOD_NOT_IMPLEMENTED')
     if observed != planned:
         errors.append(f'planned ID coverage mismatch; missing={sorted(planned-observed)}, extra={sorted(observed-planned)}')
-    if 'panicked at' in json.dumps(records, ensure_ascii=False).casefold():
-        errors.append('panic text leaked from planned method')
+    try:
+        serialized = json.dumps(records, ensure_ascii=False, allow_nan=False)
+        if 'panicked at' in serialized.casefold():
+            errors.append('panic text leaked from planned method')
+    except (ValueError, TypeError):
+        errors.append('planned responses contain non-finite or non-JSON values')
     return errors
 
 
 def main():
     try:
-        catalog, records = (json.loads(Path(path).read_text()) for path in sys.argv[1:3])
+        catalog, records = (json.loads(Path(path).read_text(), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(f'invalid JSON number: {value}'))) for path in sys.argv[1:3])
         errors = validate(catalog, records)
     except (OSError, ValueError, TypeError) as exc:
         print(f'Planned method check error: {exc}', file=sys.stderr)
@@ -50,7 +54,7 @@ def main():
     if errors:
         print('\n'.join(errors[:20]), file=sys.stderr)
         return 1
-    print(f'All {len(records)} planned methods returned E_METHOD_NOT_IMPLEMENTED.')
+    print(f'::notice::All {len(records)} planned methods returned E_METHOD_NOT_IMPLEMENTED.')
     return 0
 
 

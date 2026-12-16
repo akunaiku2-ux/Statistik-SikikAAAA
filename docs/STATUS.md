@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- Kuota API pulih. Mengirim uji APP PR #18 SHA `415eab0b842d84d6790c9789fe239893b2b4a89a` ke run `49820202277` (unit/lint/debug, audit APK dan alur debug-signed; emulator tidak diulang karena KVM). Hasil masih berjalan; issue #12 diperbarui.
 - Kompilasi tes instrumentasi native versi `e00204c` lulus `49819626849`; emulator/native-engine dilewati pada PR sesuai optimasi kuota. Tidak ada klaim eksekusi bridge atau uji ANR.
 - Memperluas probe kontrak dari satu ID planned menjadi seluruh ID berstatus planned pada katalog nyata, dengan validasi schema dan `E_METHOD_NOT_IMPLEMENTED` untuk setiap validasi/poll, tanpa mengubah kode CORE. Enam belas tes kontrak lokal lulus; probe Rust baru belum dikompilasi/dijalankan di CI saat dicatat.
 - Run CORE exact main `49820413424` lulus integrasi, katalog/kontrak dan OLS setelah pengerasan pembanding; tidak menguji bug script #16.
+- Probe semua ID planned telah dikompilasi dan dijalankan pada CORE exact main `142b273` dalam run `49820744294`: job core-contract lulus pemeriksaan cakupan, schema dan `E_METHOD_NOT_IMPLEMENTED` untuk semua entri planned; OLS dan pemeriksaan Rust juga lulus. Kemudian parser respons diperketat lagi untuk menolak NaN/Inf; tes lokal lulus, CI perubahan parser belum diperiksa.
 
 ## Katalog
 

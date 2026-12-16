@@ -31,6 +31,10 @@ class PlannedTest(unittest.TestCase):
         self.assertTrue(any('job must fail' in value for value in errors))
         self.assertTrue(any('validation must report' in value for value in errors))
 
+    def test_nonfinite_progress_is_rejected(self):
+        self.records[0]['poll']['progress'] = float('nan')
+        self.assertTrue(any('non-finite' in error for error in validate(self.catalog, self.records)))
+
     def test_empty_planned_catalog_is_honest(self):
         self.assertEqual(validate({'methods': [{'id': 'x', 'status': 'implemented'}]}, []), [])
 
