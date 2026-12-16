@@ -72,6 +72,17 @@ jobs:
             python3 scripts/annotate_failure.py "$RUNNER_TEMP/summary-log.txt" CORE-summary-oracle
             exit 1
           fi
+      - name: Check direct engine summary boundary behavior
+        if: ${{ !cancelled() }}
+        run: |
+          if python3 qa/engine-probe/check_summary_edges.py qa/engine-probe/target/debug/statforge-catalog-probe --output "$RUNNER_TEMP/summary-edges-report.json" > "$RUNNER_TEMP/summary-edges.log" 2>&1; then
+            cat "$RUNNER_TEMP/summary-edges.log"
+            cat "$RUNNER_TEMP/summary-edges.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/summary-edges.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/summary-edges.log" CORE-summary-boundary
+            exit 1
+          fi
       - name: Require coverage for every implemented method
         if: ${{ !cancelled() }}
         run: |
@@ -96,5 +107,6 @@ jobs:
             ${{ runner.temp }}/coverage-report.json
             ${{ runner.temp }}/coverage-report.md
             ${{ runner.temp }}/engine-status.md
+            ${{ runner.temp }}/summary-edges-report.json
           if-no-files-found: warn
           retention-days: 7

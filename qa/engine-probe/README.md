@@ -59,3 +59,8 @@ langkah coverage tercapai; status planned hanya mencerminkan katalog, bukan
 kelulusan numerik. Langkah coverage tetap mencoba menghasilkan laporan bila pembanding gagal;
 namun jika probe/katalog tidak dapat dibuat, laporan bisa tidak tersedia dan
 kegagalan job tetap terlihat.
+
+`check_summary_edges.py` menjalankan empat kasus batas tambahan pada job engine
+nyata: satu observasi (SD/SE null), semua nilai konstan, semua missing, dan
+perhitungan overflow. Pemeriksaan ini adalah pengujian perilaku/error, bukan
+fixture R atau bukti JNI; laporan terpisah diunggah bila probe dapat dijalankan.
