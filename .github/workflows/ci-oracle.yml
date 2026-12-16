@@ -51,6 +51,16 @@ jobs:
         run: python3 -m unittest discover -s qa/engine-probe -p 'test_summary.py' -v
       - name: Build direct engine probe
         run: cargo build --manifest-path qa/engine-probe/Cargo.toml
+      - name: Compare real OLS jobs to R references
+        run: |
+          if python3 qa/engine-probe/check_ols.py qa/engine-probe/target/debug/statforge-catalog-probe tools/oracle_r/fixtures/general.reg.ols --output "$RUNNER_TEMP/ols-report.json" > "$RUNNER_TEMP/ols-log.txt" 2>&1; then
+            cat "$RUNNER_TEMP/ols-log.txt"
+            cat "$RUNNER_TEMP/ols-log.txt" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/ols-log.txt"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/ols-log.txt" CORE-ols-oracle
+            exit 1
+          fi
       - name: Compare real summary jobs to R references
         run: |
           if python3 qa/engine-probe/check_summary.py qa/engine-probe/target/debug/statforge-catalog-probe tools/oracle_r/fixtures/general.descriptives.summary --output "$RUNNER_TEMP/summary-report.json" > "$RUNNER_TEMP/summary-log.txt" 2>&1; then
@@ -61,11 +71,17 @@ jobs:
             python3 scripts/annotate_failure.py "$RUNNER_TEMP/summary-log.txt" CORE-summary-oracle
             exit 1
           fi
+      - name: Require coverage for every implemented method
+        run: |
+          qa/engine-probe/target/debug/statforge-catalog-probe > "$RUNNER_TEMP/oracle-catalog.json"
+          python3 qa/engine-probe/check_coverage.py "$RUNNER_TEMP/oracle-catalog.json" tools/oracle_r/fixtures "$RUNNER_TEMP"
       - name: Upload differential report
         if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@v6
         with:
           name: summary-r-oracle-report
-          path: ${{ runner.temp }}/summary-report.json
+          path: |
+            ${{ runner.temp }}/summary-report.json
+            ${{ runner.temp }}/ols-report.json
           if-no-files-found: warn
           retention-days: 7

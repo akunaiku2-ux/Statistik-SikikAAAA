@@ -430,6 +430,10 @@ jobs:
             python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/summary-log.txt" summary-oracle
           fi
           exit "$status"
+      - name: Require coverage for every implemented CORE method
+        run: |
+          "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" > "$RUNNER_TEMP/oracle-catalog.json"
+          python3 control/qa/engine-probe/check_coverage.py "$RUNNER_TEMP/oracle-catalog.json" control/tools/oracle_r/fixtures "$RUNNER_TEMP"
       - name: Upload differential report
         if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@v6

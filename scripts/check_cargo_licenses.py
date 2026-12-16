@@ -16,6 +16,12 @@ LICENSING = get_spdx_licensing()
 def allowed_expression(expression):
     if not isinstance(expression, str) or not expression.strip():
         return False
+    # Cargo historically allowed slash-separated license names. Accept this
+    # legacy form only when every complete component is itself allowlisted;
+    # do not parse mixed expressions or infer permission from one side.
+    if '/' in expression:
+        components = [part.strip() for part in expression.split('/')]
+        return len(components) >= 2 and all(part in ALLOWED for part in components)
     try:
         parsed = LICENSING.parse(expression, validate=True, strict=True)
     except ExpressionError:

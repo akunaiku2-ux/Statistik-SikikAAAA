@@ -21,6 +21,14 @@ class LicensePolicyTest(unittest.TestCase):
             self.assertFalse(check.allowed_expression(expr), expr)
         self.assertTrue(check.allowed_expression('MIT OR GPL-3.0-only'))
 
+    def test_legacy_slash_requires_every_license_allowlisted(self):
+        for expr in ('MIT/Apache-2.0', ' MIT / Apache-2.0 ', 'MIT/BSD-3-Clause/ISC'):
+            self.assertTrue(check.allowed_expression(expr), expr)
+        for expr in ('MIT/GPL-3.0-only', 'MIT/', '/MIT', 'MIT//Apache-2.0',
+                     'MIT/(Apache-2.0 OR GPL-3.0-only)', 'MIT OR GPL-3.0-only/Apache-2.0',
+                     'LicenseRef-private/MIT'):
+            self.assertFalse(check.allowed_expression(expr), expr)
+
     def test_only_exact_project_crates_are_exempt(self):
         own = package('stat-linalg', 'GPL-3.0-only', '/repo/rust-core/stat-linalg/Cargo.toml')
         third_party = package('foreign', 'GPL-3.0-only')

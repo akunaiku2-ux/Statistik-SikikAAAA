@@ -49,3 +49,9 @@ menjalankan probe terhadap SHA tertentu.
 `check_summary.py` membandingkan 12 fixture R deskriptif termasuk missing dan
 quartile type 7 terhadap tabel job engine; kondisi gagal/tidak lengkap tidak
 dihitung lulus. CI pada SHA terkait harus diperiksa untuk bukti hasil nyata.
+
+`check_coverage.py` membandingkan katalog nyata dengan daftar adaptor yang
+tersedia dan laporan lengkap tiap fixture; metode `implemented` baru tanpa
+adaptor, fixture, atau laporan kasus lulus menggagalkan CI. Ini hanya guard
+cakupan untuk kasus yang ada, bukan bukti bahwa semua profil, tepi numerik,
+atau JNI telah teruji.
