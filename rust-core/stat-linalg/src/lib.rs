@@ -704,6 +704,8 @@ mod tests {
     use std::sync::{Arc, Barrier};
     use std::time::{Duration, Instant};
 
+    use proptest::prelude::*;
+
     use super::{LinalgError, Matrix};
 
     fn assert_close(actual: f64, expected: f64, tolerance: f64) {
@@ -863,5 +865,85 @@ mod tests {
             Matrix::new(2, 2, vec![1.0]),
             Err(LinalgError::ShapeMismatch { .. })
         ));
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            cases: 128,
+            failure_persistence: None,
+            rng_seed: proptest::test_runner::RngSeed::Fixed(20_261_216),
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn qr_reconstructs_bounded_full_rank_matrices_and_keeps_q_orthonormal(
+            values in prop::collection::vec(-10.0f64..10.0, 18)
+        ) {
+            let mut data = values;
+            for diagonal in 0..3 {
+                data[diagonal * 3 + diagonal] += 32.0;
+            }
+            let matrix = Matrix::new(6, 3, data).unwrap();
+            let qr = matrix.qr_decompose().unwrap();
+            let reconstructed = qr.q.multiply(&qr.r).unwrap();
+            for (actual, expected) in reconstructed.as_slice().iter().zip(matrix.as_slice()) {
+                prop_assert!(
+                    (*actual - *expected).abs() <= 1.0e-10 * (1.0 + expected.abs()),
+                    "QR reconstruction differs at {actual} versus {expected}"
+                );
+            }
+
+            let gram = qr.q.transpose().unwrap().multiply(&qr.q).unwrap();
+            for row in 0..gram.rows() {
+                for col in 0..gram.cols() {
+                    let expected = if row == col { 1.0 } else { 0.0 };
+                    prop_assert!(
+                        (gram.get(row, col).unwrap() - expected).abs() <= 1.0e-10,
+                        "Q is not orthonormal at ({row}, {col})"
+                    );
+                }
+            }
+        }
+
+        #[test]
+        fn least_squares_solution_is_invariant_to_independent_column_units(
+            values in prop::collection::vec(-2.0f64..2.0, 12),
+            first_exponent in -9i32..=9i32,
+            second_exponent in -9i32..=9i32
+        ) {
+            let mut base_data = values;
+            base_data[0] += 4.0;
+            base_data[3] += 4.0;
+            let coefficients = [1.25, -0.75];
+            let response = (0..6)
+                .map(|row| {
+                    base_data[row * 2] * coefficients[0]
+                        + base_data[row * 2 + 1] * coefficients[1]
+                })
+                .collect::<Vec<_>>();
+            let scales = [10.0_f64.powi(first_exponent), 10.0_f64.powi(second_exponent)];
+            let scaled_data = base_data
+                .iter()
+                .enumerate()
+                .map(|(index, value)| value * scales[index % 2])
+                .collect();
+            let design = Matrix::new(6, 2, scaled_data).unwrap();
+            let actual = design.solve_least_squares(&response).unwrap();
+
+            for column in 0..2 {
+                let expected = coefficients[column] / scales[column];
+                let relative_error = (actual[column] - expected).abs() / expected.abs();
+                prop_assert!(
+                    relative_error <= 1.0e-7,
+                    "column {} at exponents ({}, {}): actual {}, expected {}, relative error {}",
+                    column,
+                    first_exponent,
+                    second_exponent,
+                    actual[column],
+                    expected,
+                    relative_error
+                );
+            }
+        }
     }
 }

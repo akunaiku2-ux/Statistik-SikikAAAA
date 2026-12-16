@@ -2,21 +2,34 @@ package id.statforge.output
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 
 internal data class ChartPoint(val x: Double, val y: Double?, val low: Double?, val high: Double?)
 internal data class ChartSeries(val name: String, val kind: String, val points: List<ChartPoint?>)
 internal data class ChartBounds(val minX: Double, val maxX: Double, val minY: Double, val maxY: Double)
-internal data class ChartData(val series: List<ChartSeries>, val xLabel: String, val yLabel: String, val bounds: ChartBounds?, val hasUnsupportedSeries: Boolean, val hasAnnotations: Boolean)
+internal data class ChartData(val series: List<ChartSeries>, val xLabel: String, val yLabel: String, val bounds: ChartBounds?, val hasUnsupportedSeries: Boolean, val hasAnnotations: Boolean, val hasInvalidCoordinates: Boolean)
 
 private val supportedKinds = setOf("line", "points", "band", "bars", "step")
 
 /** Preserve missing points as gaps, ignore unknown fields, and never invent coordinates. */
 internal fun parseChart(block: JsonObject): ChartData {
-    fun number(value: Any?): Double? {
-        val primitive = value as? JsonPrimitive ?: return null
-        return if (primitive.isString) null else primitive.doubleOrNull?.takeIf { it.isFinite() }
+    var invalidCoordinates = false
+    fun number(value: JsonElement?): Double? {
+        if (value == null || value is JsonNull) return null
+        val primitive = value as? JsonPrimitive
+        if (primitive == null || primitive.isString || primitive.content.length > 128) {
+            invalidCoordinates = true; return null
+        }
+        val number = primitive.doubleOrNull?.takeIf { it.isFinite() }
+        if (number == null) { invalidCoordinates = true; return null }
+        if (number == 0.0) {
+            val exact = primitive.content.toBigDecimalOrNull()
+            if (exact == null || exact.signum() != 0) { invalidCoordinates = true; return null }
+        }
+        return number
     }
     fun label(key: String): String = ((block[key] as? JsonObject)?.get("label") as? JsonPrimitive)?.content.orEmpty()
     val series = (block["series"] as? JsonArray).orEmpty().mapNotNull { raw ->
@@ -25,10 +38,19 @@ internal fun parseChart(block: JsonObject): ChartData {
         val ys = item["y"] as? JsonArray
         val low = item["lo"] as? JsonArray
         val high = item["hi"] as? JsonArray
+        val kind = (item["kind"] as? JsonPrimitive)?.content.orEmpty()
+        // Empty optional arrays are common, but nonempty arrays must correspond to x.
+        if (listOfNotNull(ys, low, high).any { it.isNotEmpty() && it.size != xs.size }) invalidCoordinates = true
+        if (kind == "band" && (low?.size != xs.size || high?.size != xs.size)) invalidCoordinates = true
+        if (kind in setOf("line", "step", "bars", "points") && ys?.size != xs.size) invalidCoordinates = true
         val points = xs.mapIndexed { index, value ->
-            number(value)?.let { x -> ChartPoint(x, number(ys?.getOrNull(index)), number(low?.getOrNull(index)), number(high?.getOrNull(index))) }
+            val x = number(value)
+            val y = number(ys?.getOrNull(index))
+            val lo = number(low?.getOrNull(index))
+            val hi = number(high?.getOrNull(index))
+            x?.let { ChartPoint(it, y, lo, hi) }
         }
-        ChartSeries((item["name"] as? JsonPrimitive)?.content.orEmpty(), (item["kind"] as? JsonPrimitive)?.content.orEmpty(), points)
+        ChartSeries((item["name"] as? JsonPrimitive)?.content.orEmpty(), kind, points)
     }
     // Compute extents in one pass rather than creating several large temporary point lists.
     var minX = Double.POSITIVE_INFINITY; var maxX = Double.NEGATIVE_INFINITY
@@ -61,5 +83,5 @@ internal fun parseChart(block: JsonObject): ChartData {
         is JsonArray -> value.isNotEmpty()
         else -> true
     }
-    return ChartData(series, label("x_axis"), label("y_axis"), bounds, unsupported, annotations)
+    return ChartData(series, label("x_axis"), label("y_axis"), bounds, unsupported, annotations, invalidCoordinates)
 }

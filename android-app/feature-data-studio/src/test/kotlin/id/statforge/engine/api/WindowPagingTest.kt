@@ -57,4 +57,37 @@ class WindowPagingTest {
         assertEquals(listOf(1, 0), paging.page(gateway, metadata, 0, listOf(1, 0)).columns.map { it.index })
     }
 
+    @Test fun advancesThroughShortWindowsWithoutRepeatingTheSameRows() {
+        val metadata = dataset.copy(rowCount = 95)
+        val offsets = mutableListOf<Long>()
+        val gateway = Proxy.newProxyInstance(EngineSession::class.java.classLoader, arrayOf(EngineSession::class.java)) { _, method, args ->
+            require(method.name == "datasetRows")
+            val offset = args[1] as Long
+            offsets.add(offset)
+            val count = minOf(20, (metadata.rowCount - offset).toInt())
+            val values = (0 until count).joinToString(",") { (offset + it).toString() }
+            val flags = List(count) { "false" }.joinToString(",")
+            """{"dataset_id":"d","revision":5,"offset":$offset,"row_count":$count,"columns":[{"index":0,"name":"x","values":[$values],"user_missing_flags":[$flags]}]}"""
+        } as EngineSession
+        val paging = WindowPaging(pageSize = 50, maxPages = 4)
+        var cursor = 0L
+        val visited = mutableListOf<Long>()
+        while (cursor < metadata.rowCount) {
+            val page = paging.page(gateway, metadata, cursor, listOf(0))
+            visited.addAll((0 until page.rowCount).map { page.offset + it })
+            cursor = page.offset + page.rowCount
+        }
+        assertEquals((0L until 95L).toList(), visited)
+        assertEquals(0L, offsets.first())
+        assertTrue(offsets.contains(20L))
+        assertTrue(offsets.contains(40L))
+        assertEquals(80L, paging.page(gateway, metadata, 90, listOf(0)).offset)
+        val cold = WindowPaging(pageSize = 50, maxPages = 2)
+        assertEquals(80L, cold.page(gateway, metadata, 80, listOf(0)).offset)
+        val overlapping = WindowPaging(pageSize = 50, maxPages = 4)
+        assertEquals(50L, overlapping.page(gateway, metadata, 50, listOf(0)).offset)
+        assertEquals(40L, overlapping.page(gateway, metadata, 40, listOf(0)).offset)
+        assertEquals(60L, overlapping.page(gateway, metadata, 60, listOf(0)).offset)
+    }
+
 }

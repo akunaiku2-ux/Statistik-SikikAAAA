@@ -21,6 +21,8 @@ import id.statforge.engine.api.DatasetColumn
 import id.statforge.engine.api.RowsWindow
 import id.statforge.engine.api.WindowColumn
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Rule
 import org.junit.Test
@@ -49,8 +51,7 @@ class WorkspaceUiTest {
             }
             compose.onNodeWithTag("sample_sample.test").performClick()
             compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
-            compose.onNodeWithTag("workspace_Analyze").performClick()
-            compose.onNodeWithTag("method_general.example.summary").performClick()
+            compose.onNodeWithTag("sample_method_general.example.summary").performScrollTo().performClick()
             compose.onNodeWithContentDescription("Variables: Score (score)").performScrollTo().assertExists()
             compose.onNodeWithTag("slot_variables_0").performScrollTo().performClick()
             compose.waitUntil(10_000) { controller.state.value.validation?.ok == true && !controller.state.value.validating }
@@ -116,12 +117,17 @@ class WorkspaceUiTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val controller = WorkspaceController(indonesian = false) { null }
         val column = DatasetColumn(0, "score", null, "f64", "scale", missingCount = 2)
-        val dataset = DatasetInfo("d", "Data", 2, 1, 1, false, false, false, splitColumns = emptyList(), columns = listOf(column))
-        val rows = RowsWindow("d", 1, 0, 2, listOf(WindowColumn(0, "score", listOf(JsonPrimitive(99), JsonNull), listOf(true, false))))
+        val dataset = DatasetInfo("d", "Data", 3, 1, 1, false, false, false, splitColumns = emptyList(), columns = listOf(column))
+        val rows = RowsWindow("d", 1, 0, 3, listOf(WindowColumn(0, "score", listOf(JsonPrimitive(99), JsonNull, buildJsonObject { put("unexpected", 1) }), listOf(true, false, false))))
         try {
             compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset, rows = rows), controller, indonesian = false) } }
             compose.onNodeWithContentDescription(context.getString(R.string.user_missing_cell, "score", 1L, "99")).performScrollTo().assertExists()
             compose.onNodeWithContentDescription(context.getString(R.string.system_missing_cell, "score", 2L)).performScrollTo().assertExists()
+            compose.onNodeWithTag("data_cell_0_0").performScrollTo().performClick()
+            compose.onNodeWithTag("cell_detail_value").assertTextContains("99")
+            compose.onNodeWithText(context.getString(R.string.cell_user_missing)).assertExists()
+            compose.onNodeWithTag("cell_detail_close").performClick()
+            compose.onNodeWithContentDescription(context.getString(R.string.data_cell, "score", 3L, context.getString(R.string.cell_unsupported))).performScrollTo().assertExists()
         } finally { compose.runOnIdle { controller.close() } }
     }
 
@@ -134,6 +140,49 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("result_block_future").performScrollTo().assertExists()
             compose.onNodeWithText(context.getString(R.string.block_unavailable)).performScrollTo().assertExists()
             compose.onNodeWithText("Known output").performScrollTo().assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
+    @Test fun modelResultShowsScalarsAndPagesWithoutInventingStatistics() {
+        val controller = WorkspaceController(indonesian = false) { null }
+        val nodes = (1..51).joinToString(",") { "\"c$it\":{\"r2\":$it}" }
+        val result = ContractJson.result("""{"contract":"1.0","method_id":"sem","profile":"neutral","seed":0,"engine_version":"test","options_effective":{},"warnings":[],"blocks":[{"type":"model_result","id":"sem1","node_stats":{$nodes},"edge_stats":{},"flags":{}}],"references":[]}""")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Output, result = result), controller, indonesian = false) } }
+            compose.onNodeWithTag("model_row_sem1_0").performScrollTo().assertExists()
+            compose.onNodeWithTag("model_range_sem1").performScrollTo().assertTextContains("50")
+            compose.onNodeWithTag("model_next_sem1").performScrollTo().performClick()
+            compose.onNodeWithTag("model_row_sem1_50").performScrollTo().assertExists()
+            compose.onNodeWithTag("model_range_sem1").performScrollTo().assertTextContains("51")
+            compose.onNodeWithTag("model_previous_sem1").performScrollTo().performClick()
+            compose.onNodeWithTag("model_row_sem1_0").performScrollTo().assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
+    @Test fun scriptOutputDisplaysCommandProvenance() {
+        val controller = WorkspaceController(indonesian = false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val result = ContractJson.result("""{"contract":"1.0","method_id":"script.run.stata","profile":"neutral","seed":0,"engine_version":"test","options_effective":{},"warnings":[],"blocks":[{"type":"text","id":"script_command_2_summary","markdown":"Summary","command_index":2,"source_line":4,"method_id":"general.descriptives.summary"}],"references":[]}""")
+        val label = listOf(context.getString(R.string.source_command, 2), context.getString(R.string.source_line, 4), context.getString(R.string.source_method, "general.descriptives.summary")).joinToString(" · ")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Output, result = result), controller, indonesian = false) } }
+            compose.onNodeWithText(label).performScrollTo().assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
+    @Test fun outputShowsEngineMetadataAndEffectiveOptions() {
+        val controller = WorkspaceController(indonesian = false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val result = ContractJson.result("""{"contract":"1.0","method_id":"test.method","profile":"neutral","seed":18446744073709551615,"engine_version":"test-version","options_effective":{"alpha":0.05,"complex":{"x":1}},"warnings":[],"blocks":[],"references":[]}""")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Output, result = result), controller, indonesian = false) } }
+            compose.onNodeWithText(context.getString(R.string.result_seed, "18446744073709551615")).performScrollTo().assertExists()
+            compose.onNodeWithText(context.getString(R.string.result_engine_version, "test-version")).performScrollTo().assertExists()
+            compose.onNodeWithTag("result_options_toggle").performScrollTo().performClick()
+            compose.onNodeWithText("/alpha").performScrollTo().assertExists()
+            compose.onNodeWithText("0.05").performScrollTo().assertExists()
+            compose.onNodeWithText("/complex/x").performScrollTo().assertExists()
+            compose.onNodeWithText("1").performScrollTo().assertExists()
         } finally { compose.runOnIdle { controller.close() } }
     }
 

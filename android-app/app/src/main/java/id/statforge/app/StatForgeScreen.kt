@@ -3,6 +3,7 @@ package id.statforge.app
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -10,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -135,15 +137,46 @@ private fun Workspace.label(): Int = when (this) {
     Workspace.Output -> R.string.output
 }
 
+private data class DataCellDetail(val column: String, val row: Long, val value: String, val missing: CellMissing, val unsupported: Boolean)
+
 @Composable
 private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
     val dataset = state.dataset
     val context = LocalContext.current
+    var cellDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
+    cellDetail?.let { detail ->
+        AlertDialog(
+            onDismissRequest = { cellDetail = null },
+            title = { Text(stringResource(R.string.cell_detail_title, detail.column, detail.row)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val status = if (detail.unsupported && detail.missing == CellMissing.USER) R.string.cell_unsupported_user_missing
+                    else if (detail.unsupported) R.string.cell_unsupported else when (detail.missing) {
+                        CellMissing.NONE -> R.string.cell_regular
+                        CellMissing.SYSTEM -> R.string.cell_system_missing
+                        CellMissing.USER -> R.string.cell_user_missing
+                        CellMissing.SYSTEM_AND_USER -> R.string.cell_both_missing
+                    }
+                    Text(stringResource(status), style = MaterialTheme.typography.labelMedium)
+                    val preview = remember(detail.value) { cellPreview(detail.value) }
+                    SelectionContainer { Text(preview.text, Modifier.testTag("cell_detail_value")) }
+                    if (preview.truncated) Text(stringResource(R.string.cell_value_truncated), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = { TextButton(onClick = { cellDetail = null }, modifier = Modifier.testTag("cell_detail_close")) { Text(stringResource(R.string.dismiss)) } },
+        )
+    }
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) controller.openDocument(context.contentResolver, uri, context.cacheDir)
     }
+    var exportDatasetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var exportRevision by rememberSaveable { mutableStateOf<Long?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null) controller.exportCsv(context.contentResolver, uri, context.cacheDir)
+        val id = exportDatasetId
+        val revision = exportRevision
+        exportDatasetId = null
+        exportRevision = null
+        if (uri != null) controller.exportCsv(context.contentResolver, uri, context.cacheDir, id, revision)
     }
     val horizontal = rememberScrollState()
     state.inspectedColumn?.let { inspected ->
@@ -154,7 +187,11 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { openLauncher.launch(arrayOf("*/*")) }, enabled = !state.busy) { Text(stringResource(R.string.import_data)) }
-                if (dataset != null) OutlinedButton(onClick = { exportLauncher.launch("statforge.csv") }, enabled = !state.busy) { Text(stringResource(R.string.export_csv)) }
+                if (dataset != null) OutlinedButton(onClick = {
+                    exportDatasetId = dataset.datasetId
+                    exportRevision = dataset.revision
+                    exportLauncher.launch("statforge.csv")
+                }, enabled = !state.busy) { Text(stringResource(R.string.export_csv)) }
             }
         }
         if (dataset == null) {
@@ -172,6 +209,17 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = controller::undo, enabled = !state.busy && dataset.canUndo) { Text(stringResource(R.string.undo)) }
                     OutlinedButton(onClick = controller::redo, enabled = !state.busy && dataset.canRedo) { Text(stringResource(R.string.redo)) }
+                }
+            }
+            val sample = state.samples.firstOrNull { it.id == state.sampleId }
+            val recommendations = recommendedSampleMethods(sample, state.methods)
+            if (recommendations.isNotEmpty()) {
+                item { Text(stringResource(R.string.sample_recommended), style = MaterialTheme.typography.titleMedium) }
+                items(recommendations, key = { "recommendation_${it.id}" }) { method ->
+                    OutlinedButton(onClick = { controller.chooseMethod(method) }, enabled = !state.busy,
+                        modifier = Modifier.fillMaxWidth().testTag("sample_method_${method.id}")) {
+                        Text(if (indonesian) method.titleId else method.titleEn)
+                    }
                 }
             }
             if (dataset.columns.size > COLUMN_WINDOW_SIZE) item {
@@ -219,7 +267,8 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                         rows.columns.forEach { column ->
                             val value = column.values.getOrNull(index)
                             val missing = cellMissing(value, column.userMissingFlags.getOrNull(index) == true)
-                            val raw = cellText(value)
+                            val unsupported = value != null && value !is JsonPrimitive
+                            val raw = if (unsupported) stringResource(R.string.cell_unsupported) else cellText(value)
                             val description = when (missing) {
                                 CellMissing.NONE -> stringResource(R.string.data_cell, column.name, rows.offset + index + 1, raw)
                                 CellMissing.SYSTEM -> stringResource(R.string.system_missing_cell, column.name, rows.offset + index + 1)
@@ -227,7 +276,10 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                                 CellMissing.SYSTEM_AND_USER -> stringResource(R.string.both_missing_cell, column.name, rows.offset + index + 1)
                             }
                             val display = if (missing == CellMissing.USER || missing == CellMissing.SYSTEM_AND_USER) "$raw †" else raw
-                            Text(display, Modifier.width(140.dp).semantics { contentDescription = description }, maxLines = 1)
+                            val actionLabel = stringResource(R.string.open_cell_detail)
+                            Text(display, Modifier.width(140.dp).heightIn(min = 48.dp)
+                                .clickable(onClickLabel = actionLabel) { cellDetail = DataCellDetail(column.name, rows.offset + index + 1, raw, missing, unsupported) }
+                                .semantics { contentDescription = description }.testTag("data_cell_${column.index}_${rows.offset + index}"), maxLines = 1)
                         }
                     }
                 }
@@ -503,7 +555,13 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.output), style = MaterialTheme.typography.headlineSmall) }
-        items(result.warnings) { warning -> Text(safeEngineMessage(if (indonesian) warning.messageId else warning.messageEn, indonesian)) }
+        item { ResultMetadata(result) }
+        items(result.warnings) { warning ->
+            Column {
+                ProvenanceLabel(resultProvenance(warning.commandIndex, warning.sourceLine, warning.methodId))
+                Text(safeEngineMessage(if (indonesian) warning.messageId else warning.messageEn, indonesian))
+            }
+        }
         itemsIndexed(result.blocks) { index, block ->
             ResultBlock(block, state.busy, onChartExport = {
                 chartIndex = index
@@ -524,6 +582,54 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
     }
 }
 
+/** Preserve engine-supplied reproducibility information; do not invent option defaults. */
+@Composable
+private fun ResultMetadata(result: AnalysisResult) {
+    var expanded by rememberSaveable(result.methodId, result.seed, result.engineVersion, result.optionsEffective) { mutableStateOf(false) }
+    var page by rememberSaveable(result.methodId, result.seed, result.engineVersion, result.optionsEffective) { mutableIntStateOf(0) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.testTag("result_metadata")) {
+        Text(stringResource(R.string.result_method, result.methodId), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.result_profile, result.profile), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.result_seed, result.seed.toString()), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.result_engine_version, result.engineVersion), style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("result_options_toggle")) {
+            Text(stringResource(if (expanded) R.string.hide_effective_options else R.string.show_effective_options))
+        }
+        if (expanded) {
+            val options = remember(result.optionsEffective) { effectiveOptions(result.optionsEffective) }
+            Text(stringResource(R.string.option_path_hint), style = MaterialTheme.typography.bodySmall)
+            val range = resultRowWindow(options.size, page)
+            if (range == null) Text(stringResource(R.string.no_effective_options), style = MaterialTheme.typography.bodySmall)
+            else {
+                range.forEach { index ->
+                    val option = options[index]
+                    val display = when (option.kind) {
+                        EffectiveValueKind.SCALAR -> option.text.orEmpty()
+                        EffectiveValueKind.NULL -> "null"
+                        EffectiveValueKind.EMPTY_OBJECT -> "{}"
+                        EffectiveValueKind.EMPTY_ARRAY -> "[]"
+                        EffectiveValueKind.TOO_LONG -> stringResource(R.string.option_value_too_large)
+                        EffectiveValueKind.TOO_DEEP -> stringResource(R.string.option_value_nested)
+                        EffectiveValueKind.PATH_TOO_LONG -> stringResource(R.string.option_path_too_long)
+                        EffectiveValueKind.LIMIT_REACHED -> stringResource(R.string.option_limit_reached)
+                    }
+                    Column(Modifier.fillMaxWidth().testTag("effective_option_$index")) {
+                        if (option.path.isNotEmpty()) Text(option.path, style = MaterialTheme.typography.labelMedium)
+                        Text(display, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (options.size > 50) {
+                    Text(stringResource(R.string.result_row_range, range.first + 1, range.last + 1, options.size), Modifier.testTag("effective_options_range"), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { page-- }, enabled = page > 0, modifier = Modifier.testTag("effective_options_previous")) { Text(stringResource(R.string.previous)) }
+                        OutlinedButton(onClick = { page++ }, enabled = range.last + 1 < options.size, modifier = Modifier.testTag("effective_options_next")) { Text(stringResource(R.string.next)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ReferenceCard(reference: JournalReference, indonesian: Boolean) {
     val handler = LocalUriHandler.current
@@ -532,6 +638,7 @@ private fun ReferenceCard(reference: JournalReference, indonesian: Boolean) {
     val link = doi?.let { "https://doi.org/" + Uri.encode(it, "/") }
         ?: reference.url?.takeIf { runCatching { Uri.parse(it).scheme.equals("https", true) && !Uri.parse(it).host.isNullOrBlank() }.getOrDefault(false) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ProvenanceLabel(resultProvenance(reference.commandIndex, reference.sourceLine, reference.methodId))
         Text(reference.citationText)
         Text(if (indonesian) reference.whyId else reference.whyEn, style = MaterialTheme.typography.bodySmall)
         if (!reference.verified) Text(stringResource(R.string.reference_unverified), style = MaterialTheme.typography.labelSmall)
@@ -561,6 +668,7 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("result_toggle_$blockId")) { Text(stringResource(if (expanded) R.string.collapse_result else R.string.expand_result)) }
         }
+        if (expanded) ProvenanceLabel(resultProvenance(block["command_index"], block["source_line"], block["method_id"]))
         if (expanded) when (kind) {
             "text" -> Text(cellText(block["markdown"]))
             "table" -> {
@@ -594,6 +702,7 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
                     OutlinedButton(onClick = { onExport("latex_booktabs") }, enabled = !busy) { Text(stringResource(R.string.export_table_latex)) }
                 }
             }
+            "model_result" -> ModelResultContent(block, blockId)
             "chart" -> {
                 ResultChart(block)
                 val canExport = remember(block) { canExportChartSvg(block) }
@@ -603,6 +712,55 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
         }
       }
     }
+}
+
+/** Displays only scalar fields as supplied; no SEM coefficients or meanings are inferred. */
+@Composable
+private fun ModelResultContent(block: JsonObject, blockId: String) {
+    val rows = remember(block) { modelResultRows(block) }
+    var page by rememberSaveable(blockId, block) { mutableIntStateOf(0) }
+    val range = resultRowWindow(rows.size, page)
+    if (range == null) {
+        Text(stringResource(R.string.model_no_statistics))
+        return
+    }
+    range.forEach { index ->
+        val row = rows[index]
+        val section = stringResource(when (row.section) {
+            ModelResultSection.NODE -> R.string.model_node_statistics
+            ModelResultSection.EDGE -> R.string.model_edge_statistics
+            ModelResultSection.FLAG -> R.string.model_flags
+        })
+        val label = listOfNotNull(section, row.entity, row.field).joinToString(" · ")
+        val value = when (row.kind) {
+            ModelValueKind.SCALAR -> row.text.orEmpty()
+            ModelValueKind.MISSING -> "—"
+            ModelValueKind.NESTED -> stringResource(R.string.model_nested_unavailable)
+            ModelValueKind.EMPTY_RECORD -> stringResource(R.string.model_empty_record)
+            ModelValueKind.INVALID_SECTION -> stringResource(R.string.model_invalid_section)
+        }
+        Column(Modifier.fillMaxWidth().testTag("model_row_${blockId}_$index")) {
+            Text(label, style = MaterialTheme.typography.labelMedium)
+            Text(value, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    if (rows.size > 50) {
+        Text(stringResource(R.string.result_row_range, range.first + 1, range.last + 1, rows.size), Modifier.testTag("model_range_$blockId"), style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { page-- }, enabled = page > 0, modifier = Modifier.testTag("model_previous_$blockId")) { Text(stringResource(R.string.previous)) }
+            OutlinedButton(onClick = { page++ }, enabled = range.last + 1 < rows.size, modifier = Modifier.testTag("model_next_$blockId")) { Text(stringResource(R.string.next)) }
+        }
+    }
+}
+
+@Composable
+private fun ProvenanceLabel(provenance: ResultProvenance) {
+    val pieces = listOfNotNull(
+        provenance.commandIndex?.let { stringResource(R.string.source_command, it) },
+        provenance.sourceLine?.let { stringResource(R.string.source_line, it) },
+        provenance.methodId?.let { stringResource(R.string.source_method, it) },
+    )
+    if (pieces.isNotEmpty()) Text(pieces.joinToString(" · "), style = MaterialTheme.typography.labelSmall)
 }
 
 private fun cellText(value: kotlinx.serialization.json.JsonElement?): String = when (value) {
