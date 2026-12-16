@@ -4,6 +4,10 @@ package id.statforge.engine.api
 data class HumanError(val message: String, val actions: List<SuggestedAction>)
 
 private val stackFrame = Regex("(?m)^\\s*at\\s+[\\w.$]+\\([^\\n]*\\)")
+private val technicalType = Regex("\\b(?:[a-zA-Z_$][\\w$]*\\.)*[A-Z][\\w$]*(?:Exception|Error|Panic)\\b")
+private val unixPath = Regex("(?:^|[\\s(:])/(?:[^\\s/]+/)+[^\\s]*")
+private val windowsPath = Regex("\\b[A-Za-z]:\\\\[^\\s]+")
+private val messageKey = Regex("^[a-z][a-z0-9]*(?:[._][a-z0-9]+)+$")
 
 fun safeEngineMessage(message: String?, indonesian: Boolean): String {
     val fallback = if (indonesian) "Operasi tidak dapat diselesaikan. Silakan coba lagi." else "The operation could not be completed. Please try again."
@@ -14,7 +18,8 @@ fun safeEngineMessage(message: String?, indonesian: Boolean): String {
             !text.contains("panicked at", ignoreCase = true) &&
             !text.contains("SingularMatrixError", ignoreCase = true) &&
             !text.contains("stack backtrace", ignoreCase = true) &&
-            !stackFrame.containsMatchIn(text)
+            !stackFrame.containsMatchIn(text) && !technicalType.containsMatchIn(text) &&
+            !unixPath.containsMatchIn(text) && !windowsPath.containsMatchIn(text) && !messageKey.matches(text)
     } ?: fallback
 }
 

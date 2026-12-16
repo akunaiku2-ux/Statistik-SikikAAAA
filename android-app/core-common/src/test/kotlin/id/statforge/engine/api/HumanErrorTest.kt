@@ -29,4 +29,15 @@ class HumanErrorTest {
         assertEquals("Choose a numeric column.", safeEngineMessage("Choose a numeric column.", false))
     }
 
+    @Test fun rejectsExceptionClassesPathsAndUntranslatedMessageKeys() {
+        val fallback = safeEngineMessage(null, false)
+        assertEquals(fallback, safeEngineMessage("java.lang.IllegalStateException: failure", false))
+        assertEquals(fallback, safeEngineMessage("NativeBridgeError: failed", false))
+        assertEquals(fallback, safeEngineMessage("Could not read /private/data/file.csv", false))
+        assertEquals(fallback, safeEngineMessage("Failed C:\\private\\data.csv", false))
+        assertEquals(safeEngineMessage(null, true), safeEngineMessage("invalid_request", true))
+        assertEquals("The requested file could not be opened.", safeEngineMessage("The requested file could not be opened.", false))
+        assertEquals("Pilih dataset sebelum menjalankan skrip.", safeEngineMessage("Pilih dataset sebelum menjalankan skrip.", true))
+    }
+
 }
