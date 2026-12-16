@@ -84,6 +84,10 @@ class WindowPagingTest {
         assertEquals(80L, paging.page(gateway, metadata, 90, listOf(0)).offset)
         val cold = WindowPaging(pageSize = 50, maxPages = 2)
         assertEquals(80L, cold.page(gateway, metadata, 80, listOf(0)).offset)
+        val overlapping = WindowPaging(pageSize = 50, maxPages = 4)
+        assertEquals(50L, overlapping.page(gateway, metadata, 50, listOf(0)).offset)
+        assertEquals(40L, overlapping.page(gateway, metadata, 40, listOf(0)).offset)
+        assertEquals(60L, overlapping.page(gateway, metadata, 60, listOf(0)).offset)
     }
 
 }

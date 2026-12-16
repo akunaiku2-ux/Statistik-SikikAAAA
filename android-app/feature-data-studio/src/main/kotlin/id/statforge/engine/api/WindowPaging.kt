@@ -20,7 +20,6 @@ class WindowPaging(private val pageSize: Int = 100, private val maxPages: Int = 
             key.datasetId == dataset.datasetId && key.revision == dataset.revision && key.columns == indices &&
                 row >= window.offset && row - window.offset < window.rowCount
         }?.key
-        if (existing != null) return requireNotNull(cache[existing])
         val startsAfterCachedWindow = cache.entries.any { (key, window) ->
             key.datasetId == dataset.datasetId && key.revision == dataset.revision && key.columns == indices &&
                 window.offset + window.rowCount == row
@@ -46,6 +45,7 @@ class WindowPaging(private val pageSize: Int = 100, private val maxPages: Int = 
         }
 
         if (startsAfterCachedWindow) return fetch(row)
+        if (existing != null) return requireNotNull(cache[existing])
         val aligned = row - row % pageSize
         val first = fetch(aligned)
         // The bridge may return fewer rows than requested. Never loop on the same
