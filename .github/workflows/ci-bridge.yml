@@ -87,6 +87,7 @@ jobs:
           cat "$RUNNER_TEMP/bridge-gradle.log"
           if [[ "$status" -ne 0 ]]; then
             python3 ../scripts/summarize_build_error.py "$RUNNER_TEMP/bridge-gradle.log" BRIDGE-GRADLE
+            grep -E '^e: |^e: file:|^e:.*\.kt:' "$RUNNER_TEMP/bridge-gradle.log" | head -20 | while IFS= read -r line; do echo "::error::$line"; done || true
             exit "$status"
           fi
           echo 'Bridge and app compiled; unit tests ran, but JNI/device not tested.' >> "$GITHUB_STEP_SUMMARY"
