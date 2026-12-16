@@ -13,12 +13,15 @@
 2. **Pencarian instalasi Rustup/cache:** pemeriksaan `/root/.rustup`, `/home/user/.rustup`, `/usr/local/rust`, `/opt/rust`, target terpasang, dan `${CARGO_HOME:-$HOME/.cargo}/registry/src`; semuanya tidak ada atau kosong.
 3. **Paket Debian tanpa jaringan:** `dpkg-query -W rustc cargo` tidak menemukan paket, cache `.deb` kosong, metadata APT tidak tersedia, dan `apt-get install --dry-run --no-download rustc cargo` menghasilkan `E: Unable to locate package rustc` serta `E: Unable to locate package cargo`.
 4. **Audit lingkungan terkait:** `ANDROID_NDK_HOME`/`ANDROID_NDK_ROOT` tidak diset; `R --version` tidak dapat dijalankan. Registry crates.io juga tidak termasuk host yang diizinkan sandbox, sehingga versi crate dan lisensi transitif tidak bisa diperiksa dari sesi ini.
+5. **Alternatif compiler terdistribusi:** metadata/README paket NPM `@ai-ecoverse/wasi-rustc` menyatakan compiler berjalan sebagai WASI di SLICC dan menargetkan `wasm32-wasip1`, bukan host Linux atau Android. Paket itu tidak dipasang karena tidak menyediakan target yang diperlukan. Upaya memasang parser Rust `tree-sitter-language-pack` dari PyPI juga gagal saat build backend mencoba mengambil `rustup-init` dari `static.rust-lang.org` yang tidak terjangkau.
 
 ### Fallback yang dijalankan
 
-- Menyelesaikan pekerjaan yang bisa dibuktikan tanpa toolchain: menyimpan master prompt, membuat ADR dan konfigurasi linker awal, mencatat progres/traceability, serta mengirim permintaan lisensi lewat protokol file non-blocking.
-- **Tidak** menambahkan implementasi Rust yang tidak dapat dikompilasi atau menandai tes sebagai lulus.
-- Pekerjaan C1 yang tersisa adalah membutuhkan Rust/Cargo untuk host dan `aarch64-linux-android`, akses registry yang diizinkan untuk verifikasi dependensi, dan NDK/linker untuk pemeriksaan `.so` 16 KB. Ini adalah kebutuhan lingkungan; tidak ada kredensial yang diminta atau disimpan.
+- Menambahkan crate tanpa dependency `rust-core/stat-linalg` berisi Matrix, Householder QR, least-squares, dan tes unit tertulis. Ini source yang nyata, tetapi belum pernah dikompilasi atau dijalankan.
+- Memasang `tree-sitter==0.25.2` dan `tree-sitter-rust==0.24.2` sebagai binary wheels sementara di `/tmp`; hasil parser: 0 error syntax. TOML diperiksa dengan Python `tomllib`; mirror aritmetika Python terpisah (bukan Rust) memberi galat rekonstruksi relatif `7.22e-16`, ortogonalitas `6.66e-16`, dan kasus kolom campuran koefisien `[9.999999999999996e-10, 1000000000.0]`. Semua ini **bukan** pengganti `cargo test` atau pemeriksaan tipe Rust.
+- Menjalankan tes guard PLATFORM: 3 tes lulus. Ini menguji guard repo, bukan crate CORE.
+- Melanjutkan hanya pada jalur CORE; UniFFI/JSON dan crate lain tidak dibuat sebagai stub.
+- Pekerjaan C1 yang tersisa membutuhkan Rust/Cargo untuk host dan `aarch64-linux-android`, akses registry yang diizinkan untuk verifikasi dependensi, dan NDK/linker untuk pemeriksaan `.so` 16 KB. Ini kebutuhan lingkungan; tidak ada kredensial yang diminta atau disimpan.
 
 ## 2. Lisensi tingkat repositori belum selaras dengan Charter
 
