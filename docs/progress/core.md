@@ -6,8 +6,8 @@
 
 ## Ruang kerja dan hasil saat ini
 
-- Branch wajib sesi: `arena/d83567af-statistik-sikikaaaa`. Unit C1 dikomit sebagai `bbe6035` setelah `git rebase origin/main` berhasil pada `origin/main=190bb7d`; commit lokal belum dipush saat pembaruan ini.
-- `git fetch --all --prune` menyelaraskan ref remote; `origin/main` kini `190bb7d`, yang memuat merge PR CORE #5. PR #5 berstatus merged; pada PR itu Guard/actionlint sukses, tetapi itu bukan tes pada crate C1 baru. PR PLATFORM #8 masih terbuka dan Rust check-nya gagal di `cargo fmt --all -- --check`; Issue #9 menyebut arm `VectorLengthMismatch` di `stat-linalg/src/lib.rs:62`. Koreksi format sudah diterapkan lokal, belum diverifikasi dengan rustfmt.
+- Branch wajib sesi: `arena/d83567af-statistik-sikikaaaa`. Kode C1 ada pada commit `bbe6035` dengan pembaruan progres selanjutnya di branch aktif; branch berhasil direbase ke `origin/main=190bb7d`, dipush, dan PR #11 dibuka.
+- `git fetch --all --prune` menyelaraskan ref remote; `origin/main` kini `190bb7d`, yang memuat merge PR CORE #5. PR #5 berstatus merged; checks-nya bukan tes pada crate C1 baru. PR CORE #11 terbuka; run `49797399096` pada head awal `f46bf48` lulus Guard, ownership, dan actionlint, tetapi tidak ada job Rust/format pada workflow repo saat ini. PR PLATFORM #8 masih terbuka dan Rust check-nya gagal di `cargo fmt --all -- --check`; Issue #9 tetap terbuka untuk arm `VectorLengthMismatch`. Koreksi format diterapkan lokal tetapi belum diverifikasi dengan rustfmt.
 - `docs/progress/core-master-prompt.md` tetap salinan master prompt; SHA-256 sumber/lampiran dan file tersimpan: `48e9ce5685f4dc250273d828ecdfd9af36fdec7ec128d1de531f5b448ff1b42e`.
 - `rust-core/Cargo.toml` kini menyatakan lima anggota wajib: `stat-linalg`, `stat-data`, `stat-engine`, `stat-lang`, `stat-ffi`; semua lima manifest dan jalur dependency lokal terparse oleh Python `tomllib`.
 - `stat-data`: penyimpanan kolom bertipe (`f64`, `i64`, teks, bool, date/datetime), metadata measure/label, system-missing dan user-missing terpisah, validasi finite/tipe/baris/nama, metadata dataset, lookup kolom, dan row window selektif.
@@ -27,6 +27,7 @@
 - `grep` pada `rust-core`: tidak menemukan `unsafe`, `todo!()` atau `unimplemented!()`.
 - `git diff --check`: exit 0.
 - `python3 -m unittest discover -s qa/guard -p 'test_*.py' -v`: 9 tes guard/platform lulus. Ini bukan tes engine CORE.
+- `gh pr checks 11 --watch` pada run `49797399096`: `guard`, `ownership`, dan `actionlint` lulus. Tidak ada Rust check pada run tersebut; status Guard GitHub bukan bukti compile/test engine.
 - Awalnya `python3 -m unittest discover -s qa/contract-tests -p 'test_*.py' -v` gagal import karena `jsonschema` tidak ada. Setelah memasang wheel sementara `jsonschema==4.23.0` ke `/tmp/arena-jsonschema` (tanpa mengubah dependency repo), perintah yang sama lulus 4 tes schema kontrak. Schema yang diuji adalah file PLATFORM; belum ada output mesin Rust yang dibandingkan terhadap schema.
 - Audit npm compiler tambahan: paket `rustc@1.74.0` membundel binary Mach-O macOS (teridentifikasi dari loader `/usr/lib/dyld`), bukan Linux; installer-nya mengunduh dari host Rust yang tidak diizinkan. Kandidat `@rusttonpm/rustc-linux-x64` memiliki repository `https://example.com/placeholder.git`, author kosong, dan tidak menyediakan provenance sumber upstream yang dapat diverifikasi; binary tidak dipasang/dijalankan karena tidak layak dijadikan toolchain tepercaya.
 - Pemeriksaan `command -v` sebelumnya tidak menemukan `rustc`, `cargo`, `rustup`, `cargo-ndk`, `Rscript`; NDK dan cache Cargo tetap tidak tersedia.
@@ -51,6 +52,6 @@
 ## Publikasi Git dan urutan lanjut
 
 - Commit CORE awal `e4e00f9`, `0df90ca`, `0c7cf7b`, `d782824` berada di riwayat branch aktif. PR #1 dan PR #5 sudah merged; PR PLATFORM #8 masih terbuka pada branch terpisah.
-- Commit C1 `bbe6035` berisi lima crate, kontrak/tes, pembetulan format `VectorLengthMismatch`, cancellation kooperatif dan pembaruan audit. Rebase ke `origin/main=190bb7d` berhasil; push/PR unit ini dan CI head `bbe6035` belum ada. Setelah push, periksa Guard serta job Rust yang benar-benar dijalankan; jangan menyatakan CI sebagai pengganti Rust tests bila job Rust tidak berjalan.
+- Commit C1 `bbe6035` berisi lima crate, kontrak/tes, pembetulan format `VectorLengthMismatch` dan cancellation kooperatif. Rebase dan push ke branch sesi berhasil; PR #11 terbuka. Run `49797399096` pada head awal lulus `guard`, `ownership`, `actionlint` saja. Workflow Rust belum ada; request fallback untuk PLATFORM ada di `docs/requests/from-core/20261216T123335Z-to-platform-rust-ci-for-core.md`. Jangan menyatakan CI sebagai pengganti Rust tests.
 - Lanjutkan C1: review statis seluruh jalur, tambah uji kontrak pada boundary, catat/atasi semua kekurangan yang dapat dikerjakan tanpa toolchain; jangan menyebut C1 selesai sampai UniFFI, Rust gate, cancellation, dan Android alignment memiliki bukti nyata.
 - Setelah C1 benar-benar lolos, lanjutkan C2–C7 berurutan, perbarui traceability dan blocker per unit, serta jangan mengubah area milik APP/PLATFORM.
