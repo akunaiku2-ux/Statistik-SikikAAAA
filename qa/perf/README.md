@@ -19,3 +19,6 @@ regresi, ulangi pengukuran dan laporkan konteks sebelum menyimpulkan.
 Hasil JSON mentah/median disimpan tujuh hari. Comparator mandiri tersedia via
 `python3 qa/perf/compare.py current.json --baseline baseline.json`. Belum ada
 benchmark bootstrap 5.000× dan hasil ini bukan pengujian JNI atau Android.
+CI memeriksa status `sem.pls.bootstrap` pada katalog nyata dan melaporkan
+`NOT RUN` ketika planned. Bila ID menjadi implemented, job gagal sampai benchmark
+bootstrap nyata ditambahkan; ini bukan pengganti benchmark tersebut.

@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- APP PR #18 SHA `415eab0b842d84d6790c9789fe239893b2b4a89a` lulus unit/lint/debug, audit APK arm64 dan release-flow debug-signed di `49820202277`; issue #12 diperbarui. Instrumen/emulator, JNI, lisensi distribusi dan signing produksi tidak diuji dalam run ini.
 - Menambah uji bahwa hasil sukses job tetap tersedia dan identik pada poll berikutnya, disamping uji determinisme seed. Delapan belas tes kontrak lokal lulus; probe Rust yang diperluas belum dibuktikan di CI saat dicatat.
 - Memperbarui panduan `qa/contract-tests` agar membedakan tes sintetis dari probe mesin nyata, 119 ID planned, cakupan pembatalan terbatas dan kegagalan script #16; tidak mengklaim JNI.
 - Run CORE exact main `49821291082` pada probe `f48ce99` lulus fmt/Clippy/workspace, OLS dan kontrak termasuk 119 planned serta retensi hasil pada poll berikutnya. CI `49821305279` Rust/cargo-deny dan performa `49821305535` juga lulus pada tree itu; tes script #16 tetap gagal secara terpisah.
+- Menambah pemeriksaan status bootstrap pada katalog engine nyata di CI performa: ketika `sem.pls.bootstrap` masih planned, ringkasan menyatakan benchmark 5.000× NOT RUN; bila berubah menjadi implemented, job gagal sampai workload nyata disiapkan. Sepuluh tes performa lokal lulus; ini belum benchmark bootstrap dan perubahan CI belum diverifikasi.
 
 ## Katalog
 

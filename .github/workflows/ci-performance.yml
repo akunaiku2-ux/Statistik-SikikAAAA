@@ -44,6 +44,11 @@ jobs:
             python3 scripts/summarize_rust_check.py "$RUNNER_TEMP/perf-build.log" perf-build
             exit 1
           fi
+      - name: Report bootstrap benchmark readiness honestly
+        run: |
+          set -o pipefail
+          qa/engine-probe/target/release/statforge-catalog-probe > "$RUNNER_TEMP/perf-catalog.json"
+          python3 qa/perf/check_bootstrap_readiness.py "$RUNNER_TEMP/perf-catalog.json" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build baseline with the same probe
         id: baseline
         run: |
