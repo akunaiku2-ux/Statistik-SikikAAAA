@@ -5,3 +5,5 @@
 `fetch_longley.sh OUTPUT` dapat mengunduh sumber primer pada lingkungan berjaringan NIST, tanpa menimpa salinan repo secara otomatis. Verifikasi asal dan hash sebelum mengganti salinan.
 
 SHA-256 salinan saat ini: `228bbb8fe11aef555fdbfbe220231cd5e9928a248bc1c23464562dc2575aea19`.
+
+`Norris.dat` dan `NoInt1.dat` berasal dari salinan NIST pada arsip mathnet-numerics, commit `572ac3a74b09b227360549b80b2d065fd05cda2a`, di `data/NIST/`. Kedua file belum diverifikasi byte-per-byte terhadap server NIST primer. Keduanya digunakan untuk regresi dengan dan tanpa intersep; aturan toleransi sama dengan Longley.
