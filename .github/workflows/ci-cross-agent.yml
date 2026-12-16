@@ -128,6 +128,53 @@ jobs:
             cat "$RUNNER_TEMP/apk-$check.log"
           done
           exit "$status"
+  app-release-flow:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'app' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      TARGET_SHA: ${{ inputs.commit_sha }}
+    steps:
+      - name: Validate immutable target
+        run: |
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'Expected a full lowercase commit SHA' >&2; exit 1; }
+          echo "Debug-signed release-flow test on APP commit $TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Checkout PLATFORM release scripts
+        uses: actions/checkout@v6
+        with:
+          path: control
+          persist-credentials: false
+      - name: Checkout APP without credentials
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build and audit debug-signed candidate (no signing secrets)
+        run: |
+          mkdir -p candidate/scripts
+          cp control/scripts/release_apk.sh control/scripts/check_apk_abi.py control/scripts/verify_elf_alignment.sh control/scripts/verify_elf_alignment.py candidate/scripts/
+          set +e
+          env -u STATFORGE_KEYSTORE_BASE64 -u STATFORGE_KEY_ALIAS -u STATFORGE_STORE_PASSWORD -u STATFORGE_KEY_PASSWORD bash candidate/scripts/release_apk.sh > "$RUNNER_TEMP/app-release-flow.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/app-release-flow.log"
+          if [[ "$status" -ne 0 ]]; then
+            python3 control/scripts/summarize_build_error.py "$RUNNER_TEMP/app-release-flow.log"
+          fi
+          exit "$status"
+      - name: Upload verified debug-signed candidate
+        uses: actions/upload-artifact@v6
+        with:
+          name: app-debug-signed-release-flow
+          path: ${{ runner.temp }}/statforge-release/
+          if-no-files-found: error
+          retention-days: 3
   core-integration:
     if: ${{ github.event_name == 'pull_request' || inputs.target == 'core' }}
     runs-on: ubuntu-latest
