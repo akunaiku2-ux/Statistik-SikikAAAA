@@ -19,20 +19,16 @@ android {
     defaultConfig { minSdk = providers.gradleProperty("statforge.minSdk").get().toInt() }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     if (nativeEnabled) {
+        sourceSets.getByName("main").kotlin.srcDirs("src/native/kotlin", generatedKotlin.get().asFile)
         sourceSets.getByName("main").jniLibs.srcDir(generatedJni.get().asFile)
+    } else {
+        sourceSets.getByName("test").kotlin.setSrcDirs(emptyList<String>())
     }
 }
 dependencies {
     implementation(project(":engine-api"))
     if (nativeEnabled) implementation("net.java.dev.jna:jna:5.18.1@aar")
     testImplementation("junit:junit:4.13.2")
-}
-
-kotlin {
-    sourceSets.getByName("main").kotlin.apply {
-        if (nativeEnabled) srcDirs("src/native/kotlin", generatedKotlin.get().asFile)
-    }
-    if (!nativeEnabled) sourceSets.getByName("test").kotlin.setSrcDirs(emptyList<String>())
 }
 
 if (nativeEnabled) {
