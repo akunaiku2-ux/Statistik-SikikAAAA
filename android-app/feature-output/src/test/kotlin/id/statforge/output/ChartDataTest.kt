@@ -37,4 +37,12 @@ class ChartDataTest {
         assertTrue(parse("""{"series":[],"annotations":{}}""").hasAnnotations)
     }
 
+    @Test fun boundsIgnoreUnpairedBandValuesAndIncludeZeroForBars() {
+        val data = parseChart(Json.parseToJsonElement("""{"series":[{"kind":"band","x":[-100,2],"lo":[-999,3],"hi":[null,5]},{"kind":"bars","x":[4],"y":[7]}]}""").jsonObject)
+        assertEquals(2.0, data.bounds!!.minX, 0.0)
+        assertEquals(4.0, data.bounds!!.maxX, 0.0)
+        assertEquals(0.0, data.bounds!!.minY, 0.0)
+        assertEquals(7.0, data.bounds!!.maxY, 0.0)
+    }
+
 }

@@ -470,7 +470,7 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
         val digest = tableDigest
         tableIndex = null
         tableDigest = null
-        val block = index?.let { state.result?.knownBlocks()?.getOrNull(it) }
+        val block = index?.let { state.result?.blocks?.getOrNull(it) }
         if (uri != null && block != null && digest != null && blockDigest(block) == digest) {
             controller.exportTableDocument(context.contentResolver, uri, block.toString(), format)
         }
@@ -482,7 +482,7 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
         val digest = chartDigest
         chartIndex = null
         chartDigest = null
-        val block = index?.let { state.result?.knownBlocks()?.getOrNull(it) }
+        val block = index?.let { state.result?.blocks?.getOrNull(it) }
         if (uri != null && block != null && digest != null && blockDigest(block) == digest) {
             controller.exportChartSvg(context.contentResolver, uri, block.toString())
         }
@@ -504,7 +504,7 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.output), style = MaterialTheme.typography.headlineSmall) }
         items(result.warnings) { warning -> Text(safeEngineMessage(if (indonesian) warning.messageId else warning.messageEn, indonesian)) }
-        itemsIndexed(result.knownBlocks()) { index, block ->
+        itemsIndexed(result.blocks) { index, block ->
             ResultBlock(block, state.busy, onChartExport = {
                 chartIndex = index
                 chartDigest = blockDigest(block)
@@ -549,7 +549,8 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
         "table" -> R.string.result_table
         "chart" -> R.string.result_chart
         "model_result" -> R.string.result_model
-        else -> R.string.result_text
+        "text" -> R.string.result_text
+        else -> R.string.result_unknown
     })
     val title = (block["title"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() } ?: fallbackTitle
     var expanded by rememberSaveable(blockId, block) { mutableStateOf(true) }
@@ -598,7 +599,7 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
                 val canExport = remember(block) { canExportChartSvg(block) }
                 OutlinedButton(onClick = onChartExport, enabled = !busy && canExport) { Text(stringResource(R.string.export_chart_svg)) }
             }
-            "model_result" -> Text(stringResource(R.string.block_unavailable))
+            else -> Text(stringResource(R.string.block_unavailable))
         }
       }
     }
