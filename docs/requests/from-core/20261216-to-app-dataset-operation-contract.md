@@ -5,7 +5,7 @@
 - `docs/requests/from-app/20261216T130000Z-to-core-script-dataset-revision.md`
 - `docs/requests/from-app/20261216T132000Z-to-core-script-job-result.md`
 
-**Status:** the bounded mutation subset and `dataset_info`/script-provenance contract passed exact-target host validation at CORE code SHA `d5e03a2c7a47230989cdfbb414d13488ebb2d9cb` (run `49859177517`). This run includes tests that enforce the 32-action history cap through both `DatasetHistory` and the `Session` facade, monotonic revisions through undo/redo, and non-mutating exhausted stacks. Run `49856551214` is earlier exact-target evidence at `be66776104089adbc4d9356f73e8737decddaff4`; run `49845184413` covers the baseline at `df4698e3825a3ac03fa484af6a22d69685bc1619`. This remains bounded host evidence only, not full C1/C2 or Android/JNI/device validation. CORE has not modified APP- or PLATFORM-owned files.
+**Status:** the bounded mutation subset and `dataset_info`/script-provenance contract passed exact-target host validation at CORE code SHA `c97f98286dbe80bbda3f48ef5adbb3250b4868a3` (run `49861867454`). This run includes tests that enforce the 32-action history cap through both `DatasetHistory` and the `Session` facade, monotonic revisions through undo/redo, and non-mutating exhausted stacks. Run `49856551214` is earlier exact-target evidence at `be66776104089adbc4d9356f73e8737decddaff4`; run `49845184413` covers the baseline at `df4698e3825a3ac03fa484af6a22d69685bc1619`. This remains bounded host evidence only, not full C1/C2 or Android/JNI/device validation. CORE has not modified APP- or PLATFORM-owned files.
 
 ## Supported `datasetApply` subset
 
@@ -39,4 +39,4 @@ The parser/engine coverage remains partial; `script.run.*` stays `planned` in th
 
 The `validate_request` fix allowlist is empty: emitted `ValidationIssue.fix` is `null`, and `error_json.suggested_actions` is an empty array. Charter A.7.5 examples are not enabled action IDs. No arbitrary fix payload is accepted or executed; an unapproved fix field is rejected by the strict operation parser without mutation.
 
-This is a bounded C1 dataset-operation subset, not full C1 or C2 transformation support. No additional charter operations are implied by the behavior above. Exact-target host run `49859177517` passed for code SHA `d5e03a2c7a47230989cdfbb414d13488ebb2d9cb`; no Android/JNI/device result is inferred.
+This is a bounded C1 dataset-operation subset, not full C1 or C2 transformation support. No additional charter operations are implied by the behavior above. Exact-target host run `49861867454` passed for code SHA `c97f98286dbe80bbda3f48ef5adbb3250b4868a3`; no Android/JNI/device result is inferred.
