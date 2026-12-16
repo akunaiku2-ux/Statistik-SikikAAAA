@@ -47,6 +47,22 @@ class WorkspaceUiTest {
         compose.onNodeWithContentDescription(context.getString(id.statforge.feature.data.studio.R.string.distribution_description)).assertDoesNotExist()
     }
 
+    @Test fun inspectorShowsPagedLabelsAndUnknownMissingDefinitions() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val labels = (0..25).associate { it.toString() to "Label $it" }
+        val column = DatasetColumn(0, "score", "Score", "f64", "scale", labels,
+            listOf(JsonPrimitive(999), buildJsonObject { put("future_range", 1) }), 0)
+        val profile = parseColumnProfile("{}")
+        compose.setContent { StatForgeTheme { ColumnInspector(column, profile, onDismiss = {}) } }
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.show_value_labels, 26)).performScrollTo().performClick()
+        compose.onNodeWithText("0: Label 0").performScrollTo().assertExists()
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.next_metadata)).performScrollTo().performClick()
+        compose.onNodeWithText("25: Label 25").performScrollTo().assertExists()
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.show_user_missing, 2)).performScrollTo().performClick()
+        compose.onNodeWithText("999").performScrollTo().assertExists()
+        compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.missing_definition_unsupported)).performScrollTo().assertExists()
+    }
+
     @Test fun distributionValuesHaveAccessiblePagedText() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val column = DatasetColumn(0, "score", "Score", "f64", "scale", emptyMap(), emptyList(), 0)

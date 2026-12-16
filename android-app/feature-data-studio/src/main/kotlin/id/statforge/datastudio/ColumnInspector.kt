@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import id.statforge.engine.api.ColumnProfile
 import id.statforge.engine.api.DatasetColumn
+import id.statforge.engine.api.missingDefinitionText
 import id.statforge.feature.data.studio.R
 
 /** Read-only inspector for fields returned by the engine. */
@@ -34,10 +35,39 @@ fun ColumnInspector(column: DatasetColumn, profile: ColumnProfile, onDismiss: ()
     val chartDescription = stringResource(R.string.distribution_description)
     var showBins by remember(column, profile) { mutableStateOf(false) }
     var binOffset by remember(column, profile) { mutableIntStateOf(0) }
+    var showLabels by remember(column) { mutableStateOf(false) }
+    var labelOffset by remember(column) { mutableIntStateOf(0) }
+    var showMissing by remember(column) { mutableStateOf(false) }
+    var missingOffset by remember(column) { mutableIntStateOf(0) }
+    val valueLabels = remember(column) { column.valueLabels.entries.toList() }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(column.label?.takeIf { it.isNotBlank() } ?: column.name, style = MaterialTheme.typography.headlineSmall)
             Text("${column.name} · ${column.dtype} · ${column.measure}", style = MaterialTheme.typography.bodyMedium)
+            if (valueLabels.isNotEmpty()) {
+                TextButton(onClick = { showLabels = !showLabels }) {
+                    Text(stringResource(if (showLabels) R.string.hide_value_labels else R.string.show_value_labels, valueLabels.size))
+                }
+                if (showLabels) {
+                    val end = labelOffset + minOf(25, valueLabels.size - labelOffset)
+                    valueLabels.subList(labelOffset, end).forEach { (code, label) ->
+                        Text(stringResource(R.string.value_label_entry, code, label))
+                    }
+                    MetadataPageControls(labelOffset, end, valueLabels.size, onPrevious = { labelOffset = (labelOffset - 25).coerceAtLeast(0) }, onNext = { labelOffset = end })
+                }
+            }
+            if (column.userMissing.isNotEmpty()) {
+                TextButton(onClick = { showMissing = !showMissing }) {
+                    Text(stringResource(if (showMissing) R.string.hide_user_missing else R.string.show_user_missing, column.userMissing.size))
+                }
+                if (showMissing) {
+                    val end = missingOffset + minOf(25, column.userMissing.size - missingOffset)
+                    column.userMissing.subList(missingOffset, end).forEach { value ->
+                        Text(missingDefinitionText(value) ?: stringResource(R.string.missing_definition_unsupported))
+                    }
+                    MetadataPageControls(missingOffset, end, column.userMissing.size, onPrevious = { missingOffset = (missingOffset - 25).coerceAtLeast(0) }, onNext = { missingOffset = end })
+                }
+            }
             profile.missingCount?.let { Text(stringResource(R.string.missing_count, it)) }
             profile.uniqueCount?.let { Text(stringResource(R.string.unique_count, it)) }
             if (profile.unsupportedSparkline) {
@@ -75,5 +105,15 @@ fun ColumnInspector(column: DatasetColumn, profile: ColumnProfile, onDismiss: ()
                 profile.stats.forEach { (name, value) -> Text("$name: $value") }
             }
         }
+    }
+}
+
+@Composable
+private fun MetadataPageControls(start: Int, end: Int, total: Int, onPrevious: () -> Unit, onNext: () -> Unit) {
+    if (total <= 25) return
+    Text(stringResource(R.string.metadata_range, start + 1, end, total), style = MaterialTheme.typography.bodySmall)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = onPrevious, enabled = start > 0) { Text(stringResource(R.string.previous_metadata)) }
+        OutlinedButton(onClick = onNext, enabled = end < total) { Text(stringResource(R.string.next_metadata)) }
     }
 }

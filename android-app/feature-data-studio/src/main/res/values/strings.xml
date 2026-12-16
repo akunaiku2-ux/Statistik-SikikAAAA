@@ -11,4 +11,13 @@
     <string name="distribution_bin_range">Bins %1$d–%2$d of %3$d</string>
     <string name="previous_bins">Previous bins</string>
     <string name="next_bins">Next bins</string>
+    <string name="show_value_labels">Show value labels (%1$d)</string>
+    <string name="hide_value_labels">Hide value labels (%1$d)</string>
+    <string name="show_user_missing">Show user-defined missing codes (%1$d)</string>
+    <string name="hide_user_missing">Hide user-defined missing codes (%1$d)</string>
+    <string name="value_label_entry">%1$s: %2$s</string>
+    <string name="missing_definition_unsupported">Unsupported missing definition</string>
+    <string name="metadata_range">Entries %1$d–%2$d of %3$d</string>
+    <string name="previous_metadata">Previous entries</string>
+    <string name="next_metadata">Next entries</string>
 </resources>
