@@ -1,9 +1,26 @@
 # Pengujian kontrak
 
-`python3 -m unittest discover -s qa/contract-tests -v` memvalidasi skema dan contoh sintetis (memerlukan `jsonschema`). Jika keluaran `list_methods()` dari mesin nyata sudah tersedia sebagai file, jalankan:
+`python3 -m unittest discover -s qa/contract-tests -v` memvalidasi skema dan
+contoh sintetis (memerlukan `jsonschema`); contoh saja bukan bukti mesin nyata.
+Untuk katalog mesin yang sudah dikumpulkan secara nyata:
 
 ```sh
 python3 qa/contract-tests/check_catalog.py path/ke/catalog.json
 ```
 
-Pemeriksaan memvalidasi skema, mengembangkan ID yang disingkat dalam registri A.8, memastikan seluruh ID muncul tanpa duplikasi dan menolak teks `panicked at`. ID tambahan tetap diperbolehkan. Contoh sintetis bukan bukti keluaran mesin. Pemeriksaan ini belum memanggil API mesin, memverifikasi `planned` menghasilkan `E_METHOD_NOT_IMPLEMENTED`, determinisme, pembatalan, atau kontrak job aktual.
+Pemeriksa memvalidasi skema, mengembangkan ID yang disingkat dalam registri A.8,
+memastikan seluruh ID muncul tanpa duplikasi dan menolak teks `panicked at`.
+ID tambahan tetap diperbolehkan.
+
+CI juga mengompilasi `qa/engine-probe` terhadap `stat-ffi` nyata. Mode
+`contract-smoke` memeriksa dataset/rows, validasi, error, job summary dan
+determinisme request/seed; mode `planned-smoke` memeriksa **setiap** metode
+planned yang terdaftar, termasuk validasi, schema poll dan kode
+`E_METHOD_NOT_IMPLEMENTED`. Run `49820912037` lulus untuk 119 metode planned.
+Uji retensi hasil pada poll berikutnya lulus pada run CORE `49821291082`. `qa/perf` memeriksa pembatalan job workload tertentu <=1 detik,
+bukan pembuktian semua jalur pembatalan.
+
+Job `script-contract` terpisah masih gagal: `run_script` mengembalikan array
+sementara schema v1 mensyaratkan objek Result (issue #16). Jangan melonggarkan
+skema atau menyebut seluruh kontrak lulus. Semua probe ini memakai API Rust
+langsung, bukan JNI atau aplikasi Android; lihat `qa/engine-probe/README.md`.
