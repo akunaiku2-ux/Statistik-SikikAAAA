@@ -30,6 +30,18 @@ class CoverageTest(unittest.TestCase):
     def test_passing(self):
         self.assertEqual(self.check(), [])
 
+    def test_summary_distinguishes_planned_and_failed(self):
+        summary = module.summarize(self.catalog, self.check())
+        self.assertEqual(summary['overall'], 'pass')
+        self.assertEqual(summary['methods']['general.reg.ols']['status'], 'pass')
+        self.assertEqual(summary['methods']['planned.one']['status'], 'not_implemented')
+        text = module.markdown(summary)
+        self.assertIn('not a numerical pass', text)
+        (self.reports / 'ols-report.json').unlink()
+        summary = module.summarize(self.catalog, self.check())
+        self.assertEqual(summary['overall'], 'fail')
+        self.assertEqual(summary['methods']['general.reg.ols']['status'], 'fail')
+
     def test_new_implementation_without_adapter_fails(self):
         self.catalog['methods'][1]['status'] = 'implemented'
         self.assertTrue(any('no real-engine oracle adapter' in error for error in self.check()))

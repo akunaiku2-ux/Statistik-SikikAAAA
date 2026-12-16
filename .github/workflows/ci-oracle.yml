@@ -74,7 +74,7 @@ jobs:
       - name: Require coverage for every implemented method
         run: |
           qa/engine-probe/target/debug/statforge-catalog-probe > "$RUNNER_TEMP/oracle-catalog.json"
-          python3 qa/engine-probe/check_coverage.py "$RUNNER_TEMP/oracle-catalog.json" tools/oracle_r/fixtures "$RUNNER_TEMP"
+          python3 qa/engine-probe/check_coverage.py "$RUNNER_TEMP/oracle-catalog.json" tools/oracle_r/fixtures "$RUNNER_TEMP" --output "$RUNNER_TEMP/coverage-report.json" --markdown "$RUNNER_TEMP/coverage-report.md"
       - name: Upload differential report
         if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@v6
@@ -83,5 +83,7 @@ jobs:
           path: |
             ${{ runner.temp }}/summary-report.json
             ${{ runner.temp }}/ols-report.json
+            ${{ runner.temp }}/coverage-report.json
+            ${{ runner.temp }}/coverage-report.md
           if-no-files-found: warn
           retention-days: 7

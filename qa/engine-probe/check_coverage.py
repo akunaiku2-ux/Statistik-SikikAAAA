@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fail if an implemented catalog method lacks real passing oracle coverage."""
 import argparse
+import html
 import json
 import sys
 from pathlib import Path
@@ -54,15 +55,54 @@ def validate(catalog, fixtures, reports):
     return errors
 
 
+def summarize(catalog, errors):
+    """Summarize actual adapter-report checks, not every potential numerical case."""
+    methods = {}
+    for item in catalog.get('methods', []):
+        if not isinstance(item, dict) or not isinstance(item.get('id'), str):
+            continue
+        identity = item['id']
+        status = item.get('status')
+        method_errors = [error for error in errors if error.startswith(identity + ':')]
+        if method_errors or status not in ('implemented', 'planned'):
+            state = 'fail'
+        elif status == 'planned':
+            state = 'not_implemented'
+        else:
+            state = 'pass'
+        methods[identity] = {'status': state, 'catalog_status': status, 'errors': method_errors}
+    return {'scope': 'Available real-engine oracle fixtures; planned status is from the catalog, not a numerical pass',
+            'overall': 'fail' if errors else 'pass', 'errors': errors, 'methods': methods}
+
+
+def markdown(summary):
+    lines = ['# Direct engine oracle coverage', '', summary['scope'] + '.', '',
+             'A pass covers available fixtures only, not all profiles or edge cases.', '',
+             '| Method | Catalog | Oracle coverage |', '|---|---|---|']
+    for identity, item in sorted(summary['methods'].items()):
+        safe_id = html.escape(identity).replace('|', r'\|').replace('\n', ' ').replace('\r', ' ')
+        safe_status = html.escape(str(item['catalog_status'])).replace('|', r'\|').replace('\n', ' ').replace('\r', ' ')
+        lines.append(f"| {safe_id} | {safe_status} | {item['status']} |")
+    return '\n'.join(lines) + '\n'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('catalog', type=Path)
     parser.add_argument('fixtures', type=Path)
     parser.add_argument('reports', type=Path)
+    parser.add_argument('--output', type=Path)
+    parser.add_argument('--markdown', type=Path)
     args = parser.parse_args()
     try:
         catalog = json.loads(args.catalog.read_text(), parse_constant=lambda v: (_ for _ in ()).throw(ValueError(f'invalid JSON: {v}')))
         errors = validate(catalog, args.fixtures, args.reports)
+        if isinstance(catalog, dict) and isinstance(catalog.get('methods'), list):
+            summary = summarize(catalog, errors)
+            if args.output:
+                args.output.write_text(json.dumps(summary, indent=2, allow_nan=False) + '\n', encoding='utf-8')
+            if args.markdown:
+                args.markdown.write_text(markdown(summary), encoding='utf-8')
     except (OSError, ValueError, TypeError) as exc:
         print(f'Oracle coverage error: {exc}', file=sys.stderr)
         return 1
