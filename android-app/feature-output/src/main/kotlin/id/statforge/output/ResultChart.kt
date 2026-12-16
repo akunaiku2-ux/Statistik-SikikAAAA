@@ -82,9 +82,13 @@ fun ResultChart(block: JsonObject) {
                 series.points.forEach pointLoop@ { point ->
                     if (point == null) { previous = null; return@pointLoop }
                     val y = point.y
+                    if (series.kind != "band" && point.low != null && point.high != null) {
+                        drawLine(color.copy(alpha = 0.5f), Offset(px(point.x), py(point.low)), Offset(px(point.x), py(point.high)), strokeWidth = 3.dp.toPx())
+                    }
                     when (series.kind) {
-                        "band" -> if (point.low != null && point.high != null) {
-                            drawLine(color.copy(alpha = 0.5f), Offset(px(point.x), py(point.low)), Offset(px(point.x), py(point.high)), strokeWidth = 3.dp.toPx())
+                        "band" -> {
+                            if (point.low != null && point.high != null) drawLine(color.copy(alpha = 0.5f), Offset(px(point.x), py(point.low)), Offset(px(point.x), py(point.high)), strokeWidth = 3.dp.toPx())
+                            if (y != null) drawCircle(color, radius = 2.dp.toPx(), center = Offset(px(point.x), py(y)))
                         }
                         "bars" -> if (y != null) {
                             val zero = 0.0.coerceIn(bounds.minY, bounds.maxY)

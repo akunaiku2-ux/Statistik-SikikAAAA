@@ -48,7 +48,9 @@ internal fun parseChart(block: JsonObject): ChartData {
             val y = number(ys?.getOrNull(index))
             val lo = number(low?.getOrNull(index))
             val hi = number(high?.getOrNull(index))
-            x?.let { ChartPoint(it, y, lo, hi) }
+            val invalidBounds = (lo == null) != (hi == null) || (lo != null && hi != null && lo > hi)
+            if (invalidBounds) invalidCoordinates = true
+            x?.let { ChartPoint(it, y, if (invalidBounds) null else lo, if (invalidBounds) null else hi) }
         }
         ChartSeries((item["name"] as? JsonPrimitive)?.content.orEmpty(), kind, points)
     }

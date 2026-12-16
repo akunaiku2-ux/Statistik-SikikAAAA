@@ -65,4 +65,14 @@ class ChartDataTest {
         assertFalse(optionalEmpty.hasInvalidCoordinates)
     }
 
+    @Test fun unpairedAndReversedConfidenceBoundsAreFlagged() {
+        fun parse(json: String) = parseChart(Json.parseToJsonElement(json).jsonObject)
+        assertTrue(parse("""{"series":[{"kind":"line","x":[1],"y":[3],"lo":[2],"hi":[null]}]}""").hasInvalidCoordinates)
+        val reversed = parse("""{"series":[{"kind":"band","x":[1],"y":[3],"lo":[5],"hi":[2]}]}""")
+        assertTrue(reversed.hasInvalidCoordinates)
+        assertNull(reversed.series.single().points.single()?.low)
+        assertNull(reversed.series.single().points.single()?.high)
+        assertFalse(parse("""{"series":[{"kind":"line","x":[1],"y":[3],"lo":[null],"hi":[null]}]}""").hasInvalidCoordinates)
+    }
+
 }

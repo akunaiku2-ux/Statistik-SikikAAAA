@@ -50,4 +50,17 @@ class ChartSvgTest {
         assertNotNull(svg("""{"series":[{"kind":"line","x":[1,2,3],"y":[1,null,3]}]}"""))
     }
 
+    @Test fun preservesConfidenceIntervalsForLineSeriesAndRejectsIncompleteBounds() {
+        fun chart(json: String) = Json.parseToJsonElement(json).jsonObject
+        val valid = chart("""{"series":[{"kind":"line","x":[1,2],"y":[3,null],"lo":[2,4],"hi":[5,6]}]}""")
+        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(InputSource(StringReader(requireNotNull(chartToSvg(valid)))))
+        assertEquals(2, document.getElementsByTagName("line").length)
+        val band = chart("""{"series":[{"kind":"band","x":[1],"y":[3],"lo":[2],"hi":[4]}]}""")
+        val bandXml = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(InputSource(StringReader(requireNotNull(chartToSvg(band)))))
+        assertEquals(1, bandXml.getElementsByTagName("line").length)
+        assertEquals(1, bandXml.getElementsByTagName("circle").length)
+        assertNull(chartToSvg(chart("""{"series":[{"kind":"line","x":[1],"y":[3],"lo":[2],"hi":[null]}]}""")))
+        assertNull(chartToSvg(chart("""{"series":[{"kind":"points","x":[1],"y":[3],"lo":[6],"hi":[2]}]}""")))
+    }
+
 }
