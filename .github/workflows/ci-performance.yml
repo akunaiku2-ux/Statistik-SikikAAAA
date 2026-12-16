@@ -5,7 +5,7 @@ on:
     paths: ['rust-core/**', 'qa/perf/**', 'qa/engine-probe/**', '.github/workflows/ci-performance.yml']
   pull_request:
     branches: [main]
-    paths: ['qa/perf/**', 'qa/engine-probe/**', '.github/workflows/ci-performance.yml']
+    paths: ['rust-core/**', 'qa/perf/**', 'qa/engine-probe/**', '.github/workflows/ci-performance.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,8 +16,17 @@ jobs:
   performance:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before || '' }}
     steps:
       - uses: actions/checkout@v6
+      - name: Checkout comparison baseline
+        if: ${{ env.BASE_SHA != '' && env.BASE_SHA != '0000000000000000000000000000000000000000' }}
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.BASE_SHA }}
+          path: .perf-base
+          persist-credentials: false
       - name: Test performance comparator
         run: python3 -m unittest discover -s qa/perf -v
       - name: Require real engine
@@ -33,21 +42,41 @@ jobs:
             python3 scripts/summarize_rust_check.py "$RUNNER_TEMP/perf-build.log" perf-build
             exit 1
           fi
-      - name: Measure 100k rows, 30 columns and cancellation
+      - name: Build baseline with the same probe
+        id: baseline
         run: |
+          if [[ -f .perf-base/rust-core/stat-ffi/Cargo.toml ]]; then
+            rm -rf .perf-base/qa/engine-probe
+            mkdir -p .perf-base/qa/engine-probe
+            cp qa/engine-probe/Cargo.toml .perf-base/qa/engine-probe/
+            cp -R qa/engine-probe/src .perf-base/qa/engine-probe/
+            if ! cargo build --release --message-format=short --manifest-path .perf-base/qa/engine-probe/Cargo.toml > "$RUNNER_TEMP/perf-baseline-build.log" 2>&1; then
+              cat "$RUNNER_TEMP/perf-baseline-build.log"
+              python3 scripts/summarize_rust_check.py "$RUNNER_TEMP/perf-baseline-build.log" perf-baseline
+              exit 1
+            fi
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::No baseline engine; regression comparison will not run.'
+          fi
+      - name: Measure and compare median on the same runner
+        run: |
+          args=(qa/engine-probe/target/release/statforge-catalog-probe --output "$RUNNER_TEMP/performance.json")
+          if [[ "${{ steps.baseline.outputs.present }}" == true ]]; then
+            args+=(--baseline .perf-base/qa/engine-probe/target/release/statforge-catalog-probe)
+          fi
           set +e
-          qa/engine-probe/target/release/statforge-catalog-probe performance > "$RUNNER_TEMP/performance.json" 2> "$RUNNER_TEMP/performance-error.log"
+          python3 qa/perf/run_comparison.py "${args[@]}" > "$RUNNER_TEMP/performance-summary.txt" 2>&1
           status=$?
           set -e
+          cat "$RUNNER_TEMP/performance-summary.txt"
+          cat "$RUNNER_TEMP/performance-summary.txt" >> "$GITHUB_STEP_SUMMARY"
           if [[ "$status" -ne 0 ]]; then
-            cat "$RUNNER_TEMP/performance-error.log"
-            python3 scripts/summarize_rust_check.py "$RUNNER_TEMP/performance-error.log" performance
+            python3 scripts/summarize_rust_check.py "$RUNNER_TEMP/performance-summary.txt" performance
             exit "$status"
           fi
-          python3 qa/perf/compare.py "$RUNNER_TEMP/performance.json" | tee "$RUNNER_TEMP/performance-summary.txt"
-          cat "$RUNNER_TEMP/performance-summary.txt" >> "$GITHUB_STEP_SUMMARY"
-          python3 -c 'import json,os; d=json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "performance.json"))); print("::notice::Performance: " + json.dumps(d, sort_keys=True))'
-          echo '::notice::No trusted baseline supplied; regression comparison NOT RUN.'
+          python3 -c 'import json,os; d=json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "performance.json"))); print("::notice::Performance: " + json.dumps({"candidate_median":d["candidate"]["median"], "baseline_median":d["baseline"]["median"] if d["baseline"] else None, "regression_comparison":d["regression_comparison"]}, sort_keys=True))'
       - name: Upload performance measurements
         if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@v6
@@ -56,6 +85,6 @@ jobs:
           path: |
             ${{ runner.temp }}/performance.json
             ${{ runner.temp }}/performance-summary.txt
-            ${{ runner.temp }}/performance-error.log
+            ${{ runner.temp }}/perf-baseline-build.log
           if-no-files-found: warn
           retention-days: 7
