@@ -1226,7 +1226,10 @@ fn table_value(table: &TableBlock) -> JsonValue {
                 ("label", JsonValue::string(column.label.clone())),
                 ("align", JsonValue::string(column.align.clone())),
                 ("format", JsonValue::string(column.format.clone())),
-                ("decimals", JsonValue::number_u64(u64::from(column.decimals))),
+                (
+                    "decimals",
+                    JsonValue::number_u64(u64::from(column.decimals)),
+                ),
             ])
         })
         .collect::<Vec<_>>();
@@ -1243,7 +1246,12 @@ fn table_value(table: &TableBlock) -> JsonValue {
         ("rows", JsonValue::Array(rows)),
         (
             "notes",
-            JsonValue::array_from(table.notes.iter().map(|note| JsonValue::string(note.clone()))),
+            JsonValue::array_from(
+                table
+                    .notes
+                    .iter()
+                    .map(|note| JsonValue::string(note.clone())),
+            ),
         ),
     ])
 }
@@ -1546,10 +1554,7 @@ fn validation_issue(
     if let JsonValue::Array(values) = &mut issues {
         values.push(issue);
     }
-    object(vec![
-        ("ok", JsonValue::Boolean(false)),
-        ("issues", issues),
-    ])
+    object(vec![("ok", JsonValue::Boolean(false)), ("issues", issues)])
 }
 
 fn validation_issue_from_error(error: &BridgeError) -> JsonValue {
@@ -1626,11 +1631,13 @@ fn render_html(labels: &[String], rows: &[JsonValue]) -> String {
 fn render_latex(labels: &[String], rows: &[JsonValue], columns: &[JsonValue]) -> String {
     let alignment = columns
         .iter()
-        .map(|column| match column.get("align").and_then(JsonValue::as_str) {
-            Some("right") => 'r',
-            Some("center") => 'c',
-            _ => 'l',
-        })
+        .map(
+            |column| match column.get("align").and_then(JsonValue::as_str) {
+                Some("right") => 'r',
+                Some("center") => 'c',
+                _ => 'l',
+            },
+        )
         .collect::<String>();
     let mut output = format!("\\begin{{tabular}}{{{alignment}}}\n\\toprule\n");
     output.push_str(
@@ -1730,7 +1737,9 @@ fn cancelled_error() -> BridgeError {
 }
 
 fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 fn object(fields: Vec<(&str, JsonValue)>) -> JsonValue {
@@ -1792,7 +1801,10 @@ mod tests {
     #[test]
     fn catalog_and_engine_info_are_valid_json_and_cover_all_registered_ids() {
         let info = parse_json(&engine_info()).unwrap();
-        assert_eq!(info.get("contract_version").and_then(JsonValue::as_str), Some("1.0"));
+        assert_eq!(
+            info.get("contract_version").and_then(JsonValue::as_str),
+            Some("1.0")
+        );
         assert_eq!(
             info.get("methods_implemented")
                 .and_then(JsonValue::as_array)
@@ -1801,8 +1813,22 @@ mod tests {
             2
         );
         let catalog = parse_json(&list_methods()).unwrap();
-        assert_eq!(catalog.get("methods").and_then(JsonValue::as_array).unwrap().len(), 121);
-        assert_eq!(parse_json(&list_sample_datasets()).unwrap().as_array().unwrap().len(), 0);
+        assert_eq!(
+            catalog
+                .get("methods")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .len(),
+            121
+        );
+        assert_eq!(
+            parse_json(&list_sample_datasets())
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .len(),
+            0
+        );
     }
 
     #[test]
