@@ -32,9 +32,8 @@ fn check_certified_linear_fit(
                 parts[1].parse::<f64>().expect("numeric predictor"),
             ));
         } else if let Some(name) = parts.first() {
-            let is_coefficient = name.len() == 2
-                && name.starts_with('B')
-                && name[1..].parse::<usize>().is_ok();
+            let is_coefficient =
+                name.len() == 2 && name.starts_with('B') && name[1..].parse::<usize>().is_ok();
             if is_coefficient {
                 assert_eq!(parts.len(), 3, "certified estimate row must have 3 fields");
                 coefficient_names.push(*name);
@@ -76,20 +75,10 @@ fn check_certified_linear_fit(
 
 #[test]
 fn nist_norris_regression_matches_certified_coefficients() {
-    check_certified_linear_fit(
-        include_str!("data/Norris.dat"),
-        &["B0", "B1"],
-        36,
-        true,
-    );
+    check_certified_linear_fit(include_str!("data/Norris.dat"), &["B0", "B1"], 36, true);
 }
 
 #[test]
 fn nist_noint1_regression_matches_certified_coefficient() {
-    check_certified_linear_fit(
-        include_str!("data/NoInt1.dat"),
-        &["B1"],
-        11,
-        false,
-    );
+    check_certified_linear_fit(include_str!("data/NoInt1.dat"), &["B1"], 11, false);
 }
