@@ -8,7 +8,7 @@
 
 - Issue #16 meminta hasil batch yang kompatibel, perilaku error parsial, dan efek samping dataset; permintaan rinci APP kini tersedia di `docs/requests/from-app/20261216T132000Z-to-core-script-job-result.md`. Kontrak dipilih tetap v1: satu object Result dengan `method_id=script.run.<language>`, output tiap kategori digabung menurut source order, provenance per item (`command_index`, `source_line`, `method_id`), serta ID table yang diprefix per command. `options_effective.commands` merekam opsi efektif masing-masing command; schema tidak dilonggarkan dan file APP/PLATFORM tidak diubah.
 - Seluruh command yang diterima parser saat ini hanyalah summary/OLS dan membaca dataset. Revisi, baris, metadata dan riwayat tidak berubah. Error runtime menghasilkan job `failed` tanpa `result` parsial; cancellation menghasilkan `cancelled`/`E_CANCELLED` tanpa Result. Respons keputusan untuk APP tercatat di `docs/requests/from-core/20261216T142200Z-to-app-script-job-semantics.md`. Perintah mutatif tidak boleh ditambahkan ke subset tanpa kontrak atomisitas/revisi tersendiri.
-- CI workflow dispatch terhadap target PR #19 belum berjalan: GitHub API membalas 403 dan status `gh auth` menunjukkan koneksi CLI tidak terautentikasi. Tidak ada klaim kompilasi, rustfmt, Clippy, atau tes Rust.
+- CI workflow dispatch terhadap target PR #19 belum berjalan: GitHub API membalas 403 dan status `gh auth` menunjukkan koneksi CLI tidak terautentikasi. Sesudah `origin/main` maju ke `142b273`, branch sesi direbase ke main dan seluruh commit didorong; PR #19 terakhir teramati OPEN sebelum rebase, tetapi status/check terbaru tidak dapat dikueri. Tidak ada klaim kompilasi, rustfmt, Clippy, atau tes Rust.
 
 ## Ruang kerja dan hasil saat ini
 
