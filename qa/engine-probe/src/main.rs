@@ -24,12 +24,20 @@ fn contract_smoke() -> Result<(), Box<dyn Error>> {
     let info = session.register_dataset(dataset)?;
     let rows = session.dataset_rows("fixture", 1, 3, &[0])?;
     let summary = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"fixture","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
-    let planned = r#"{"contract":"1.0","method_id":"general.ttest.one_sample","dataset_id":"fixture","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
+    // Choose an actually planned method from the real catalog, not a fixed ID.
+    let catalog = parse_json_value(&statforge::list_methods())?;
+    let planned_id = catalog.get("methods").and_then(|v| v.as_array())
+        .ok_or("catalog methods missing")?.iter()
+        .find(|method| method.get("status").and_then(|v| v.as_str()) == Some("planned"))
+        .and_then(|method| method.get("id")).and_then(|v| v.as_str())
+        .ok_or("catalog has no planned method to test")?;
+    let planned = format!(r#"{{"contract":"1.0","method_id":{},"dataset_id":"fixture","profile":"neutral","roles":{{}},"options":{{}},"seed":10}}"#,
+        statforge::BridgeJsonValue::string(planned_id).to_json());
     let validation = session.validate_request(summary);
-    let planned_validation = session.validate_request(planned);
+    let planned_validation = session.validate_request(&planned);
     let success_job = session.run_method(summary)?;
     let repeat_job = session.run_method(summary)?;
-    let planned_job = session.run_method(planned)?;
+    let planned_job = session.run_method(&planned)?;
     let success = await_job(success_job.as_ref())?;
     let success_repeat = await_job(repeat_job.as_ref())?;
     let planned_poll = await_job(planned_job.as_ref())?;

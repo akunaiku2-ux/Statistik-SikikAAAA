@@ -27,6 +27,7 @@ set -euo pipefail
 for k in STATFORGE_KEYSTORE_BASE64 STATFORGE_KEY_ALIAS STATFORGE_STORE_PASSWORD STATFORGE_KEY_PASSWORD; do
   [[ -z "${!k:-}" ]] || exit 55
 done
+[[ "$*" == *-Pstatforge.arm64Only=true* ]] || exit 56
 if [[ "$*" == *assembleDebug* ]]; then variant=debug; else variant=release; fi
 mkdir -p "app/build/outputs/apk/$variant"
 python3 - "$variant" "$FAKE_SOURCE" <<'PY'

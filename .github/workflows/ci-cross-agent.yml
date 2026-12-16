@@ -10,6 +10,11 @@ on:
         type: choice
         options: [app, core]
         required: true
+      instrumentation:
+        description: 'Run Android instrumentation on an x86_64 emulator (APP only)'
+        type: boolean
+        required: false
+        default: false
       commit_sha:
         description: 'Full 40-character commit SHA in this repository'
         type: string
@@ -17,7 +22,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.target || 'pr' }}-${{ inputs.commit_sha || 'head' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.target || 'pr' }}-${{ inputs.commit_sha || 'head' }}-${{ inputs.instrumentation && 'instrumented' || 'normal' }}
   cancel-in-progress: true
 jobs:
   app-integration:
@@ -58,7 +63,7 @@ jobs:
         working-directory: candidate/android-app
         run: |
           set +e
-          bash ./gradlew --no-daemon --no-watch-fs --console=plain --stacktrace --info testDebugUnitTest lintDebug assembleDebug > "$RUNNER_TEMP/app-validation.log" 2>&1
+          bash ./gradlew --no-daemon --no-watch-fs --console=plain --stacktrace --info -Pstatforge.arm64Only=true testDebugUnitTest lintDebug assembleDebug > "$RUNNER_TEMP/app-validation.log" 2>&1
           status=$?
           set -e
           cat "$RUNNER_TEMP/app-validation.log"
@@ -89,6 +94,70 @@ jobs:
           path: candidate/android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 3
+  app-instrumentation:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'app' && inputs.instrumentation }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TARGET_SHA: ${{ inputs.commit_sha }}
+    steps:
+      - name: Validate immutable target
+        run: |
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'Expected a full lowercase commit SHA' >&2; exit 1; }
+          echo "Android instrumentation tests APP commit $TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Checkout PLATFORM diagnostic tools
+        uses: actions/checkout@v6
+        with:
+          path: control
+          persist-credentials: false
+      - name: Checkout APP without credentials
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Assemble instrumentation APK (default emulator-compatible ABIs)
+        working-directory: candidate/android-app
+        run: |
+          set +e
+          bash ./gradlew --no-daemon --no-watch-fs --console=plain --stacktrace assembleDebugAndroidTest > "$RUNNER_TEMP/android-test-build.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/android-test-build.log"
+          if [[ "$status" -ne 0 ]]; then
+            python3 "$GITHUB_WORKSPACE/control/scripts/summarize_build_error.py" "$RUNNER_TEMP/android-test-build.log"
+          fi
+          exit "$status"
+      - name: Enable KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm || { echo '::error::KVM unavailable on runner'; exit 1; }
+      - name: Run instrumentation on x86_64 emulator
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          working-directory: candidate/android-app
+          script: bash ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
+      - name: Upload instrumentation results
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: app-instrumentation-results
+          path: |
+            candidate/android-app/app/build/reports/androidTests/
+            candidate/android-app/app/build/outputs/androidTest-results/
+            ${{ runner.temp }}/android-test-build.log
+          if-no-files-found: warn
+          retention-days: 7
   app-package-audit:
     if: ${{ !cancelled() && needs.app-integration.result == 'success' }}
     needs: [app-integration]

@@ -24,7 +24,7 @@ rm -f "$out"/*.apk "$out"/SHA256SUMS "$out"/RELEASE_NOTES.md
 cd "$root/android-app"
 if [[ "$secret_count" == 4 ]]; then
   env -u STATFORGE_KEYSTORE_BASE64 -u STATFORGE_KEY_ALIAS -u STATFORGE_STORE_PASSWORD -u STATFORGE_KEY_PASSWORD \
-    bash ./gradlew --no-daemon assembleRelease
+    bash ./gradlew --no-daemon -Pstatforge.arm64Only=true assembleRelease
   mapfile -d '' inputs < <(find app/build/outputs/apk/release -type f -name '*.apk' -print0)
   [[ ${#inputs[@]} == 1 ]] || { echo 'Expected exactly one release APK' >&2; exit 1; }
   keystore="$(mktemp "$RUNNER_TEMP/statforge-keystore.XXXXXX")"
@@ -40,7 +40,7 @@ if [[ "$secret_count" == 4 ]]; then
   mode='Signed release candidate; distribution remains subject to license and quality gates.'
 else
   env -u STATFORGE_KEYSTORE_BASE64 -u STATFORGE_KEY_ALIAS -u STATFORGE_STORE_PASSWORD -u STATFORGE_KEY_PASSWORD \
-    bash ./gradlew --no-daemon assembleDebug
+    bash ./gradlew --no-daemon -Pstatforge.arm64Only=true assembleDebug
   mapfile -d '' inputs < <(find app/build/outputs/apk/debug -type f -name '*.apk' -print0)
   [[ ${#inputs[@]} == 1 ]] || { echo 'Expected exactly one debug APK' >&2; exit 1; }
   apk="$out/statforge-arm64-debug-signed.apk"
