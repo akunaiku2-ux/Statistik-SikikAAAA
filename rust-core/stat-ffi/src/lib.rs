@@ -3255,6 +3255,129 @@ mod tests {
     }
 
     #[test]
+    fn session_mutation_history_is_bounded_and_keeps_revisions_monotonic() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let first = parse_json(
+            &session
+                .dataset_apply(
+                    "d1",
+                    r#"{"op":"set_measure","column":"group","measure":"ordinal"}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(first.get("revision").and_then(JsonValue::as_u64), Some(1));
+
+        for version in 0..32 {
+            let operation = format!(
+                r#"{{"op":"set_value_labels","column":"group","labels":{{"A":"version {version}"}}}}"#
+            );
+            let info = parse_json(&session.dataset_apply("d1", &operation).unwrap()).unwrap();
+            assert_eq!(
+                info.get("revision").and_then(JsonValue::as_u64),
+                Some(version as u64 + 2)
+            );
+        }
+
+        for expected_revision in 34..=65 {
+            let info = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
+            assert_eq!(
+                info.get("revision").and_then(JsonValue::as_u64),
+                Some(expected_revision)
+            );
+        }
+        let oldest_retained_state = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
+        assert_eq!(
+            oldest_retained_state
+                .get("can_undo")
+                .and_then(JsonValue::as_bool),
+            Some(false)
+        );
+        assert_eq!(
+            oldest_retained_state
+                .get("can_redo")
+                .and_then(JsonValue::as_bool),
+            Some(true)
+        );
+        let group = &oldest_retained_state
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[2];
+        assert_eq!(
+            group.get("measure").and_then(JsonValue::as_str),
+            Some("ordinal")
+        );
+        assert!(group
+            .get("value_labels")
+            .and_then(JsonValue::as_object)
+            .unwrap()
+            .is_empty());
+        let unavailable_undo = session.dataset_undo("d1").unwrap_err();
+        assert_eq!(
+            parse_json(&unavailable_undo.error_json)
+                .unwrap()
+                .get("code")
+                .and_then(JsonValue::as_str),
+            Some("E_INVALID_REQUEST")
+        );
+        assert_eq!(
+            parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+            oldest_retained_state,
+            "an exhausted undo stack must not change the live dataset or revision"
+        );
+
+        for expected_revision in 66..=97 {
+            let info = parse_json(&session.dataset_redo("d1").unwrap()).unwrap();
+            assert_eq!(
+                info.get("revision").and_then(JsonValue::as_u64),
+                Some(expected_revision)
+            );
+        }
+        let newest_state = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
+        assert_eq!(
+            newest_state.get("revision").and_then(JsonValue::as_u64),
+            Some(97)
+        );
+        assert_eq!(
+            newest_state
+                .get("can_undo")
+                .and_then(JsonValue::as_bool),
+            Some(true)
+        );
+        assert_eq!(
+            newest_state
+                .get("can_redo")
+                .and_then(JsonValue::as_bool),
+            Some(false)
+        );
+        let group = &newest_state
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[2];
+        assert_eq!(
+            group
+                .get("value_labels")
+                .and_then(|labels| labels.get("A"))
+                .and_then(JsonValue::as_str),
+            Some("version 31")
+        );
+        let unavailable_redo = session.dataset_redo("d1").unwrap_err();
+        assert_eq!(
+            parse_json(&unavailable_redo.error_json)
+                .unwrap()
+                .get("code")
+                .and_then(JsonValue::as_str),
+            Some("E_INVALID_REQUEST")
+        );
+        assert_eq!(
+            parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+            newest_state,
+            "an exhausted redo stack must not change the live dataset or revision"
+        );
+    }
+
+    #[test]
     fn method_job_returns_stable_result_and_human_readable_error_json() {
         let session = new_session();
         session.register_dataset(demo_dataset()).unwrap();

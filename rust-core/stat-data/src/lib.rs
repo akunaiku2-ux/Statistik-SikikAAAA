@@ -1955,4 +1955,63 @@ mod tests {
         assert_eq!(history.current_dataset().columns()[1].name(), "group");
         assert!(matches!(history.redo(), Err(DataError::NoRedoAvailable)));
     }
+
+    #[test]
+    fn mutation_history_retains_only_the_latest_32_operations() {
+        let mut history = DatasetHistory::new(sample_dataset());
+        history
+            .apply(DatasetOperation::SetMeasure {
+                column: "group".to_owned(),
+                measure: Measure::Ordinal,
+            })
+            .unwrap();
+        for version in 0..32 {
+            let mut labels = BTreeMap::new();
+            labels.insert("A".to_owned(), format!("version {version}"));
+            history
+                .apply(DatasetOperation::SetValueLabels {
+                    column: "group".to_owned(),
+                    labels,
+                })
+                .unwrap();
+        }
+        assert_eq!(history.info().revision, 33);
+        assert!(history.info().can_undo);
+        assert!(!history.info().can_redo);
+
+        for _ in 0..32 {
+            history.undo().unwrap();
+        }
+        let oldest_retained_state = history.info();
+        assert_eq!(oldest_retained_state.revision, 65);
+        assert!(!oldest_retained_state.can_undo);
+        assert!(oldest_retained_state.can_redo);
+        assert_eq!(
+            history.current_dataset().columns()[1].measure(),
+            Measure::Ordinal,
+            "the first operation is outside the retained undo window"
+        );
+        assert!(history.current_dataset().columns()[1]
+            .value_labels()
+            .is_empty());
+        assert!(matches!(history.undo(), Err(DataError::NoUndoAvailable)));
+        assert_eq!(history.info(), oldest_retained_state);
+
+        for _ in 0..32 {
+            history.redo().unwrap();
+        }
+        let newest_state = history.info();
+        assert_eq!(newest_state.revision, 97);
+        assert!(newest_state.can_undo);
+        assert!(!newest_state.can_redo);
+        assert_eq!(
+            history.current_dataset().columns()[1]
+                .value_labels()
+                .get("A")
+                .map(String::as_str),
+            Some("version 31")
+        );
+        assert!(matches!(history.redo(), Err(DataError::NoRedoAvailable)));
+        assert_eq!(history.info(), newest_state);
+    }
 }
