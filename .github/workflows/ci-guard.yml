@@ -19,6 +19,10 @@ jobs:
           fetch-depth: 0
       - name: Test ownership rules
         run: python3 -m unittest discover -s qa/guard -p 'test_*.py' -v
+      - name: Test ELF alignment checker
+        run: python3 -m unittest discover -s qa/elf -v
+      - name: Check tracked file sizes and common credential formats
+        run: python3 scripts/check_repository.py
       - name: Check ownership
         if: github.event_name == 'pull_request'
         env:
@@ -26,3 +30,17 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: python3 scripts/check_ownership.py --branch "$BRANCH" --base "$BASE" --head "$HEAD"
+  actionlint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache: false
+      - name: Install actionlint
+        run: go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+      - name: Lint workflows
+        run: |
+          "$(go env GOPATH)/bin/actionlint" -color
