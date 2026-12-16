@@ -24,6 +24,7 @@ dan `docs/blockers/platform.md` untuk bukti dan keterbatasan terkini.
   `ci-cross-agent.yml` memiliki job dispatch CORE terpisah untuk membandingkan
   OLS hasil `run_method`/`poll` dengan 12 fixture R, termasuk status partial
   saat standard error tidak ada. Lihat `qa/engine-probe/README.md`.
+- **Performa** (`ci-performance.yml`): probe release memproses 100.000 × 30 dan mengukur pembatalan; hasil tersimpan sebagai artefak. Tanpa baseline tepercaya, perbandingan regresi tidak dijalankan; bootstrap 5.000× belum tersedia. Lihat `qa/perf/README.md`.
 - **NIST** (`ci-nist.yml`): memeriksa observasi, koefisien dan standard error
   Longley terhadap sumber primer; koneksi ke situs NIST adalah ketergantungan
   eksternal. Dataset Norris/NoInt1 juga digunakan oleh tes Rust terpisah.
@@ -36,7 +37,7 @@ dan `docs/blockers/platform.md` untuk bukti dan keterbatasan terkini.
   commit yang dipilih, bukan head yang terus bergerak. Job penerbit check PR
   dipisahkan dari kode kandidat; dispatch tidak menerbitkan check pada SHA.
   APK debug standalone yang diunggah berlabel belum diverifikasi, bukan rilis;
-  job audit terpisah memeriksa ABI/native ELF, ZIP alignment dan signature.
+  job audit terpisah memeriksa ABI/native ELF, ZIP alignment dan signature. `instrumentation=true` secara eksplisit mengaktifkan emulator x86_64; job ini tidak membuktikan JNI bila bridge belum ada.
 
 Push dibatasi ke main dan PR ke main untuk menghindari pemicu ganda, dengan
 concurrency dan timeout. Cache hanya dipasang ketika teknologi dipakai; Go
