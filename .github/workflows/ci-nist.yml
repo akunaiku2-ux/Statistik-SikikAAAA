@@ -26,3 +26,9 @@ jobs:
         run: tools/oracle_r/nist/fetch_longley.sh "$RUNNER_TEMP/nist-longley.dat"
       - name: Compare NIST and stored numerical values
         run: python3 tools/oracle_r/nist/compare_longley.py tools/oracle_r/nist/Longley.dat "$RUNNER_TEMP/nist-longley.dat"
+      - name: Retrieve and compare NIST Norris and NoInt1 originals
+        run: |
+          for name in Norris NoInt1; do
+            tools/oracle_r/nist/fetch_simple.sh "$name" "$RUNNER_TEMP/nist-$name.dat"
+            python3 tools/oracle_r/nist/compare_simple.py "$name" "tools/oracle_r/nist/$name.dat" "$RUNNER_TEMP/nist-$name.dat"
+          done

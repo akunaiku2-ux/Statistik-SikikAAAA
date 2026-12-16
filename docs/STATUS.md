@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- Menambah pemeriksaan status bootstrap pada katalog engine nyata di CI performa: ketika `sem.pls.bootstrap` masih planned, ringkasan menyatakan benchmark 5.000× NOT RUN; bila berubah menjadi implemented, job gagal sampai workload nyata disiapkan. Sepuluh tes performa lokal lulus; ini belum benchmark bootstrap dan perubahan CI belum diverifikasi.
-- Main maju ke `ab30afb` (CORE #19 dan APP #18); digabung ke branch PLATFORM tanpa konflik. CORE memperbaiki `run_script`: job script-contract nyata lulus `49821607046`, issue #16 ditutup, dengan cakupan hanya contoh skrip teruji. Perubahan CORE baru menyebabkan regresi fmt di `49821475242` pada `stat-ffi`; issue #9 dibuka kembali dengan bukti, tanpa menyentuh file milik CORE. Clippy/tests tetap dijalankan terpisah.
-- Validasi ulang: performance `49821607012` pada `d5714eb` lulus dengan guard readiness bootstrap; ini bukan benchmark bootstrap. Guard/actionlint upstream `49821840762` dan performance `49821840278` lulus pada `8d686fe`. Dispatch exact main `ab30afb` run `49821819678` lulus kontrak dan OLS, tetapi integrasi gagal fmt; issue #9 tetap terbuka.
 - Menambah probe independen batch script dua perintah untuk schema, urutan/provenance, penolakan sintaks, kegagalan tanpa hasil parsial dan kesamaan jendela semua baris/revision setelah sukses maupun gagal. Enam tes negatif/positif validator dan 24 tes kontrak lokal lulus; CI engine untuk probe baru masih menunggu, bukan bukti seluruh semantik, pembatalan, atau JNI.
+- Job script-contract CI `49822424578` pada `8097e10` lulus juga untuk probe batch baru: schema, provenance dua perintah, parse error, runtime fail-fast dan row-window/revision tidak berubah pada kasus uji. Tidak mencakup seluruh bahasa, metadata, pembatalan atau JNI. Guard dan actionlint upstream `49822424318` lulus.
+- Memperluas verifikasi sumber primer NIST untuk Norris dan NoInt1: parser Decimal memeriksa identitas, observasi, koefisien dan standard deviation; empat tes parser NIST dan validasi YAML/actionlint lokal lulus. Pemeriksaan unduhan primer aktual menunggu CI pada SHA baru, bukan klaim identik byte.
+- CORE PR #21 head `1c60845cf99a2a6853e8e805863589cc29d61075` lulus fmt/Clippy/workspace, kontrak dan OLS pada `49822081462`; issue #9 tetap terbuka hingga perbaikan masuk main.
 
 ## Katalog
 
