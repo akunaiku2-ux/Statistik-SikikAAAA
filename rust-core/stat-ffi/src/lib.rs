@@ -3023,10 +3023,7 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(
-            measure.get("revision").and_then(JsonValue::as_u64),
-            Some(1)
-        );
+        assert_eq!(measure.get("revision").and_then(JsonValue::as_u64), Some(1));
         assert_eq!(
             measure.get("can_undo").and_then(JsonValue::as_bool),
             Some(true)
@@ -3095,20 +3092,14 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(
-            renamed.get("revision").and_then(JsonValue::as_u64),
-            Some(5)
-        );
+        assert_eq!(renamed.get("revision").and_then(JsonValue::as_u64), Some(5));
         let dropped = parse_json(
             &session
                 .dataset_apply("d1", r#"{"op":"drop_column","column":"cohort"}"#)
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(
-            dropped.get("revision").and_then(JsonValue::as_u64),
-            Some(6)
-        );
+        assert_eq!(dropped.get("revision").and_then(JsonValue::as_u64), Some(6));
         assert_eq!(dropped.get("n_cols").and_then(JsonValue::as_u64), Some(2));
 
         let restored = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
