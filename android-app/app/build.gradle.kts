@@ -15,10 +15,14 @@ android {
         targetSdk = providers.gradleProperty("statforge.targetSdk").get().toInt()
         versionCode = 1
         versionName = "0.1.0"
-        ndk {
-            abiFilters += "arm64-v8a"
-            // Opt in only for standalone UI testing on x86_64 emulators.
-            if (providers.gradleProperty("statforge.includeEmulatorAbi").orNull == "true") abiFilters += "x86_64"
+    }
+    buildTypes {
+        release { ndk { abiFilters += "arm64-v8a" } }
+        debug {
+            // Default debug remains usable on emulators; candidate audits opt in.
+            if (providers.gradleProperty("statforge.arm64Only").orNull == "true") {
+                ndk { abiFilters += "arm64-v8a" }
+            }
         }
     }
     buildFeatures { compose = true }
