@@ -1,7 +1,42 @@
 //! Probe actual CORE entry points; output is always raw engine JSON.
 use std::{env, error::Error, fs, io::{self, Read}, thread, time::{Duration, Instant}};
 use stat_data::{Column, ColumnData, Dataset};
-use statforge::{new_session, parse_json_value};
+use statforge::{new_session, parse_json_value, Job};
+
+fn await_job(job: &Job) -> Result<String, Box<dyn Error>> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let raw = job.poll();
+        let parsed = parse_json_value(&raw)?;
+        match parsed.get("state").and_then(|v| v.as_str()) {
+            Some("succeeded" | "failed" | "cancelled") => return Ok(raw),
+            Some("queued" | "running") if Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
+            Some("queued" | "running") => return Err("engine job timed out".into()),
+            _ => return Err("invalid engine job state".into()),
+        }
+    }
+}
+
+fn contract_smoke() -> Result<(), Box<dyn Error>> {
+    let session = new_session();
+    let column = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), None, Some(4.0)]))?;
+    let dataset = Dataset::new("fixture", "Contract probe", 4, vec![column])?;
+    let info = session.register_dataset(dataset)?;
+    let rows = session.dataset_rows("fixture", 1, 3, &[0])?;
+    let summary = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"fixture","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
+    let planned = r#"{"contract":"1.0","method_id":"general.ttest.one_sample","dataset_id":"fixture","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
+    let validation = session.validate_request(summary);
+    let planned_validation = session.validate_request(planned);
+    let success = await_job(&session.run_method(summary)?)?;
+    let planned_poll = await_job(&session.run_method(planned)?)?;
+    let missing_error = match session.dataset_rows("missing", 0, 1, &[0]) {
+        Ok(_) => return Err("missing dataset unexpectedly succeeded".into()),
+        Err(err) => err.error_json,
+    };
+    println!(r#"{{"dataset_info":{},"rows":{},"validation":{},"planned_validation":{},"success_poll":{},"planned_poll":{},"missing_error":{}}}"#, info, rows, validation, planned_validation, success, planned_poll, missing_error);
+    Ok(())
+}
+
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = env::args().collect();
@@ -9,6 +44,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("{}", statforge::list_methods());
         return Ok(());
     }
+    if args.len() == 2 && args[1] == "contract-smoke" { return contract_smoke(); }
     if args.len() != 3 || args[1] != "run-fixture" {
         return Err("usage: statforge-catalog-probe [run-fixture FIXTURE]".into());
     }
@@ -35,15 +71,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut request = String::new();
     io::stdin().read_to_string(&mut request)?;
     let job = session.run_method(&request)?;
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        let raw = job.poll();
-        let parsed = parse_json_value(&raw)?;
-        match parsed.get("state").and_then(|v| v.as_str()) {
-            Some("succeeded" | "failed" | "cancelled") => { println!("{raw}"); return Ok(()); }
-            Some("queued" | "running") if Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
-            Some("queued" | "running") => return Err("engine job timed out".into()),
-            _ => return Err("invalid engine job state".into()),
-        }
-    }
+    println!("{}", await_job(&job)?);
+    Ok(())
 }

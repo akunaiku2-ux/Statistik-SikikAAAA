@@ -269,6 +269,17 @@ jobs:
             python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/catalog-check.log" CORE-catalog
             exit 1
           fi
+      - name: Probe real dataset and job contract
+        run: |
+          cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- contract-smoke > "$RUNNER_TEMP/core-smoke.json"
+          if python3 control/qa/contract-tests/check_engine_smoke.py "$RUNNER_TEMP/core-smoke.json" > "$RUNNER_TEMP/core-smoke-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/core-smoke-check.log"
+            cat "$RUNNER_TEMP/core-smoke-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/core-smoke-check.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/core-smoke-check.log" CORE-contract
+            exit 1
+          fi
   core-oracle-ols:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'core' }}
     runs-on: ubuntu-latest

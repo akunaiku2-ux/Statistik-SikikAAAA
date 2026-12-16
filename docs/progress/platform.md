@@ -114,3 +114,7 @@ Tambah pengujian guard integrasi dan penegakan dari sumber tepercaya; lengkapi a
 - Pin job PR lintas-agen diperbarui ke commit main `c4740f4` untuk menghindari laporan gagal dari SHA APP/CORE usang; hasil run baru tetap harus dibaca. Status mergeable bersih pada commit yang hanya mengubah dokumentasi tidak menggantikan pemeriksaan yang benar-benar dijalankan.
 - Pada `ce5a6fc`, GitHub Guard `49806840822` lulus YAML/invarian, actionlint, tes diagnostik, ownership, bridge readiness, ABI dan ELF. Check penerbit lintas-agen tidak lagi menambahkan status pin ke SHA base saat SHA yang diuji identik dengan base; hasil build tetap terlihat di job.
 - CI APP pada main SHA `c4740f4` sempat gagal resolusi artefak Maven/Google pada job `153452140906`, meskipun kode Android yang sama lulus di `4d025ce`; sebab gangguan belum dibuktikan. Issue #12 mencatat keduanya tanpa menganggap hasil lama berlaku untuk SHA baru.
+
+## 2026-12-16 — kontrak mesin nyata lanjutan
+
+- Menambahkan probe kontrak Rust langsung untuk DatasetInfo, rows window dengan sel hilang, validasi request, job summary, job metode planned dan error dataset hilang; validator independen memeriksa tujuh respons terhadap schema serta perilaku. Dua tes negatif validator dan sembilan tes kontrak sintetis lokal lulus. CI pada mesin nyata masih harus dijalankan; ini bukan tes JNI/Android dan tidak mencakup issue script #16.

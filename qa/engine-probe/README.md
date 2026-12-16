@@ -24,3 +24,12 @@ disimpulkan sendiri: bila tidak ada di keluaran, kasus dilaporkan **partial**
 dan pemeriksaan keluar nonzero. Ini bukan pengujian Android/UniFFI dan belum
 mengganti harness menyeluruh untuk semua metode. Job ini dipicu dispatch CORE,
 terpisah dari validasi katalog dan pemeriksaan fmt/clippy/test.
+
+Mode `contract-smoke` menjalankan sesi nyata in-memory dan mengeluarkan DatasetInfo,
+rows window dengan satu nilai hilang, hasil validasi, hasil job summary, error
+job planned, dan error dataset hilang. `qa/contract-tests/check_engine_smoke.py`
+memvalidasi tujuh respons terhadap schema dan memeriksa perilaku penting secara
+independen. Saat metode one-sample t-test tidak lagi planned, tes harus diganti
+dengan kasus planned yang benar berdasarkan katalog; jangan menganggap hasil
+yang sudah implemented sebagai planned. Ini pengujian API Rust langsung,
+bukan JNI/Android.
