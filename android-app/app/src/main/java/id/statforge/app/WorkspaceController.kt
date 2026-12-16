@@ -380,6 +380,7 @@ class WorkspaceController(
         val cancellation = pendingCancellation.get() ?: return
         cancellation.set(true)
         val runner = active.get()
+        runner?.requestCancel()
         scope.launch { try { runner?.cancel() } catch (e: Exception) { reportException(e) } }
     }
 

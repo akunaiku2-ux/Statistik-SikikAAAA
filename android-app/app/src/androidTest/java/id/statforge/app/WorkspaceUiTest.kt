@@ -56,6 +56,16 @@ class WorkspaceUiTest {
         compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_bin_value, 26, "26")).performScrollTo().assertExists()
     }
 
+    @Test fun cancelIsVisibleBeforeFirstJobProgress() {
+        val controller = WorkspaceController(false) { FakeEngineGateway() }
+        try {
+            compose.setContent {
+                StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, busy = true, jobActive = true, progress = null), controller, false) }
+            }
+            compose.onNodeWithTag("cancel_run").assertExists()
+        } finally { controller.close() }
+    }
+
     @Test fun sampleToResultAndAllWorkspaces() {
         val gateway = FakeEngineGateway()
         val controller = WorkspaceController(indonesian = false) { gateway }

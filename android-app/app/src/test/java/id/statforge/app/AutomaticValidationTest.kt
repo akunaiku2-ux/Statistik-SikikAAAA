@@ -169,4 +169,45 @@ class AutomaticValidationTest {
         }
     }
 
+    @Test fun cancelDuringEngineValidationPreventsJobStart() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        val entered = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val session = object : EngineSession by fake.session {
+            override fun validateRequest(requestJson: String): String {
+                if (calls.incrementAndGet() == 2) {
+                    entered.complete(Unit)
+                    check(release.await(5, TimeUnit.SECONDS))
+                }
+                return """{"ok":true,"issues":[]}"""
+            }
+        }
+        val gateway = object : EngineGateway by fake {
+            override fun newSession() = session
+        }
+        val controller = WorkspaceController(false, dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { controller.start() }
+            withTimeout(5000) { controller.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { controller.loadSample("sample.test") }
+            val ready = withTimeout(5000) { controller.state.first { it.dataset != null && !it.busy } }
+            withContext(dispatcher) { controller.chooseMethod(ready.methods.single()); controller.toggleColumn("variables", "score") }
+            withTimeout(5000) { controller.state.first { it.validation?.ok == true && !it.validating } }
+            withContext(dispatcher) { controller.run() }
+            withTimeout(5000) { entered.await() }
+            withContext(dispatcher) { controller.cancelRun() }
+            release.countDown()
+            withTimeout(5000) { controller.state.first { !it.busy && !it.jobActive } }
+            assertEquals(0, fake.session.runCount)
+            assertNull(controller.state.value.result)
+        } finally {
+            release.countDown()
+            withContext(dispatcher) { controller.close() }
+            withTimeout(5000) { while (!fake.session.closed) delay(10) }
+            dispatcher.close()
+        }
+    }
+
 }
