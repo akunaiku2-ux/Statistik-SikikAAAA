@@ -6,10 +6,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/core.md)
 
-1. Saat sesi/toolchain memungkinkan, jalankan `rustc --version`, `cargo --version`, cek target Android dan akses registry; verifikasi versi crate, lisensi transitif, serta kompilasi ARM64 sebelum menambah dependensi.
-2. Selesaikan keputusan lisensi melalui permintaan ke PLATFORM tanpa mengubah file di luar wilayah CORE.
-3. Mulai C1 dengan source yang dapat dibangun dan tes yang benar-benar dijalankan; setelah itu lanjutkan urutan C2–C7 tanpa menunggu konfirmasi.
-4. Perbarui file ini dengan perintah dan keluaran nyata setiap unit kerja; jangan menandai tes/DoD lulus sebelum bukti tersedia.
+2. Verifikasi target Android, akses registry, versi crate, lisensi transitif, dan kompilasi ARM64 sebelum menambahkan dependency atau memulai UniFFI.
+3. Lanjutkan C1 dengan crate data/engine/FFI, kontrak JSON, katalog jujur, dataset, Job/cancel, dan uji API end-to-end; lalu lanjutkan C2–C7 tanpa menunggu respons agen lain.
+4. Selesaikan keputusan lisensi melalui permintaan ke PLATFORM tanpa mengubah file di luar wilayah CORE.
+5. Perbarui file ini dengan perintah dan keluaran nyata setiap unit kerja; jangan menandai tes/DoD lulus sebelum bukti tersedia.
 
 ## APP
 
@@ -24,10 +24,10 @@ Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber re
 
 [Progres lengkap](progress/platform.md)
 
-- `git fetch --all` melihat main masih belum memiliki Cargo manifest/Gradle lengkap; PR CORE #5 berisi manifest Rust tetapi belum digabung. Workflow Rust sekarang mendeteksi manifest, dan hanya mengaktifkan setup/cache/build bila benar-benar ada; bila tidak, ringkasan CI menyatakan tidak ada tes Rust. Nama action dan input diverifikasi melalui GitHub API. Belum ada klaim build Rust lulus.
-- Generator oracle diperluas menjadi 72 kasus deterministik untuk enam metode: OLS, t satu sampel, Welch, t berpasangan, Pearson dan ANOVA satu arah. `node /tmp/statforge-webr/run.mjs` menjalankan R WebAssembly 4.6.0; validator Python memeriksa 72 kasus termasuk rumus t, derajat kebebasan dan korelasi; seluruh 72 request lulus skema. Belum dibandingkan dengan mesin.
 - `qa/contract-tests/check_catalog.py` memeriksa skema, 121 ID A.8 (singkatan dikembangkan), duplikasi, dan panic text pada katalog yang disediakan. `PYTHONPATH=/tmp/statforge-contract-deps python3 -m unittest discover -s qa/contract-tests -v`: 7 tes sintetis lulus; mesin belum tersedia, sehingga katalog nyata belum diuji. Varian di dalam tanda kurung A.8 belum dianggap ID terpisah.
 - `scripts/check_cargo_licenses.py` memeriksa metadata SPDX dengan allowlist A.9 dan pengecualian crate proyek yang dibatasi nama dan path. `PYTHONPATH=/tmp/statforge-lic python3 -m unittest discover -s qa/licenses -v`: 4 tes lulus, termasuk LGPL/GPL, ekspresi gabungan dan metadata kosong. Pemeriksaan metadata tidak menggantikan cargo-deny, audit teks, Gradle/APK, advisori atau kewajiban GPL; metadata nyata belum tersedia untuk diaudit.
+- Main bergerak ke `190bb7d`, sehingga Rust workspace `stat-linalg` sekarang ada. Dalam PR #8, CI `49790734500` mengaktifkan toolchain dan cache dan gagal pada `cargo fmt --all -- --check` (exit 1); sandbox tidak dapat mengunduh log runner karena host logs dibatasi. Issue lintas-agen [#9](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/9) dibuat agar CORE memeriksa dan memperbaiki wilayahnya. CI tidak dilonggarkan; clippy, tes dan audit metadata dibuat berjalan independen setelah kegagalan fmt agar bukti lain tetap terkumpul, dengan kegagalan fmt tetap menggagalkan job.
+- GitHub Actions `49790734266` berhasil menghasilkan dan memvalidasi 72 fixture pada R Linux; ini tetap bukan hasil mesin.
 
 ## Katalog
 
@@ -39,6 +39,7 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 ## Issue terbuka
 
-- for:core: 0 (maksimum 100 issue terbaru diperiksa)
+- for:core: 1 (maksimum 100 issue terbaru diperiksa)
+  - [\[CORE\] rustfmt check fails for rust-core on main](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/9)
 - for:app: 0 (maksimum 100 issue terbaru diperiksa)
 - for:platform: 0 (maksimum 100 issue terbaru diperiksa)

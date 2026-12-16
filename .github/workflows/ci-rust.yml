@@ -33,6 +33,7 @@ jobs:
             echo 'Rust workspace absent: format, clippy, tests and dependency audit not run.' >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: dtolnay/rust-toolchain@stable
+        id: toolchain
         if: steps.workspace.outputs.present == 'true'
         with:
           components: rustfmt, clippy
@@ -45,15 +46,15 @@ jobs:
         working-directory: rust-core
         run: cargo fmt --all -- --check
       - name: Run clippy
-        if: steps.workspace.outputs.present == 'true'
+        if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.toolchain.outcome == 'success' }}
         working-directory: rust-core
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test workspace
-        if: steps.workspace.outputs.present == 'true'
+        if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.toolchain.outcome == 'success' }}
         working-directory: rust-core
         run: cargo test --workspace
       - name: Check Cargo metadata license expressions
-        if: steps.workspace.outputs.present == 'true'
+        if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.toolchain.outcome == 'success' }}
         working-directory: rust-core
         run: |
           cargo metadata --all-features --format-version 1 > "$RUNNER_TEMP/cargo-metadata.json"
