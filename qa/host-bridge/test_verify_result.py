@@ -16,12 +16,13 @@ class VerifyHostResultTest(unittest.TestCase):
             other = 'realHostGatewayRunsSummaryOracleFixtures'
             path.write_text('<testsuite>' + one + '</testsuite>')
             with self.assertRaises(ValueError): verify_result.verify(directory)
-            path.write_text('<testsuite>' + one + case(other) + '</testsuite>')
-            self.assertEqual(verify_result.verify(directory), 2)
+            third = case('realHostGatewayRunsOlsOracleFixtures')
+            path.write_text('<testsuite>' + one + case(other) + third + '</testsuite>')
+            self.assertEqual(verify_result.verify(directory), 3)
             for child in ('<skipped/>', '<failure/>', '<error/>'):
-                path.write_text('<testsuite>' + one + case(other, child) + '</testsuite>')
+                path.write_text('<testsuite>' + one + case(other, child) + third + '</testsuite>')
                 with self.assertRaises(ValueError): verify_result.verify(directory)
-            path.write_text('<testsuite>' + one + one + case(other) + '</testsuite>')
+            path.write_text('<testsuite>' + one + one + case(other) + third + '</testsuite>')
             with self.assertRaises(ValueError): verify_result.verify(directory)
 
 

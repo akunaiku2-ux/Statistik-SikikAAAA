@@ -7,7 +7,7 @@ from pathlib import Path
 
 def verify(directory):
     cases = {}
-    required = {'realHostGatewayRunsSummaryAndForwardsNativeErrors', 'realHostGatewayRunsSummaryOracleFixtures'}
+    required = {'realHostGatewayRunsSummaryAndForwardsNativeErrors', 'realHostGatewayRunsSummaryOracleFixtures', 'realHostGatewayRunsOlsOracleFixtures'}
     for path in Path(directory).glob('TEST-*.xml'):
         root = ET.parse(path).getroot()
         for case in root.iter('testcase'):
@@ -17,7 +17,7 @@ def verify(directory):
                     raise ValueError('duplicate required host bridge testcase')
                 cases[name] = case
     if set(cases) != required or any(case.find(tag) is not None for case in cases.values() for tag in ('failure', 'error', 'skipped')):
-        raise ValueError('expected both passing real host native bridge tests')
+        raise ValueError('expected all passing real host native bridge tests')
     return len(required)
 
 
