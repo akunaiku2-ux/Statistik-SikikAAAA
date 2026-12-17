@@ -185,6 +185,19 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     val dataset = state.dataset
     val context = LocalContext.current
     var cellDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
+    var showSamples by rememberSaveable { mutableStateOf(false) }
+    var pendingSample by rememberSaveable { mutableStateOf<String?>(null) }
+    val candidate = state.samples.firstOrNull { it.id == pendingSample }
+    if (candidate != null && dataset != null) {
+        AlertDialog(
+            onDismissRequest = { pendingSample = null },
+            title = { Text(stringResource(R.string.switch_sample_title)) },
+            text = { Text(stringResource(R.string.switch_sample_description, if (indonesian) candidate.titleId else candidate.titleEn)) },
+            confirmButton = { TextButton(onClick = { pendingSample = null; showSamples = false; controller.loadSample(candidate.id) }, enabled = !state.busy,
+                modifier = Modifier.testTag("confirm_switch_sample")) { Text(stringResource(R.string.switch_sample_confirm)) } },
+            dismissButton = { TextButton(onClick = { pendingSample = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     cellDetail?.let { detail ->
         AlertDialog(
             onDismissRequest = { cellDetail = null },
@@ -235,15 +248,21 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 }, enabled = !state.busy) { Text(stringResource(R.string.export_csv)) }
             }
         }
-        if (dataset == null) {
+        if (dataset != null && state.samples.isNotEmpty()) item {
+            TextButton(onClick = { showSamples = !showSamples }, enabled = !state.busy, modifier = Modifier.testTag("toggle_samples")) {
+                Text(stringResource(if (showSamples) R.string.hide_samples else R.string.show_samples))
+            }
+        }
+        if (dataset == null || showSamples) {
             item { Text(stringResource(R.string.sample_hint)) }
             items(state.samples, key = { it.id }) { sample ->
-                OutlinedButton(onClick = { controller.loadSample(sample.id) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth().testTag("sample_${sample.id}")) {
+                OutlinedButton(onClick = { if (dataset == null) controller.loadSample(sample.id) else pendingSample = sample.id }, enabled = !state.busy, modifier = Modifier.fillMaxWidth().testTag("sample_${sample.id}")) {
                     Text(if (indonesian) sample.titleId else sample.titleEn)
                 }
             }
             if (state.samples.isEmpty()) item { Text(stringResource(R.string.no_samples)) }
-        } else {
+        }
+        if (dataset != null) {
             item {
                 Text(dataset.name, style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.dataset_size, dataset.rowCount, dataset.columnCount))

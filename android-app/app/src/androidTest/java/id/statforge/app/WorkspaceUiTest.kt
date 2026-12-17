@@ -124,6 +124,31 @@ class WorkspaceUiTest {
         } finally { controller.close() }
     }
 
+    @Test fun sampleCanBeChangedOnlyAfterConfirmation() {
+        val gateway = FakeEngineGateway()
+        val controller = WorkspaceController(false) { gateway }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.onNodeWithTag("sample_sample.test").performClick()
+            compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
+            compose.onNodeWithTag("toggle_samples").performScrollTo().performClick()
+            compose.onNodeWithTag("sample_sample.test").performScrollTo().performClick()
+            compose.onNodeWithTag("confirm_switch_sample").assertExists()
+            compose.onNodeWithText(context.getString(R.string.cancel)).performClick()
+            compose.runOnIdle { check(controller.state.value.dataset?.datasetId == "test-dataset") }
+            compose.onNodeWithTag("sample_sample.test").performScrollTo().performClick()
+            compose.onNodeWithTag("confirm_switch_sample").performClick()
+            compose.waitUntil(10_000) { controller.state.value.dataset?.datasetId == "test-dataset" && !controller.state.value.busy }
+            compose.onNodeWithTag("sample_sample.test").assertDoesNotExist()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun sampleToResultAndAllWorkspaces() {
         val gateway = FakeEngineGateway()
         val controller = WorkspaceController(indonesian = false) { gateway }
