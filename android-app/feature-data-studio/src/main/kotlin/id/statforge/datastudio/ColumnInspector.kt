@@ -2,6 +2,8 @@ package id.statforge.datastudio
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -23,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -50,6 +54,7 @@ fun ColumnInspector(
     onAddValueLabel: ((String, String) -> Unit)? = null, onUpdateValueLabel: ((String, String?) -> Unit)? = null,
 ) {
     val primary = MaterialTheme.colorScheme.primary
+    val focusManager = LocalFocusManager.current
     val chartDescription = stringResource(R.string.distribution_description)
     var showEditTools by remember(column) { mutableStateOf(false) }
     var editingLabelCode by remember(column) { mutableStateOf<String?>(null) }
@@ -116,6 +121,8 @@ fun ColumnInspector(
                         } else {
                             OutlinedTextField(value = missingInput, onValueChange = { if (it.length <= 4096) missingInput = it },
                                 label = { Text(stringResource(R.string.new_missing_code)) }, singleLine = true, enabled = !busy,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                                 isError = missingInput.isNotEmpty() && !valid, modifier = Modifier.fillMaxWidth().testTag("missing_code_input"))
                         }
                         if (!valid) Text(stringResource(R.string.missing_code_invalid), style = MaterialTheme.typography.bodySmall)

@@ -37,6 +37,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -375,7 +376,8 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
             compose.onNodeWithTag("add_missing_options").performScrollTo().performClick()
             compose.onNodeWithTag("missing_code_input").performScrollTo().performTextInput("99")
-            compose.onNodeWithTag("review_missing_code").performScrollTo().performClick()
+            compose.onNodeWithTag("missing_code_input").performImeAction()
+            compose.onNodeWithTag("review_missing_code").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
             compose.onNodeWithTag("confirm_missing_code").assertExists()
             compose.onNodeWithTag("cancel_missing_code").performClick()
             compose.onNodeWithTag("confirm_missing_code").assertDoesNotExist()
