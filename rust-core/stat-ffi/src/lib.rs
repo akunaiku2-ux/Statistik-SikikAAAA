@@ -2434,6 +2434,185 @@ fn parse_compute_operation(
     Ok(DatasetOperation::AddColumn { column })
 }
 
+const MAX_RECODE_RULES: usize = 256;
+
+fn parse_recode_operation(
+    fields: &BTreeMap<String, JsonValue>,
+    dataset: &Dataset,
+) -> Result<DatasetOperation, BridgeError> {
+    validate_operation_fields(
+        fields,
+        &["op", "column", "new_column", "target_type", "rules", "otherwise"],
+    )?;
+    let source_name = required_operation_string(fields, "column")?;
+    let source_column = dataset.column(source_name).ok_or_else(|| {
+        BridgeError::from(DataError::UnknownColumnName(source_name.to_owned()))
+    })?;
+    let source_type = source_column.data_type();
+    let new_column = required_operation_string(fields, "new_column")?.to_owned();
+    if new_column.trim().is_empty() {
+        return Err(invalid_dataset_operation_error(
+            "new_column must not be blank",
+        ));
+    }
+    if dataset.column(&new_column).is_some() {
+        return Err(invalid_dataset_operation_error(&format!(
+            "recoded column already exists: {new_column}"
+        )));
+    }
+    let target_type = parse_recode_data_type(required_operation_string(fields, "target_type")?)?;
+    let otherwise_keep = match required_operation_string(fields, "otherwise")? {
+        "missing" => false,
+        "keep" => true,
+        other => {
+            return Err(invalid_dataset_operation_error(&format!(
+                "unknown recode fallback: {other}"
+            )));
+        }
+    };
+    if otherwise_keep && source_type != target_type {
+        return Err(invalid_dataset_operation_error(
+            "otherwise=keep requires target_type to match the source column type",
+        ));
+    }
+
+    let raw_rules = fields
+        .get("rules")
+        .and_then(JsonValue::as_array)
+        .ok_or_else(|| invalid_dataset_operation_error("rules must be an array"))?;
+    if raw_rules.is_empty() || raw_rules.len() > MAX_RECODE_RULES {
+        return Err(invalid_dataset_operation_error(&format!(
+            "rules must contain between 1 and {MAX_RECODE_RULES} entries"
+        )));
+    }
+    let mut rules = HashMap::new();
+    rules
+        .try_reserve(raw_rules.len())
+        .map_err(|_| allocation_error())?;
+    for raw_rule in raw_rules {
+        let rule = raw_rule
+            .as_object()
+            .ok_or_else(|| invalid_dataset_operation_error("each recode rule must be an object"))?;
+        validate_operation_fields(rule, &["from", "to"])?;
+        let raw_from = rule
+            .get("from")
+            .ok_or_else(|| invalid_dataset_operation_error("each rule requires from"))?;
+        let from = parse_typed_operation_value(raw_from, source_type, false)?.ok_or_else(|| {
+            invalid_dataset_operation_error("a recode rule cannot match system-missing values")
+        })?;
+        let raw_to = rule
+            .get("to")
+            .ok_or_else(|| invalid_dataset_operation_error("each rule requires to; use null for missing"))?;
+        let to = parse_typed_operation_value(raw_to, target_type, true)?;
+        let key = value_key(&from);
+        if rules.contains_key(&key) {
+            return Err(invalid_dataset_operation_error(
+                "recode rules must have unique from values",
+            ));
+        }
+        rules.insert(key, to);
+    }
+
+    let mut output = empty_column_data(target_type, dataset.row_count())?;
+    for row in 0..dataset.row_count() {
+        let recoded = match dataset.value(source_name, row) {
+            None => None,
+            Some(value) => match rules.get(&value_key(&value)) {
+                Some(replacement) => (*replacement).clone(),
+                None if otherwise_keep => Some(value),
+                None => None,
+            },
+        };
+        push_recode_value(&mut output, recoded)?;
+    }
+
+    // An unmapped user-missing code remains missing only when the explicit
+    // fallback is `keep`; an explicit rule converts it to its requested value.
+    let mut output_user_missing = Vec::new();
+    if otherwise_keep {
+        output_user_missing
+            .try_reserve_exact(source_column.user_missing().len())
+            .map_err(|_| allocation_error())?;
+        for value in source_column.user_missing() {
+            if !rules.contains_key(&value_key(value)) && !output_user_missing.contains(value) {
+                output_user_missing.push(value.clone());
+            }
+        }
+    }
+    let column = Column::new(new_column, output)
+        .map_err(BridgeError::from)?
+        .with_user_missing(output_user_missing)
+        .map_err(BridgeError::from)?;
+    Ok(DatasetOperation::AddColumn { column })
+}
+
+fn parse_recode_data_type(name: &str) -> Result<DataType, BridgeError> {
+    match name {
+        "f64" => Ok(DataType::F64),
+        "i64" => Ok(DataType::I64),
+        "str" => Ok(DataType::Str),
+        "bool" => Ok(DataType::Bool),
+        "date" => Ok(DataType::Date),
+        "datetime" => Ok(DataType::DateTime),
+        other => Err(invalid_dataset_operation_error(&format!(
+            "unknown recode target type: {other}"
+        ))),
+    }
+}
+
+fn empty_column_data(data_type: DataType, capacity: usize) -> Result<ColumnData, BridgeError> {
+    macro_rules! empty_values {
+        ($variant:ident) => {{
+            let mut values = Vec::new();
+            values
+                .try_reserve_exact(capacity)
+                .map_err(|_| allocation_error())?;
+            ColumnData::$variant(values)
+        }};
+    }
+    Ok(match data_type {
+        DataType::F64 => empty_values!(F64),
+        DataType::I64 => empty_values!(I64),
+        DataType::Str => empty_values!(Str),
+        DataType::Bool => empty_values!(Bool),
+        DataType::Date => empty_values!(Date),
+        DataType::DateTime => empty_values!(DateTime),
+    })
+}
+
+fn push_recode_value(
+    output: &mut ColumnData,
+    value: Option<Value>,
+) -> Result<(), BridgeError> {
+    match (output, value) {
+        (ColumnData::F64(values), None) => values.push(None),
+        (ColumnData::F64(values), Some(Value::F64(value))) => values.push(Some(value)),
+        (ColumnData::I64(values), None) => values.push(None),
+        (ColumnData::I64(values), Some(Value::I64(value))) => values.push(Some(value)),
+        (ColumnData::Str(values), None) => values.push(None),
+        (ColumnData::Str(values), Some(Value::Str(value))) => values.push(Some(value)),
+        (ColumnData::Bool(values), None) => values.push(None),
+        (ColumnData::Bool(values), Some(Value::Bool(value))) => values.push(Some(value)),
+        (ColumnData::Date(values), None) => values.push(None),
+        (ColumnData::Date(values), Some(Value::Date(value))) => values.push(Some(value)),
+        (ColumnData::DateTime(values), None) => values.push(None),
+        (ColumnData::DateTime(values), Some(Value::DateTime(value))) => values.push(Some(value)),
+        (output, Some(value)) => {
+            return Err(BridgeError::new(
+                "E_INTERNAL",
+                "Terjadi ketidaksesuaian tipe internal saat recode.",
+                "An internal type invariant failed while recoding.",
+                &format!(
+                    "expected {}, got {}",
+                    output.data_type(),
+                    value.data_type()
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
 struct NumericExpressionParser<'a> {
     source: &'a str,
     dataset: &'a Dataset,
@@ -2770,6 +2949,7 @@ fn parse_dataset_operation(
     let operation = required_operation_string(fields, "op")?;
     match operation {
         "compute" => parse_compute_operation(fields, dataset),
+        "recode" => parse_recode_operation(fields, dataset),
         "set_measure" => {
             validate_operation_fields(fields, &["op", "column", "measure"])?;
             let column = required_operation_string(fields, "column")?.to_owned();
@@ -2871,7 +3051,7 @@ fn parse_dataset_operation(
             };
             Ok(DatasetOperation::SortRows { column, descending })
         }
-        "recode" | "filter" | "split" | "weight" | "make_dummies" => {
+        "filter" | "split" | "weight" | "make_dummies" => {
             Err(unsupported_dataset_operation(operation))
         }
         other => Err(invalid_dataset_operation_error(&format!(
@@ -3000,7 +3180,7 @@ mod tests {
         engine_info, ffi_boundary, ffi_engine_info, ffi_job_poll_boundary, ffi_json_boundary,
         ffi_list_methods, ffi_list_sample_datasets, ffi_new_session, list_methods,
         list_sample_datasets, new_session, parse_json, spawn_job, BridgeError, Job, JsonValue,
-        UniFfiBridgeError,
+        UniFfiBridgeError, MAX_RECODE_RULES,
     };
     use stat_data::{Column, ColumnData, Dataset, Value};
     use stat_engine::EngineError;
@@ -4042,6 +4222,515 @@ mod tests {
     }
 
     #[test]
+    fn recode_adds_a_typed_column_and_is_undoable_and_redoable() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let applied = parse_json(
+            &session
+                .dataset_apply(
+                    "d1",
+                    r#"{"op":"recode","column":"group","new_column":"group_code","target_type":"i64","rules":[{"from":"A","to":10},{"from":"B","to":20}],"otherwise":"missing"}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(applied.get("revision").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(applied.get("n_cols").and_then(JsonValue::as_u64), Some(4));
+        let code_column = &applied
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[3];
+        assert_eq!(
+            code_column.get("name").and_then(JsonValue::as_str),
+            Some("group_code")
+        );
+        assert_eq!(
+            code_column.get("dtype").and_then(JsonValue::as_str),
+            Some("i64")
+        );
+        assert_eq!(
+            code_column.get("measure").and_then(JsonValue::as_str),
+            Some("scale")
+        );
+        assert_eq!(
+            code_column
+                .get("value_labels")
+                .and_then(JsonValue::as_object)
+                .unwrap()
+                .len(),
+            0
+        );
+        assert_eq!(
+            code_column
+                .get("user_missing")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .len(),
+            0
+        );
+        assert_eq!(
+            code_column.get("n_missing").and_then(JsonValue::as_u64),
+            Some(1)
+        );
+        let rows = parse_json(&session.dataset_rows("d1", 0, 4, &[3]).unwrap()).unwrap();
+        let code = &rows
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0];
+        assert_eq!(
+            code.get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_i64)
+                .collect::<Vec<_>>(),
+            vec![Some(10), Some(10), Some(20), None]
+        );
+        assert_eq!(
+            code.get("user_missing_flags")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_bool)
+                .collect::<Vec<_>>(),
+            vec![Some(false); 4]
+        );
+
+        let undone = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
+        assert_eq!(undone.get("revision").and_then(JsonValue::as_u64), Some(2));
+        assert_eq!(undone.get("n_cols").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(undone.get("can_redo").and_then(JsonValue::as_bool), Some(true));
+        let redone = parse_json(&session.dataset_redo("d1").unwrap()).unwrap();
+        assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(redone.get("n_cols").and_then(JsonValue::as_u64), Some(4));
+        assert_eq!(
+            parse_json(&session.dataset_rows("d1", 0, 4, &[3]).unwrap()).unwrap(),
+            rows
+        );
+    }
+
+    #[test]
+    fn recode_supports_each_declared_storage_type_without_coercion() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let cases = [
+            ("f64", "1.5", JsonValue::Number("1.5".to_owned())),
+            ("i64", "2", JsonValue::Number("2".to_owned())),
+            ("str", "\"mapped\"", JsonValue::string("mapped")),
+            ("bool", "true", JsonValue::Boolean(true)),
+            ("date", "3", JsonValue::Number("3".to_owned())),
+            ("datetime", "1234", JsonValue::Number("1234".to_owned())),
+        ];
+        for (index, (target_type, target_json, expected)) in cases.into_iter().enumerate() {
+            let new_column = format!("recode_{index}");
+            let request = format!(
+                r#"{{"op":"recode","column":"group","new_column":"{new_column}","target_type":"{target_type}","rules":[{{"from":"A","to":{target_json}}}],"otherwise":"missing"}}"#
+            );
+            let info = parse_json(&session.dataset_apply("d1", &request).unwrap()).unwrap();
+            let column_info = &info
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[index + 3];
+            assert_eq!(
+                column_info.get("dtype").and_then(JsonValue::as_str),
+                Some(target_type)
+            );
+            let rows = parse_json(
+                &session
+                    .dataset_rows("d1", 0, 1, &[(index + 3) as u32])
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(
+                rows.get("columns")
+                    .and_then(JsonValue::as_array)
+                    .unwrap()[0]
+                    .get("values")
+                    .and_then(JsonValue::as_array)
+                    .unwrap()[0],
+                expected,
+                "recode target type {target_type} must preserve its JSON value type"
+            );
+        }
+    }
+
+    #[test]
+    fn recode_matches_typed_sources_without_cross_type_coercion() {
+        let dataset = Dataset::new(
+            "recode.typed",
+            "Typed recode",
+            4,
+            vec![
+                Column::new(
+                    "float_source",
+                    ColumnData::F64(vec![Some(1.5), Some(-0.0), Some(2.5), None]),
+                )
+                .unwrap(),
+                Column::new(
+                    "integer_source",
+                    ColumnData::I64(vec![Some(1), Some(2), Some(-9), None]),
+                )
+                .unwrap(),
+                Column::new(
+                    "text_source",
+                    ColumnData::Str(vec![
+                        Some("A".to_owned()),
+                        Some("B".to_owned()),
+                        Some("C".to_owned()),
+                        None,
+                    ]),
+                )
+                .unwrap(),
+                Column::new(
+                    "boolean_source",
+                    ColumnData::Bool(vec![Some(true), Some(false), Some(true), None]),
+                )
+                .unwrap(),
+                Column::new(
+                    "date_source",
+                    ColumnData::Date(vec![Some(10), Some(11), Some(-1), None]),
+                )
+                .unwrap(),
+                Column::new(
+                    "datetime_source",
+                    ColumnData::DateTime(vec![Some(1000), Some(2000), Some(-1), None]),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let session = new_session();
+        session.register_dataset(dataset).unwrap();
+        let cases = [
+            ("float_source", "0.0", "str", "\"zero\"", JsonValue::string("zero")),
+            ("integer_source", "2", "bool", "true", JsonValue::Boolean(true)),
+            ("text_source", "\"B\"", "date", "3", JsonValue::Number("3".to_owned())),
+            ("boolean_source", "false", "datetime", "1234", JsonValue::Number("1234".to_owned())),
+            ("date_source", "11", "i64", "42", JsonValue::Number("42".to_owned())),
+            ("datetime_source", "2000", "f64", "2.5", JsonValue::Number("2.5".to_owned())),
+        ];
+        for (index, (source, from_json, target_type, to_json, expected)) in
+            cases.into_iter().enumerate()
+        {
+            let new_column = format!("typed_recode_{index}");
+            let request = format!(
+                r#"{{"op":"recode","column":"{source}","new_column":"{new_column}","target_type":"{target_type}","rules":[{{"from":{from_json},"to":{to_json}}}],"otherwise":"missing"}}"#
+            );
+            session.dataset_apply("recode.typed", &request).unwrap();
+            let rows = parse_json(
+                &session
+                    .dataset_rows("recode.typed", 0, 2, &[(index + 6) as u32])
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(
+                rows.get("columns")
+                    .and_then(JsonValue::as_array)
+                    .unwrap()[0]
+                    .get("values")
+                    .and_then(JsonValue::as_array)
+                    .unwrap()[1],
+                expected,
+                "typed source {source} must match its exact from value"
+            );
+        }
+    }
+
+    #[test]
+    fn recode_fallbacks_and_explicit_user_missing_rules_are_preserved() {
+        let code = Column::new(
+            "code",
+            ColumnData::I64(vec![Some(1), Some(2), Some(99), None]),
+        )
+        .unwrap()
+        .with_user_missing(vec![Value::I64(99)])
+        .unwrap();
+        let dataset = Dataset::new("recode.missing", "Recode missing", 4, vec![code]).unwrap();
+        let session = new_session();
+        session.register_dataset(dataset).unwrap();
+
+        session
+            .dataset_apply(
+                "recode.missing",
+                r#"{"op":"recode","column":"code","new_column":"only_one","target_type":"i64","rules":[{"from":1,"to":10}],"otherwise":"missing"}"#,
+            )
+            .unwrap();
+        let only_one = parse_json(
+            &session
+                .dataset_rows("recode.missing", 0, 4, &[1])
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            only_one
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_i64)
+                .collect::<Vec<_>>(),
+            vec![Some(10), None, None, None]
+        );
+
+        session
+            .dataset_apply(
+                "recode.missing",
+                r#"{"op":"recode","column":"code","new_column":"keep_copy","target_type":"i64","rules":[{"from":1,"to":10}],"otherwise":"keep"}"#,
+            )
+            .unwrap();
+        let keep_copy = parse_json(
+            &session
+                .dataset_rows("recode.missing", 0, 4, &[2])
+                .unwrap(),
+        )
+        .unwrap();
+        let kept = &keep_copy
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0];
+        assert_eq!(
+            kept.get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_i64)
+                .collect::<Vec<_>>(),
+            vec![Some(10), Some(2), Some(99), None]
+        );
+        assert_eq!(
+            kept.get("user_missing_flags")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_bool)
+                .collect::<Vec<_>>(),
+            vec![Some(false), Some(false), Some(true), Some(false)]
+        );
+
+        session
+            .dataset_apply(
+                "recode.missing",
+                r#"{"op":"recode","column":"code","new_column":"mapped_missing","target_type":"i64","rules":[{"from":99,"to":0}],"otherwise":"keep"}"#,
+            )
+            .unwrap();
+        let mapped_missing = parse_json(
+            &session
+                .dataset_rows("recode.missing", 0, 4, &[3])
+                .unwrap(),
+        )
+        .unwrap();
+        let mapped = &mapped_missing
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0];
+        assert_eq!(
+            mapped.get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_i64)
+                .collect::<Vec<_>>(),
+            vec![Some(1), Some(2), Some(0), None]
+        );
+        assert_eq!(
+            mapped.get("user_missing_flags")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_bool)
+                .collect::<Vec<_>>(),
+            vec![Some(false); 4]
+        );
+        assert_eq!(
+            mapped.get("n_missing").and_then(JsonValue::as_u64),
+            Some(1),
+            "an explicitly recoded user-missing code becomes an ordinary output value"
+        );
+
+        session
+            .dataset_apply(
+                "recode.missing",
+                r#"{"op":"recode","column":"code","new_column":"explicit_null","target_type":"i64","rules":[{"from":2,"to":null}],"otherwise":"keep"}"#,
+            )
+            .unwrap();
+        let explicit_null = parse_json(
+            &session
+                .dataset_rows("recode.missing", 0, 4, &[4])
+                .unwrap(),
+        )
+        .unwrap();
+        let null_values = explicit_null
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0]
+            .get("values")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        assert_eq!(
+            null_values
+                .iter()
+                .map(JsonValue::as_i64)
+                .collect::<Vec<_>>(),
+            vec![Some(1), None, Some(99), None]
+        );
+        assert_eq!(null_values[1], JsonValue::Null);
+        assert_eq!(
+            explicit_null
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .get("user_missing_flags")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_bool)
+                .collect::<Vec<_>>(),
+            vec![Some(false), Some(false), Some(true), Some(false)]
+        );
+
+        session
+            .dataset_apply(
+                "recode.missing",
+                r#"{"op":"recode","column":"code","new_column":"missing_to_null","target_type":"i64","rules":[{"from":99,"to":null}],"otherwise":"keep"}"#,
+            )
+            .unwrap();
+        let missing_to_null = parse_json(
+            &session
+                .dataset_rows("recode.missing", 0, 4, &[5])
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            missing_to_null
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .get("user_missing_flags")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_bool)
+                .collect::<Vec<_>>(),
+            vec![Some(false); 4]
+        );
+    }
+
+    #[test]
+    fn invalid_recode_rules_fail_without_mutating_dataset_or_revision() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let before_info = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
+        let before_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[]).unwrap()).unwrap();
+        let mut invalid_requests = vec![
+            (
+                r#"{"op":"recode","column":"group","new_column":"bad","target_type":"i64","rules":[],"otherwise":"missing"}"#.to_owned(),
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"recode","column":"group","new_column":"bad","target_type":"i64","rules":[{"from":"A","to":1},{"from":"A","to":2}],"otherwise":"missing"}"#.to_owned(),
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"recode","column":"group","new_column":"bad","target_type":"i64","rules":[{"from":1,"to":1}],"otherwise":"missing"}"#.to_owned(),
+                "E_TYPE_MISMATCH",
+            ),
+            (
+                r#"{"op":"recode","column":"group","new_column":"bad","target_type":"i64","rules":[{"from":"A","to":"one"}],"otherwise":"missing"}"#.to_owned(),
+                "E_TYPE_MISMATCH",
+            ),
+            (
+                r#"{"op":"recode","column":"group","new_column":"bad","target_type":"i64","rules":[{"from":"A","to":1}],"otherwise":"keep"}"#.to_owned(),
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"recode","column":"group","new_column":"bad","target_type":"mystery","rules":[{"from":"A","to":1}],"otherwise":"missing"}"#.to_owned(),
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"recode","column":"group","new_column":"bad","target_type":"i64","rules":[{"from":"A"}],"otherwise":"missing"}"#.to_owned(),
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"recode","column":"group","new_column":"bad","target_type":"i64","rules":[{"from":"A","to":1}],"otherwise":"missing","ignored":true}"#.to_owned(),
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"recode","column":"group","new_column":"bad","target_type":"i64","rules":[{"from":"A","to":1},{"from":"a","to":2}],"otherwise":"invalid"}"#.to_owned(),
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"recode","column":"group","new_column":" ","target_type":"i64","rules":[{"from":"A","to":1}],"otherwise":"missing"}"#.to_owned(),
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"recode","column":"group","new_column":"x","target_type":"i64","rules":[{"from":"A","to":1}],"otherwise":"missing"}"#.to_owned(),
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"recode","column":"group","new_column":"bad","target_type":"i64","rules":[{"from":null,"to":1}],"otherwise":"missing"}"#.to_owned(),
+                "E_TYPE_MISMATCH",
+            ),
+        ];
+        let too_many_rules = (0..=MAX_RECODE_RULES)
+            .map(|value| format!(r#"{{"from":"v{value}","to":{value}}}"#))
+            .collect::<Vec<_>>()
+            .join(",");
+        invalid_requests.push((
+            format!(
+                r#"{{"op":"recode","column":"group","new_column":"bad","target_type":"i64","rules":[{too_many_rules}],"otherwise":"missing"}}"#
+            ),
+            "E_INVALID_REQUEST",
+        ));
+        let negative_zero_rules = r#"{"op":"recode","column":"x","new_column":"bad","target_type":"f64","rules":[{"from":0.0,"to":1.0},{"from":-0.0,"to":2.0}],"otherwise":"missing"}"#;
+        invalid_requests.push((negative_zero_rules.to_owned(), "E_INVALID_REQUEST"));
+
+        for (request, expected_code) in invalid_requests {
+            let error = session.dataset_apply("d1", &request).unwrap_err();
+            assert_eq!(
+                parse_json(&error.error_json)
+                    .unwrap()
+                    .get("code")
+                    .and_then(JsonValue::as_str),
+                Some(expected_code),
+                "request should reject atomically: {request}"
+            );
+            assert_eq!(
+                parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+                before_info,
+                "invalid recode must not mutate metadata or revision"
+            );
+            assert_eq!(
+                parse_json(&session.dataset_rows("d1", 0, 4, &[]).unwrap()).unwrap(),
+                before_rows,
+                "invalid recode must not mutate cell data"
+            );
+        }
+
+        let max_rules = (0..MAX_RECODE_RULES)
+            .map(|value| format!(r#"{{"from":"v{value}","to":{value}}}"#))
+            .collect::<Vec<_>>()
+            .join(",");
+        let request = format!(
+            r#"{{"op":"recode","column":"group","new_column":"max_rules","target_type":"i64","rules":[{max_rules}],"otherwise":"missing"}}"#
+        );
+        let accepted = parse_json(&session.dataset_apply("d1", &request).unwrap()).unwrap();
+        assert_eq!(accepted.get("revision").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(accepted.get("n_cols").and_then(JsonValue::as_u64), Some(4));
+        assert_eq!(
+            accepted
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[3]
+                .get("n_missing")
+                .and_then(JsonValue::as_u64),
+            Some(4)
+        );
+    }
+
+    #[test]
     fn session_mutation_history_is_bounded_and_keeps_revisions_monotonic() {
         let session = new_session();
         session.register_dataset(demo_dataset()).unwrap();
@@ -4603,11 +5292,37 @@ mod tests {
             info_after_supported
                 .get("n_cols")
                 .and_then(JsonValue::as_u64),
-            Some(3)
+            Some(4)
         );
         assert_eq!(
             info_columns[0].get("n_missing").and_then(JsonValue::as_u64),
             Some(2)
+        );
+        assert_eq!(
+            info_columns[3].get("name").and_then(JsonValue::as_str),
+            Some("group_code")
+        );
+        assert_eq!(
+            info_columns[3].get("dtype").and_then(JsonValue::as_str),
+            Some("i64")
+        );
+        assert_eq!(
+            info_columns[3].get("measure").and_then(JsonValue::as_str),
+            Some("scale")
+        );
+        assert!(info_columns[3]
+            .get("value_labels")
+            .and_then(JsonValue::as_object)
+            .unwrap()
+            .is_empty());
+        assert!(info_columns[3]
+            .get("user_missing")
+            .and_then(JsonValue::as_array)
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            info_columns[3].get("n_missing").and_then(JsonValue::as_u64),
+            Some(1)
         );
         let rows_after_supported =
             parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1, 2]).unwrap()).unwrap();
@@ -4670,6 +5385,33 @@ mod tests {
                 .map(JsonValue::as_f64)
                 .collect::<Vec<_>>(),
             vec![Some(7.0), Some(6.0), Some(6.5), Some(7.5)]
+        );
+        let group_code = parse_json(&session.dataset_rows("d1", 0, 4, &[3]).unwrap()).unwrap();
+        assert_eq!(
+            group_code
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_i64)
+                .collect::<Vec<_>>(),
+            vec![Some(1), Some(0), Some(0), None]
+        );
+        assert_eq!(
+            group_code
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .get("user_missing_flags")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_bool)
+                .collect::<Vec<_>>(),
+            vec![Some(false); 4]
         );
 
         let fix_contract = fixture.get("validation_fix").unwrap();

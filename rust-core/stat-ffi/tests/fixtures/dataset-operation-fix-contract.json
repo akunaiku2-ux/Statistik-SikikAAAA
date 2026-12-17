@@ -66,27 +66,41 @@
     },
     {
       "request": {
+        "op": "recode",
+        "column": "group",
+        "new_column": "group_code",
+        "target_type": "i64",
+        "rules": [
+          {
+            "from": "A",
+            "to": 0
+          },
+          {
+            "from": "B",
+            "to": 1
+          }
+        ],
+        "otherwise": "missing"
+      },
+      "revision": 8
+    },
+    {
+      "request": {
         "op": "rename",
         "column": "group",
         "new_name": "cohort"
       },
-      "revision": 8
+      "revision": 9
     },
     {
       "request": {
         "op": "drop_column",
         "column": "cohort"
       },
-      "revision": 9
+      "revision": 10
     }
   ],
   "recognized_not_implemented": [
-    {
-      "request": {
-        "op": "recode"
-      },
-      "error_code": "E_METHOD_NOT_IMPLEMENTED"
-    },
     {
       "request": {
         "op": "filter"
