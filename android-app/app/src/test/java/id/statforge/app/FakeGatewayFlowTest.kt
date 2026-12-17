@@ -36,6 +36,10 @@ class FakeGatewayFlowTest {
             assertEquals("general.example.summary", output.result?.methodId)
             assertEquals(1, gateway.session.runCount)
             assertEquals(1L, output.completedRuns)
+            withContext(dispatcher) { controller.run() }
+            val repeated = withTimeout(5000) { controller.state.first { it.completedRuns == 2L && !it.busy } }
+            assertEquals("general.example.summary", repeated.result?.methodId)
+            assertEquals(2, gateway.session.runCount)
         } finally {
             withContext(dispatcher) { controller.close() }
             withTimeout(5000) { while (!gateway.session.closed) delay(10) }
