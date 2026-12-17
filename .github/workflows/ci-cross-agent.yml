@@ -474,6 +474,21 @@ jobs:
             python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/dataset-split.log" CORE-dataset-split
             exit 1
           fi
+      - name: Check frequency weight host behavior or planned nonmutation
+        run: |
+          if ! cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- dataset-weight-smoke > "$RUNNER_TEMP/dataset-weight.json" 2> "$RUNNER_TEMP/dataset-weight-probe.log"; then
+            cat "$RUNNER_TEMP/dataset-weight-probe.log"
+            python3 control/scripts/summarize_rust_check.py "$RUNNER_TEMP/dataset-weight-probe.log" CORE-weight-probe
+            exit 1
+          fi
+          if python3 control/qa/contract-tests/check_dataset_split.py "$RUNNER_TEMP/dataset-weight.json" > "$RUNNER_TEMP/dataset-weight.log" 2>&1; then
+            cat "$RUNNER_TEMP/dataset-weight.log"
+            cat "$RUNNER_TEMP/dataset-weight.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/dataset-weight.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/dataset-weight.log" CORE-dataset-weight
+            exit 1
+          fi
       - name: Check every planned method on the real CORE
         run: |
           cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- planned-smoke > "$RUNNER_TEMP/planned-smoke.json"

@@ -41,3 +41,11 @@ undo/redo, integritas baris mentah, serta tiga rata-rata summary per grup
 (termasuk grup missing) dengan batas absolut 1e-10 dan determinisme pengulangan.
 Validasi ini memeriksa facade host, bukan JNI; periksa hasil run spesifik untuk
 mengetahui cabang mana dieksekusi, planned bukan pass grouped numerik.
+
+Probe `dataset-weight-smoke` memisahkan status planned/nonmutasi dari hasil
+numerik. Jika tersedia, ia menguji frekuensi positif, nol dan missing, menolak
+edit frekuensi pecahan tanpa mutasi, dan memeriksa undo/redo serta baris mentah.
+Summary dan OLS dibandingkan dengan nilai yang dihitung dari replikasi kasus
+`(x,y)=(0,1),(1,4),(1,4),(2,10)` pada toleransi absolut 1e-10; dua kasus raw
+missing dan satu frekuensi nol diuji. Ini bukan cakupan semua bobot, filter,
+split, atau JNI; planned bukan pass numerik.
