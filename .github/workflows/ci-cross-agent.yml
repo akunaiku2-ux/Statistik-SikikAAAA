@@ -231,11 +231,7 @@ jobs:
           script: |
             touch "$RUNNER_TEMP/app-instrumentation-started"
             adb shell getprop sys.boot_completed > "$RUNNER_TEMP/app-emulator-boot.txt"
-            if [ "$NATIVE_SMOKE" = true ]; then
-              bash ./gradlew --no-daemon --console=plain :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=id.statforge.platforme2e.NativeEngineSmokeTest
-            else
-              bash ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
-            fi
+            bash "$GITHUB_WORKSPACE/control/scripts/run_candidate_instrumentation.sh"
       - name: Require native smoke result when requested
         if: ${{ inputs.native_smoke }}
         run: |

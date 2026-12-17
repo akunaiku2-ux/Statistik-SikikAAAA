@@ -98,7 +98,9 @@ class WorkflowValidationTest(unittest.TestCase):
         steps = {step.get('name'): step for step in job['steps']}
         self.assertIn('refusing to overwrite', steps['Install independent native smoke when requested']['run'])
         self.assertIn('check_native_e2e_apk.py', steps['Verify candidate APK contains emulator engine']['run'])
-        self.assertIn('id.statforge.platforme2e.NativeEngineSmokeTest', steps['Run instrumentation on x86_64 emulator']['with']['script'])
+        self.assertIn('run_candidate_instrumentation.sh', steps['Run instrumentation on x86_64 emulator']['with']['script'])
+        runner = (path.parents[2] / 'scripts/run_candidate_instrumentation.sh').read_text()
+        self.assertIn('id.statforge.platforme2e.NativeEngineSmokeTest', runner)
         self.assertIn('verify_native_e2e.py', steps['Require native smoke result when requested']['run'])
         self.assertIn('inputs.native_smoke', steps['Require native smoke result when requested']['if'])
         self.assertNotIn('always()', steps['Require native smoke result when requested']['if'])
