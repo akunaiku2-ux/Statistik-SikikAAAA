@@ -143,6 +143,9 @@ class WorkflowValidationTest(unittest.TestCase):
         self.assertIn('select_emulator_acceleration.sh', selection['run'])
         self.assertIn('exit 1', selection['run'])
         self.assertIn('inputs.software_emulation', data['concurrency']['group'])
+        mode = steps['Record actual emulator acceleration mode']
+        self.assertIn('steps.acceleration.outputs.mode', mode['env']['EMULATOR_MODE'])
+        self.assertIn('Unknown emulator mode', mode['run'])
 
     def test_cross_agent_oracle_has_independent_optional_polynomial_diagnostic(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'
@@ -265,6 +268,7 @@ class WorkflowValidationTest(unittest.TestCase):
         self.assertIn('exit 1', select['run'])
         self.assertIn('steps.acceleration.outputs.options', named['Run real native bridge test on Android emulator']['with']['emulator-options'])
         self.assertIn('verify_native_e2e.py', named['Require real passing smoke-test result']['run'])
+        self.assertIn('steps.acceleration.outputs.mode', named['Record actual emulator acceleration mode']['env']['EMULATOR_MODE'])
         steps = data['jobs']['native-engine']['steps']
         self.assertTrue(any('engine-bridge' in step.get('run', '') for step in steps))
         self.assertTrue(any('KVM' in step.get('name', '') for step in steps))
