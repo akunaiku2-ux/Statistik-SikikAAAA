@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for the supported structural importer subset. -->
+<model>
+  <manifest id="m_quality" datacolumn="x" visible="true" name="x" x="8" y="12" width="75" height="25" />
+  <manifest id="m_value" datacolumn="y" visible="true" name="y" x="148" y="12" width="75" height="25" />
+  <latent id="c_quality" visible="true" name="Quality" x="30" y="50" width="60" height="74" folded="false" alignment="LEFT" />
+  <latent id="c_value" visible="true" name="Value" x="130" y="50" width="60" height="74" folded="false" alignment="LEFT" />
+  <connection visible="true" source="c_quality" target="m_quality" />
+  <connection visible="true" source="m_value" target="c_value" />
+  <connection visible="true" source="c_quality" target="c_value" />
+</model>

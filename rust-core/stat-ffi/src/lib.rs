@@ -6,6 +6,7 @@
 
 mod json;
 mod samples;
+mod splsm;
 
 uniffi::setup_scaffolding!("statforge");
 
@@ -354,7 +355,15 @@ fn model_project_capabilities_value() -> JsonValue {
         (
             "model_import",
             object(vec![
-                ("splsm", JsonValue::string("not_implemented")),
+                ("splsm", JsonValue::string("supported_subset")),
+                (
+                    "splsm_importer_version",
+                    JsonValue::string("1.0"),
+                ),
+                (
+                    "splsm_max_file_bytes",
+                    JsonValue::number_u64(MAX_MODEL_IMPORT_FILE_BYTES),
+                ),
                 ("wf1", JsonValue::string("not_implemented")),
             ]),
         ),
@@ -948,26 +957,21 @@ impl Session {
 
     pub fn model_import(&self, path: &str, format: &str) -> Result<String, BridgeError> {
         let normalized = format.to_ascii_lowercase();
-        let supported_name = normalized == "splsm" || normalized == "wf1";
-        let (code, message_id, message_en) = if supported_name {
-            (
+        match normalized.as_str() {
+            "splsm" => splsm::import_file(path).map(|result| result.to_json()),
+            "wf1" => Err(BridgeError::new(
                 "E_METHOD_NOT_IMPLEMENTED",
-                "Impor model belum tersedia pada build saat ini.",
-                "Model import is not implemented in the current build.",
-            )
-        } else {
-            (
+                "Impor MicroTSP WF1 belum tersedia pada build saat ini.",
+                "MicroTSP WF1 import is not implemented in the current build.",
+                &format!("{normalized}: {path}"),
+            )),
+            _ => Err(BridgeError::new(
                 "E_FILE_FORMAT_UNSUPPORTED",
                 "Format model tidak didukung.",
                 "The model format is not supported.",
-            )
-        };
-        Err(BridgeError::new(
-            code,
-            message_id,
-            message_en,
-            &format!("{normalized}: {path}"),
-        ))
+                &format!("{normalized}: {path}"),
+            )),
+        }
     }
 
     pub fn project_save(&self, _path: &str, _project_json: &str) -> Result<String, BridgeError> {
@@ -1352,6 +1356,7 @@ const MAX_MODEL_PATHS: usize = 4_096;
 const MAX_MODEL_MODERATIONS: usize = 4_096;
 const MAX_MODEL_LAYOUT_ENTRIES: usize = 256;
 const MAX_MODEL_TEXT_BYTES: usize = 256;
+const MAX_MODEL_IMPORT_FILE_BYTES: u64 = 16 * 1024 * 1024;
 
 fn invalid_model_request(path: &str) -> BridgeError {
     BridgeError::new(
@@ -7870,6 +7875,68 @@ mod tests {
     }
 
     #[test]
+    fn splsm_import_is_bounded_and_rejects_unsupported_xml_without_mutation() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let before = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
+        let invalid_documents: &[&[u8]] = &[
+            b"<model><latent id=\"c1\" name=\"A\"></model>",
+            b"<model><extension/></model>",
+            b"<model><manifest id=\"m1\" name=\"x\"/><latent id=\"c1\" name=\"A\"/><connection source=\"missing\" target=\"m1\"/></model>",
+            b"<model><manifest id=\"m1\" name=\"x\"/><manifest id=\"m1\" name=\"y\"/></model>",
+            b"<model><manifest id=\"m1\" name=\"x\"/><latent id=\"c1\" name=\"A\"/><manifest id=\"m2\" name=\"y\"/><connection source=\"c1\" target=\"m1\"/><connection source=\"m2\" target=\"c1\"/></model>",
+        ];
+        for document in invalid_documents {
+            let path = temp_file_path("splsm");
+            std::fs::write(&path, document).unwrap();
+            let error = session
+                .model_import(path.to_str().unwrap(), "splsm")
+                .unwrap_err();
+            assert_eq!(bridge_error_code(&error), "E_FILE_FORMAT_UNSUPPORTED");
+            std::fs::remove_file(path).unwrap();
+            assert_eq!(
+                parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+                before,
+                "rejected model import must not mutate session datasets"
+            );
+        }
+
+        let oversized_path = temp_file_path("splsm");
+        let oversized_file = std::fs::File::create(&oversized_path).unwrap();
+        oversized_file
+            .set_len(super::MAX_MODEL_IMPORT_FILE_BYTES + 1)
+            .unwrap();
+        drop(oversized_file);
+        let oversized_error = session
+            .model_import(oversized_path.to_str().unwrap(), "splsm")
+            .unwrap_err();
+        assert_eq!(
+            bridge_error_code(&oversized_error),
+            "E_FILE_FORMAT_UNSUPPORTED"
+        );
+        std::fs::remove_file(oversized_path).unwrap();
+
+        let missing_path = temp_file_path("splsm");
+        let missing_error = session
+            .model_import(missing_path.to_str().unwrap(), "splsm")
+            .unwrap_err();
+        assert_eq!(bridge_error_code(&missing_error), "E_FILE_IO");
+        let directory_path = std::env::temp_dir();
+        let directory_error = session
+            .model_import(directory_path.to_str().unwrap(), "splsm")
+            .unwrap_err();
+        assert_eq!(
+            bridge_error_code(&directory_error),
+            "E_FILE_FORMAT_UNSUPPORTED"
+        );
+        assert_eq!(
+            parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+            before,
+            "failed or oversized imports must not mutate session datasets"
+        );
+    }
+
+    #[test]
     fn sem_model_contract_is_structurally_validated_without_claiming_estimation_or_projects() {
         let fixture: JsonValue = parse_json(include_str!(
             "../tests/fixtures/model-project-contract-v1.json"
@@ -7980,15 +8047,39 @@ mod tests {
             "E_UNKNOWN_METHOD"
         );
 
-        for format in ["splsm", "wf1"] {
-            let path = temp_file_path(format);
-            assert!(!path.exists());
-            let error = session
-                .model_import(path.to_str().unwrap(), format)
-                .unwrap_err();
-            assert_eq!(bridge_error_code(&error), "E_METHOD_NOT_IMPLEMENTED");
-            assert!(!path.exists(), "unsupported import must not create a file");
-        }
+        let splsm_path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/splsm-structural-subset-v1.xml");
+        let imported_model = parse_json(
+            &session
+                .model_import(splsm_path, "SPLSM")
+                .expect("supported .splsm structural subset"),
+        )
+        .unwrap();
+        assert_eq!(
+            Some(&imported_model),
+            fixture.get("splsm_import_result"),
+            "model-import result must match the versioned golden contract"
+        );
+        let ffi_imported_model = parse_json(
+            &session
+                .ffi_model_import(splsm_path.to_owned(), "splsm".to_owned())
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(ffi_imported_model, imported_model);
+        let wf1_path = temp_file_path("wf1");
+        assert!(!wf1_path.exists());
+        let wf1_error = session
+            .model_import(wf1_path.to_str().unwrap(), "wf1")
+            .unwrap_err();
+        assert_eq!(bridge_error_code(&wf1_error), "E_METHOD_NOT_IMPLEMENTED");
+        assert!(!wf1_path.exists(), "unsupported WF1 import must not create a file");
+        let unknown_format_error = session
+            .model_import("unused.unknown", "unknown")
+            .unwrap_err();
+        assert_eq!(
+            bridge_error_code(&unknown_format_error),
+            "E_FILE_FORMAT_UNSUPPORTED"
+        );
         let project_path = temp_file_path("sforge");
         assert!(!project_path.exists());
         let save_error = session

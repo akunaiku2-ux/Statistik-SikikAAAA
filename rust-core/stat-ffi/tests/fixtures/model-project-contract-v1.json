@@ -8,7 +8,9 @@
       "method_ids_supported": []
     },
     "model_import": {
-      "splsm": "not_implemented",
+      "splsm": "supported_subset",
+      "splsm_importer_version": "1.0",
+      "splsm_max_file_bytes": 16777216,
       "wf1": "not_implemented"
     },
     "project": {
@@ -28,14 +30,18 @@
           "id": "quality",
           "name": "Service quality",
           "mode": "reflective",
-          "indicators": ["x"],
+          "indicators": [
+            "x"
+          ],
           "future_construct_hint": "ignored by v1"
         },
         {
           "id": "value",
           "name": "Perceived value",
           "mode": "formative",
-          "indicators": ["y"]
+          "indicators": [
+            "y"
+          ]
         },
         {
           "id": "satisfaction",
@@ -43,14 +49,23 @@
           "mode": "composite",
           "indicators": [],
           "higher_order": {
-            "lower": ["quality", "value"],
+            "lower": [
+              "quality",
+              "value"
+            ],
             "approach": "two_stage"
           }
         }
       ],
       "paths": [
-        {"from": "quality", "to": "satisfaction"},
-        {"from": "value", "to": "satisfaction"}
+        {
+          "from": "quality",
+          "to": "satisfaction"
+        },
+        {
+          "from": "value",
+          "to": "satisfaction"
+        }
       ],
       "moderations": [
         {
@@ -61,73 +76,192 @@
         }
       ],
       "layout": {
-        "quality": {"x": 0.0, "y": 0.0},
-        "value": {"x": 2.0, "y": 0.0},
-        "satisfaction": {"x": 1.0, "y": 2.0}
+        "quality": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "value": {
+          "x": 2.0,
+          "y": 0.0
+        },
+        "satisfaction": {
+          "x": 1.0,
+          "y": 2.0
+        }
       },
-      "future_model_hint": {"ignored": true}
+      "future_model_hint": {
+        "ignored": true
+      }
     }
   },
   "invalid_model_mutations": [
     {
       "id": "duplicate_construct_id",
-      "path": ["constructs", "1", "id"],
+      "path": [
+        "constructs",
+        "1",
+        "id"
+      ],
       "value": "quality",
       "expected_code": "E_INVALID_REQUEST"
     },
     {
       "id": "unsupported_construct_mode",
-      "path": ["constructs", "0", "mode"],
+      "path": [
+        "constructs",
+        "0",
+        "mode"
+      ],
       "value": "latent",
       "expected_code": "E_INVALID_REQUEST"
     },
     {
       "id": "missing_dataset_indicator",
-      "path": ["constructs", "0", "indicators", "0"],
+      "path": [
+        "constructs",
+        "0",
+        "indicators",
+        "0"
+      ],
       "value": "not_a_column",
       "expected_code": "E_INVALID_REQUEST"
     },
     {
       "id": "non_numeric_dataset_indicator",
-      "path": ["constructs", "0", "indicators", "0"],
+      "path": [
+        "constructs",
+        "0",
+        "indicators",
+        "0"
+      ],
       "value": "group",
       "expected_code": "E_INVALID_REQUEST"
     },
     {
       "id": "unknown_path_construct",
-      "path": ["paths", "0", "from"],
+      "path": [
+        "paths",
+        "0",
+        "from"
+      ],
       "value": "unknown",
       "expected_code": "E_INVALID_REQUEST"
     },
     {
       "id": "duplicate_path",
-      "path": ["paths", "1", "from"],
+      "path": [
+        "paths",
+        "1",
+        "from"
+      ],
       "value": "quality",
       "expected_code": "E_INVALID_REQUEST"
     },
     {
       "id": "unknown_higher_order_construct",
-      "path": ["constructs", "2", "higher_order", "lower", "0"],
+      "path": [
+        "constructs",
+        "2",
+        "higher_order",
+        "lower",
+        "0"
+      ],
       "value": "unknown",
       "expected_code": "E_INVALID_REQUEST"
     },
     {
       "id": "moderation_without_target_path",
-      "path": ["moderations", "0", "path_to"],
+      "path": [
+        "moderations",
+        "0",
+        "path_to"
+      ],
       "value": "quality",
       "expected_code": "E_INVALID_REQUEST"
     },
     {
       "id": "unsupported_moderation_approach",
-      "path": ["moderations", "0", "approach"],
+      "path": [
+        "moderations",
+        "0",
+        "approach"
+      ],
       "value": "three_stage",
       "expected_code": "E_INVALID_REQUEST"
     },
     {
       "id": "non_numeric_layout_position",
-      "path": ["layout", "quality", "x"],
+      "path": [
+        "layout",
+        "quality",
+        "x"
+      ],
       "value": "left",
       "expected_code": "E_INVALID_REQUEST"
     }
-  ]
+  ],
+  "splsm_import_result": {
+    "contract": "1.0",
+    "format": "splsm",
+    "importer_version": "1.0",
+    "format_version": null,
+    "status": "partial",
+    "dataset_binding": {
+      "status": "unbound",
+      "dataset_id": null,
+      "indicator_names": [
+        "x",
+        "y"
+      ]
+    },
+    "model": {
+      "constructs": [
+        {
+          "id": "latent-c_quality",
+          "name": "Quality",
+          "mode": "reflective",
+          "indicators": [
+            "x"
+          ]
+        },
+        {
+          "id": "latent-c_value",
+          "name": "Value",
+          "mode": "formative",
+          "indicators": [
+            "y"
+          ]
+        }
+      ],
+      "paths": [
+        {
+          "from": "latent-c_quality",
+          "to": "latent-c_value"
+        }
+      ],
+      "moderations": [],
+      "layout": {
+        "latent-c_quality": {
+          "x": 30.0,
+          "y": 50.0
+        },
+        "latent-c_value": {
+          "x": 130.0,
+          "y": 50.0
+        }
+      }
+    },
+    "warnings": [
+      {
+        "code": "W_MODEL_IMPORT_PARTIAL",
+        "message_id": "Model hanya diimpor sebagian.",
+        "message_en": "The model was only partially imported.",
+        "omitted_features": [
+          "dataset_binding",
+          "estimator_settings",
+          "manifest_layout"
+        ]
+      }
+    ]
+  }
 }
