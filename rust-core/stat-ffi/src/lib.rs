@@ -1689,18 +1689,8 @@ fn execute_method_result_value(
             base_result = Some(result_header);
         }
         let group_index = index + 1;
-        let group_value = split_group_context(
-            &split_groups.columns,
-            group.values(),
-            group_index,
-        )?;
-        append_split_result_items(
-            &mut blocks,
-            group_blocks,
-            &group_value,
-            group_index,
-            true,
-        )?;
+        let group_value = split_group_context(&split_groups.columns, group.values(), group_index)?;
+        append_split_result_items(&mut blocks, group_blocks, &group_value, group_index, true)?;
         append_split_result_items(
             &mut warnings,
             group_warnings,
@@ -1856,10 +1846,7 @@ fn prefix_result_block_ids(result: &mut JsonValue, prefix: &str) -> Result<(), B
     for block in blocks {
         if let JsonValue::Object(fields) = block {
             if let Some(id) = fields.get("id").and_then(JsonValue::as_str) {
-                fields.insert(
-                    "id".to_owned(),
-                    JsonValue::string(format!("{prefix}_{id}")),
-                );
+                fields.insert("id".to_owned(), JsonValue::string(format!("{prefix}_{id}")));
             }
         }
     }
@@ -2863,9 +2850,9 @@ fn parse_split_operation(
     seen.try_reserve(raw_columns.len())
         .map_err(|_| allocation_error())?;
     for value in raw_columns {
-        let name = value
-            .as_str()
-            .ok_or_else(|| invalid_dataset_operation_error("every split column must be a string"))?;
+        let name = value.as_str().ok_or_else(|| {
+            invalid_dataset_operation_error("every split column must be a string")
+        })?;
         if name.trim().is_empty() {
             return Err(invalid_dataset_operation_error(
                 "split column names must not be blank",
@@ -6655,7 +6642,10 @@ mod tests {
             .unwrap()
             .is_empty());
         let restored = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
-        assert_eq!(restored.get("revision").and_then(JsonValue::as_u64), Some(5));
+        assert_eq!(
+            restored.get("revision").and_then(JsonValue::as_u64),
+            Some(5)
+        );
         assert_eq!(
             restored
                 .get("split_cols")
@@ -6731,7 +6721,10 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(split_info.get("revision").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(
+            split_info.get("revision").and_then(JsonValue::as_u64),
+            Some(1)
+        );
 
         let summary_request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"split.ols","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":7}"#;
         let summary_poll = await_job(session.run_method(summary_request).unwrap().as_ref());
@@ -6740,7 +6733,10 @@ mod tests {
             Some("succeeded")
         );
         let summary_result = summary_poll.get("result").unwrap();
-        let summary_blocks = summary_result.get("blocks").and_then(JsonValue::as_array).unwrap();
+        let summary_blocks = summary_result
+            .get("blocks")
+            .and_then(JsonValue::as_array)
+            .unwrap();
         assert_eq!(summary_blocks.len(), 3);
         for (index, expected_region) in [Some("A"), Some("B"), None].into_iter().enumerate() {
             let block = &summary_blocks[index];
@@ -6754,7 +6750,10 @@ mod tests {
                 group.get("index").and_then(JsonValue::as_u64),
                 Some((index + 1) as u64)
             );
-            let key = group.get("keys").and_then(|keys| keys.get("region")).unwrap();
+            let key = group
+                .get("keys")
+                .and_then(|keys| keys.get("region"))
+                .unwrap();
             match expected_region {
                 Some(expected) => assert_eq!(key.as_str(), Some(expected)),
                 None => assert!(matches!(key, JsonValue::Null)),
