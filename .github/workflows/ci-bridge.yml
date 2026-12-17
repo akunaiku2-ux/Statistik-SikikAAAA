@@ -136,6 +136,7 @@ jobs:
           python3 scripts/reconcile_native_evidence.py android-app/app/build/outputs/apk/debug/app-debug.apk \
             --rust-so "$RUNNER_TEMP/android-libs/arm64-v8a/libstatforge.so" \
             --gradle-cache "$gradle_home/caches/modules-2/files-2.1" \
+            --gradle-license-report "$RUNNER_TEMP/native-gradle-license/gradle-license-report.json" \
             --output "$RUNNER_TEMP/native-byte-evidence.json"
       - name: Upload lockfile and binding evidence
         if: ${{ always() && !cancelled() }}

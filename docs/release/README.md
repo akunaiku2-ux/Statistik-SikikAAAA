@@ -50,3 +50,10 @@ APK dan melaporkan sumber hilang/ambigu atau byte berbeda untuk ditinjau;
 perbedaan bisa terjadi karena stripping. Perbandingan ini terbatas pada dua
 sumber tersebut dan **bukan** pembuktian provenance lengkap, atribusi semua
 file, audit notice/lisensi, atau persetujuan distribusi.
+
+Sebagai bantuan mengidentifikasi library native lain, pembanding juga mencari
+AAR pada cache **hanya** untuk koordinat dalam laporan POM
+`releaseRuntimeClasspath` dan melaporkan kandidat dengan byte yang identik.
+APK yang dibandingkan adalah debug, sehingga varian terpilihnya dapat berbeda
+dari graf release; beberapa kandidat identik juga mungkin. Kesesuaian byte
+hanya petunjuk rekonsiliasi, bukan bukti varian terpilih atau kewajiban lisensi.
