@@ -835,8 +835,7 @@ impl Session {
                         (key.clone(), value)
                     })
                     .collect();
-                let mut result =
-                    execute_method_result_value(&dataset, &request, cancelled)?;
+                let mut result = execute_method_result_value(&dataset, &request, cancelled)?;
                 prefix_result_block_ids(&mut result, &format!("script_command_{command_index}"))?;
                 results.push((
                     command_index,
@@ -1651,8 +1650,8 @@ fn execute_method_result_value(
         .split_groups_cancellable(cancelled)
         .map_err(BridgeError::from)?;
     if split_groups.columns.is_empty() {
-        let result = execute_method_cancellable(dataset, request, cancelled)
-            .map_err(BridgeError::from)?;
+        let result =
+            execute_method_cancellable(dataset, request, cancelled).map_err(BridgeError::from)?;
         return Ok(method_result_value(&result));
     }
     if split_groups.groups.is_empty() {
@@ -1667,8 +1666,8 @@ fn execute_method_result_value(
         // The caller supplies an analysis snapshot after filtering. Run on that
         // empty snapshot only to preserve normal method/request validation; do
         // not fall back to the unfiltered dataset or fabricate split results.
-        let result = execute_method_cancellable(dataset, request, cancelled)
-            .map_err(BridgeError::from)?;
+        let result =
+            execute_method_cancellable(dataset, request, cancelled).map_err(BridgeError::from)?;
         return Ok(method_result_value(&result));
     }
 

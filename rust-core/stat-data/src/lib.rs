@@ -2447,9 +2447,10 @@ fn split_values_at_row(columns: &[&Column], row: usize) -> Result<Vec<Option<Val
             },
             ColumnData::Bool(values) => values.get(row).and_then(|value| *value).map(Value::Bool),
             ColumnData::Date(values) => values.get(row).and_then(|value| *value).map(Value::Date),
-            ColumnData::DateTime(values) => {
-                values.get(row).and_then(|value| *value).map(Value::DateTime)
-            },
+            ColumnData::DateTime(values) => values
+                .get(row)
+                .and_then(|value| *value)
+                .map(Value::DateTime),
         }
         .ok_or(DataError::UnknownRow { row, row_count })?;
         values.push(Some(match value {
@@ -4286,10 +4287,7 @@ mod tests {
             first_group.columns()[2].data(),
             &ColumnData::I64(vec![Some(40), Some(60)])
         );
-        assert_eq!(
-            all_groups.groups[4].values(),
-            &[None, Some(Value::I64(2))]
-        );
+        assert_eq!(all_groups.groups[4].values(), &[None, Some(Value::I64(2))]);
         let missing_group = history
             .current_dataset()
             .materialize_split_group(&all_groups, 4, &AtomicBool::new(false))
@@ -4360,10 +4358,7 @@ mod tests {
             filtered_second.columns()[2].data(),
             &ColumnData::I64(vec![Some(70)])
         );
-        assert_eq!(
-            filtered.groups[2].values(),
-            &[None, Some(Value::I64(2))]
-        );
+        assert_eq!(filtered.groups[2].values(), &[None, Some(Value::I64(2))]);
         let filtered_missing = history
             .current_dataset()
             .materialize_split_group(&filtered, 2, &AtomicBool::new(false))
@@ -4402,12 +4397,11 @@ mod tests {
 
         let columns = (0..=MAX_SPLIT_COLUMNS)
             .map(|index| {
-                Column::new(format!("g{index}"), ColumnData::Bool(vec![Some(true)]))
-                    .unwrap()
+                Column::new(format!("g{index}"), ColumnData::Bool(vec![Some(true)])).unwrap()
             })
             .collect();
-        let too_many_columns = Dataset::new("split.columns", "Too many columns", 1, columns)
-            .unwrap();
+        let too_many_columns =
+            Dataset::new("split.columns", "Too many columns", 1, columns).unwrap();
         let mut too_many_history = DatasetHistory::new(too_many_columns);
         let names = (0..=MAX_SPLIT_COLUMNS)
             .map(|index| format!("g{index}"))
@@ -4418,9 +4412,7 @@ mod tests {
         ));
         assert_eq!(too_many_history.info().revision, 0);
 
-        let values = (0..=MAX_SPLIT_GROUPS as i64)
-            .map(Some)
-            .collect::<Vec<_>>();
+        let values = (0..=MAX_SPLIT_GROUPS as i64).map(Some).collect::<Vec<_>>();
         let too_many_groups = Dataset::new(
             "split.groups",
             "Too many groups",
