@@ -2975,6 +2975,7 @@ enum BinaryNumericOperator {
 #[derive(Debug, Clone, Copy)]
 enum NumericFunction {
     Lag,
+    Diff,
     Abs,
     Exp,
     Ln,
@@ -3019,10 +3020,16 @@ impl NumericExpression {
             Self::Function { function, argument } => {
                 let value = match function {
                     NumericFunction::Lag => argument.evaluate(dataset, row.checked_sub(1)?)?,
+                    NumericFunction::Diff => {
+                        let previous_row = row.checked_sub(1)?;
+                        let current = argument.evaluate(dataset, row)?;
+                        let previous = argument.evaluate(dataset, previous_row)?;
+                        return finite_compute_result(current - previous);
+                    }
                     _ => argument.evaluate(dataset, row)?,
                 };
                 let result = match function {
-                    NumericFunction::Lag => value,
+                    NumericFunction::Lag | NumericFunction::Diff => value,
                     NumericFunction::Abs => value.abs(),
                     NumericFunction::Exp => value.exp(),
                     NumericFunction::Ln if value > 0.0 => value.ln(),
@@ -3813,6 +3820,7 @@ impl<'a> NumericExpressionParser<'a> {
     ) -> Result<NumericExpression, BridgeError> {
         let function = match name.to_ascii_lowercase().as_str() {
             "lag" => NumericFunction::Lag,
+            "diff" => NumericFunction::Diff,
             "abs" => NumericFunction::Abs,
             "exp" => NumericFunction::Exp,
             "ln" => NumericFunction::Ln,
@@ -6177,6 +6185,130 @@ mod tests {
     }
 
     #[test]
+    fn compute_diff_uses_raw_adjacent_rows_even_with_filter_and_split() {
+        let session = new_session();
+        let x = Column::new(
+            "x",
+            ColumnData::F64(vec![
+                Some(1.0),
+                Some(2.0),
+                None,
+                Some(4.0),
+                Some(99.0),
+                Some(6.0),
+            ]),
+        )
+        .unwrap()
+        .with_user_missing(vec![Value::F64(99.0)])
+        .unwrap();
+        session
+            .register_dataset(Dataset::new("diff", "Diff test", 6, vec![x]).unwrap())
+            .unwrap();
+
+        session
+            .dataset_apply(
+                "diff",
+                r#"{"op":"filter","column":"x","comparison":"gt","value":1.0}"#,
+            )
+            .unwrap();
+        session
+            .dataset_apply("diff", r#"{"op":"split","columns":["x"]}"#)
+            .unwrap();
+        session
+            .dataset_apply(
+                "diff",
+                r#"{"op":"compute","new_column":"difference","expression":"diff(x)"}"#,
+            )
+            .unwrap();
+        session
+            .dataset_apply(
+                "diff",
+                r#"{"op":"compute","new_column":"difference_expr","expression":"DIFF(x + 10)"}"#,
+            )
+            .unwrap();
+
+        let rows = parse_json(&session.dataset_rows("diff", 0, 6, &[1, 2]).unwrap()).unwrap();
+        let columns = rows.get("columns").and_then(JsonValue::as_array).unwrap();
+        for column in columns {
+            assert_eq!(
+                column
+                    .get("values")
+                    .and_then(JsonValue::as_array)
+                    .unwrap()
+                    .iter()
+                    .map(JsonValue::as_f64)
+                    .collect::<Vec<_>>(),
+                vec![None, Some(1.0), None, None, None, None]
+            );
+            assert_eq!(
+                column
+                    .get("user_missing_flags")
+                    .and_then(JsonValue::as_array)
+                    .unwrap()
+                    .iter()
+                    .map(JsonValue::as_bool)
+                    .collect::<Vec<_>>(),
+                vec![Some(false); 6]
+            );
+        }
+
+        let info = parse_json(&session.dataset_info("diff").unwrap()).unwrap();
+        assert_eq!(info.get("revision").and_then(JsonValue::as_u64), Some(4));
+        assert_eq!(info.get("n_cols").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(
+            info.get("filter_active").and_then(JsonValue::as_bool),
+            Some(true)
+        );
+        assert_eq!(
+            info.get("split_cols")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_u64)
+                .collect::<Vec<_>>(),
+            vec![Some(0)]
+        );
+    }
+
+    #[test]
+    fn compute_diff_maps_non_finite_differences_to_system_missing() {
+        let session = new_session();
+        let x = Column::new("x", ColumnData::F64(vec![Some(-1.0e308), Some(1.0e308)])).unwrap();
+        session
+            .register_dataset(Dataset::new("diff.overflow", "Diff overflow", 2, vec![x]).unwrap())
+            .unwrap();
+        session
+            .dataset_apply(
+                "diff.overflow",
+                r#"{"op":"compute","new_column":"delta","expression":"diff(x)"}"#,
+            )
+            .unwrap();
+
+        let rows = parse_json(&session.dataset_rows("diff.overflow", 0, 2, &[1]).unwrap()).unwrap();
+        let column = &rows.get("columns").and_then(JsonValue::as_array).unwrap()[0];
+        assert_eq!(
+            column
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_f64)
+                .collect::<Vec<_>>(),
+            vec![None, None]
+        );
+        assert_eq!(
+            column
+                .get("user_missing_flags")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_bool)
+                .collect::<Vec<_>>(),
+            vec![Some(false); 2]
+        );
+    }
+
+    #[test]
     fn compute_maps_undefined_row_arithmetic_to_system_missing() {
         let session = new_session();
         session.register_dataset(demo_dataset()).unwrap();
@@ -6338,7 +6470,7 @@ mod tests {
                 "E_TYPE_MISMATCH",
             ),
             (
-                r#"{"op":"compute","new_column":"unsupported","expression":"diff(x)"}"#,
+                r#"{"op":"compute","new_column":"unsupported_offset","expression":"diff(x, 1)"}"#,
                 "E_INVALID_REQUEST",
             ),
             (
@@ -6852,7 +6984,7 @@ mod tests {
             info_after_supported
                 .get("n_cols")
                 .and_then(JsonValue::as_u64),
-            Some(8)
+            Some(9)
         );
         assert_eq!(
             info_after_supported
@@ -6937,6 +7069,18 @@ mod tests {
         assert_eq!(
             info_columns[7].get("n_missing").and_then(JsonValue::as_u64),
             Some(2)
+        );
+        assert_eq!(
+            info_columns[8].get("name").and_then(JsonValue::as_str),
+            Some("diff_x")
+        );
+        assert_eq!(
+            info_columns[8].get("dtype").and_then(JsonValue::as_str),
+            Some("f64")
+        );
+        assert_eq!(
+            info_columns[8].get("n_missing").and_then(JsonValue::as_u64),
+            Some(3)
         );
         let rows_after_supported =
             parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1, 2]).unwrap()).unwrap();
@@ -7050,11 +7194,12 @@ mod tests {
                 expected_values
             );
         }
-        let lag_window = parse_json(&session.dataset_rows("d1", 0, 4, &[7]).unwrap()).unwrap();
-        let lag_column = &lag_window
+        let lag_window = parse_json(&session.dataset_rows("d1", 0, 4, &[7, 8]).unwrap()).unwrap();
+        let lag_columns = lag_window
             .get("columns")
             .and_then(JsonValue::as_array)
-            .unwrap()[0];
+            .unwrap();
+        let lag_column = &lag_columns[0];
         assert_eq!(
             lag_column.get("name").and_then(JsonValue::as_str),
             Some("lag_x")
@@ -7071,6 +7216,31 @@ mod tests {
         );
         assert_eq!(
             lag_column
+                .get("user_missing_flags")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_bool)
+                .collect::<Vec<_>>(),
+            vec![Some(false); 4]
+        );
+        let diff_column = &lag_columns[1];
+        assert_eq!(
+            diff_column.get("name").and_then(JsonValue::as_str),
+            Some("diff_x")
+        );
+        assert_eq!(
+            diff_column
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_f64)
+                .collect::<Vec<_>>(),
+            vec![None, Some(2.0), None, None]
+        );
+        assert_eq!(
+            diff_column
                 .get("user_missing_flags")
                 .and_then(JsonValue::as_array)
                 .unwrap()
