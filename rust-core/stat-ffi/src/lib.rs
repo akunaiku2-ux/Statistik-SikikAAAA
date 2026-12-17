@@ -4491,12 +4491,8 @@ mod tests {
                 r#"{"op":"recode","column":"code","new_column":"only_one","target_type":"i64","rules":[{"from":1,"to":10}],"otherwise":"missing"}"#,
             )
             .unwrap();
-        let only_one = parse_json(
-            &session
-                .dataset_rows("recode.missing", 0, 4, &[1])
-                .unwrap(),
-        )
-        .unwrap();
+        let only_one =
+            parse_json(&session.dataset_rows("recode.missing", 0, 4, &[1]).unwrap()).unwrap();
         assert_eq!(
             only_one
                 .get("columns")
@@ -4517,13 +4513,12 @@ mod tests {
                 r#"{"op":"recode","column":"code","new_column":"keep_copy","target_type":"i64","rules":[{"from":1,"to":10}],"otherwise":"keep"}"#,
             )
             .unwrap();
-        let keep_copy = parse_json(
-            &session
-                .dataset_rows("recode.missing", 0, 4, &[2])
-                .unwrap(),
-        )
-        .unwrap();
-        let kept = &keep_copy.get("columns").and_then(JsonValue::as_array).unwrap()[0];
+        let keep_copy =
+            parse_json(&session.dataset_rows("recode.missing", 0, 4, &[2]).unwrap()).unwrap();
+        let kept = &keep_copy
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0];
         assert_eq!(
             kept.get("values")
                 .and_then(JsonValue::as_array)
@@ -4549,15 +4544,15 @@ mod tests {
                 r#"{"op":"recode","column":"code","new_column":"mapped_missing","target_type":"i64","rules":[{"from":99,"to":0}],"otherwise":"keep"}"#,
             )
             .unwrap();
-        let mapped_missing = parse_json(
-            &session
-                .dataset_rows("recode.missing", 0, 4, &[3])
-                .unwrap(),
-        )
-        .unwrap();
-        let mapped = &mapped_missing.get("columns").and_then(JsonValue::as_array).unwrap()[0];
+        let mapped_missing =
+            parse_json(&session.dataset_rows("recode.missing", 0, 4, &[3]).unwrap()).unwrap();
+        let mapped = &mapped_missing
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0];
         assert_eq!(
-            mapped.get("values")
+            mapped
+                .get("values")
                 .and_then(JsonValue::as_array)
                 .unwrap()
                 .iter()
@@ -4566,7 +4561,8 @@ mod tests {
             vec![Some(1), Some(2), Some(0), None]
         );
         assert_eq!(
-            mapped.get("user_missing_flags")
+            mapped
+                .get("user_missing_flags")
                 .and_then(JsonValue::as_array)
                 .unwrap()
                 .iter()
@@ -4592,12 +4588,8 @@ mod tests {
                 r#"{"op":"recode","column":"code","new_column":"explicit_null","target_type":"i64","rules":[{"from":2,"to":null}],"otherwise":"keep"}"#,
             )
             .unwrap();
-        let explicit_null = parse_json(
-            &session
-                .dataset_rows("recode.missing", 0, 4, &[4])
-                .unwrap(),
-        )
-        .unwrap();
+        let explicit_null =
+            parse_json(&session.dataset_rows("recode.missing", 0, 4, &[4]).unwrap()).unwrap();
         let null_values = explicit_null
             .get("columns")
             .and_then(JsonValue::as_array)
@@ -4633,12 +4625,8 @@ mod tests {
                 r#"{"op":"recode","column":"code","new_column":"missing_to_null","target_type":"i64","rules":[{"from":99,"to":null}],"otherwise":"keep"}"#,
             )
             .unwrap();
-        let missing_to_null = parse_json(
-            &session
-                .dataset_rows("recode.missing", 0, 4, &[5])
-                .unwrap(),
-        )
-        .unwrap();
+        let missing_to_null =
+            parse_json(&session.dataset_rows("recode.missing", 0, 4, &[5]).unwrap()).unwrap();
         assert_eq!(
             missing_to_null
                 .get("columns")
