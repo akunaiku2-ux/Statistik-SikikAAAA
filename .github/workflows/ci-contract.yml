@@ -95,7 +95,7 @@ jobs:
             python3 scripts/summarize_rust_check.py "$RUNNER_TEMP/dataset-weight-probe.log" CORE-weight-probe
             exit 1
           fi
-          if python3 qa/contract-tests/check_dataset_split.py "$RUNNER_TEMP/dataset-weight.json" > "$RUNNER_TEMP/dataset-weight.log" 2>&1; then
+          if python3 qa/contract-tests/check_dataset_weight.py "$RUNNER_TEMP/dataset-weight.json" > "$RUNNER_TEMP/dataset-weight.log" 2>&1; then
             cat "$RUNNER_TEMP/dataset-weight.log"
             cat "$RUNNER_TEMP/dataset-weight.log" >> "$GITHUB_STEP_SUMMARY"
           else
