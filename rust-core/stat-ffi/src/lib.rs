@@ -2665,14 +2665,10 @@ impl<'a> NumericExpressionParser<'a> {
             ));
         }
         if let ColumnData::I64(values) = column.data() {
-            let has_unrepresentable_integer = values
-                .iter()
-                .flatten()
-                .any(|value| {
-                    !column.user_missing().contains(&Value::I64(*value))
-                        && !(-MAX_EXACT_COMPUTE_INTEGER..=MAX_EXACT_COMPUTE_INTEGER)
-                            .contains(value)
-                });
+            let has_unrepresentable_integer = values.iter().flatten().any(|value| {
+                !column.user_missing().contains(&Value::I64(*value))
+                    && !(-MAX_EXACT_COMPUTE_INTEGER..=MAX_EXACT_COMPUTE_INTEGER).contains(value)
+            });
             if has_unrepresentable_integer {
                 return Err(BridgeError::new(
                     "E_TYPE_MISMATCH",
@@ -4321,10 +4317,7 @@ mod tests {
         assert_eq!(info.get("revision").and_then(JsonValue::as_u64), Some(1));
         assert_eq!(info.get("n_cols").and_then(JsonValue::as_u64), Some(4));
         let rows = parse_json(&session.dataset_rows("compute", 0, 4, &[3]).unwrap()).unwrap();
-        let values = rows
-            .get("columns")
-            .and_then(JsonValue::as_array)
-            .unwrap()[0]
+        let values = rows.get("columns").and_then(JsonValue::as_array).unwrap()[0]
             .get("values")
             .and_then(JsonValue::as_array)
             .unwrap();
@@ -4333,9 +4326,7 @@ mod tests {
         assert_eq!(values[2], JsonValue::Null);
         assert_eq!(values[3], JsonValue::Null);
         assert_eq!(
-            rows.get("columns")
-                .and_then(JsonValue::as_array)
-                .unwrap()[0]
+            rows.get("columns").and_then(JsonValue::as_array).unwrap()[0]
                 .get("user_missing_flags")
                 .and_then(JsonValue::as_array)
                 .unwrap()
@@ -4351,7 +4342,8 @@ mod tests {
         let redone = parse_json(&session.dataset_redo("compute").unwrap()).unwrap();
         assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(3));
         assert_eq!(redone.get("n_cols").and_then(JsonValue::as_u64), Some(4));
-        let redone_rows = parse_json(&session.dataset_rows("compute", 0, 4, &[3]).unwrap()).unwrap();
+        let redone_rows =
+            parse_json(&session.dataset_rows("compute", 0, 4, &[3]).unwrap()).unwrap();
         assert_eq!(redone_rows.get("columns"), rows.get("columns"));
     }
 
@@ -4368,10 +4360,7 @@ mod tests {
             )
             .unwrap();
         let rows = parse_json(&session.dataset_rows("quoted", 0, 1, &[1]).unwrap()).unwrap();
-        let value = rows
-            .get("columns")
-            .and_then(JsonValue::as_array)
-            .unwrap()[0]
+        let value = rows.get("columns").and_then(JsonValue::as_array).unwrap()[0]
             .get("values")
             .and_then(JsonValue::as_array)
             .unwrap()[0]
@@ -4393,7 +4382,10 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(quotient.get("revision").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(
+            quotient.get("revision").and_then(JsonValue::as_u64),
+            Some(1)
+        );
         let quotient_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[3]).unwrap()).unwrap();
         let quotient_values = quotient_rows
             .get("columns")
@@ -4403,7 +4395,10 @@ mod tests {
             .and_then(JsonValue::as_array)
             .unwrap();
         assert_eq!(
-            quotient_values.iter().map(JsonValue::as_f64).collect::<Vec<_>>(),
+            quotient_values
+                .iter()
+                .map(JsonValue::as_f64)
+                .collect::<Vec<_>>(),
             vec![Some(-1.0), None, Some(1.0), Some(0.5)]
         );
 
@@ -4734,7 +4729,7 @@ mod tests {
             info_after_supported
         );
         assert_eq!(
-            parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1]).unwrap()).unwrap(),
+            parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1, 2]).unwrap()).unwrap(),
             rows_after_supported
         );
 
