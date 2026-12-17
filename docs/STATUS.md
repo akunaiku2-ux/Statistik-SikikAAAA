@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- Dedicated E2E main `50141949648` gagal KVM sebelum emulator. Menambahkan fallback software opt-in hanya untuk dispatch diagnostik; push/jadwal tetap wajib KVM dan verifier XML ketat tidak diubah, concurrency manual terpisah. 16 tes workflow, 7 tes selektor, 6 tes verifier lokal lulus; bukti emulator hasil CI belum ada.
-- PR #92 merge `25dc497`; dedicated push main JNI `50149891501` lulus dengan default KVM dan verifier XML smoke; manual fallback-permitted `50149922735` juga lulus (mode aktual manual tidak terkonfirmasi). Bukan semua API, perangkat fisik atau kelayakan distribusi. APP `beb22a0` masih gagal UI (68 pass/1 fail XML record, `Hitam murni` tidak ditemukan; `50149620877`); head berubah, #69 tetap terbuka.
 - Menambahkan mode akselerasi aktual (`hardware-kvm` atau `software`) sebagai output terstruktur dan anotasi/ringkasan pada kedua workflow emulator; input opt-in tidak lagi disamakan dengan mode yang benar-benar digunakan. Mode tidak diketahui fail-closed dan tetap perlu XML lulus. 7 tes emulator dan 16 tes workflow lokal lulus; bukti CI menunggu.
 - PR #94 merge `09be9b10a9c996e78de157574fdd91e5d46d21ad`: mode emulator aktual kini dicatat terstruktur. Dispatch JNI `50151939284` lulus dengan mode aktual `hardware-kvm` walau fallback diizinkan; UI APP `439b7366bff49b8da4caafdb9bafc50e77bb505d` `50151923599` juga hardware-kvm dan 69 passed / 0 failure/error/skipped XML records. Tidak membuktikan stabilitas atau penyebab kegagalan historis #69; head berubah.
+- Dedicated main push JNI `50153257079` pada `09be9b10a9c996e78de157574fdd91e5d46d21ad` lulus verifier smoke dengan anotasi mode `hardware-kvm`; issue #12 ditutup karena permintaan akses CI/dispatch dan build debug exact APP terpenuhi. Tidak menutup UI #69 atau lisensi/signing #87.
+- Suite Python QA lokal: 239 tes pada 19 direktori `qa/*` lulus dengan PyYAML/jsonschema/license-expression di environment sementara. Ini tes unit/sintetis pendukung, bukan substitusi pengujian engine nyata, Android atau audit distribusi.
 
 ## Katalog
 
@@ -45,6 +45,5 @@ Laporan pembanding mesin aktual tidak tersedia.
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
 - for:app: 1 (maksimum 100 issue terbaru diperiksa)
   - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)
-- for:platform: 2 (maksimum 100 issue terbaru diperiksa)
+- for:platform: 1 (maksimum 100 issue terbaru diperiksa)
   - [\[PLATFORM\] Complete APK third-party notices and distribution licensing review](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/87)
-  - [\[PLATFORM\] Jalankan Android CI pada branch APP dan sediakan workflow dispatch](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/12)
