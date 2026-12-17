@@ -2228,7 +2228,10 @@ mod tests {
                 Some("system-missing".to_owned()),
             ])
         );
-        assert_eq!(history.current_dataset().columns()[0].label(), Some("Survey score"));
+        assert_eq!(
+            history.current_dataset().columns()[0].label(),
+            Some("Survey score")
+        );
         assert_eq!(
             history.current_dataset().columns()[0].user_missing(),
             &[Value::F64(99.0)]
@@ -2236,7 +2239,10 @@ mod tests {
 
         let undone = history.undo().unwrap();
         assert_eq!(undone.revision, 2);
-        assert_eq!(history.current_dataset().columns(), original_columns.as_slice());
+        assert_eq!(
+            history.current_dataset().columns(),
+            original_columns.as_slice()
+        );
 
         let redone = history.redo().unwrap();
         assert_eq!(redone.revision, 3);

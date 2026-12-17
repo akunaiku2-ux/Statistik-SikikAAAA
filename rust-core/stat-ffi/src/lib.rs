@@ -2416,10 +2416,7 @@ fn parse_dataset_operation(
                     )));
                 }
             };
-            Ok(DatasetOperation::SortRows {
-                column,
-                descending,
-            })
+            Ok(DatasetOperation::SortRows { column, descending })
         }
         "compute" | "recode" | "filter" | "split" | "weight" | "make_dummies" => {
             Err(unsupported_dataset_operation(operation))
@@ -3799,9 +3796,18 @@ mod tests {
 
         let sorted_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1]).unwrap()).unwrap();
         let sorted_columns_snapshot = sorted_rows.get("columns").unwrap().clone();
-        let sorted_columns = sorted_rows.get("columns").and_then(JsonValue::as_array).unwrap();
-        let sorted_x = sorted_columns[0].get("values").and_then(JsonValue::as_array).unwrap();
-        let sorted_y = sorted_columns[1].get("values").and_then(JsonValue::as_array).unwrap();
+        let sorted_columns = sorted_rows
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        let sorted_x = sorted_columns[0]
+            .get("values")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        let sorted_y = sorted_columns[1]
+            .get("values")
+            .and_then(JsonValue::as_array)
+            .unwrap();
         assert_eq!(
             sorted_x.iter().map(JsonValue::as_f64).collect::<Vec<_>>(),
             vec![Some(4.0), Some(3.0), Some(2.0), Some(1.0)]
@@ -3865,7 +3871,10 @@ mod tests {
             .get("columns")
             .and_then(JsonValue::as_array)
             .unwrap()[0];
-        let sorted_x = x_window.get("values").and_then(JsonValue::as_array).unwrap();
+        let sorted_x = x_window
+            .get("values")
+            .and_then(JsonValue::as_array)
+            .unwrap();
         assert_eq!(
             sorted_x.iter().map(JsonValue::as_f64).collect::<Vec<_>>(),
             vec![Some(3.0), Some(5.0), None, Some(4.0)]
