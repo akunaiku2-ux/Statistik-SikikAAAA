@@ -139,8 +139,9 @@ class WorkspaceController(
             val file = File.createTempFile("statforge-export-", ".csv", cacheDir)
             try {
                 requireNotNull(session).datasetSave(selected.datasetId, file.absolutePath, "csv")
-                val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
-                output.use { target -> file.inputStream().use { it.copyTo(target) } }
+                writeSelectedDocument({ mode -> resolver.openOutputStream(uri, mode) }) { target ->
+                    file.inputStream().use { it.copyTo(target) }
+                }
                 mutable.update { it.copy(notice = if (indonesian) "Dataset diekspor." else "Dataset exported.") }
             } finally { file.delete() }
         }
@@ -157,8 +158,7 @@ class WorkspaceController(
             if (!canExportResultTable(table)) throw InputProblem(if (indonesian) "Tabel tidak lengkap atau belum didukung untuk ekspor." else "This incomplete or unsupported table cannot be exported.")
             val response = requireNotNull(session).exportTable(tableJson, format)
             val contents = decodeTableExport(response, format)
-            val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
-            output.use { it.write(contents.toByteArray(Charsets.UTF_8)) }
+            writeSelectedDocument({ mode -> resolver.openOutputStream(uri, mode) }) { it.write(contents.toByteArray(Charsets.UTF_8)) }
             mutable.update { it.copy(notice = if (indonesian) "Tabel diekspor." else "Table exported.") }
         }
     }
@@ -171,8 +171,7 @@ class WorkspaceController(
                 (it["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "chart" && it.toString() == chartJson
             })
             val svg = chartToSvg(chart) ?: throw InputProblem(if (indonesian) "Grafik tidak dapat diekspor." else "This chart cannot be exported.")
-            val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
-            output.use { it.write(svg.toByteArray(Charsets.UTF_8)) }
+            writeSelectedDocument({ mode -> resolver.openOutputStream(uri, mode) }) { it.write(svg.toByteArray(Charsets.UTF_8)) }
             mutable.update { it.copy(notice = if (indonesian) "Grafik SVG diekspor." else "SVG chart exported.") }
         }
     }
@@ -185,8 +184,7 @@ class WorkspaceController(
                 (it["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "chart" && it.toString() == chartJson
             })
             val png = chartToPng(chart) ?: throw InputProblem(if (indonesian) "Grafik tidak dapat diekspor sebagai PNG." else "This chart cannot be exported as PNG.")
-            val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
-            output.use { it.write(png) }
+            writeSelectedDocument({ mode -> resolver.openOutputStream(uri, mode) }) { it.write(png) }
             mutable.update { it.copy(notice = if (indonesian) "Grafik PNG diekspor." else "PNG chart exported.") }
         }
     }
