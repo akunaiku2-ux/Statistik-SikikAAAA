@@ -11,6 +11,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -20,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -29,12 +31,16 @@ import id.statforge.engine.api.missingDefinitionText
 import id.statforge.engine.api.canDrawProfileDistribution
 import id.statforge.feature.data.studio.R
 
-/** Read-only inspector for fields returned by the engine. */
+/** Inspector displays engine fields and optionally offers supported measurement-level edits. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ColumnInspector(column: DatasetColumn, profile: ColumnProfile, onDismiss: () -> Unit) {
+fun ColumnInspector(
+    column: DatasetColumn, profile: ColumnProfile, onDismiss: () -> Unit,
+    onChangeMeasure: ((String) -> Unit)? = null, busy: Boolean = false,
+) {
     val primary = MaterialTheme.colorScheme.primary
     val chartDescription = stringResource(R.string.distribution_description)
+    var showMeasures by remember(column) { mutableStateOf(false) }
     var showBins by remember(column, profile) { mutableStateOf(false) }
     var binOffset by remember(column, profile) { mutableIntStateOf(0) }
     var showLabels by remember(column) { mutableStateOf(false) }
@@ -46,6 +52,20 @@ fun ColumnInspector(column: DatasetColumn, profile: ColumnProfile, onDismiss: ()
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(column.label?.takeIf { it.isNotBlank() } ?: column.name, style = MaterialTheme.typography.headlineSmall)
             Text("${column.name} · ${column.dtype} · ${column.measure}", style = MaterialTheme.typography.bodyMedium)
+            if (onChangeMeasure != null) {
+                TextButton(onClick = { showMeasures = !showMeasures }, enabled = !busy, modifier = Modifier.testTag("measure_options")) {
+                    Text(stringResource(if (showMeasures) R.string.hide_measure_options else R.string.change_measure))
+                }
+                if (showMeasures) {
+                    Text(stringResource(R.string.measure_not_conversion), style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("nominal" to R.string.measure_nominal, "ordinal" to R.string.measure_ordinal, "scale" to R.string.measure_scale).forEach { (value, label) ->
+                            FilterChip(selected = column.measure == value, enabled = !busy && column.measure != value,
+                                onClick = { onChangeMeasure(value) }, label = { Text(stringResource(label)) }, modifier = Modifier.testTag("measure_$value"))
+                        }
+                    }
+                }
+            }
             if (valueLabels.isNotEmpty()) {
                 TextButton(onClick = { showLabels = !showLabels }) {
                     Text(stringResource(if (showLabels) R.string.hide_value_labels else R.string.show_value_labels, valueLabels.size))

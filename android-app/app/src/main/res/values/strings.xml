@@ -128,4 +128,10 @@
     <string name="replace_dataset_title">Replace current dataset?</string>
     <string name="replace_dataset_description">Importing a file will replace the current dataset, analysis form, and displayed output. Save your work first.</string>
     <string name="sample_template_action">%1$s · prefill for review</string>
+    <string name="confirm_measure_title">Change measurement level?</string>
+    <string name="confirm_measure_description">Set %1$s to %2$s? This changes metadata, not data values. The current analysis form and displayed output will be cleared; the change can be undone if the engine permits.</string>
+    <string name="confirm_measure_action">Change level</string>
+    <string name="measure_nominal">Nominal</string>
+    <string name="measure_ordinal">Ordinal</string>
+    <string name="measure_scale">Scale</string>
 </resources>

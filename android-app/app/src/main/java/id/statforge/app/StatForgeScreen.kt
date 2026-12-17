@@ -179,6 +179,7 @@ private fun Workspace.label(): Int = when (this) {
 }
 
 private data class DataCellDetail(val column: String, val row: Long, val value: String, val missing: CellMissing, val unsupported: Boolean)
+private data class MeasureChange(val datasetId: String, val revision: Long, val column: String, val measure: String)
 
 @Composable
 private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
@@ -187,6 +188,24 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     var cellDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
     var showSamples by rememberSaveable { mutableStateOf(false) }
     var pendingSample by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingMeasure by remember { mutableStateOf<MeasureChange?>(null) }
+    pendingMeasure?.let { change ->
+        val measureLabel = stringResource(when (change.measure) {
+            "nominal" -> R.string.measure_nominal
+            "ordinal" -> R.string.measure_ordinal
+            else -> R.string.measure_scale
+        })
+        AlertDialog(
+            onDismissRequest = { pendingMeasure = null },
+            title = { Text(stringResource(R.string.confirm_measure_title)) },
+            text = { Text(stringResource(R.string.confirm_measure_description, change.column, measureLabel)) },
+            confirmButton = { TextButton(onClick = {
+                pendingMeasure = null
+                controller.changeMeasure(change.datasetId, change.revision, change.column, change.measure)
+            }, enabled = !state.busy, modifier = Modifier.testTag("confirm_measure")) { Text(stringResource(R.string.confirm_measure_action)) } },
+            dismissButton = { TextButton(onClick = { pendingMeasure = null }, modifier = Modifier.testTag("cancel_measure")) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     val candidate = state.samples.firstOrNull { it.id == pendingSample }
     if (candidate != null && dataset != null) {
         AlertDialog(
@@ -256,7 +275,10 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     }
     val horizontal = rememberScrollState()
     state.inspectedColumn?.let { inspected ->
-        ColumnInspector(inspected.column, inspected.profile, controller::closeInspector)
+        ColumnInspector(inspected.column, inspected.profile, controller::closeInspector,
+            onChangeMeasure = { measure ->
+                dataset?.let { pendingMeasure = MeasureChange(it.datasetId, it.revision, inspected.column.name, measure) }
+            }, busy = state.busy)
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.data), style = MaterialTheme.typography.headlineSmall) }
@@ -322,7 +344,7 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                     Text("#", Modifier.width(64.dp), style = MaterialTheme.typography.labelLarge)
                     val headers = state.rows?.columns?.map { it.index to it.name } ?: columnWindow(dataset.columns, state.columnOffset).map { it.index to it.name }
                     headers.forEach { (index, name) ->
-                        TextButton(onClick = { controller.inspectColumn(index) }, enabled = !state.busy, modifier = Modifier.width(140.dp)) {
+                        TextButton(onClick = { controller.inspectColumn(index) }, enabled = !state.busy, modifier = Modifier.width(140.dp).testTag("column_header_$index")) {
                             Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                         }
                     }
