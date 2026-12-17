@@ -1,6 +1,6 @@
 # CORE-0008: Reversible typed case filter for analysis jobs
 
-- **Status:** implemented; exact-target validation is pending.
+- **Status:** implemented; exact-target host validation passed for CORE SHA `3584dbc6f252f5bc7176b043ff96232bd46902ea` on run [`50034156901`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50034156901).
 - **Date:** 2026-12-16 UTC.
 - **Scope:** the bounded `dataset_apply` `filter` operation, filter state in `stat-data::Dataset`, and selected-row snapshots used by `run_method` and `run_script`. This is one C2 transform increment, not full C1/C2 completion.
 - **Related contract:** `docs/adr/CORE-0003-dataset-mutation-history.md`, `docs/requests/from-core/20261216-to-app-dataset-operation-contract.md`, and `rust-core/stat-ffi/tests/fixtures/dataset-operation-fix-contract.json`.
@@ -40,8 +40,8 @@ The mask is a selection snapshot computed when the operation is applied; later c
 
 ## Regression coverage
 
-The `stat-data` tests cover typed ordering for all six storage types, every comparison operator, system/user-missing handling, selection alignment through row sorting, signed zero, filter replacement with undo/redo, clear/undo/redo, empty selection, unchanged mask selection after cell/missing-metadata edits, and atomic rejection of missing or mismatched filter values. The `stat-ffi` tests cover exact JSON value types for all six storage types, the strict JSON shape, unknown fields, malformed values, no-filter clear errors, unchanged raw row windows/profiles, `DatasetInfo.filter_active`, and filtered summary execution through both `run_method` and `run_script`, including script dataset/revision provenance. The shared operation fixture records `filter` as a supported operation. These regression sources remain pending hosted Rust execution.
+The `stat-data` tests cover typed ordering for all six storage types, every comparison operator, system/user-missing handling, selection alignment through row sorting, signed zero, filter replacement with undo/redo, clear/undo/redo, empty selection, unchanged mask selection after cell/missing-metadata edits, and atomic rejection of missing or mismatched filter values. The `stat-ffi` tests cover exact JSON value types for all six storage types, the strict JSON shape, unknown fields, malformed values, no-filter clear errors, unchanged raw row windows/profiles, `DatasetInfo.filter_active`, and filtered summary execution through both `run_method` and `run_script`, including script dataset/revision provenance. The shared operation fixture records `filter` as a supported operation. The regression sources compiled and ran in the exact-target workspace test gate below.
 
 ## Validation
 
-Exact-target host validation is pending for this source change. Local `cargo`, `rustc`, and `rustfmt` are unavailable in the sandbox; no Rust compile/test claim is made here until a hosted exact-target run completes.
+Exact-target hosted run [`50034156901`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50034156901) tested CORE SHA `3584dbc6f252f5bc7176b043ff96232bd46902ea` and passed `core-integration` (rustfmt, Clippy, workspace tests), `core-contract`, and `core-oracle-ols`. This includes compilation and execution of the filter regression tests. The run targeted `core`; APP jobs were skipped, and no Android/JNI/device execution is inferred. Local `cargo`, `rustc`, and `rustfmt` remain unavailable in the sandbox.
