@@ -356,10 +356,7 @@ fn model_project_capabilities_value() -> JsonValue {
             "model_import",
             object(vec![
                 ("splsm", JsonValue::string("supported_subset")),
-                (
-                    "splsm_importer_version",
-                    JsonValue::string("1.0"),
-                ),
+                ("splsm_importer_version", JsonValue::string("1.0")),
                 (
                     "splsm_max_file_bytes",
                     JsonValue::number_u64(MAX_MODEL_IMPORT_FILE_BYTES),
@@ -8047,7 +8044,10 @@ mod tests {
             "E_UNKNOWN_METHOD"
         );
 
-        let splsm_path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/splsm-structural-subset-v1.xml");
+        let splsm_path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/splsm-structural-subset-v1.xml"
+        );
         let imported_model = parse_json(
             &session
                 .model_import(splsm_path, "SPLSM")
@@ -8072,7 +8072,10 @@ mod tests {
             .model_import(wf1_path.to_str().unwrap(), "wf1")
             .unwrap_err();
         assert_eq!(bridge_error_code(&wf1_error), "E_METHOD_NOT_IMPLEMENTED");
-        assert!(!wf1_path.exists(), "unsupported WF1 import must not create a file");
+        assert!(
+            !wf1_path.exists(),
+            "unsupported WF1 import must not create a file"
+        );
         let unknown_format_error = session
             .model_import("unused.unknown", "unknown")
             .unwrap_err();

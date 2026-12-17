@@ -10,8 +10,8 @@ use std::io::Read;
 use super::{
     allocation_error, file_io_error, object, parse_sem_model_spec, BridgeError, JsonValue,
     SemConstruct, SemLayoutPosition, SemModelSpecification, SemModeration, SemPath,
-    MAX_MODEL_CONSTRUCTS, MAX_MODEL_IMPORT_FILE_BYTES, MAX_MODEL_INDICATORS, MAX_MODEL_LAYOUT_ENTRIES,
-    MAX_MODEL_PATHS, MAX_MODEL_TEXT_BYTES,
+    MAX_MODEL_CONSTRUCTS, MAX_MODEL_IMPORT_FILE_BYTES, MAX_MODEL_INDICATORS,
+    MAX_MODEL_LAYOUT_ENTRIES, MAX_MODEL_PATHS, MAX_MODEL_TEXT_BYTES,
 };
 
 const MAX_SPLSM_NODES: usize = MAX_MODEL_CONSTRUCTS + MAX_MODEL_INDICATORS;
@@ -96,13 +96,15 @@ pub(super) fn import_file(path: &str) -> Result<JsonValue, BridgeError> {
 }
 
 fn read_file_bounded(path: &str) -> Result<Vec<u8>, BridgeError> {
-    let path_metadata = std::fs::metadata(path)
-        .map_err(|error| file_io_error(path, "inspect", &error))?;
+    let path_metadata =
+        std::fs::metadata(path).map_err(|error| file_io_error(path, "inspect", &error))?;
     if !path_metadata.is_file() {
         return Err(unsupported_splsm_error("path must refer to a regular file"));
     }
     if path_metadata.len() > MAX_MODEL_IMPORT_FILE_BYTES {
-        return Err(unsupported_splsm_error("file exceeds the 16 MiB import limit"));
+        return Err(unsupported_splsm_error(
+            "file exceeds the 16 MiB import limit",
+        ));
     }
     let file = std::fs::File::open(path).map_err(|error| file_io_error(path, "read", &error))?;
     let metadata = file
@@ -113,7 +115,9 @@ fn read_file_bounded(path: &str) -> Result<Vec<u8>, BridgeError> {
     }
     let file_len = metadata.len();
     if file_len > MAX_MODEL_IMPORT_FILE_BYTES {
-        return Err(unsupported_splsm_error("file exceeds the 16 MiB import limit"));
+        return Err(unsupported_splsm_error(
+            "file exceeds the 16 MiB import limit",
+        ));
     }
     let initial_capacity = usize::try_from(file_len).map_err(|_| allocation_error())?;
     let mut bytes = Vec::new();
@@ -125,7 +129,9 @@ fn read_file_bounded(path: &str) -> Result<Vec<u8>, BridgeError> {
         .read_to_end(&mut bytes)
         .map_err(|error| file_io_error(path, "read", &error))?;
     if bytes.len() as u64 > MAX_MODEL_IMPORT_FILE_BYTES {
-        return Err(unsupported_splsm_error("file exceeds the 16 MiB import limit"));
+        return Err(unsupported_splsm_error(
+            "file exceeds the 16 MiB import limit",
+        ));
     }
     Ok(bytes)
 }
@@ -141,7 +147,9 @@ fn unsupported_splsm_error(technical: &str) -> BridgeError {
 
 fn parse_model_xml(bytes: &[u8]) -> Result<SemModelSpecification, BridgeError> {
     if bytes.len() as u64 > MAX_MODEL_IMPORT_FILE_BYTES {
-        return Err(unsupported_splsm_error("file exceeds the 16 MiB import limit"));
+        return Err(unsupported_splsm_error(
+            "file exceeds the 16 MiB import limit",
+        ));
     }
     let xml = decode_xml(bytes)?;
     let document = SplsmXmlParser::new(&xml).parse()?;
@@ -395,7 +403,9 @@ fn model_to_value(model: &SemModelSpecification) -> Result<JsonValue, BridgeErro
 
 fn decode_xml(bytes: &[u8]) -> Result<String, BridgeError> {
     if bytes.len() as u64 > MAX_MODEL_IMPORT_FILE_BYTES {
-        return Err(unsupported_splsm_error("file exceeds the 16 MiB import limit"));
+        return Err(unsupported_splsm_error(
+            "file exceeds the 16 MiB import limit",
+        ));
     }
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
     let encoding = declared_encoding(bytes)?
