@@ -2,6 +2,7 @@
 """Require an actual successful native bridge instrumentation test result."""
 import argparse
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from summarize_android_results import summarize
@@ -11,6 +12,31 @@ METHOD = 'realBridgeLoadsSampleAndRunsSummary'
 
 
 def verify(directory):
+    # JUnit can record an infrastructure error at suite level without a
+    # matching failed testcase. Do not accept such a report as proof.
+    for path in sorted(Path(directory).rglob('*.xml')):
+        try:
+            root = ET.parse(path).getroot()
+        except (ET.ParseError, OSError) as exc:
+            raise ValueError(f'unreadable result {path}: {exc}') from exc
+        if root.tag not in {'testsuite', 'testsuites'}:
+            raise ValueError(f'unexpected JUnit result root: {root.tag!r}')
+        for suite in root.iter():
+            if suite.tag not in {'testsuite', 'testsuites'}:
+                continue
+            for key in ('failures', 'errors', 'skipped', 'disabled'):
+                count = suite.get(key)
+                if count is not None:
+                    if not count.isascii() or not count.isdigit() or len(count) > 9:
+                        raise ValueError(f'invalid suite {key} count')
+                    if int(count) != 0:
+                        raise ValueError(f'suite reports {key}={count}')
+            tests = suite.get('tests')
+            if tests is not None:
+                if not tests.isascii() or not tests.isdigit() or len(tests) > 9:
+                    raise ValueError('invalid suite tests count')
+                if int(tests) == 0 and next(suite.iter('testcase'), None) is not None:
+                    raise ValueError('suite reports zero tests but contains testcases')
     cases = summarize(directory)
     matches = [case for case in cases if case['class'] == CLASS and case['name'] == METHOD]
     if len(matches) != 1 or matches[0]['state'] != 'passed':

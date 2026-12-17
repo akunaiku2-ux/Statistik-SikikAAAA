@@ -20,10 +20,11 @@ dan `docs/blockers/platform.md` untuk bukti dan keterbatasan terkini.
   probe Rust memanggil katalog mesin nyata lalu memeriksa skema dan ID A.8.
   API yang belum tersedia tidak dianggap lulus.
 - **Oracle R** (`ci-oracle.yml`): menghasilkan dan memvalidasi fixture R,
-  memeriksa snapshot dan tes pembanding; job ini sendiri belum memanggil mesin.
-  `ci-cross-agent.yml` memiliki job dispatch CORE terpisah untuk membandingkan
-  OLS hasil `run_method`/`poll` dengan 12 fixture R, termasuk status partial
-  saat standard error tidak ada. Lihat `qa/engine-probe/README.md`.
+  memeriksa drift snapshot, dan menjalankan probe facade Rust terhadap fixture
+  OLS dan summary beserta sebagian kasus tepi dan cakupan metode implemented.
+  Ini pengujian host, bukan JNI atau validasi seluruh metode planned.
+  `ci-cross-agent.yml` juga memiliki dispatch CORE untuk target SHA terpisah.
+  Lihat `qa/engine-probe/README.md`.
 - **Performa** (`ci-performance.yml`): probe release memproses 100.000 × 30 dan mengukur pembatalan; median tiga sampel kandidat/base dibandingkan pada runner yang sama dan hasil disimpan sebagai artefak. Tanpa baseline, perbandingan tidak dijalankan; bootstrap 5.000× belum tersedia. Regresi >25% pada push main dilaporkan oleh job terpisah yang tidak menjalankan kode kandidat. Lihat `qa/perf/README.md`.
 - **NIST** (`ci-nist.yml`): memeriksa observasi, koefisien dan standard error
   Longley terhadap sumber primer; koneksi ke situs NIST adalah ketergantungan

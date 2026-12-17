@@ -45,6 +45,20 @@ class NativeE2eEvidenceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             verifier.verify(self.root)
 
+    def test_suite_level_failure_and_invalid_structure_are_rejected(self):
+        for attribute in ('failures="1"', 'errors="1"', 'skipped="1"',
+                          'disabled="1"', 'tests="0"', 'errors="-1"',
+                          'errors="unknown"'):
+            with self.subTest(attribute=attribute):
+                (self.root / 'result.xml').write_text(f'<testsuite {attribute}>' + self.case() + '</testsuite>')
+                with self.assertRaises(ValueError):
+                    verifier.verify(self.root)
+        (self.root / 'result.xml').write_text('<other>' + self.case() + '</other>')
+        with self.assertRaises(ValueError):
+            verifier.verify(self.root)
+        (self.root / 'result.xml').write_text('<testsuites tests="1" failures="0"><testsuite tests="1" errors="0">' + self.case() + '</testsuite></testsuites>')
+        self.assertEqual(verifier.verify(self.root)['state'], 'passed')
+
     def test_missing_or_malformed_results_fail(self):
         with self.assertRaises(ValueError):
             verifier.verify(self.root)
