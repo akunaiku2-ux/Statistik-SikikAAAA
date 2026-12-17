@@ -14,9 +14,9 @@
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering as AtomicOrdering};
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering as AtomicOrdering};
 
 /// Storage type for a dataset column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -948,10 +948,13 @@ impl Dataset {
                 index,
                 column_count: self.columns.len(),
             })?;
-            let column = self.columns.get(index_usize).ok_or(DataError::UnknownColumn {
-                index,
-                column_count: self.columns.len(),
-            })?;
+            let column = self
+                .columns
+                .get(index_usize)
+                .ok_or(DataError::UnknownColumn {
+                    index,
+                    column_count: self.columns.len(),
+                })?;
             split_names.push(try_clone_string(&column.name)?);
             split_columns.push(column);
         }
@@ -972,11 +975,7 @@ impl Dataset {
             if row & 1023 == 0 {
                 check_data_cancellation(cancelled)?;
             }
-            if self
-                .filter_mask
-                .as_ref()
-                .is_some_and(|mask| !mask[row])
-            {
+            if self.filter_mask.as_ref().is_some_and(|mask| !mask[row]) {
                 continue;
             }
             key.clear();
@@ -1066,27 +1065,30 @@ impl Dataset {
             return Err(DataError::SplitGroupSnapshotMismatch);
         }
         for (position, &column_index) in self.split_columns.iter().enumerate() {
-            let index = usize::try_from(column_index).map_err(|_| {
-                DataError::InvalidSplitColumnIndex {
+            let index =
+                usize::try_from(column_index).map_err(|_| DataError::InvalidSplitColumnIndex {
                     index: column_index,
                     column_count: self.columns.len(),
-                }
-            })?;
-            let column = self.columns.get(index).ok_or(DataError::InvalidSplitColumnIndex {
-                index: column_index,
-                column_count: self.columns.len(),
-            })?;
+                })?;
+            let column = self
+                .columns
+                .get(index)
+                .ok_or(DataError::InvalidSplitColumnIndex {
+                    index: column_index,
+                    column_count: self.columns.len(),
+                })?;
             if split_groups.columns[position].as_str() != column.name() {
                 return Err(DataError::SplitGroupSnapshotMismatch);
             }
         }
-        let group = split_groups
-            .groups
-            .get(group_index)
-            .ok_or(DataError::InvalidSplitGroupIndex {
-                index: group_index,
-                group_count: split_groups.groups.len(),
-            })?;
+        let group =
+            split_groups
+                .groups
+                .get(group_index)
+                .ok_or(DataError::InvalidSplitGroupIndex {
+                    index: group_index,
+                    group_count: split_groups.groups.len(),
+                })?;
         let mut columns = Vec::new();
         columns
             .try_reserve_exact(self.columns.len())
