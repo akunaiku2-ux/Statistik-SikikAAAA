@@ -66,3 +66,9 @@ Draft bukan daftar lisensi final: terdapat sumber yang belum terpetakan,
 dependensi Gradle tanpa teks/notice lengkap, bukti upstream yang belum
 terverifikasi terhadap artefak teresolusi, dan kewajiban yang belum ditinjau.
 Jangan distribusikan kandidat hanya karena draft ini berhasil dibuat.
+
+Sesudah draft ditempel, workflow memvalidasi hash APK terhadap inventaris dan
+menghasilkan `SHA256SUMS` untuk APK, inventaris, catatan, serta draft (jika
+bridge native aktif, draft wajib ada). Pemeriksaan ini hanya integritas berkas
+antar-artifact, bukan tanda tangan tambahan, provenance, atau persetujuan
+lisensi/distribusi.

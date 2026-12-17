@@ -47,6 +47,12 @@ class WorkflowValidationTest(unittest.TestCase):
         self.assertGreater(attach, build)
         self.assertIn('THIRD_PARTY_LICENSES.DRAFT.md', steps[attach]['run'])
         self.assertNotIn('env', steps[draft])
+        finalize = next(i for i, step in enumerate(steps) if step.get('name') == 'Bind candidate evidence checksums to APK inventory')
+        upload = next(i for i, step in enumerate(steps) if step.get('name') == 'Upload verified candidate and notes')
+        self.assertLess(attach, finalize)
+        self.assertLess(finalize, upload)
+        self.assertIn('--require-draft', steps[finalize]['run'])
+        self.assertIn('sha256sum --check', steps[finalize]['run'])
 
     def test_cross_agent_uses_immutable_pr_base_and_never_publishes_to_base(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'
