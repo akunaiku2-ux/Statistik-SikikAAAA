@@ -15,6 +15,11 @@ on:
         type: boolean
         required: false
         default: false
+      native_smoke:
+        description: 'Run only the independent JNI smoke on the APP candidate (requires instrumentation)'
+        type: boolean
+        required: false
+        default: false
       software_emulation:
         description: 'Diagnostic only: try slow software emulation if KVM is unavailable'
         type: boolean
@@ -32,7 +37,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.target || 'pr' }}-${{ inputs.commit_sha || 'head' }}-${{ inputs.instrumentation && 'instrumented' || 'normal' }}-${{ inputs.nist_polynomial && 'nist-polynomial' || 'standard' }}-${{ inputs.software_emulation && 'software' || 'kvm' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.target || 'pr' }}-${{ inputs.commit_sha || 'head' }}-${{ inputs.instrumentation && 'instrumented' || 'normal' }}-${{ inputs.nist_polynomial && 'nist-polynomial' || 'standard' }}-${{ inputs.software_emulation && 'software' || 'kvm' }}-${{ inputs.native_smoke && 'native-smoke' || 'app-suite' }}
   cancel-in-progress: true
 jobs:
   app-integration:
@@ -131,6 +136,7 @@ jobs:
     timeout-minutes: 40
     env:
       TARGET_SHA: ${{ inputs.commit_sha }}
+      NATIVE_SMOKE: ${{ inputs.native_smoke && 'true' || 'false' }}
     steps:
       - name: Validate immutable target
         run: |
@@ -173,11 +179,20 @@ jobs:
       - name: Install cargo-ndk for candidate native bridge
         if: steps.native.outputs.enabled == 'true'
         run: cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Install independent native smoke when requested
+        if: ${{ inputs.native_smoke }}
+        run: |
+          [[ '${{ steps.native.outputs.enabled }}' == 'true' ]] || { echo '::error::Native bridge inputs missing; JNI smoke not run.'; exit 1; }
+          target=candidate/android-app/app/src/androidTest/java/id/statforge/platforme2e/NativeEngineSmokeTest.kt
+          [[ ! -e "$target" ]] || { echo '::error::Candidate already contains smoke-test path; refusing to overwrite.'; exit 1; }
+          mkdir -p "$(dirname "$target")"
+          cp control/qa/e2e/NativeEngineSmokeTest.kt "$target"
+          python3 -m unittest discover -s control/qa/e2e-tests -v
       - name: Assemble instrumentation APK (default emulator-compatible ABIs)
         working-directory: candidate/android-app
         run: |
           set +e
-          bash ./gradlew --no-daemon --no-watch-fs --console=plain --stacktrace assembleDebugAndroidTest > "$RUNNER_TEMP/android-test-build.log" 2>&1
+          bash ./gradlew --no-daemon --no-watch-fs --console=plain --stacktrace assembleDebug assembleDebugAndroidTest > "$RUNNER_TEMP/android-test-build.log" 2>&1
           status=$?
           set -e
           cat "$RUNNER_TEMP/android-test-build.log"
@@ -185,6 +200,9 @@ jobs:
             python3 "$GITHUB_WORKSPACE/control/scripts/summarize_build_error.py" "$RUNNER_TEMP/android-test-build.log"
           fi
           exit "$status"
+      - name: Verify candidate APK contains emulator engine
+        if: ${{ inputs.native_smoke }}
+        run: python3 control/scripts/check_native_e2e_apk.py candidate/android-app/app/build/outputs/apk/debug/app-debug.apk
       - name: Test instrumentation result summarizer
         run: python3 -m unittest discover -s control/qa/android-results -v
       - name: Verify emulator acceleration selection
@@ -213,7 +231,17 @@ jobs:
           script: |
             touch "$RUNNER_TEMP/app-instrumentation-started"
             adb shell getprop sys.boot_completed > "$RUNNER_TEMP/app-emulator-boot.txt"
-            bash ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
+            if [ "$NATIVE_SMOKE" = true ]; then
+              bash ./gradlew --no-daemon --console=plain :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=id.statforge.platforme2e.NativeEngineSmokeTest
+            else
+              bash ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
+            fi
+      - name: Require native smoke result when requested
+        if: ${{ inputs.native_smoke }}
+        run: |
+          python3 control/scripts/verify_native_e2e.py candidate/android-app/app/build/outputs/androidTest-results/
+          echo '::notice::Independent native bridge smoke result verified on candidate emulator.'
+          echo 'Independent native bridge smoke passed on the specified APP candidate; not release approval.' >> "$GITHUB_STEP_SUMMARY"
       - name: Annotate available instrumentation results
         if: ${{ always() && !cancelled() }}
         run: |
