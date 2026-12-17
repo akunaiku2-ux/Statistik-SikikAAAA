@@ -2,10 +2,10 @@ name: Rust checks
 on:
   push:
     branches: [main]
-    paths: ['rust-core/**', 'qa/**', 'tools/oracle_r/nist/**', 'scripts/check_cargo_licenses.py', 'scripts/annotate_failure.py', 'scripts/summarize_rustfmt.py', 'scripts/summarize_cargo_deny.py', 'deny.toml', '.github/workflows/ci-rust.yml']
+    paths: ['rust-core/**', 'qa/**', 'tools/oracle_r/nist/**', 'scripts/check_cargo_licenses.py', 'scripts/audit_cargo_licenses.sh', 'scripts/annotate_failure.py', 'scripts/summarize_rustfmt.py', 'scripts/summarize_cargo_deny.py', 'deny.toml', '.github/workflows/ci-rust.yml']
   pull_request:
     branches: [main]
-    paths: ['rust-core/**', 'qa/**', 'tools/oracle_r/nist/**', 'scripts/check_cargo_licenses.py', 'scripts/annotate_failure.py', 'scripts/summarize_rustfmt.py', 'scripts/summarize_cargo_deny.py', 'deny.toml', '.github/workflows/ci-rust.yml']
+    paths: ['rust-core/**', 'qa/**', 'tools/oracle_r/nist/**', 'scripts/check_cargo_licenses.py', 'scripts/audit_cargo_licenses.sh', 'scripts/annotate_failure.py', 'scripts/summarize_rustfmt.py', 'scripts/summarize_cargo_deny.py', 'deny.toml', '.github/workflows/ci-rust.yml']
 permissions:
   contents: read
 concurrency:
@@ -20,7 +20,9 @@ jobs:
       - name: Install SPDX parser for license checks
         run: python3 -m pip install 'license-expression==30.4.4'
       - name: Test dependency license policy
-        run: python3 -m unittest discover -s qa/licenses -v
+        run: |
+          python3 -m unittest discover -s qa/licenses -v
+          python3 -m unittest discover -s qa/cargo-license-gate -v
       - name: Detect workspace
         id: workspace
         shell: bash
@@ -67,21 +69,8 @@ jobs:
         run: cargo test --manifest-path qa/nist-check/Cargo.toml
       - name: Check Cargo metadata license expressions
         if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.toolchain.outcome == 'success' }}
-        working-directory: rust-core
         run: |
-          set +e
-          cargo metadata --all-features --format-version 1 > "$RUNNER_TEMP/cargo-metadata.json" 2> "$RUNNER_TEMP/cargo-metadata-check.log"
-          status=$?
-          if [[ "$status" -eq 0 ]]; then
-            python3 ../scripts/check_cargo_licenses.py "$RUNNER_TEMP/cargo-metadata.json" >> "$RUNNER_TEMP/cargo-metadata-check.log" 2>&1
-            status=$?
-          fi
-          set -e
-          cat "$RUNNER_TEMP/cargo-metadata-check.log"
-          if [[ "$status" -ne 0 ]]; then
-            python3 ../scripts/annotate_failure.py "$RUNNER_TEMP/cargo-metadata-check.log" cargo-metadata-license
-            exit "$status"
-          fi
+          scripts/audit_cargo_licenses.sh "$RUNNER_TEMP/cargo-license-audit"
           echo 'Metadata SPDX check ran; license-text, Gradle and APK audits remain required.' >> "$GITHUB_STEP_SUMMARY"
       - name: Install cargo-deny
         if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.toolchain.outcome == 'success' }}

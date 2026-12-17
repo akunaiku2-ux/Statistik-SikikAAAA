@@ -34,6 +34,12 @@ class WorkflowValidationTest(unittest.TestCase):
         self.assertNotEqual(steps[audit].get('continue-on-error'), 'true')
         self.assertNotIn('always()', steps[build].get('if', ''))
         self.assertNotIn('env', steps[audit])  # signing secrets must not reach the audit process
+        native_audit = next(i for i, step in enumerate(steps) if step.get('name') == 'Audit locked native workspace license declarations')
+        self.assertLess(native_audit, build)
+        self.assertIn('audit_cargo_licenses.sh', steps[native_audit]['run'])
+        self.assertIn("steps.native.outputs.enabled == 'true'", steps[native_audit]['if'])
+        self.assertNotEqual(steps[native_audit].get('continue-on-error'), 'true')
+        self.assertNotIn('env', steps[native_audit])
 
     def test_cross_agent_uses_immutable_pr_base_and_never_publishes_to_base(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'

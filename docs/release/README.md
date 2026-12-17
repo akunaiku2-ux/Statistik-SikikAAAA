@@ -23,3 +23,13 @@ Jika empat secret signing tersedia, skrip menolak kandidat bertanda tangan
 saat modul bridge atau `rust-core/Cargo.lock` tidak ada: aplikasi tanpa mesin
 tidak boleh diam-diam dianggap kandidat rilis. Ini hanya pemeriksaan prasyarat;
 keberadaan file tidak membuktikan JNI, pengujian perangkat, atau kelayakan rilis.
+
+Untuk kandidat dengan bridge native aktif, workflow juga menjalankan
+`scripts/audit_cargo_licenses.sh` **sebelum** build/signing: `cargo metadata`
+memakai `--locked --all-features`, dan setiap dependensi yang bukan crate
+proyek di jalur yang ditentukan diperiksa terhadap allowlist SPDX. Kegagalan
+metadata, lock, atau kebijakan menghentikan kandidat; metadata dan log diunggah
+sebagai bukti. Audit ini konservatif terhadap seluruh workspace/all-features,
+bukan pemetaan paket ke artefak ARM64 atau inventaris teks/notice. CI Rust
+masih menjalankan cargo-deny secara terpisah; gate kandidat ini tidak menggantikan
+pemeriksaan tersebut maupun persetujuan distribusi.
