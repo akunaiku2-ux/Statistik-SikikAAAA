@@ -3335,8 +3335,7 @@ mod tests {
 
     #[test]
     fn column_profile_and_table_exports_match_the_v1_fixture() {
-        let fixture =
-            parse_json(include_str!("../tests/fixtures/profile-export-v1.json")).unwrap();
+        let fixture = parse_json(include_str!("../tests/fixtures/profile-export-v1.json")).unwrap();
         let score = Column::new(
             "score",
             ColumnData::F64(vec![Some(1.0), None, Some(3.0), Some(99.0)]),
@@ -3397,13 +3396,8 @@ mod tests {
         }
 
         let error_codes = fixture.get("errors").unwrap();
-        let unsupported = parse_json(
-            &session
-                .export_table(table, "pdf")
-                .unwrap_err()
-                .error_json,
-        )
-        .unwrap();
+        let unsupported =
+            parse_json(&session.export_table(table, "pdf").unwrap_err().error_json).unwrap();
         assert_eq!(
             unsupported.get("code"),
             error_codes.get("unsupported_format")
