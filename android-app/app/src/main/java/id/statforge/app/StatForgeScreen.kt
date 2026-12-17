@@ -86,7 +86,7 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
             title = { Text(stringResource(R.string.appearance_title)) },
             text = {
                 val switchLabel = stringResource(R.string.appearance_pure_black)
-                Column {
+                Column(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Text(switchLabel, Modifier.weight(1f))
                         Switch(checked = pureBlack, onCheckedChange = onPureBlackChange,
