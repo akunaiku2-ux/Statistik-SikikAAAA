@@ -220,8 +220,30 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
             confirmButton = { TextButton(onClick = { cellDetail = null }, modifier = Modifier.testTag("cell_detail_close")) { Text(stringResource(R.string.dismiss)) } },
         )
     }
+    var importDatasetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var importRevision by rememberSaveable { mutableStateOf<Long?>(null) }
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) controller.openDocument(context.contentResolver, uri, context.cacheDir)
+        val id = importDatasetId
+        val revision = importRevision
+        importDatasetId = null
+        importRevision = null
+        if (uri != null) controller.openDocument(context.contentResolver, uri, context.cacheDir, id, revision)
+    }
+    val startImport = {
+        importDatasetId = dataset?.datasetId
+        importRevision = dataset?.revision
+        openLauncher.launch(arrayOf("*/*"))
+    }
+    var confirmImport by rememberSaveable { mutableStateOf(false) }
+    if (confirmImport && dataset != null) {
+        AlertDialog(
+            onDismissRequest = { confirmImport = false },
+            title = { Text(stringResource(R.string.replace_dataset_title)) },
+            text = { Text(stringResource(R.string.replace_dataset_description)) },
+            confirmButton = { TextButton(onClick = { confirmImport = false; startImport() },
+                enabled = !state.busy, modifier = Modifier.testTag("confirm_import")) { Text(stringResource(R.string.import_data)) } },
+            dismissButton = { TextButton(onClick = { confirmImport = false }, modifier = Modifier.testTag("cancel_import")) { Text(stringResource(R.string.cancel)) } },
+        )
     }
     var exportDatasetId by rememberSaveable { mutableStateOf<String?>(null) }
     var exportRevision by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -240,7 +262,8 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
         item { Text(stringResource(R.string.data), style = MaterialTheme.typography.headlineSmall) }
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { openLauncher.launch(arrayOf("*/*")) }, enabled = !state.busy) { Text(stringResource(R.string.import_data)) }
+                OutlinedButton(onClick = { if (dataset == null) startImport() else confirmImport = true },
+                    enabled = !state.busy, modifier = Modifier.testTag("import_data")) { Text(stringResource(R.string.import_data)) }
                 if (dataset != null) OutlinedButton(onClick = {
                     exportDatasetId = dataset.datasetId
                     exportRevision = dataset.revision
@@ -349,10 +372,6 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                         if (rows.offset + rows.rowCount < dataset.rowCount) OutlinedButton(onClick = { controller.showPage(rows.offset + rows.rowCount) }, enabled = !state.busy) { Text(stringResource(R.string.next)) }
                     }
                 }
-            }
-            item { Text(stringResource(R.string.change_sample)) }
-            items(state.samples, key = { it.id }) { sample ->
-                TextButton(onClick = { controller.loadSample(sample.id) }, enabled = !state.busy) { Text(if (indonesian) sample.titleId else sample.titleEn) }
             }
         }
     }
