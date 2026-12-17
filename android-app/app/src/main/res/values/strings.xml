@@ -123,6 +123,6 @@
     <string name="show_samples">Choose another sample</string>
     <string name="hide_samples">Hide samples</string>
     <string name="switch_sample_title">Switch dataset?</string>
-    <string name="switch_sample_description">Load %1$s? The current analysis form and displayed output will be cleared.</string>
+    <string name="switch_sample_description">Load %1$s? The current dataset, analysis form, and displayed output will be replaced. Save your work first.</string>
     <string name="switch_sample_confirm">Load sample</string>
 </resources>

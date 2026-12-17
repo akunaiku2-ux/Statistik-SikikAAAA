@@ -123,6 +123,6 @@
     <string name="show_samples">Pilih sampel lain</string>
     <string name="hide_samples">Sembunyikan sampel</string>
     <string name="switch_sample_title">Ganti dataset?</string>
-    <string name="switch_sample_description">Muat %1$s? Form analisis dan output yang ditampilkan saat ini akan dikosongkan.</string>
+    <string name="switch_sample_description">Muat %1$s? Dataset, form analisis, dan output saat ini akan diganti. Simpan pekerjaan terlebih dahulu.</string>
     <string name="switch_sample_confirm">Muat sampel</string>
 </resources>
