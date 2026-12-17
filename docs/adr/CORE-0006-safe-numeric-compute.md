@@ -1,6 +1,6 @@
 # CORE-0006: Safe numeric `compute` expressions
 
-- **Status:** implemented in the working tree; exact-target host validation is pending.
+- **Status:** implemented and validated by exact-target host run [`50002132004`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50002132004) on CORE SHA `28d0053120b5014975ffb1c2641c45f9f00669f3`.
 - **Date:** 2026-12-16 UTC.
 - **Scope:** the `dataset_apply` operation `compute` only. This is one narrow C2 increment, not completion of C1/C2 or the full expression, transformation, or data-I/O surface.
 - **Related contract:** `docs/requests/from-core/20261216-to-app-dataset-operation-contract.md`; fixture `rust-core/stat-ffi/tests/fixtures/dataset-operation-fix-contract.json`.
@@ -32,4 +32,4 @@ To bound parser recursion and per-row evaluation, expressions are limited to 4,0
 
 ## Validation
 
-Host validation is pending for this working-tree change. The regression suite covers precedence, arithmetic/functions, quoted names, integer input, system/user missing propagation, domain/overflow-to-missing behavior, strict/rejected syntax, no partial mutation, and add/undo/redo. Exact-target run and SHA will be recorded here after the hosted CORE gates finish. This does not establish Android, JNI, device, native-ABI, license, or Cargo-deny evidence.
+Exact-target host run [`50002132004`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50002132004) on CORE code SHA `28d0053120b5014975ffb1c2641c45f9f00669f3` passed `core-integration` (rustfmt, Clippy, and the full workspace test suite), `core-contract`, and `core-oracle-ols`. The tests cover precedence, arithmetic/functions, escaped quoted names, exact `i64` input limits, system/user-missing propagation, domain/overflow-to-missing behavior, strict and rejected syntax, resource limits, no partial mutation, and add/undo/redo. An earlier exact-target attempt exposed a duplicate helper name, and follow-up attempts found an incorrect fixture row expectation/window comparison and formatting differences; those were corrected before the passing run and are not counted as validation. APP jobs were skipped for target `core`. This remains host-only evidence and does not establish Android, JNI, device, native-ABI, license, Cargo metadata, or Cargo-deny validation.
