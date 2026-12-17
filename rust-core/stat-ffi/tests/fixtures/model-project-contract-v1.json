@@ -15,9 +15,16 @@
     },
     "project": {
       "format": "sforge",
-      "format_version": null,
-      "read": "not_implemented",
-      "write": "not_implemented"
+      "format_version": "1.0",
+      "read": "supported_subset",
+      "write": "supported_subset",
+      "archive_layout": "zip32_stored_single_project_json",
+      "dataset_binding": "session_id_revision_fingerprint",
+      "fingerprint_algorithm": "fnv1a64-v1",
+      "fingerprint_cryptographic": false,
+      "dataset_bytes_embedded": false,
+      "max_archive_bytes": 16777216,
+      "max_project_json_bytes": 4194304
     }
   },
   "model_request": {

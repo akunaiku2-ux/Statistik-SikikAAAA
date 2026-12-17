@@ -6,6 +6,7 @@
 
 mod json;
 mod samples;
+mod sforge;
 mod splsm;
 
 uniffi::setup_scaffolding!("statforge");
@@ -368,9 +369,34 @@ fn model_project_capabilities_value() -> JsonValue {
             "project",
             object(vec![
                 ("format", JsonValue::string("sforge")),
-                ("format_version", JsonValue::Null),
-                ("read", JsonValue::string("not_implemented")),
-                ("write", JsonValue::string("not_implemented")),
+                ("format_version", JsonValue::string(sforge::FORMAT_VERSION)),
+                ("read", JsonValue::string("supported_subset")),
+                ("write", JsonValue::string("supported_subset")),
+                (
+                    "archive_layout",
+                    JsonValue::string("zip32_stored_single_project_json"),
+                ),
+                (
+                    "dataset_binding",
+                    JsonValue::string("session_id_revision_fingerprint"),
+                ),
+                (
+                    "fingerprint_algorithm",
+                    JsonValue::string("fnv1a64-v1"),
+                ),
+                ("fingerprint_cryptographic", JsonValue::Boolean(false)),
+                (
+                    "dataset_bytes_embedded",
+                    JsonValue::Boolean(false),
+                ),
+                (
+                    "max_archive_bytes",
+                    JsonValue::number_u64(sforge::MAX_ARCHIVE_BYTES),
+                ),
+                (
+                    "max_project_json_bytes",
+                    JsonValue::number_usize(sforge::MAX_PROJECT_JSON_BYTES),
+                ),
             ]),
         ),
     ])
@@ -971,22 +997,25 @@ impl Session {
         }
     }
 
-    pub fn project_save(&self, _path: &str, _project_json: &str) -> Result<String, BridgeError> {
-        Err(BridgeError::new(
-            "E_METHOD_NOT_IMPLEMENTED",
-            "Penyimpanan proyek .sforge belum tersedia.",
-            "Saving .sforge projects is not implemented yet.",
-            "",
-        ))
+    pub fn project_save(&self, path: &str, project_json: &str) -> Result<String, BridgeError> {
+        let project = sforge::parse_request(project_json)?;
+        let state = lock_unpoisoned(&self.state);
+        let history = state
+            .datasets
+            .get(&project.dataset_id)
+            .ok_or_else(|| dataset_not_found_error(&project.dataset_id))?;
+        sforge::save_project(path, &project, history.current_dataset())
     }
 
-    pub fn project_open(&self, _path: &str) -> Result<String, BridgeError> {
-        Err(BridgeError::new(
-            "E_METHOD_NOT_IMPLEMENTED",
-            "Pembukaan proyek .sforge belum tersedia.",
-            "Opening .sforge projects is not implemented yet.",
-            "",
-        ))
+    pub fn project_open(&self, path: &str) -> Result<String, BridgeError> {
+        let project = sforge::read_project(path)?;
+        let state = lock_unpoisoned(&self.state);
+        let history = state
+            .datasets
+            .get(&project.dataset_id)
+            .ok_or_else(|| dataset_not_found_error(&project.dataset_id))?;
+        let binding = sforge::validate_dataset_binding(&project, history.current_dataset())?;
+        Ok(sforge::open_result(&project, &binding))
     }
 
     pub fn export_table(&self, table_json: &str, format: &str) -> Result<String, BridgeError> {
@@ -4772,14 +4801,28 @@ mod tests {
                 "parquet".to_owned(),
             ),
             session.ffi_model_import("model.wf1".to_owned(), "wf1".to_owned()),
-            session.ffi_project_save("project.sforge".to_owned(), "{}".to_owned()),
-            session.ffi_project_open("project.sforge".to_owned()),
         ] {
             assert_eq!(
                 ffi_error_code(&error.unwrap_err()),
                 "E_METHOD_NOT_IMPLEMENTED"
             );
         }
+        assert_eq!(
+            ffi_error_code(
+                &session
+                    .ffi_project_save("project.sforge".to_owned(), "{}".to_owned())
+                    .unwrap_err()
+            ),
+            "E_INVALID_REQUEST"
+        );
+        assert_eq!(
+            ffi_error_code(
+                &session
+                    .ffi_project_open("missing-project.sforge".to_owned())
+                    .unwrap_err()
+            ),
+            "E_FILE_IO"
+        );
 
         let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"d1","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
         assert_eq!(
@@ -8083,25 +8126,202 @@ mod tests {
             bridge_error_code(&unknown_format_error),
             "E_FILE_FORMAT_UNSUPPORTED"
         );
-        let project_path = temp_file_path("sforge");
-        assert!(!project_path.exists());
-        let save_error = session
-            .project_save(project_path.to_str().unwrap(), "{}")
-            .unwrap_err();
-        assert_eq!(bridge_error_code(&save_error), "E_METHOD_NOT_IMPLEMENTED");
-        assert!(
-            !project_path.exists(),
-            "unsupported save must not create a file"
+        let project_fixture: JsonValue = parse_json(include_str!(
+            "../tests/fixtures/sforge-project-v1.json"
+        ))
+        .unwrap();
+        let project_request = project_fixture.get("project_request").unwrap();
+        let expected_open = project_fixture.get("project_open_result").unwrap();
+        let sforge_fixture_path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/sforge-project-v1.sforge"
         );
-        let open_error = session
-            .project_open(project_path.to_str().unwrap())
-            .unwrap_err();
-        assert_eq!(bridge_error_code(&open_error), "E_METHOD_NOT_IMPLEMENTED");
+        let fixture_open = parse_json(&session.project_open(sforge_fixture_path).unwrap()).unwrap();
+        assert_eq!(
+            Some(&fixture_open),
+            Some(expected_open),
+            "fixture-backed .sforge open must preserve its v1 project and dataset binding"
+        );
+
+        let project_path = temp_file_path("sforge");
+        let save_result = parse_json(
+            &session
+                .project_save(project_path.to_str().unwrap(), &project_request.to_json())
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(save_result.get("status").and_then(JsonValue::as_str), Some("saved"));
+        assert_eq!(
+            save_result.get("dataset_binding"),
+            expected_open.get("dataset_binding")
+        );
+        let round_trip = parse_json(&session.project_open(project_path.to_str().unwrap()).unwrap())
+            .unwrap();
+        assert_eq!(
+            Some(&round_trip),
+            Some(expected_open),
+            "save/open round trip must match the fixture-backed project result"
+        );
+        std::fs::remove_file(project_path).unwrap();
         assert_eq!(
             parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
             before,
-            "validation and unsupported project calls must not mutate session data"
+            "model validation, project save, and project open must not mutate session data"
         );
+    }
+
+    #[test]
+    fn sforge_project_v1_rejects_stale_malformed_and_failed_io_without_mutation() {
+        let project_fixture: JsonValue = parse_json(include_str!(
+            "../tests/fixtures/sforge-project-v1.json"
+        ))
+        .unwrap();
+        let project_request = project_fixture.get("project_request").unwrap().to_json();
+        let fixture_path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/sforge-project-v1.sforge"
+        );
+
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let initial_info = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
+
+        let malformed_path = temp_file_path("sforge");
+        std::fs::write(&malformed_path, b"not a ZIP archive").unwrap();
+        let malformed_error = session
+            .project_open(malformed_path.to_str().unwrap())
+            .unwrap_err();
+        assert_eq!(
+            bridge_error_code(&malformed_error),
+            "E_FILE_FORMAT_UNSUPPORTED"
+        );
+        assert_eq!(
+            parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+            initial_info,
+            "malformed project archives must not mutate datasets"
+        );
+        std::fs::remove_file(malformed_path).unwrap();
+
+        let oversized_path = temp_file_path("sforge");
+        let oversized_file = std::fs::File::create(&oversized_path).unwrap();
+        oversized_file
+            .set_len(super::sforge::MAX_ARCHIVE_BYTES + 1)
+            .unwrap();
+        drop(oversized_file);
+        let oversized_error = session
+            .project_open(oversized_path.to_str().unwrap())
+            .unwrap_err();
+        assert_eq!(
+            bridge_error_code(&oversized_error),
+            "E_FILE_FORMAT_UNSUPPORTED"
+        );
+        assert_eq!(
+            parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+            initial_info,
+            "oversized project archives must not mutate datasets"
+        );
+        std::fs::remove_file(oversized_path).unwrap();
+
+        let missing_dataset_session = new_session();
+        let missing_dataset_error = missing_dataset_session
+            .project_open(fixture_path)
+            .unwrap_err();
+        assert_eq!(
+            bridge_error_code(&missing_dataset_error),
+            "E_DATASET_NOT_FOUND"
+        );
+
+        let stale_session = new_session();
+        stale_session.register_dataset(demo_dataset()).unwrap();
+        stale_session
+            .dataset_apply(
+                "d1",
+                r#"{"op":"edit_cell","column":"x","row":0,"value":1.5}"#,
+            )
+            .unwrap();
+        let stale_before = parse_json(&stale_session.dataset_info("d1").unwrap()).unwrap();
+        let stale_error = stale_session.project_open(fixture_path).unwrap_err();
+        assert_eq!(bridge_error_code(&stale_error), "E_INVALID_REQUEST");
+        assert_eq!(
+            parse_json(&stale_session.dataset_info("d1").unwrap()).unwrap(),
+            stale_before,
+            "stale project detection must not mutate the current dataset"
+        );
+
+        let incompatible_session = new_session();
+        let changed_x = Column::new(
+            "x",
+            ColumnData::F64(vec![Some(1.5), Some(2.0), Some(3.0), Some(4.0)]),
+        )
+        .unwrap();
+        let same_y = Column::new(
+            "y",
+            ColumnData::F64(vec![Some(6.0), Some(6.5), Some(7.0), Some(7.5)]),
+        )
+        .unwrap();
+        let same_group = Column::new(
+            "group",
+            ColumnData::Str(vec![
+                Some("A".to_owned()),
+                Some("A".to_owned()),
+                Some("B".to_owned()),
+                None,
+            ]),
+        )
+        .unwrap();
+        incompatible_session
+            .register_dataset(
+                Dataset::new("d1", "Demo", 4, vec![changed_x, same_y, same_group]).unwrap(),
+            )
+            .unwrap();
+        let incompatible_before =
+            parse_json(&incompatible_session.dataset_info("d1").unwrap()).unwrap();
+        let incompatible_error = incompatible_session.project_open(fixture_path).unwrap_err();
+        assert_eq!(
+            bridge_error_code(&incompatible_error),
+            "E_INVALID_REQUEST",
+            "same ID/revision with different contents must fail the stored fingerprint"
+        );
+        assert_eq!(
+            parse_json(&incompatible_session.dataset_info("d1").unwrap()).unwrap(),
+            incompatible_before,
+            "incompatible dataset detection must not mutate session data"
+        );
+
+        let unchanged_path = temp_file_path("sforge");
+        let sentinel = b"existing destination must survive failed validation";
+        std::fs::write(&unchanged_path, sentinel).unwrap();
+        let invalid_save = session
+            .project_save(unchanged_path.to_str().unwrap(), "{}")
+            .unwrap_err();
+        assert_eq!(bridge_error_code(&invalid_save), "E_INVALID_REQUEST");
+        assert_eq!(std::fs::read(&unchanged_path).unwrap(), sentinel);
+        std::fs::remove_file(unchanged_path).unwrap();
+
+        let destination_directory = temp_file_path("sforge-target-dir");
+        std::fs::create_dir(&destination_directory).unwrap();
+        let marker_path = destination_directory.join("marker.txt");
+        std::fs::write(&marker_path, b"keep").unwrap();
+        let directory_save_error = session
+            .project_save(destination_directory.to_str().unwrap(), &project_request)
+            .unwrap_err();
+        assert_eq!(bridge_error_code(&directory_save_error), "E_FILE_IO");
+        assert_eq!(std::fs::read(&marker_path).unwrap(), b"keep");
+        let temporary_prefix = format!(
+            "{}.tmp-{}-",
+            destination_directory.file_name().unwrap().to_string_lossy(),
+            std::process::id()
+        );
+        assert!(!std::fs::read_dir(destination_directory.parent().unwrap())
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|entry| entry.file_name().to_string_lossy().starts_with(&temporary_prefix)));
+        assert_eq!(
+            parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+            initial_info,
+            "failed atomic publication must preserve both destination and session state"
+        );
+        std::fs::remove_dir_all(destination_directory).unwrap();
     }
 
     #[test]

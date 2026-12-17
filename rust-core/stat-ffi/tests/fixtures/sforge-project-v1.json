@@ -1,0 +1,112 @@
+{
+  "project_request": {
+    "contract": "1.0",
+    "project_id": "demo-project-v1",
+    "name": "Demo SmartPLS model",
+    "dataset": {
+      "dataset_id": "d1",
+      "revision": 0
+    },
+    "model": {
+      "constructs": [
+        {
+          "id": "latent-quality",
+          "name": "Quality",
+          "mode": "reflective",
+          "indicators": [
+            "x"
+          ]
+        },
+        {
+          "id": "latent-value",
+          "name": "Value",
+          "mode": "formative",
+          "indicators": [
+            "y"
+          ]
+        }
+      ],
+      "paths": [
+        {
+          "from": "latent-quality",
+          "to": "latent-value"
+        }
+      ],
+      "moderations": [],
+      "layout": {
+        "latent-quality": {
+          "x": 30.0,
+          "y": 50.0
+        },
+        "latent-value": {
+          "x": 130.0,
+          "y": 50.0
+        }
+      }
+    }
+  },
+  "project_open_result": {
+    "contract": "1.0",
+    "format": "sforge",
+    "format_version": "1.0",
+    "status": "opened",
+    "dataset_binding": {
+      "status": "matched",
+      "dataset_id": "d1",
+      "revision": 0,
+      "row_count": 4,
+      "column_count": 3,
+      "fingerprint": "fnv1a64-v1:42d8235cbc150207"
+    },
+    "project": {
+      "contract": "1.0",
+      "project_id": "demo-project-v1",
+      "name": "Demo SmartPLS model",
+      "dataset": {
+        "dataset_id": "d1",
+        "revision": 0,
+        "row_count": 4,
+        "column_count": 3,
+        "fingerprint": "fnv1a64-v1:42d8235cbc150207"
+      },
+      "model": {
+        "constructs": [
+          {
+            "id": "latent-quality",
+            "name": "Quality",
+            "mode": "reflective",
+            "indicators": [
+              "x"
+            ]
+          },
+          {
+            "id": "latent-value",
+            "name": "Value",
+            "mode": "formative",
+            "indicators": [
+              "y"
+            ]
+          }
+        ],
+        "paths": [
+          {
+            "from": "latent-quality",
+            "to": "latent-value"
+          }
+        ],
+        "moderations": [],
+        "layout": {
+          "latent-quality": {
+            "x": 30.0,
+            "y": 50.0
+          },
+          "latent-value": {
+            "x": 130.0,
+            "y": 50.0
+          }
+        }
+      }
+    }
+  },
+  "dataset_fingerprint": "fnv1a64-v1:42d8235cbc150207"
+}
