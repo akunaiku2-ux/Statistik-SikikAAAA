@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- PR #79 merge `9335f699a362d410950e0a53e2f751a0fb3c7a8f`; full oracle manual main `50114520688` dan push main `50114506890` lulus berdampingan. Manual meregenerasi dan memverifikasi fixture R serta harness facade; 17 metode, 24 case numerik pass, 180 case `not_implemented` (bukan pass numerik). Bukti host pada tree SHA tersebut, bukan seluruh statistik/JNI.
-- CORE `9b27bc80076eccbdf86a80d7daa2874665449a57` lulus Rust/host contract/oracle default dan polynomial diagnostik `50113052873`, issue #59 tetap terbuka hingga fix di main. APP `df090cce4172f15517c72f3846ea30706d3b5aa0` lulus debug checks dan UI emulator `50113059011` (62 passed, 0 failure/error/skipped XML records; bukan identitas yang dideduplikasi), head berubah sesudahnya.
 - P7 kandidat: CORE `81265fd0e0079e43b200ed3a0511da68b42eae7f` `50116158843` gagal fmt dan kompilasi E0308 di `sforge.rs:283` (clippy juga deprecation); kontrak/oracle tidak berjalan. CORE berikutnya `d405393f12fcb31d01988f8ae8ae64377f13be63` lulus fmt/clippy/workspace, kontrak host dan oracle default/polynomial `50117380479`; diinformasikan ke #58/#59, belum bukti main atau JNI.
 - APP `44d00f80de9194b10bb9926853d26706615abe9f` lulus UI emulator `50116165948` (63 passed, 0 gagal/error/skipped XML records, tidak dideduplikasi), dan smoke JNI independen `50117385922` (tepat satu lulus, engine x86_64 terverifikasi). Ini bukan perangkat fisik, semua metode, atau approval distribusi; #43/#69 diperbarui.
+- P7: menambahkan probe host sort/history, script poll, dan batch script semantik yang sebelumnya hanya ada pada CI main ke dispatch lintas agen CORE; probe dan checker tetap milik PLATFORM, kegagalan fail-closed. 15 tes workflow dan 33 tes kontrak sintetis lokal lulus; perlu validasi kandidat nyata pada CI, bukan bukti JNI atau semua bahasa skrip.
+- PR #82 merge `c849677191475debc7da194b5572858e534babdc`: pada CORE `d405393` dispatch `50118838206` lulus tambahan sort/history dan script poll/batch serta Rust dan oracle; hasil host terbatas, diinformasikan ke #58. APP `09032184` UI emulator `50118708567` lulus 64 XML records; hasil smoke JNI `50118713017` belum dapat diverifikasi karena HTTP 403 batas API. Head APP telah berubah; jangan menyamakan hasil kandidat lama dengan head.
 
 ## Katalog
 
