@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- APP `c79857e` UI gagal 2 record di `50135157594` tetapi lulus retry exact SHA `50136485341` (65 record); akar sebab belum diketahui. APP `6d42afa` lulus UI `50139322595` (66 records) dan JNI `50139328060`, head berubah. Issue #69 tetap terbuka. Hambatan final atribusi/lisensi APK, GPL proyek dan signing produksi kini dicatat sebagai issue #87; tidak ada persetujuan distribusi.
-- Memperkuat pemeriksaan APK ABI untuk menolak nama runtime R kanonis `libR.so` sesuai larangan R di APK. Deteksi nama saja tidak membuktikan absennya runtime yang diubah nama/ditaut statis atau semua paket R; audit #87 tetap terbuka. Hasil lokal/CI dicatat setelah verifikasi.
-- PR #89 merge `4ee0ef7`: deteksi terbatas `libR.so` lulus tes dan APK kandidat `50142878505`. Main release candidate `50143825209` lulus gate & bukti, tetapi tujuh peringatan sumber lisensi, atribusi dan signing produksi belum disetujui (#87). Dedicated main E2E `50141949648` gagal KVM sebelum test; #12 diperbarui.
 - UI APP `e4bc1e2` gagal `50143870252` dan retry exact SHA `50145350092`; `32adc33` `50145334421` gagal sama, 68 passed/1 failed XML records (`Hitam murni` tidak displayed pada font-scale 2), diinformasikan #69. Penyebab belum diketahui; head APP berubah dan tes selanjutnya berjalan.
+- Menutup celah input benchmark manual: SHA semua nol (bukan commit) kini ditolak untuk dispatch eksplisit, sedangkan sentinel `before` semua nol pada push pertama dicatat sebagai baseline tidak tersedia/NOT RUN. Uji workflow lokal lulus; CI dan uji negatif nyata menunggu.
+- Dedicated E2E main `50141949648` gagal KVM sebelum emulator. Menambahkan fallback software opt-in hanya untuk dispatch diagnostik; push/jadwal tetap wajib KVM dan verifier XML ketat tidak diubah, concurrency manual terpisah. 16 tes workflow, 7 tes selektor, 6 tes verifier lokal lulus; bukti emulator hasil CI belum ada.
+- PR #92 merge `25dc497`; dedicated push main JNI `50149891501` lulus dengan default KVM dan verifier XML smoke; manual fallback-permitted `50149922735` juga lulus (mode aktual manual tidak terkonfirmasi). Bukan semua API, perangkat fisik atau kelayakan distribusi. APP `beb22a0` masih gagal UI (68 pass/1 fail XML record, `Hitam murni` tidak ditemukan; `50149620877`); head berubah, #69 tetap terbuka.
 
 ## Katalog
 
