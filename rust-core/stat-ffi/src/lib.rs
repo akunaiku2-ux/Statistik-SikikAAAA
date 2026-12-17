@@ -2492,9 +2492,9 @@ fn parse_filter_operation(
         }
         None
     } else {
-        let raw_value = fields.get("value").ok_or_else(|| {
-            invalid_dataset_operation_error("comparison requires a typed value")
-        })?;
+        let raw_value = fields
+            .get("value")
+            .ok_or_else(|| invalid_dataset_operation_error("comparison requires a typed value"))?;
         let data_type = dataset_column_type(dataset, &column)?;
         Some(
             parse_typed_operation_value(raw_value, data_type, false)?.ok_or_else(|| {
@@ -3125,9 +3125,7 @@ fn parse_dataset_operation(
             Ok(DatasetOperation::SortRows { column, descending })
         }
         "filter" => parse_filter_operation(fields, dataset),
-        "split" | "weight" | "make_dummies" => {
-            Err(unsupported_dataset_operation(operation))
-        }
+        "split" | "weight" | "make_dummies" => Err(unsupported_dataset_operation(operation)),
         other => Err(invalid_dataset_operation_error(&format!(
             "unknown dataset operation: {other}"
         ))),
@@ -3831,10 +3829,7 @@ mod tests {
             Some(false)
         );
         let unsupported_operation = session
-            .ffi_dataset_apply(
-                "d1".to_owned(),
-                r#"{"op":"split"}"#.to_owned(),
-            )
+            .ffi_dataset_apply("d1".to_owned(), r#"{"op":"split"}"#.to_owned())
             .unwrap_err();
         assert_eq!(
             ffi_error_code(&unsupported_operation),
@@ -5636,7 +5631,10 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(marked_missing.get("revision").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(
+            marked_missing.get("revision").and_then(JsonValue::as_u64),
+            Some(1)
+        );
 
         for (request, expected_code) in [
             (

@@ -1329,14 +1329,11 @@ impl Dataset {
                     }
                     mask
                 };
-                let previous = std::mem::replace(&mut self.filter_mask, Some(mask));
+                let previous = self.filter_mask.replace(mask);
                 Ok(HistoryPatch::SetFilter { mask: previous })
             }
             DatasetOperation::ClearFilter => {
-                let previous = self
-                    .filter_mask
-                    .take()
-                    .ok_or(DataError::NoActiveFilter)?;
+                let previous = self.filter_mask.take().ok_or(DataError::NoActiveFilter)?;
                 Ok(HistoryPatch::SetFilter {
                     mask: Some(previous),
                 })
@@ -2738,7 +2735,10 @@ mod tests {
                 })
                 .unwrap();
             assert!(info.filter_active, "filter state missing for {name}");
-            assert_eq!(info.n_rows, row_count, "filter changed stored rows for {name}");
+            assert_eq!(
+                info.n_rows, row_count,
+                "filter changed stored rows for {name}"
+            );
             let view = history.current_dataset().analysis_view().unwrap();
             assert_eq!(view.row_count(), 1, "wrong selected row count for {name}");
             assert_eq!(view.value("key", 0), Some(expected), "wrong row for {name}");
@@ -2972,14 +2972,22 @@ mod tests {
         assert_eq!(cleared.revision, 4);
         assert!(!cleared.filter_active);
         assert_eq!(
-            history.current_dataset().analysis_view().unwrap().row_count(),
+            history
+                .current_dataset()
+                .analysis_view()
+                .unwrap()
+                .row_count(),
             4
         );
         let restored_filter = history.undo().unwrap();
         assert_eq!(restored_filter.revision, 5);
         assert!(restored_filter.filter_active);
         assert_eq!(
-            history.current_dataset().analysis_view().unwrap().row_count(),
+            history
+                .current_dataset()
+                .analysis_view()
+                .unwrap()
+                .row_count(),
             2
         );
         let cleared_again = history.redo().unwrap();
