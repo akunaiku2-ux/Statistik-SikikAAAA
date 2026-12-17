@@ -33,7 +33,7 @@ mkdir -p "app/build/outputs/apk/$variant"
 python3 - "$variant" "$FAKE_SOURCE" <<'PY'
 import sys, zipfile
 with zipfile.ZipFile('app/build/outputs/apk/' + sys.argv[1] + '/candidate.apk', 'w') as z:
-    z.write(sys.argv[2], 'lib/arm64-v8a/libstatforge.so')
+    z.write(sys.argv[2], 'lib/arm64-v8a/' + ('libplaceholder.so' if __import__('os').environ.get('FAKE_OMIT_ENGINE') else 'libstatforge.so'))
 PY
 ''')
         self.tool('sdk/build-tools/36.0.0/zipalign', '''#!/usr/bin/env bash
@@ -82,6 +82,16 @@ cp "$input" "$out"
         result = self.run_release()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse((out / 'APK_NATIVE_EVIDENCE.json').exists())
+
+    def test_debug_native_candidate_requires_engine(self):
+        (self.root / 'android-app/engine-bridge').mkdir()
+        (self.root / 'android-app/engine-bridge/build.gradle.kts').touch()
+        (self.root / 'rust-core').mkdir()
+        (self.root / 'rust-core/Cargo.lock').touch()
+        self.env['FAKE_OMIT_ENGINE'] = '1'
+        result = self.run_release()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('libstatforge.so', result.stderr)
 
     def test_partial_secrets_fail_closed(self):
         self.env['STATFORGE_KEY_ALIAS'] = 'alias'

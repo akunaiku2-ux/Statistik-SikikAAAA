@@ -70,6 +70,14 @@ class WorkflowValidationTest(unittest.TestCase):
         for job in data['jobs'].values():
             self.assertNotEqual(job.get('permissions', {}).get('checks'), 'write')
 
+    def test_bridge_rechecks_native_audit_dependencies(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-bridge.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        self.assertEqual(data['on']['push']['paths'], data['on']['pull_request']['paths'])
+        for required in ('scripts/check_apk_abi.py', 'scripts/verify_elf_alignment.*',
+                         'scripts/summarize_build_error.py', 'qa/release/test_apk_abi.py'):
+            self.assertIn(required, data['on']['pull_request']['paths'])
+
     def test_native_build_toolchain_is_conditionally_installed(self):
         root = Path(__file__).resolve().parents[2] / '.github/workflows'
         checks = [('ci-android.yml', 'android', 'Test, lint and build debug', 'aarch64-linux-android,x86_64-linux-android'),

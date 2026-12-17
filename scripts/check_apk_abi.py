@@ -3,7 +3,6 @@
 import argparse
 import sys
 import zipfile
-from pathlib import PurePosixPath
 
 
 def check(path, require_engine=False):
@@ -11,10 +10,18 @@ def check(path, require_engine=False):
         abis = set()
         names = []
         for item in apk.infolist():
-            parts = PurePosixPath(item.filename).parts
-            if len(parts) >= 3 and parts[0] == 'lib' and item.filename.endswith('.so') and not item.is_dir():
-                abis.add(parts[1])
-                names.append(item.filename)
+            name = item.filename
+            if not name.startswith('lib/') or not name.endswith('.so') or item.is_dir():
+                continue
+            parts = name.split('/')
+            if len(parts) != 3 or any(part in ('', '.', '..') for part in parts) or '\\' in name:
+                raise ValueError(f'malformed native library path: {name!r}')
+            if name in names:
+                raise ValueError(f'duplicate native library: {name!r}')
+            if item.file_size <= 0:
+                raise ValueError(f'empty native library: {name!r}')
+            abis.add(parts[1])
+            names.append(name)
     if abis != {'arm64-v8a'}:
         raise ValueError(f'expected only arm64-v8a native libraries, found {sorted(abis)}')
     if require_engine and names.count('lib/arm64-v8a/libstatforge.so') != 1:
