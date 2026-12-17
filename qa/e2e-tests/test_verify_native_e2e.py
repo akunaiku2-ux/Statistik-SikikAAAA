@@ -1,0 +1,39 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
+import verify_native_e2e as verifier
+
+
+class NativeE2eEvidenceTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def write(self, body):
+        (self.root / 'result.xml').write_text('<testsuite>' + body + '</testsuite>')
+
+    def case(self, inner='', name=verifier.METHOD, cls=verifier.CLASS):
+        return f'<testcase classname="{cls}" name="{name}">{inner}</testcase>'
+
+    def test_exact_executed_test_is_required(self):
+        self.write(self.case())
+        self.assertEqual(verifier.verify(self.root)['state'], 'passed')
+        for content in ('', self.case(cls='Fake'), self.case(name='different'),
+                        self.case('<skipped/>'), self.case('<failure/>'),
+                        self.case('<error/>'), self.case() * 2,
+                        self.case() + self.case('<skipped/>', name='another')):
+            with self.subTest(content=content):
+                self.write(content)
+                with self.assertRaises(ValueError):
+                    verifier.verify(self.root)
+
+    def test_missing_or_malformed_results_fail(self):
+        with self.assertRaises(ValueError):
+            verifier.verify(self.root)
+        (self.root / 'bad.xml').write_text('<testsuite')
+        with self.assertRaises(ValueError):
+            verifier.verify(self.root)

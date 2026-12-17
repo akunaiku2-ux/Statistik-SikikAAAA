@@ -24,3 +24,5 @@
   pada branch baru: pembatasan branch sesi menghalangi eksperimen GitHub itu.
 
 - CI `49822424578` lulus probe batch skrip dua perintah untuk provenance, tidak ada hasil parsial pada satu error runtime dan jendela baris/revision yang tidak berubah; bukan JNI atau bukti seluruh bahasa. CI NIST `49822733604` membandingkan nilai observasi, koefisien dan standard deviation Norris dan NoInt1 terhadap sumber primer, selain Longley.
+
+- Pembaruan bridge/E2E: `ci-bridge.yml` pada `5c8282a` run `49859794861` lulus host binding, ELF ARM64, build dan tes JVM serta audit APK/POM memakai lock sementara; bridge **sudah tersedia**, tetapi JNI/device belum terbukti. `ci-e2e.yml` menyediakan dispatch diagnostik lock sementara dan pemeriksaan XML fail-closed; dua tes negatif/positif verifier lokal lulus. Ini belum memenuhi DoD E2E perangkat.
