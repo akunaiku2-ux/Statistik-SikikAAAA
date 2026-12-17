@@ -49,6 +49,15 @@ class ApkAbiTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 module.check(apk, require_engine=True)
 
+    def test_canonical_r_runtime_is_rejected_not_similar_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            apk = self.create(root, ['lib/arm64-v8a/libstatforge.so', 'lib/arm64-v8a/libR.so'])
+            with self.assertRaisesRegex(ValueError, 'forbidden canonical R runtime'):
+                module.check(apk, require_engine=True)
+            apk = self.create(root, ['lib/arm64-v8a/libstatforge.so', 'lib/arm64-v8a/libRextra.so'])
+            self.assertEqual(module.check(apk, require_engine=True), {'arm64-v8a'})
+
     def test_native_engine_can_be_required(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
