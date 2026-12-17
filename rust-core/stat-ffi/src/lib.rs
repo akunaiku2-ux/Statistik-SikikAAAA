@@ -8344,14 +8344,10 @@ mod tests {
         assert_eq!(weighted_fit_rows[0], expanded_fit_rows[0]);
         assert_eq!(weighted_fit_rows[1], expanded_fit_rows[1]);
         for row in 2..weighted_fit_rows.len() {
-            let actual = weighted_fit_rows[row]
-                .as_array()
-                .unwrap()[1]
+            let actual = weighted_fit_rows[row].as_array().unwrap()[1]
                 .as_f64()
                 .unwrap();
-            let expected = expanded_fit_rows[row]
-                .as_array()
-                .unwrap()[1]
+            let expected = expanded_fit_rows[row].as_array().unwrap()[1]
                 .as_f64()
                 .unwrap();
             assert!((actual - expected).abs() < 1.0e-10);
@@ -8380,5 +8376,4 @@ mod tests {
             .as_u64();
         assert_eq!(script_n, Some(6));
     }
-
 }
