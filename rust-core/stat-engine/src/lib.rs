@@ -471,81 +471,80 @@ fn fit_ols_inner(
             parameters: n_parameters,
         });
     }
-    let (coefficients, standard_error_factors, fitted_values, residuals) =
-        if let Some(basis) = centered_polynomial_basis(predictors, include_intercept, cancelled)? {
-            let (basis_coefficients, standard_error_factors) = match cancelled {
-                Some(flag) => basis
-                    .design
-                    .solve_least_squares_with_standard_error_factors_for_transform_cancellable(
-                        response,
-                        &basis.coefficient_transform,
-                        flag,
-                    )?,
-                None => basis
-                    .design
-                    .solve_least_squares_with_standard_error_factors_for_transform(
-                        response,
-                        &basis.coefficient_transform,
-                    )?,
-            };
-            let coefficients = transform_coefficients(
-                &basis.coefficient_transform,
-                &basis_coefficients,
-                cancelled,
-            )?;
-            let (fitted_values, residuals) =
-                fitted_and_residuals(&basis.design, &basis_coefficients, response, cancelled)?;
-            (
-                coefficients,
-                standard_error_factors,
-                fitted_values,
-                residuals,
-            )
-        } else {
-            let design_len = nobs
-                .checked_mul(n_parameters)
-                .ok_or(EngineError::AllocationFailed)?;
-            let mut design_values = Vec::new();
-            design_values
-                .try_reserve_exact(design_len)
-                .map_err(|_| EngineError::AllocationFailed)?;
+    let (coefficients, standard_error_factors, fitted_values, residuals) = if let Some(basis) =
+        centered_polynomial_basis(predictors, include_intercept, cancelled)?
+    {
+        let (basis_coefficients, standard_error_factors) = match cancelled {
+            Some(flag) => basis
+                .design
+                .solve_least_squares_with_standard_error_factors_for_transform_cancellable(
+                    response,
+                    &basis.coefficient_transform,
+                    flag,
+                )?,
+            None => basis
+                .design
+                .solve_least_squares_with_standard_error_factors_for_transform(
+                    response,
+                    &basis.coefficient_transform,
+                )?,
+        };
+        let coefficients = transform_coefficients(
+            &basis.coefficient_transform,
+            &basis_coefficients,
+            cancelled,
+        )?;
+        let (fitted_values, residuals) =
+            fitted_and_residuals(&basis.design, &basis_coefficients, response, cancelled)?;
+        (
+            coefficients,
+            standard_error_factors,
+            fitted_values,
+            residuals,
+        )
+    } else {
+        let design_len = nobs
+            .checked_mul(n_parameters)
+            .ok_or(EngineError::AllocationFailed)?;
+        let mut design_values = Vec::new();
+        design_values
+            .try_reserve_exact(design_len)
+            .map_err(|_| EngineError::AllocationFailed)?;
 
-            for row in 0..nobs {
-                if row & 1023 == 0 {
+        for row in 0..nobs {
+            if row & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            if include_intercept {
+                design_values.push(1.0);
+            }
+            for col in 0..predictors.cols() {
+                if col & 1023 == 0 {
                     check_cancelled(cancelled)?;
                 }
-                if include_intercept {
-                    design_values.push(1.0);
+                let value = predictors.as_slice()[row * predictors.cols() + col];
+                if !value.is_finite() {
+                    return Err(EngineError::NonFiniteInput { index: row });
                 }
-                for col in 0..predictors.cols() {
-                    if col & 1023 == 0 {
-                        check_cancelled(cancelled)?;
-                    }
-                    let value = predictors.as_slice()[row * predictors.cols() + col];
-                    if !value.is_finite() {
-                        return Err(EngineError::NonFiniteInput { index: row });
-                    }
-                    design_values.push(value);
-                }
+                design_values.push(value);
             }
+        }
 
-            let design = Matrix::new(nobs, n_parameters, design_values)?;
-            let (coefficients, standard_error_factors) = match cancelled {
-                Some(flag) => design
-                    .solve_least_squares_with_standard_error_factors_cancellable(
-                        response, flag,
-                    )?,
-                None => design.solve_least_squares_with_standard_error_factors(response)?,
-            };
-            let (fitted_values, residuals) =
-                fitted_and_residuals(&design, &coefficients, response, cancelled)?;
-            (
-                coefficients,
-                standard_error_factors,
-                fitted_values,
-                residuals,
-            )
+        let design = Matrix::new(nobs, n_parameters, design_values)?;
+        let (coefficients, standard_error_factors) = match cancelled {
+            Some(flag) => design
+                .solve_least_squares_with_standard_error_factors_cancellable(response, flag)?,
+            None => design.solve_least_squares_with_standard_error_factors(response)?,
         };
+        let (fitted_values, residuals) =
+            fitted_and_residuals(&design, &coefficients, response, cancelled)?;
+        (
+            coefficients,
+            standard_error_factors,
+            fitted_values,
+            residuals,
+        )
+    };
 
     let sse = sum_squares(residuals.iter().copied(), cancelled)?;
     let tss = if include_intercept {

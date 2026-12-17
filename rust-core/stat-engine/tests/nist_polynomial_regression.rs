@@ -5,6 +5,9 @@ use stat_engine::{
 };
 use stat_linalg::Matrix;
 
+type Observation = (f64, f64);
+type CertifiedParameter = (f64, f64);
+
 struct NistPolynomialCase {
     name: &'static str,
     fixture: &'static str,
@@ -27,7 +30,9 @@ const CASES: [NistPolynomialCase; 2] = [
     },
 ];
 
-fn parse_case(case: &NistPolynomialCase) -> (Vec<(f64, f64)>, Vec<(f64, f64)>) {
+fn parse_case(
+    case: &NistPolynomialCase,
+) -> (Vec<Observation>, Vec<CertifiedParameter>) {
     let data_section = case
         .fixture
         .rsplit("Data:")
