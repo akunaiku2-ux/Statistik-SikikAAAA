@@ -2489,8 +2489,11 @@ mod tests {
             vec![
                 Column::new("x", ColumnData::F64(x.iter().copied().map(Some).collect())).unwrap(),
                 Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect())).unwrap(),
-                Column::new("freq", ColumnData::I64(weights.iter().copied().map(Some).collect()))
-                    .unwrap(),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(weights.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
             ],
         )
         .unwrap();
@@ -2537,19 +2540,22 @@ mod tests {
             (&weighted_summary.blocks[0], &expanded_summary.blocks[0]);
         assert_eq!(weighted_summary.rows[0][1], expanded_summary.rows[0][1]);
         for column in [3_usize, 4, 5, 6, 7, 8, 9, 10, 11] {
-            match (&weighted_summary.rows[0][column], &expanded_summary.rows[0][column]) {
-                (super::TableCell::Number(Some(actual)), super::TableCell::Number(Some(expected))) => {
+            match (
+                &weighted_summary.rows[0][column],
+                &expanded_summary.rows[0][column],
+            ) {
+                (
+                    super::TableCell::Number(Some(actual)),
+                    super::TableCell::Number(Some(expected)),
+                ) => {
                     assert_close(*actual, *expected, 1.0e-10);
                 }
                 (actual, expected) => assert_eq!(actual, expected),
             }
         }
 
-        let mut weighted_ols_request = MethodRequest::new(
-            super::OLS_ID,
-            "weighted",
-            CompatibilityProfile::Neutral,
-        );
+        let mut weighted_ols_request =
+            MethodRequest::new(super::OLS_ID, "weighted", CompatibilityProfile::Neutral);
         weighted_ols_request
             .roles
             .insert("dependent".to_owned(), vec!["y".to_owned()]);
@@ -2569,7 +2575,10 @@ mod tests {
         {
             for column in [1_usize, 2] {
                 match (&weighted_row[column], &expanded_row[column]) {
-                    (super::TableCell::Number(Some(actual)), super::TableCell::Number(Some(expected))) => {
+                    (
+                        super::TableCell::Number(Some(actual)),
+                        super::TableCell::Number(Some(expected)),
+                    ) => {
                         assert_close(*actual, *expected, 1.0e-10);
                     }
                     (actual, expected) => assert_eq!(actual, expected),
@@ -2581,8 +2590,14 @@ mod tests {
         assert_eq!(weighted_fit.rows[0][1], expanded_fit.rows[0][1]);
         assert_eq!(weighted_fit.rows[1][1], expanded_fit.rows[1][1]);
         for row in 2..weighted_fit.rows.len() {
-            match (&weighted_fit.rows[row][1], &expanded_fit.rows[row][1]) {
-                (super::TableCell::Number(Some(actual)), super::TableCell::Number(Some(expected))) => {
+            match (
+                &weighted_fit.rows[row][1],
+                &expanded_fit.rows[row][1],
+            ) {
+                (
+                    super::TableCell::Number(Some(actual)),
+                    super::TableCell::Number(Some(expected)),
+                ) => {
                     assert_close(*actual, *expected, 1.0e-10);
                 }
                 (actual, expected) => assert_eq!(actual, expected),

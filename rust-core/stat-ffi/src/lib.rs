@@ -8033,8 +8033,11 @@ mod tests {
             "Weight operation",
             3,
             vec![
-                Column::new("score", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0)]))
-                    .unwrap(),
+                Column::new(
+                    "score",
+                    ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0)]),
+                )
+                .unwrap(),
                 Column::new(
                     "group",
                     ColumnData::Str(vec![
