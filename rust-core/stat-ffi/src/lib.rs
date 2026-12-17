@@ -8130,25 +8130,16 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(
-            cleared.get("revision").and_then(JsonValue::as_u64),
-            Some(2)
-        );
+        assert_eq!(cleared.get("revision").and_then(JsonValue::as_u64), Some(2));
         assert_eq!(cleared.get("weight_col"), Some(&JsonValue::Null));
         let undone = parse_json(&session.dataset_undo("weights.ffi").unwrap()).unwrap();
-        assert_eq!(
-            undone.get("revision").and_then(JsonValue::as_u64),
-            Some(3)
-        );
+        assert_eq!(undone.get("revision").and_then(JsonValue::as_u64), Some(3));
         assert_eq!(
             undone.get("weight_col").and_then(JsonValue::as_u64),
             Some(2)
         );
         let redone = parse_json(&session.dataset_redo("weights.ffi").unwrap()).unwrap();
-        assert_eq!(
-            redone.get("revision").and_then(JsonValue::as_u64),
-            Some(4)
-        );
+        assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(4));
         assert_eq!(redone.get("weight_col"), Some(&JsonValue::Null));
     }
 
@@ -8181,10 +8172,7 @@ mod tests {
         session.register_dataset(raw).unwrap();
         let active = parse_json(
             &session
-                .dataset_apply(
-                    "weighted.analysis",
-                    r#"{"op":"weight","column":"freq"}"#,
-                )
+                .dataset_apply("weighted.analysis", r#"{"op":"weight","column":"freq"}"#)
                 .unwrap(),
         )
         .unwrap();
@@ -8239,8 +8227,12 @@ mod tests {
 
         let weighted_summary_request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"weighted.analysis","profile":"neutral","roles":{"variables":["y"]},"options":{},"seed":1}"#;
         let expanded_summary_request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"weighted.expanded","profile":"neutral","roles":{"variables":["y"]},"options":{},"seed":1}"#;
-        let weighted_summary =
-            await_job(session.run_method(weighted_summary_request).unwrap().as_ref());
+        let weighted_summary = await_job(
+            session
+                .run_method(weighted_summary_request)
+                .unwrap()
+                .as_ref(),
+        );
         let expanded_summary = await_job(
             expanded_session
                 .run_method(expanded_summary_request)
@@ -8275,14 +8267,8 @@ mod tests {
             .unwrap()[0]
             .as_array()
             .unwrap();
-        assert_eq!(
-            weighted_summary_row[1].as_u64(),
-            Some(6)
-        );
-        assert_eq!(
-            weighted_summary_row[1],
-            expanded_summary_row[1]
-        );
+        assert_eq!(weighted_summary_row[1].as_u64(), Some(6));
+        assert_eq!(weighted_summary_row[1], expanded_summary_row[1]);
         for index in 2..weighted_summary_row.len() {
             match (
                 weighted_summary_row[index].as_f64(),
@@ -8300,8 +8286,7 @@ mod tests {
 
         let weighted_ols_request = r#"{"contract":"1.0","method_id":"general.reg.ols","dataset_id":"weighted.analysis","profile":"neutral","roles":{"dependent":["y"],"predictors":["x"]},"options":{"include_intercept":true},"seed":1}"#;
         let expanded_ols_request = r#"{"contract":"1.0","method_id":"general.reg.ols","dataset_id":"weighted.expanded","profile":"neutral","roles":{"dependent":["y"],"predictors":["x"]},"options":{"include_intercept":true},"seed":1}"#;
-        let weighted_ols =
-            await_job(session.run_method(weighted_ols_request).unwrap().as_ref());
+        let weighted_ols = await_job(session.run_method(weighted_ols_request).unwrap().as_ref());
         let expanded_ols = await_job(
             expanded_session
                 .run_method(expanded_ols_request)
@@ -8359,8 +8344,16 @@ mod tests {
         assert_eq!(weighted_fit_rows[0], expanded_fit_rows[0]);
         assert_eq!(weighted_fit_rows[1], expanded_fit_rows[1]);
         for row in 2..weighted_fit_rows.len() {
-            let actual = weighted_fit_rows[row].as_array().unwrap()[1].as_f64().unwrap();
-            let expected = expanded_fit_rows[row].as_array().unwrap()[1].as_f64().unwrap();
+            let actual = weighted_fit_rows[row]
+                .as_array()
+                .unwrap()[1]
+                .as_f64()
+                .unwrap();
+            let expected = expanded_fit_rows[row]
+                .as_array()
+                .unwrap()[1]
+                .as_f64()
+                .unwrap();
             assert!((actual - expected).abs() < 1.0e-10);
         }
 
