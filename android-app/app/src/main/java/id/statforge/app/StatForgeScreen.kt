@@ -842,64 +842,80 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
 }
 
 /** A bounded page avoids composing every column of a wide dataset at once. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SlotColumnPicker(form: AnalysisForm, slot: MethodSlot, busy: Boolean, indonesian: Boolean, onToggle: (String, String) -> Unit) {
     val dataset = form.dataset
     val slotLabel = if (indonesian) slot.labelId else slot.labelEn
+    var sheetOpen by rememberSaveable(dataset.datasetId, dataset.revision, form.method.id, slot.key) { mutableStateOf(false) }
     var search by rememberSaveable(dataset.datasetId, dataset.revision, form.method.id, slot.key) { mutableStateOf("") }
     var page by rememberSaveable(dataset.datasetId, dataset.revision, form.method.id, slot.key) { mutableIntStateOf(0) }
     var selectedPage by rememberSaveable(dataset.datasetId, dataset.revision, form.method.id, slot.key) { mutableIntStateOf(0) }
-    val matches = remember(dataset.columns, slot.accepts, search) { matchingSlotColumns(dataset.columns, slot, search) }
-    val range = slotColumnRange(matches.size, page)
-    val currentPage = range?.first?.div(SLOT_COLUMN_PAGE_SIZE) ?: 0
     Text(slotLabel, style = MaterialTheme.typography.titleMedium)
     val selected = form.roles[slot.key].orEmpty()
     Text(stringResource(R.string.slot_selected_count, selected.size, maxOf(slot.min, if (slot.required) 1 else 0), slot.max), style = MaterialTheme.typography.bodySmall)
-    val selectedRange = slotColumnRange(selected.size, selectedPage, pageSize = 20)
-    if (selectedRange != null) {
-        Text(stringResource(R.string.slot_selected_heading), style = MaterialTheme.typography.labelLarge)
-        selectedRange.forEach { index ->
-            val name = selected[index]
-            TextButton(onClick = { onToggle(slot.key, name) }, enabled = !busy,
-                modifier = Modifier.testTag("slot_remove_${slot.key}_$index")) {
-                Text(stringResource(R.string.slot_remove_selected, name, slotLabel))
-            }
-        }
-        if (selected.size > 20) {
-            val selectedCurrentPage = selectedRange.first / 20
-            Text(stringResource(R.string.slot_column_range, selectedRange.first + 1, selectedRange.last + 1, selected.size), style = MaterialTheme.typography.bodySmall)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { selectedPage = selectedCurrentPage - 1 }, enabled = !busy && selectedCurrentPage > 0,
-                    modifier = Modifier.testTag("slot_selected_previous_${slot.key}")) { Text(stringResource(R.string.previous)) }
-                OutlinedButton(onClick = { selectedPage = selectedCurrentPage + 1 }, enabled = !busy && selectedRange.last + 1 < selected.size,
-                    modifier = Modifier.testTag("slot_selected_next_${slot.key}")) { Text(stringResource(R.string.next)) }
-            }
-        }
+    OutlinedButton(onClick = { sheetOpen = true }, enabled = !busy, modifier = Modifier.testTag("slot_open_${slot.key}")) {
+        Text(stringResource(R.string.slot_choose_variables, slotLabel))
     }
-    if (selected.size >= slot.max && slot.max > 0) Text(stringResource(R.string.slot_selection_limit), style = MaterialTheme.typography.bodySmall)
-    OutlinedTextField(value = search, onValueChange = { if (it.length <= 200) { search = it; page = 0 } },
-        label = { Text(stringResource(R.string.search_slot_columns, slotLabel)) }, enabled = !busy, singleLine = true,
-        modifier = Modifier.fillMaxWidth().testTag("slot_search_${slot.key}"))
-    if (range == null) Text(stringResource(R.string.no_slot_columns), style = MaterialTheme.typography.bodySmall)
-    else {
-        range.forEach { index ->
-            val column = matches[index]
-            val columnLabel = column.label?.takeIf { it.isNotBlank() } ?: column.name
-            val accessibleLabel = "$slotLabel: $columnLabel" + if (columnLabel != column.name) " (${column.name})" else ""
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                Checkbox(checked = column.name in selected, onCheckedChange = { onToggle(slot.key, column.name) },
-                    enabled = !busy && (column.name in selected || selected.size < slot.max),
-                    modifier = Modifier.testTag("slot_${slot.key}_${column.index}").semantics { contentDescription = accessibleLabel })
-                Text(columnLabel, Modifier.padding(top = 12.dp))
+    if (sheetOpen) ModalBottomSheet(onDismissRequest = { sheetOpen = false }, modifier = Modifier.testTag("slot_sheet_${slot.key}")) {
+        val matches = remember(dataset.columns, slot.accepts, search) { matchingSlotColumns(dataset.columns, slot, search) }
+        val range = slotColumnRange(matches.size, page)
+        val currentPage = range?.first?.div(SLOT_COLUMN_PAGE_SIZE) ?: 0
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(slotLabel, Modifier.weight(1f).padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = { sheetOpen = false }, modifier = Modifier.testTag("slot_done_${slot.key}")) { Text(stringResource(R.string.slot_done)) }
             }
-        }
-        if (matches.size > SLOT_COLUMN_PAGE_SIZE) {
-            Text(stringResource(R.string.slot_column_range, range.first + 1, range.last + 1, matches.size), style = MaterialTheme.typography.bodySmall)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { page = currentPage - 1 }, enabled = !busy && currentPage > 0,
-                    modifier = Modifier.testTag("slot_previous_${slot.key}")) { Text(stringResource(R.string.previous)) }
-                OutlinedButton(onClick = { page = currentPage + 1 }, enabled = !busy && range.last + 1 < matches.size,
-                    modifier = Modifier.testTag("slot_next_${slot.key}")) { Text(stringResource(R.string.next)) }
+            Text(stringResource(R.string.slot_selected_count, selected.size, maxOf(slot.min, if (slot.required) 1 else 0), slot.max), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.slot_sheet_immediate), style = MaterialTheme.typography.bodySmall)
+            val selectedRange = slotColumnRange(selected.size, selectedPage, pageSize = 20)
+            if (selectedRange != null) {
+                Text(stringResource(R.string.slot_selected_heading), style = MaterialTheme.typography.labelLarge)
+                selectedRange.forEach { index ->
+                    val name = selected[index]
+                    TextButton(onClick = { onToggle(slot.key, name) }, enabled = !busy,
+                        modifier = Modifier.testTag("slot_remove_${slot.key}_$index")) {
+                        Text(stringResource(R.string.slot_remove_selected, name, slotLabel))
+                    }
+                }
+                if (selected.size > 20) {
+                    val selectedCurrentPage = selectedRange.first / 20
+                    Text(stringResource(R.string.slot_column_range, selectedRange.first + 1, selectedRange.last + 1, selected.size), style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { selectedPage = selectedCurrentPage - 1 }, enabled = !busy && selectedCurrentPage > 0,
+                            modifier = Modifier.testTag("slot_selected_previous_${slot.key}")) { Text(stringResource(R.string.previous)) }
+                        OutlinedButton(onClick = { selectedPage = selectedCurrentPage + 1 }, enabled = !busy && selectedRange.last + 1 < selected.size,
+                            modifier = Modifier.testTag("slot_selected_next_${slot.key}")) { Text(stringResource(R.string.next)) }
+                    }
+                }
+            }
+            if (selected.size >= slot.max && slot.max > 0) Text(stringResource(R.string.slot_selection_limit), style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(value = search, onValueChange = { if (it.length <= 200) { search = it; page = 0 } },
+                label = { Text(stringResource(R.string.search_slot_columns, slotLabel)) }, enabled = !busy, singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("slot_search_${slot.key}"))
+            if (range == null) Text(stringResource(R.string.no_slot_columns), style = MaterialTheme.typography.bodySmall)
+            else {
+                range.forEach { index ->
+                    val column = matches[index]
+                    val columnLabel = column.label?.takeIf { it.isNotBlank() } ?: column.name
+                    val accessibleLabel = "$slotLabel: $columnLabel" + if (columnLabel != column.name) " (${column.name})" else ""
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                        Checkbox(checked = column.name in selected, onCheckedChange = { onToggle(slot.key, column.name) },
+                            enabled = !busy && (column.name in selected || selected.size < slot.max),
+                            modifier = Modifier.testTag("slot_${slot.key}_${column.index}").semantics { contentDescription = accessibleLabel })
+                        Text(columnLabel, Modifier.padding(top = 12.dp))
+                    }
+                }
+                if (matches.size > SLOT_COLUMN_PAGE_SIZE) {
+                    Text(stringResource(R.string.slot_column_range, range.first + 1, range.last + 1, matches.size), style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { page = currentPage - 1 }, enabled = !busy && currentPage > 0,
+                            modifier = Modifier.testTag("slot_previous_${slot.key}")) { Text(stringResource(R.string.previous)) }
+                        OutlinedButton(onClick = { page = currentPage + 1 }, enabled = !busy && range.last + 1 < matches.size,
+                            modifier = Modifier.testTag("slot_next_${slot.key}")) { Text(stringResource(R.string.next)) }
+                    }
+                }
             }
         }
     }

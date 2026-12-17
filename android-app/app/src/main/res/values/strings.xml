@@ -203,4 +203,7 @@
     <string name="option_limit_hint">Up to 4,096 characters; numeric input is limited to 128 after trimming.</string>
     <string name="slot_selected_heading">Selected variables</string>
     <string name="slot_remove_selected">Remove %1$s from %2$s</string>
+    <string name="slot_choose_variables">Choose variables for %1$s</string>
+    <string name="slot_done">Done</string>
+    <string name="slot_sheet_immediate">Selections change immediately. Done closes this sheet; review the form before running.</string>
 </resources>

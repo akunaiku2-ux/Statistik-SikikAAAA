@@ -203,4 +203,7 @@
     <string name="option_limit_hint">Maksimal 4.096 karakter; input numerik dibatasi 128 karakter setelah spasi tepi dihapus.</string>
     <string name="slot_selected_heading">Variabel terpilih</string>
     <string name="slot_remove_selected">Hapus %1$s dari %2$s</string>
+    <string name="slot_choose_variables">Pilih variabel untuk %1$s</string>
+    <string name="slot_done">Selesai</string>
+    <string name="slot_sheet_immediate">Pilihan langsung berubah. Selesai menutup panel ini; periksa form sebelum menjalankan.</string>
 </resources>

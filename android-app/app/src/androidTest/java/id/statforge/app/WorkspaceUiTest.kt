@@ -616,9 +616,11 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("sample_sample.test").performClick()
             compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
             compose.onNodeWithTag("sample_method_general.example.summary").performScrollTo().performClick()
+            compose.onNodeWithTag("slot_open_variables").performScrollTo().performClick()
             compose.onNodeWithContentDescription("Variables: Score (score)").performScrollTo().assertExists()
             compose.onNodeWithTag("slot_variables_0").performScrollTo().performClick()
             compose.waitUntil(10_000) { controller.state.value.validation?.ok == true && !controller.state.value.validating }
+            compose.onNodeWithTag("slot_done_variables").performScrollTo().performClick()
             compose.onNodeWithTag("run_analysis").performScrollTo().assertIsEnabled().performClick()
             compose.waitUntil(10_000) { controller.state.value.workspace == Workspace.Output && controller.state.value.result != null && !controller.state.value.busy }
             compose.onNodeWithTag("result_block_summary").assertExists()
@@ -682,6 +684,7 @@ class WorkspaceUiTest {
             compose.runOnIdle { controller.loadSample("sample.test") }
             compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
             compose.runOnIdle { controller.chooseMethod(controller.state.value.methods.single()) }
+            compose.onNodeWithTag("slot_open_variables").performScrollTo().performClick()
             compose.onNodeWithTag("slot_variables_0").performScrollTo().performClick()
             compose.onNodeWithTag("slot_next_variables").performScrollTo().performClick()
             compose.onNodeWithTag("slot_variables_30").performScrollTo().assertIsNotEnabled()
@@ -691,7 +694,7 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("slot_remove_variables_0").performScrollTo().assertTextContains("c0").performClick()
             compose.runOnIdle { check(controller.state.value.form?.roles?.get("variables").orEmpty().isEmpty()) }
             compose.onNodeWithTag("slot_variables_60").performScrollTo().assertIsEnabled()
-            compose.onNodeWithTag("slot_search_variables").performTextReplacement("")
+            compose.onNodeWithTag("slot_search_variables").performScrollTo().performTextReplacement("")
             compose.onNodeWithTag("slot_variables_0").performScrollTo().assertIsOff()
         } finally { compose.runOnIdle { controller.close() } }
     }
@@ -910,8 +913,10 @@ class WorkspaceUiTest {
             compose.runOnIdle { controller.loadSample("sample.test") }
             compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
             compose.runOnIdle { controller.chooseMethod(controller.state.value.methods.single()) }
+            compose.onNodeWithTag("slot_open_variables").performScrollTo().performClick()
             compose.onNodeWithTag("slot_variables_0").performScrollTo().performClick()
             compose.runOnIdle { assertEquals(original, prefs.getString("latest", null)) }
+            compose.onNodeWithTag("slot_done_variables").performScrollTo().performClick()
             compose.onNodeWithTag("discard_variable_draft").performScrollTo().performClick()
             compose.onNodeWithTag("confirm_discard_variable_draft").performClick()
             compose.runOnIdle { assertEquals(null, prefs.getString("latest", null)) }
@@ -934,7 +939,9 @@ class WorkspaceUiTest {
             compose.runOnIdle { controller.loadSample("sample.test") }
             compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
             compose.runOnIdle { controller.chooseMethod(controller.state.value.methods.single()) }
+            compose.onNodeWithTag("slot_open_variables").performScrollTo().performClick()
             compose.onNodeWithTag("slot_variables_0").performScrollTo().performClick()
+            compose.onNodeWithTag("slot_done_variables").performScrollTo().performClick()
             compose.runOnIdle { assertNotNull(prefs.getString("latest", null)); controller.chooseMethod(controller.state.value.methods.single()) }
             compose.onNodeWithTag("restore_variable_draft").performScrollTo().performClick()
             compose.onNodeWithTag("confirm_variable_restore").assertExists().performClick()
