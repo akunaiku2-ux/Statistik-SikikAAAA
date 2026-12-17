@@ -5679,8 +5679,14 @@ mod tests {
             );
         }
         let unchanged = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
-        assert_eq!(unchanged.get("revision").and_then(JsonValue::as_u64), Some(1));
-        assert_eq!(unchanged.get("filter_active").and_then(JsonValue::as_bool), Some(false));
+        assert_eq!(
+            unchanged.get("revision").and_then(JsonValue::as_u64),
+            Some(1)
+        );
+        assert_eq!(
+            unchanged.get("filter_active").and_then(JsonValue::as_bool),
+            Some(false)
+        );
 
         let filter = parse_json(
             &session
@@ -5692,11 +5698,17 @@ mod tests {
         )
         .unwrap();
         assert_eq!(filter.get("revision").and_then(JsonValue::as_u64), Some(2));
-        assert_eq!(filter.get("filter_active").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            filter.get("filter_active").and_then(JsonValue::as_bool),
+            Some(true)
+        );
         assert_eq!(filter.get("n_rows").and_then(JsonValue::as_u64), Some(4));
 
         let raw_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[0]).unwrap()).unwrap();
-        assert_eq!(raw_rows.get("row_count").and_then(JsonValue::as_u64), Some(4));
+        assert_eq!(
+            raw_rows.get("row_count").and_then(JsonValue::as_u64),
+            Some(4)
+        );
         assert_eq!(
             raw_rows
                 .get("columns")
@@ -5711,7 +5723,10 @@ mod tests {
             "filtering must not delete or renumber stored cases"
         );
         let raw_profile = parse_json(&session.dataset_column_profile("d1", 0).unwrap()).unwrap();
-        assert_eq!(raw_profile.get("missing_count").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(
+            raw_profile.get("missing_count").and_then(JsonValue::as_u64),
+            Some(1)
+        );
         let raw_stats = raw_profile.get("stats").unwrap();
         assert_eq!(raw_stats.get("n").and_then(JsonValue::as_u64), Some(3));
         assert_eq!(raw_stats.get("mean").and_then(JsonValue::as_f64), Some(2.0));
@@ -5719,7 +5734,10 @@ mod tests {
         let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"d1","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":1}"#;
         let summarize_mean = || {
             let poll = await_job(&session.run_method(request).unwrap());
-            assert_eq!(poll.get("state").and_then(JsonValue::as_str), Some("succeeded"));
+            assert_eq!(
+                poll.get("state").and_then(JsonValue::as_str),
+                Some("succeeded")
+            );
             let row = poll
                 .get("result")
                 .and_then(|result| result.get("blocks"))
@@ -5730,22 +5748,24 @@ mod tests {
                 .unwrap()[0]
                 .as_array()
                 .unwrap();
-            (
-                row[1].as_u64().unwrap(),
-                row[3].as_f64().unwrap(),
-            )
+            (row[1].as_u64().unwrap(), row[3].as_f64().unwrap())
         };
         assert_eq!(summarize_mean(), (2, 2.5));
 
-        let script_poll = await_job(
-            &session
-                .run_script("stata", "summarize x", "d1")
-                .unwrap(),
+        let script_poll = await_job(&session.run_script("stata", "summarize x", "d1").unwrap());
+        assert_eq!(
+            script_poll.get("state").and_then(JsonValue::as_str),
+            Some("succeeded")
         );
-        assert_eq!(script_poll.get("state").and_then(JsonValue::as_str), Some("succeeded"));
         let script_result = script_poll.get("result").unwrap();
-        assert_eq!(script_result.get("dataset_id").and_then(JsonValue::as_str), Some("d1"));
-        assert_eq!(script_result.get("dataset_revision").and_then(JsonValue::as_u64), Some(2));
+        assert_eq!(
+            script_result.get("dataset_id").and_then(JsonValue::as_str),
+            Some("d1")
+        );
+        assert_eq!(
+            script_result.get("dataset_revision").and_then(JsonValue::as_u64),
+            Some(2)
+        );
         let script_row = script_poll
             .get("result")
             .and_then(|result| result.get("blocks"))
@@ -5761,11 +5781,17 @@ mod tests {
 
         let undone = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
         assert_eq!(undone.get("revision").and_then(JsonValue::as_u64), Some(3));
-        assert_eq!(undone.get("filter_active").and_then(JsonValue::as_bool), Some(false));
+        assert_eq!(
+            undone.get("filter_active").and_then(JsonValue::as_bool),
+            Some(false)
+        );
         assert_eq!(summarize_mean(), (3, 2.0));
         let redone = parse_json(&session.dataset_redo("d1").unwrap()).unwrap();
         assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(4));
-        assert_eq!(redone.get("filter_active").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            redone.get("filter_active").and_then(JsonValue::as_bool),
+            Some(true)
+        );
         assert_eq!(summarize_mean(), (2, 2.5));
 
         let cleared = parse_json(
@@ -5775,11 +5801,17 @@ mod tests {
         )
         .unwrap();
         assert_eq!(cleared.get("revision").and_then(JsonValue::as_u64), Some(5));
-        assert_eq!(cleared.get("filter_active").and_then(JsonValue::as_bool), Some(false));
+        assert_eq!(
+            cleared.get("filter_active").and_then(JsonValue::as_bool),
+            Some(false)
+        );
         assert_eq!(summarize_mean(), (3, 2.0));
         let undo_clear = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
         assert_eq!(undo_clear.get("revision").and_then(JsonValue::as_u64), Some(6));
-        assert_eq!(undo_clear.get("filter_active").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            undo_clear.get("filter_active").and_then(JsonValue::as_bool),
+            Some(true)
+        );
         assert_eq!(summarize_mean(), (2, 2.5));
     }
 
@@ -5841,7 +5873,10 @@ mod tests {
                 info.get("revision").and_then(JsonValue::as_u64),
                 Some(expected_revision)
             );
-            assert_eq!(info.get("filter_active").and_then(JsonValue::as_bool), Some(true));
+            assert_eq!(
+                info.get("filter_active").and_then(JsonValue::as_bool),
+                Some(true)
+            );
         }
 
         let before = parse_json(&session.dataset_info("typed-filter").unwrap()).unwrap();
