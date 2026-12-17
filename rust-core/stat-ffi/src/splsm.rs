@@ -755,7 +755,15 @@ impl<'a> SplsmXmlParser<'a> {
         reject_unknown_attributes(
             attributes,
             &[
-                "visible", "name", "x", "y", "id", "width", "height", "folded", "alignment",
+                "visible",
+                "name",
+                "x",
+                "y",
+                "id",
+                "width",
+                "height",
+                "folded",
+                "alignment",
             ],
             "latent",
         )?;
@@ -783,10 +791,7 @@ impl<'a> SplsmXmlParser<'a> {
         })
     }
 
-    fn add_connection(
-        &mut self,
-        attributes: &BTreeMap<String, String>,
-    ) -> Result<(), BridgeError> {
+    fn add_connection(&mut self, attributes: &BTreeMap<String, String>) -> Result<(), BridgeError> {
         reject_unknown_attributes(attributes, &["visible", "source", "target"], "connection")?;
         validate_optional_boolean(attributes, "visible")?;
         if self.document.connections.len() >= MAX_SPLSM_CONNECTIONS {
@@ -812,7 +817,10 @@ impl<'a> SplsmXmlParser<'a> {
     }
 
     fn skip_ascii_whitespace(&mut self) {
-        while self.peek_byte().is_some_and(|byte| byte.is_ascii_whitespace()) {
+        while self
+            .peek_byte()
+            .is_some_and(|byte| byte.is_ascii_whitespace())
+        {
             self.position += 1;
         }
     }
@@ -831,7 +839,10 @@ fn reject_unknown_attributes(
     allowed: &[&str],
     element: &str,
 ) -> Result<(), BridgeError> {
-    if let Some(key) = attributes.keys().find(|key| !allowed.contains(&key.as_str())) {
+    if let Some(key) = attributes
+        .keys()
+        .find(|key| !allowed.contains(&key.as_str()))
+    {
         return Err(unsupported_splsm_error(&format!(
             "unsupported attribute {key:?} on <{element}>"
         )));
@@ -922,7 +933,9 @@ fn parse_coordinate(
                 .parse::<f64>()
                 .ok()
                 .filter(|number| number.is_finite())
-                .ok_or_else(|| unsupported_splsm_error(&format!("attribute {key} is not finite")))?;
+                .ok_or_else(|| {
+                    unsupported_splsm_error(&format!("attribute {key} is not finite"))
+                })?;
             Ok(Some(number))
         }
     }
@@ -946,7 +959,10 @@ fn decode_attribute(raw: &str) -> Result<String, BridgeError> {
                 .ok_or_else(|| unsupported_splsm_error("XML entity reference is not terminated"))?;
             let entity_end = entity_start + relative_end;
             let entity = &raw[entity_start..entity_end];
-            while chars.peek().is_some_and(|(offset, _)| *offset <= entity_end) {
+            while chars
+                .peek()
+                .is_some_and(|(offset, _)| *offset <= entity_end)
+            {
                 let _ = chars.next();
             }
             let decoded = match entity {
