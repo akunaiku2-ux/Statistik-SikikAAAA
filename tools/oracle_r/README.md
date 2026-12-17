@@ -38,3 +38,12 @@ varian dan kasus tepi.
 Validasi native R dan perbandingan reproducibility 204 fixture lulus pada CI
 main `50037459290` (merge `a67b1bf`); harness yang sama menunjukkan 24 pass
 numerik dan 180 planned, bukan 204 pass numerik.
+
+`generate_multivariate.R` menghasilkan 12 fixture OLS tambahan terpisah dari
+204 fixture harness: tiga prediktor dan intersep, dengan empat kasus listwise
+missing. Referensi `lm`/`summary.lm` mencakup empat koefisien, empat standard
+error, residual df dan R-squared, pada batas **absolut** 1e-10. Fixture awal
+dibuat dengan R 4.6.0 webR, dan CI wajib menguji ulang dengan native R serta
+menggunakan facade host engine. Mereka belum menyiratkan JNI, profil selain
+neutral atau polynomial NIST yang terdokumentasi gagal. Periksa run CI untuk
+mengetahui hasil sebelum menyebutnya lulus.

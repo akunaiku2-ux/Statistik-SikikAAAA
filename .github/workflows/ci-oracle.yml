@@ -26,6 +26,10 @@ jobs:
         run: python3 -m unittest discover -s qa/oracle-harness -v
       - name: Generate fixtures
         run: Rscript tools/oracle_r/generate.R "$RUNNER_TEMP/statforge-fixtures"
+      - name: Generate multivariable OLS references
+        run: Rscript tools/oracle_r/generate_multivariate.R "$RUNNER_TEMP/statforge-multi"
+      - name: Check multivariable OLS fixture reproducibility
+        run: python3 qa/oracle/check_fixture_drift.py tools/oracle_r/multivariate "$RUNNER_TEMP/statforge-multi"
       - name: Validate fixture content
         run: python3 qa/oracle/test_fixtures.py "$RUNNER_TEMP/statforge-fixtures"
       - name: Validate stored fixtures
@@ -87,6 +91,16 @@ jobs:
           else
             cat "$RUNNER_TEMP/ols-log.txt"
             python3 scripts/annotate_failure.py "$RUNNER_TEMP/ols-log.txt" CORE-ols-oracle
+            exit 1
+          fi
+      - name: Compare multivariable OLS jobs to base R
+        run: |
+          if python3 qa/engine-probe/check_multi_ols.py qa/engine-probe/target/debug/statforge-catalog-probe tools/oracle_r/multivariate/general.reg.ols --output "$RUNNER_TEMP/multivariate-ols-report.json" > "$RUNNER_TEMP/multivariate-ols.log" 2>&1; then
+            cat "$RUNNER_TEMP/multivariate-ols.log"
+            cat "$RUNNER_TEMP/multivariate-ols.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/multivariate-ols.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/multivariate-ols.log" CORE-multivariate-ols-oracle
             exit 1
           fi
       - name: Compare host OLS facade to selected NIST certified values
@@ -165,6 +179,7 @@ jobs:
           path: |
             ${{ runner.temp }}/summary-report.json
             ${{ runner.temp }}/ols-report.json
+            ${{ runner.temp }}/multivariate-ols-report.json
             ${{ runner.temp }}/nist-facade-report.json
             ${{ runner.temp }}/longley-facade-report.json
             ${{ runner.temp }}/rust-oracle-report.json
