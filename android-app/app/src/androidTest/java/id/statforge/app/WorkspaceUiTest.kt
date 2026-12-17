@@ -180,9 +180,9 @@ class WorkspaceUiTest {
                 }
             }
             compose.onNodeWithTag("appearance_settings").assertIsDisplayed().performClick()
-            val localizedSwitch = compose.onNodeWithContentDescription("Hitam murni")
+            val localizedSwitch = compose.onNodeWithTag("appearance_pure_black")
             val switchNode = localizedSwitch.fetchSemanticsNode()
-            assertTrue("Switch bounds: ${switchNode.boundsInRoot}; visible bounds: ${switchNode.boundsInWindow}", localizedSwitch.isDisplayed())
+            assertTrue("Switch bounds: ${switchNode.boundsInRoot}; window bounds: ${switchNode.boundsInWindow}; semantics: ${switchNode.config}", localizedSwitch.isDisplayed())
             localizedSwitch.assertIsOff().performClick()
             compose.onNodeWithTag("appearance_pure_black").assertIsOn()
         } finally { compose.runOnIdle { controller.close() } }
@@ -839,6 +839,7 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("slot_next_variables").performScrollTo().performClick()
             compose.onNodeWithTag("slot_variables_30").performScrollTo().assertIsNotEnabled()
             compose.onNodeWithTag("slot_search_variables").performScrollTo().performTextInput("Column 60")
+            compose.onNodeWithTag("slot_search_variables").performImeAction().assertIsNotFocused()
             compose.onNodeWithTag("slot_variables_60").performScrollTo().assertExists().assertIsNotEnabled()
             compose.runOnIdle { check(controller.state.value.form?.roles?.get("variables") == listOf("c0")) }
             compose.onNodeWithTag("slot_remove_variables_0").performScrollTo().assertTextContains("c0", substring = true).performClick()

@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -34,12 +35,14 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import id.statforge.engine.api.*
@@ -896,6 +899,7 @@ private fun SlotColumnPicker(form: AnalysisForm, slot: MethodSlot, busy: Boolean
         Text(stringResource(R.string.slot_choose_variables, slotLabel))
     }
     if (sheetOpen) ModalBottomSheet(onDismissRequest = { sheetOpen = false }, modifier = Modifier.testTag("slot_sheet_${slot.key}")) {
+        val focusManager = LocalFocusManager.current
         val matches = remember(dataset.columns, slot.accepts, search) { matchingSlotColumns(dataset.columns, slot, search) }
         val range = slotColumnRange(matches.size, page)
         val currentPage = range?.first?.div(SLOT_COLUMN_PAGE_SIZE) ?: 0
@@ -931,6 +935,8 @@ private fun SlotColumnPicker(form: AnalysisForm, slot: MethodSlot, busy: Boolean
             if (selected.size >= slot.max && slot.max > 0) Text(stringResource(R.string.slot_selection_limit), style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(value = search, onValueChange = { if (it.length <= 200) { search = it; page = 0 } },
                 label = { Text(stringResource(R.string.search_slot_columns, slotLabel)) }, enabled = !busy, singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                 modifier = Modifier.fillMaxWidth().testTag("slot_search_${slot.key}"))
             if (range == null) Text(stringResource(R.string.no_slot_columns), style = MaterialTheme.typography.bodySmall)
             else {
