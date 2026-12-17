@@ -2,8 +2,6 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `7877a432390ee2721ab608d25795598b671b9205`; verifikasi asal input dan konteks run CI.
-
 ## CORE
 
 [Progres lengkap](progress/core.md)
@@ -26,10 +24,10 @@ SHA sumber yang diberikan pemanggil: `7877a432390ee2721ab608d25795598b671b9205`;
 
 [Progres lengkap](progress/platform.md)
 
-- PR CI `50044567580` lulus 12/12 OLS tiga prediktor (empat listwise), 10 besaran/kasus pada absolut 1e-10, juga regenerasi native R. Ditambahkan penyiapan issue multivariat berbasis bukti dan tes mutasi sintetis; pembuatan issue nyata dibatasi pada kegagalan numerik push main dan belum diuji. Hasil ini tidak meniadakan #59.
-- Memperluas tes host gateway Kotlin/UniFFI/JNA untuk 12 fixture OLS tiga prediktor, memeriksa ulang setiap nilai/missing setelah impor CSV dan membandingkan poll dengan R; verifier JUnit kini mewajibkan tes keempat. Empat unit test Python dan actionlint lulus lokal; build/test Kotlin dan pembandingan native perlu diverifikasi di CI. Ini bukan Android JNI/perangkat.
-- Main `7877a43` bridge CI `50045905495` lulus empat tes host dan 12/12 fixture OLS multivariat melalui gateway Kotlin/JNA serta audit APK/ELF. Ini bukan JNI perangkat atau persetujuan distribusi. PR `50044971125` menguji mutasi sintetis dan validasi badan issue multivariat; run main `50045216296` lulus oracle, issue writer tidak dipanggil karena tidak ada regresi.
-- Verifier JUnit host diperketat agar status `notrun`, suppressed, gagal, status asing, hitungan kegagalan/skip suite dan suite nol tes tidak diterima sebagai bukti lulus; empat tes Python lokal lulus. Verifikasi pada Gradle/CI aktual masih diperlukan.
+- Siklus pemantauan berikutnya: main `562f69af2c70a6cde5c9c6d1d51a617808e9badf` memakai Rust/Cargo, Android Gradle/Kotlin, R dan Python; tidak ditemukan proyek Node atau Flutter. Oracle main `50052837405`, kontrak `50052837157`, Rust `50052837290` dan guard `50052837186` lulus. Laporan artefak tidak dapat diunduh di sandbox (host penyimpanan Actions tidak tersedia), jadi hitungan detail katalog/oracle tidak diada-adakan.
+- CORE #58 exact `7e448da6499fc031470eed549219555780bc26b0`, dispatch `50053259584`: Rust fmt/clippy/tests, kontrak host (termasuk split), dan pembanding default R/NIST lulus; diagnostik polynomial opsional gagal, dilaporkan pada #59 dan #58. Belum bukti Android JNI. PR #66 sudah merged `562f69a` setelah pemeriksaan PR hijau; penggantian probe kontrol diverifikasi pada run kandidat `50051823222` dan `50052117093`. Pada main, split masih planned dan hanya nonmutasi yang diverifikasi, bukan lulus numerik.
+- APP #43 exact `5404d2143c28f0fb15ee2c71f8d0deab3b7e17b1` pada dispatch `50053332463` lulus debug unit test/lint/build, audit APK debug, dan build/audit kandidat debug-signed; instrumentasi tidak dijalankan, bukan bukti JNI/device atau signing produksi. Dispatch awal dengan SHA pendek `50053307923` sengaja ditolak validator input dan bukan kegagalan APP.
+- Hambatan aktif tetap: emulator/KVM dan JNI perangkat, akurasi polynomial NIST #59, kelengkapan atribusi/lisensi distribusi dan signing produksi. Tidak ada klaim Completion Audit atau DoD selesai.
 
 ## Katalog
 
