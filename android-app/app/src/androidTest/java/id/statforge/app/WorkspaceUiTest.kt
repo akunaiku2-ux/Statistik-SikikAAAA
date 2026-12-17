@@ -27,6 +27,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performScrollToNode
@@ -179,7 +180,10 @@ class WorkspaceUiTest {
                 }
             }
             compose.onNodeWithTag("appearance_settings").assertIsDisplayed().performClick()
-            compose.onNodeWithContentDescription("Hitam murni").assertIsDisplayed().assertIsOff().performClick()
+            val localizedSwitch = compose.onNodeWithContentDescription("Hitam murni")
+            val switchNode = localizedSwitch.fetchSemanticsNode()
+            assertTrue("Switch bounds: ${switchNode.boundsInRoot}; visible bounds: ${switchNode.boundsInWindow}", localizedSwitch.isDisplayed())
+            localizedSwitch.assertIsOff().performClick()
             compose.onNodeWithTag("appearance_pure_black").assertIsOn()
         } finally { compose.runOnIdle { controller.close() } }
     }
