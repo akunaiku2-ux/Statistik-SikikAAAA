@@ -6,7 +6,9 @@
 //! typed mutations atomically and provides bounded undo/redo with monotonic
 //! revisions; richer codecs and the remaining transformation operators are
 //! separate follow-on work. The implemented single-key row sort keeps system
-//! and user-missing rows last and records a reversible row permutation.
+//! and user-missing rows last and records a reversible row permutation. A
+//! typed case filter stores a reversible selection mask; statistical jobs use
+//! a selected-row analysis view without deleting or renumbering stored cases.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
@@ -43,6 +45,37 @@ pub enum Measure {
     Nominal,
     Ordinal,
     Scale,
+}
+
+/// Typed comparisons accepted by the bounded case-filter operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilterComparison {
+    Equal,
+    NotEqual,
+    Less,
+    LessOrEqual,
+    Greater,
+    GreaterOrEqual,
+    IsMissing,
+    IsNotMissing,
+}
+
+impl FilterComparison {
+    fn requires_value(self) -> bool {
+        !matches!(self, Self::IsMissing | Self::IsNotMissing)
+    }
+
+    fn matches_ordering(self, ordering: Ordering) -> bool {
+        match self {
+            Self::Equal => ordering == Ordering::Equal,
+            Self::NotEqual => ordering != Ordering::Equal,
+            Self::Less => ordering == Ordering::Less,
+            Self::LessOrEqual => ordering != Ordering::Greater,
+            Self::Greater => ordering == Ordering::Greater,
+            Self::GreaterOrEqual => ordering != Ordering::Less,
+            Self::IsMissing | Self::IsNotMissing => false,
+        }
+    }
 }
 
 /// A concrete non-missing cell value.
@@ -196,6 +229,36 @@ impl ColumnData {
         }
     }
 
+    fn compare_value(&self, row: usize, expected: &Value) -> Option<Ordering> {
+        match (self, expected) {
+            (Self::F64(values), Value::F64(expected)) => values
+                .get(row)
+                .and_then(Option::as_ref)
+                .and_then(|actual| actual.partial_cmp(expected)),
+            (Self::I64(values), Value::I64(expected)) => values
+                .get(row)
+                .and_then(Option::as_ref)
+                .map(|actual| actual.cmp(expected)),
+            (Self::Str(values), Value::Str(expected)) => values
+                .get(row)
+                .and_then(Option::as_ref)
+                .map(|actual| actual.cmp(expected)),
+            (Self::Bool(values), Value::Bool(expected)) => values
+                .get(row)
+                .and_then(Option::as_ref)
+                .map(|actual| actual.cmp(expected)),
+            (Self::Date(values), Value::Date(expected)) => values
+                .get(row)
+                .and_then(Option::as_ref)
+                .map(|actual| actual.cmp(expected)),
+            (Self::DateTime(values), Value::DateTime(expected)) => values
+                .get(row)
+                .and_then(Option::as_ref)
+                .map(|actual| actual.cmp(expected)),
+            _ => None,
+        }
+    }
+
     fn compare_observed_rows(&self, left: usize, right: usize) -> Ordering {
         match self {
             Self::F64(values) => match (
@@ -241,6 +304,17 @@ impl ColumnData {
                 _ => Ordering::Equal,
             },
         }
+    }
+
+    fn select_rows(&self, rows: &[usize]) -> Result<Self, DataError> {
+        Ok(match self {
+            Self::F64(values) => Self::F64(select_optional_values(values, rows)?),
+            Self::I64(values) => Self::I64(select_optional_values(values, rows)?),
+            Self::Str(values) => Self::Str(select_optional_values(values, rows)?),
+            Self::Bool(values) => Self::Bool(select_optional_values(values, rows)?),
+            Self::Date(values) => Self::Date(select_optional_values(values, rows)?),
+            Self::DateTime(values) => Self::DateTime(select_optional_values(values, rows)?),
+        })
     }
 
     fn replace_value(
@@ -346,6 +420,24 @@ impl ColumnData {
             }
         }
     }
+}
+
+fn select_optional_values<T: Clone>(
+    values: &[Option<T>],
+    rows: &[usize],
+) -> Result<Vec<Option<T>>, DataError> {
+    let mut selected = Vec::new();
+    selected
+        .try_reserve_exact(rows.len())
+        .map_err(|_| DataError::AllocationFailed)?;
+    for &row in rows {
+        let value = values.get(row).ok_or(DataError::UnknownRow {
+            row,
+            row_count: values.len(),
+        })?;
+        selected.push(value.clone());
+    }
+    Ok(selected)
 }
 
 /// Column data plus metadata consumed by data views and statistical guards.
@@ -469,6 +561,34 @@ impl Column {
                 .any(|value| self.data.matches_value(row, value))
     }
 
+    fn matches_filter(
+        &self,
+        row: usize,
+        comparison: FilterComparison,
+        value: Option<&Value>,
+    ) -> bool {
+        let missing = self.is_missing(row);
+        match comparison {
+            FilterComparison::IsMissing => missing,
+            FilterComparison::IsNotMissing => !missing,
+            _ if missing => false,
+            _ => value
+                .and_then(|expected| self.data.compare_value(row, expected))
+                .is_some_and(|ordering| comparison.matches_ordering(ordering)),
+        }
+    }
+
+    fn select_rows(&self, rows: &[usize]) -> Result<Self, DataError> {
+        Ok(Self {
+            name: self.name.clone(),
+            label: self.label.clone(),
+            measure: self.measure,
+            value_labels: self.value_labels.clone(),
+            user_missing: self.user_missing.clone(),
+            data: self.data.select_rows(rows)?,
+        })
+    }
+
     fn compare_rows_for_sort(&self, left: usize, right: usize, descending: bool) -> Ordering {
         match (self.is_missing(left), self.is_missing(right)) {
             (true, true) => Ordering::Equal,
@@ -495,6 +615,7 @@ pub struct Dataset {
     row_count: usize,
     revision: u64,
     columns: Vec<Column>,
+    filter_mask: Option<Vec<bool>>,
 }
 
 /// Supported atomic operations for the JSON dataset-mutation facade.
@@ -531,6 +652,12 @@ pub enum DatasetOperation {
         column: String,
         descending: bool,
     },
+    SetFilter {
+        column: String,
+        comparison: FilterComparison,
+        value: Option<Value>,
+    },
+    ClearFilter,
 }
 
 impl Dataset {
@@ -572,6 +699,7 @@ impl Dataset {
             row_count,
             revision: 0,
             columns,
+            filter_mask: None,
         })
     }
 
@@ -623,7 +751,7 @@ impl Dataset {
             revision: self.revision,
             can_undo: false,
             can_redo: false,
-            filter_active: false,
+            filter_active: self.filter_mask.is_some(),
             weight_col: None,
             split_cols: Vec::new(),
             columns,
@@ -639,6 +767,53 @@ impl Dataset {
             .iter()
             .position(|column| column.name == name)
             .and_then(|index| u32::try_from(index).ok())
+    }
+
+    /// Returns an analysis snapshot containing only cases selected by the
+    /// current filter. The stored dataset and its row indices remain unchanged.
+    pub fn analysis_view(&self) -> Result<Self, DataError> {
+        let Some(filter_mask) = self.filter_mask.as_ref() else {
+            return Ok(self.clone());
+        };
+        if filter_mask.len() != self.row_count {
+            return Err(DataError::InvalidFilterMaskLength {
+                row_count: self.row_count,
+                mask_len: filter_mask.len(),
+            });
+        }
+        if filter_mask.iter().all(|included| *included) {
+            let mut view = self.clone();
+            view.filter_mask = None;
+            return Ok(view);
+        }
+
+        let selected_count = filter_mask.iter().filter(|included| **included).count();
+        let mut selected_rows = Vec::new();
+        selected_rows
+            .try_reserve_exact(selected_count)
+            .map_err(|_| DataError::AllocationFailed)?;
+        selected_rows.extend(
+            filter_mask
+                .iter()
+                .enumerate()
+                .filter_map(|(row, included)| (*included).then_some(row)),
+        );
+
+        let mut columns = Vec::new();
+        columns
+            .try_reserve_exact(self.columns.len())
+            .map_err(|_| DataError::AllocationFailed)?;
+        for column in &self.columns {
+            columns.push(column.select_rows(&selected_rows)?);
+        }
+        let mut view = Self::new(
+            self.dataset_id.clone(),
+            self.name.clone(),
+            selected_rows.len(),
+            columns,
+        )?;
+        view.revision = self.revision;
+        Ok(view)
     }
 
     fn sorted_row_permutation(
@@ -712,6 +887,10 @@ impl Dataset {
                     apply_permutation_to_slice(values, permutation, &mut visited)
                 }
             }
+        }
+        if let Some(filter_mask) = &mut self.filter_mask {
+            visited.fill(false);
+            apply_permutation_to_slice(filter_mask, permutation, &mut visited);
         }
         Ok(())
     }
@@ -997,6 +1176,9 @@ enum HistoryPatch {
     ReorderRows {
         permutation: Vec<usize>,
     },
+    SetFilter {
+        mask: Option<Vec<bool>>,
+    },
 }
 
 impl Dataset {
@@ -1107,6 +1289,56 @@ impl Dataset {
                 self.apply_row_permutation(&permutation)?;
                 Ok(HistoryPatch::ReorderRows {
                     permutation: inverse,
+                })
+            }
+            DatasetOperation::SetFilter {
+                column,
+                comparison,
+                value,
+            } => {
+                let index = self.named_column_index(&column)?;
+                let mask = {
+                    let source = &self.columns[index];
+                    if comparison.requires_value() != value.is_some() {
+                        return Err(DataError::InvalidFilterValue {
+                            column,
+                            reason: if comparison.requires_value() {
+                                "comparison requires a typed value"
+                            } else {
+                                "missingness comparison does not accept a value"
+                            },
+                        });
+                    }
+                    if let Some(value) = &value {
+                        if value.data_type() != source.data_type() {
+                            return Err(DataError::ValueTypeMismatch {
+                                column,
+                                expected: source.data_type(),
+                                actual: value.data_type(),
+                            });
+                        }
+                        if !value.is_finite() {
+                            return Err(DataError::NonFiniteNumber { column, row: 0 });
+                        }
+                    }
+                    let mut mask = Vec::new();
+                    mask.try_reserve_exact(self.row_count)
+                        .map_err(|_| DataError::AllocationFailed)?;
+                    for row in 0..self.row_count {
+                        mask.push(source.matches_filter(row, comparison, value.as_ref()));
+                    }
+                    mask
+                };
+                let previous = std::mem::replace(&mut self.filter_mask, Some(mask));
+                Ok(HistoryPatch::SetFilter { mask: previous })
+            }
+            DatasetOperation::ClearFilter => {
+                let previous = self
+                    .filter_mask
+                    .take()
+                    .ok_or(DataError::NoActiveFilter)?;
+                Ok(HistoryPatch::SetFilter {
+                    mask: Some(previous),
                 })
             }
         }
@@ -1291,6 +1523,23 @@ impl Dataset {
                 Ok(HistoryPatch::ReorderRows {
                     permutation: inverse,
                 })
+            }
+            HistoryPatch::SetFilter { mask } => {
+                if let Some(mask_len) = mask
+                    .as_ref()
+                    .map(|mask| mask.len())
+                    .filter(|mask_len| *mask_len != self.row_count)
+                {
+                    return Err((
+                        Box::new(HistoryPatch::SetFilter { mask }),
+                        DataError::InvalidFilterMaskLength {
+                            row_count: self.row_count,
+                            mask_len,
+                        },
+                    ));
+                }
+                let previous = std::mem::replace(&mut self.filter_mask, mask);
+                Ok(HistoryPatch::SetFilter { mask: previous })
             }
         }
     }
@@ -1477,6 +1726,15 @@ pub enum DataError {
     },
     NoUndoAvailable,
     NoRedoAvailable,
+    NoActiveFilter,
+    InvalidFilterValue {
+        column: String,
+        reason: &'static str,
+    },
+    InvalidFilterMaskLength {
+        row_count: usize,
+        mask_len: usize,
+    },
     RevisionOverflow,
     DuplicateColumnSelection(u32),
     InvalidRowPermutation {
@@ -1557,6 +1815,17 @@ impl Display for DataError {
             ),
             Self::NoUndoAvailable => f.write_str("there is no dataset operation to undo"),
             Self::NoRedoAvailable => f.write_str("there is no dataset operation to redo"),
+            Self::NoActiveFilter => f.write_str("there is no active case filter to clear"),
+            Self::InvalidFilterValue { column, reason } => {
+                write!(f, "invalid filter for column {column}: {reason}")
+            }
+            Self::InvalidFilterMaskLength {
+                row_count,
+                mask_len,
+            } => write!(
+                f,
+                "filter mask has {mask_len} entries; expected {row_count}"
+            ),
             Self::RevisionOverflow => f.write_str("dataset revision counter is exhausted"),
             Self::DuplicateColumnSelection(index) => {
                 write!(f, "column index {index} was selected more than once")
@@ -1905,7 +2174,8 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::{
-        Column, ColumnData, DataError, Dataset, DatasetHistory, DatasetOperation, Measure, Value,
+        Column, ColumnData, DataError, Dataset, DatasetHistory, DatasetOperation, FilterComparison,
+        Measure, Value,
     };
 
     fn sample_dataset() -> Dataset {
@@ -2402,6 +2672,356 @@ mod tests {
             dataset.apply_row_permutation(&permutation).unwrap();
             assert_eq!(dataset.columns()[0].data(), &expected);
         }
+    }
+
+    #[test]
+    fn case_filter_uses_typed_ordering_for_all_storage_types() {
+        let cases = vec![
+            (
+                "f64",
+                ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0)]),
+                Value::F64(2.0),
+                Value::F64(3.0),
+            ),
+            (
+                "i64",
+                ColumnData::I64(vec![Some(-1), Some(0), Some(1)]),
+                Value::I64(0),
+                Value::I64(1),
+            ),
+            (
+                "str",
+                ColumnData::Str(vec![
+                    Some("a".to_owned()),
+                    Some("b".to_owned()),
+                    Some("c".to_owned()),
+                ]),
+                Value::Str("b".to_owned()),
+                Value::Str("c".to_owned()),
+            ),
+            (
+                "bool",
+                ColumnData::Bool(vec![Some(false), Some(true), None]),
+                Value::Bool(false),
+                Value::Bool(true),
+            ),
+            (
+                "date",
+                ColumnData::Date(vec![Some(-1), Some(0), Some(1)]),
+                Value::Date(0),
+                Value::Date(1),
+            ),
+            (
+                "datetime",
+                ColumnData::DateTime(vec![Some(-1), Some(0), Some(1)]),
+                Value::DateTime(0),
+                Value::DateTime(1),
+            ),
+        ];
+
+        for (name, data, threshold, expected) in cases {
+            let row_count = data.len();
+            let column = Column::new("key", data).unwrap();
+            let dataset = Dataset::new(
+                format!("filter.{name}"),
+                "Filter type test",
+                row_count,
+                vec![column],
+            )
+            .unwrap();
+            let mut history = DatasetHistory::new(dataset);
+            let info = history
+                .apply(DatasetOperation::SetFilter {
+                    column: "key".to_owned(),
+                    comparison: FilterComparison::Greater,
+                    value: Some(threshold),
+                })
+                .unwrap();
+            assert!(info.filter_active, "filter state missing for {name}");
+            assert_eq!(info.n_rows, row_count, "filter changed stored rows for {name}");
+            let view = history.current_dataset().analysis_view().unwrap();
+            assert_eq!(view.row_count(), 1, "wrong selected row count for {name}");
+            assert_eq!(view.value("key", 0), Some(expected), "wrong row for {name}");
+            assert!(!view.info().filter_active);
+        }
+    }
+
+    #[test]
+    fn case_filter_comparisons_use_observed_values_and_explicit_missing_rules() {
+        let cases = [
+            (
+                FilterComparison::Equal,
+                Some(Value::F64(2.0)),
+                vec![Some(Value::F64(2.0))],
+            ),
+            (
+                FilterComparison::NotEqual,
+                Some(Value::F64(2.0)),
+                vec![Some(Value::F64(1.0))],
+            ),
+            (
+                FilterComparison::Less,
+                Some(Value::F64(2.0)),
+                vec![Some(Value::F64(1.0))],
+            ),
+            (
+                FilterComparison::LessOrEqual,
+                Some(Value::F64(2.0)),
+                vec![Some(Value::F64(1.0)), Some(Value::F64(2.0))],
+            ),
+            (
+                FilterComparison::Greater,
+                Some(Value::F64(1.0)),
+                vec![Some(Value::F64(2.0))],
+            ),
+            (
+                FilterComparison::GreaterOrEqual,
+                Some(Value::F64(2.0)),
+                vec![Some(Value::F64(2.0))],
+            ),
+            (
+                FilterComparison::IsMissing,
+                None,
+                vec![Some(Value::F64(3.0)), None],
+            ),
+            (
+                FilterComparison::IsNotMissing,
+                None,
+                vec![Some(Value::F64(1.0)), Some(Value::F64(2.0))],
+            ),
+            (
+                FilterComparison::Greater,
+                Some(Value::F64(99.0)),
+                Vec::new(),
+            ),
+        ];
+
+        for (comparison, value, expected) in cases {
+            let score = Column::new(
+                "score",
+                ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0), None]),
+            )
+            .unwrap()
+            .with_user_missing(vec![Value::F64(3.0)])
+            .unwrap();
+            let dataset = Dataset::new("filter.comparison", "Filter", 4, vec![score]).unwrap();
+            let mut history = DatasetHistory::new(dataset);
+            history
+                .apply(DatasetOperation::SetFilter {
+                    column: "score".to_owned(),
+                    comparison,
+                    value,
+                })
+                .unwrap();
+            let view = history.current_dataset().analysis_view().unwrap();
+            let values = match view.columns()[0].data() {
+                ColumnData::F64(values) => values
+                    .iter()
+                    .copied()
+                    .map(|value| value.map(Value::F64))
+                    .collect::<Vec<_>>(),
+                _ => panic!("filter changed the column storage type"),
+            };
+            assert_eq!(values, expected, "wrong rows for {comparison:?}");
+        }
+    }
+
+    #[test]
+    fn case_filter_replacement_undo_and_redo_restore_selection_masks() {
+        let mut history = DatasetHistory::new(sample_dataset());
+        let first = history
+            .apply(DatasetOperation::SetFilter {
+                column: "score".to_owned(),
+                comparison: FilterComparison::Greater,
+                value: Some(Value::F64(1.0)),
+            })
+            .unwrap();
+        assert_eq!(first.revision, 1);
+        assert_eq!(
+            history.current_dataset().analysis_view().unwrap().columns()[0].data(),
+            &ColumnData::F64(vec![Some(4.0)])
+        );
+
+        let replacement = history
+            .apply(DatasetOperation::SetFilter {
+                column: "score".to_owned(),
+                comparison: FilterComparison::Equal,
+                value: Some(Value::F64(1.0)),
+            })
+            .unwrap();
+        assert_eq!(replacement.revision, 2);
+        assert_eq!(
+            history.current_dataset().analysis_view().unwrap().columns()[0].data(),
+            &ColumnData::F64(vec![Some(1.0)])
+        );
+
+        let undone = history.undo().unwrap();
+        assert_eq!(undone.revision, 3);
+        assert!(undone.filter_active);
+        assert_eq!(
+            history.current_dataset().analysis_view().unwrap().columns()[0].data(),
+            &ColumnData::F64(vec![Some(4.0)])
+        );
+        let redone = history.redo().unwrap();
+        assert_eq!(redone.revision, 4);
+        assert!(redone.filter_active);
+        assert_eq!(
+            history.current_dataset().analysis_view().unwrap().columns()[0].data(),
+            &ColumnData::F64(vec![Some(1.0)])
+        );
+    }
+
+    #[test]
+    fn case_filter_mask_is_not_recomputed_by_cell_or_missing_metadata_edits() {
+        let mut history = DatasetHistory::new(sample_dataset());
+        history
+            .apply(DatasetOperation::SetFilter {
+                column: "score".to_owned(),
+                comparison: FilterComparison::Greater,
+                value: Some(Value::F64(1.0)),
+            })
+            .unwrap();
+        history
+            .apply(DatasetOperation::SetUserMissing {
+                column: "score".to_owned(),
+                values: vec![Value::F64(99.0), Value::F64(4.0)],
+            })
+            .unwrap();
+        let after_missing_metadata_edit = history.current_dataset().analysis_view().unwrap();
+        assert_eq!(
+            after_missing_metadata_edit.columns()[0].data(),
+            &ColumnData::F64(vec![Some(4.0)])
+        );
+        assert_eq!(after_missing_metadata_edit.info().columns[0].n_missing, 1);
+
+        history
+            .apply(DatasetOperation::EditCell {
+                column: "score".to_owned(),
+                row: 3,
+                value: Some(Value::F64(0.5)),
+            })
+            .unwrap();
+        let after_cell_edit = history.current_dataset().analysis_view().unwrap();
+        assert_eq!(
+            after_cell_edit.columns()[0].data(),
+            &ColumnData::F64(vec![Some(0.5)])
+        );
+        assert_eq!(after_cell_edit.info().columns[0].n_missing, 0);
+        assert!(history.info().filter_active);
+    }
+
+    #[test]
+    fn case_filter_treats_signed_zero_as_equal() {
+        let score = Column::new(
+            "score",
+            ColumnData::F64(vec![Some(-0.0), Some(0.0), Some(-1.0), Some(1.0)]),
+        )
+        .unwrap();
+        let dataset = Dataset::new("filter.zero", "Filter signed zero", 4, vec![score]).unwrap();
+        let mut history = DatasetHistory::new(dataset);
+        history
+            .apply(DatasetOperation::SetFilter {
+                column: "score".to_owned(),
+                comparison: FilterComparison::Equal,
+                value: Some(Value::F64(0.0)),
+            })
+            .unwrap();
+        assert_eq!(
+            history.current_dataset().analysis_view().unwrap().columns()[0].data(),
+            &ColumnData::F64(vec![Some(-0.0), Some(0.0)])
+        );
+    }
+
+    #[test]
+    fn case_filter_missingness_includes_user_and_system_missing_and_tracks_sort() {
+        let mut history = DatasetHistory::new(sample_dataset());
+        let filtered = history
+            .apply(DatasetOperation::SetFilter {
+                column: "score".to_owned(),
+                comparison: FilterComparison::IsMissing,
+                value: None,
+            })
+            .unwrap();
+        assert_eq!(filtered.revision, 1);
+        assert!(filtered.filter_active);
+        assert_eq!(filtered.n_rows, 4);
+        assert_eq!(
+            history.current_dataset().analysis_view().unwrap().columns()[0].data(),
+            &ColumnData::F64(vec![None, Some(99.0)])
+        );
+
+        let sorted = history
+            .apply(DatasetOperation::SortRows {
+                column: "score".to_owned(),
+                descending: false,
+            })
+            .unwrap();
+        assert_eq!(sorted.revision, 2);
+        assert!(sorted.filter_active);
+        assert_eq!(
+            history.current_dataset().analysis_view().unwrap().columns()[0].data(),
+            &ColumnData::F64(vec![None, Some(99.0)])
+        );
+        assert_eq!(history.undo().unwrap().revision, 3);
+        assert_eq!(
+            history.current_dataset().analysis_view().unwrap().columns()[0].data(),
+            &ColumnData::F64(vec![None, Some(99.0)])
+        );
+
+        let cleared = history.apply(DatasetOperation::ClearFilter).unwrap();
+        assert_eq!(cleared.revision, 4);
+        assert!(!cleared.filter_active);
+        assert_eq!(
+            history.current_dataset().analysis_view().unwrap().row_count(),
+            4
+        );
+        let restored_filter = history.undo().unwrap();
+        assert_eq!(restored_filter.revision, 5);
+        assert!(restored_filter.filter_active);
+        assert_eq!(
+            history.current_dataset().analysis_view().unwrap().row_count(),
+            2
+        );
+        let cleared_again = history.redo().unwrap();
+        assert_eq!(cleared_again.revision, 6);
+        assert!(!cleared_again.filter_active);
+        assert!(matches!(
+            history.apply(DatasetOperation::ClearFilter),
+            Err(DataError::NoActiveFilter)
+        ));
+        assert_eq!(history.info().revision, 6);
+    }
+
+    #[test]
+    fn invalid_filter_values_leave_revision_and_selection_unchanged() {
+        let mut history = DatasetHistory::new(sample_dataset());
+        assert!(matches!(
+            history.apply(DatasetOperation::SetFilter {
+                column: "score".to_owned(),
+                comparison: FilterComparison::Equal,
+                value: None,
+            }),
+            Err(DataError::InvalidFilterValue { .. })
+        ));
+        assert!(matches!(
+            history.apply(DatasetOperation::SetFilter {
+                column: "score".to_owned(),
+                comparison: FilterComparison::Equal,
+                value: Some(Value::Str("1".to_owned())),
+            }),
+            Err(DataError::ValueTypeMismatch { .. })
+        ));
+        assert!(matches!(
+            history.apply(DatasetOperation::SetFilter {
+                column: "score".to_owned(),
+                comparison: FilterComparison::IsMissing,
+                value: Some(Value::F64(1.0)),
+            }),
+            Err(DataError::InvalidFilterValue { .. })
+        ));
+        assert_eq!(history.info().revision, 0);
+        assert!(!history.info().filter_active);
+        assert!(!history.info().can_undo);
     }
 
     #[test]

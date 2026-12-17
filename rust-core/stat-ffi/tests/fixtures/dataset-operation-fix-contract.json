@@ -98,15 +98,18 @@
         "column": "cohort"
       },
       "revision": 10
+    },
+    {
+      "request": {
+        "op": "filter",
+        "column": "x",
+        "comparison": "gt",
+        "value": 3.0
+      },
+      "revision": 11
     }
   ],
   "recognized_not_implemented": [
-    {
-      "request": {
-        "op": "filter"
-      },
-      "error_code": "E_METHOD_NOT_IMPLEMENTED"
-    },
     {
       "request": {
         "op": "split"

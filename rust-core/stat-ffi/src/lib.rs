@@ -25,7 +25,7 @@ use samples::{
 };
 use stat_data::{
     Column, ColumnData, DataError, DataType, Dataset, DatasetHistory, DatasetInfo,
-    DatasetOperation, Measure, RowsWindow, Value,
+    DatasetOperation, FilterComparison, Measure, RowsWindow, Value,
 };
 use stat_engine::{
     method_catalog, method_descriptor, run_method_cancellable as execute_method_cancellable,
@@ -757,7 +757,7 @@ impl Session {
 
     pub fn run_method(&self, request_json: &str) -> Result<Arc<Job>, BridgeError> {
         let request = parse_method_request(request_json)?;
-        let dataset = self.dataset(&request.dataset_id)?;
+        let dataset = self.analysis_dataset(&request.dataset_id)?;
         let request_copy = request.clone();
         spawn_job(move |cancelled| {
             if cancelled.load(Ordering::Acquire) {
@@ -800,7 +800,7 @@ impl Session {
         } else {
             dataset_id_or_empty.to_owned()
         };
-        let dataset = self.dataset(&dataset_id)?;
+        let dataset = self.analysis_dataset(&dataset_id)?;
         let dataset_revision = dataset.revision();
         let ScriptPlan { language, commands } = plan;
         spawn_job(move |cancelled| {
@@ -951,6 +951,20 @@ impl Session {
             .get(dataset_id)
             .map(|history| history.current_dataset().clone())
             .ok_or_else(|| dataset_not_found_error(dataset_id))
+    }
+
+    fn analysis_dataset(&self, dataset_id: &str) -> Result<Dataset, BridgeError> {
+        // Capture selected rows and revision under the same session lock so a
+        // concurrent mutation cannot split the snapshot across revisions.
+        let state = lock_unpoisoned(&self.state);
+        let history = state
+            .datasets
+            .get(dataset_id)
+            .ok_or_else(|| dataset_not_found_error(dataset_id))?;
+        history
+            .current_dataset()
+            .analysis_view()
+            .map_err(BridgeError::from)
     }
 
     fn allocate_dataset_id(&self) -> Result<String, BridgeError> {
@@ -2436,6 +2450,65 @@ fn parse_compute_operation(
 
 const MAX_RECODE_RULES: usize = 256;
 
+fn parse_filter_operation(
+    fields: &BTreeMap<String, JsonValue>,
+    dataset: &Dataset,
+) -> Result<DatasetOperation, BridgeError> {
+    if fields.contains_key("clear") {
+        validate_operation_fields(fields, &["op", "clear"])?;
+        if fields.get("clear").and_then(JsonValue::as_bool) != Some(true) {
+            return Err(invalid_dataset_operation_error(
+                "clear must be true when present",
+            ));
+        }
+        return Ok(DatasetOperation::ClearFilter);
+    }
+
+    validate_operation_fields(fields, &["op", "column", "comparison", "value"])?;
+    let column = required_operation_string(fields, "column")?.to_owned();
+    let comparison = match required_operation_string(fields, "comparison")? {
+        "eq" => FilterComparison::Equal,
+        "ne" => FilterComparison::NotEqual,
+        "lt" => FilterComparison::Less,
+        "lte" => FilterComparison::LessOrEqual,
+        "gt" => FilterComparison::Greater,
+        "gte" => FilterComparison::GreaterOrEqual,
+        "is_missing" => FilterComparison::IsMissing,
+        "is_not_missing" => FilterComparison::IsNotMissing,
+        other => {
+            return Err(invalid_dataset_operation_error(&format!(
+                "unknown filter comparison: {other}"
+            )));
+        }
+    };
+    let value = if matches!(
+        comparison,
+        FilterComparison::IsMissing | FilterComparison::IsNotMissing
+    ) {
+        if fields.contains_key("value") {
+            return Err(invalid_dataset_operation_error(
+                "missingness comparisons do not accept a value",
+            ));
+        }
+        None
+    } else {
+        let raw_value = fields.get("value").ok_or_else(|| {
+            invalid_dataset_operation_error("comparison requires a typed value")
+        })?;
+        let data_type = dataset_column_type(dataset, &column)?;
+        Some(
+            parse_typed_operation_value(raw_value, data_type, false)?.ok_or_else(|| {
+                invalid_dataset_operation_error("comparison value must not be null")
+            })?,
+        )
+    };
+    Ok(DatasetOperation::SetFilter {
+        column,
+        comparison,
+        value,
+    })
+}
+
 fn parse_recode_operation(
     fields: &BTreeMap<String, JsonValue>,
     dataset: &Dataset,
@@ -3051,7 +3124,8 @@ fn parse_dataset_operation(
             };
             Ok(DatasetOperation::SortRows { column, descending })
         }
-        "filter" | "split" | "weight" | "make_dummies" => {
+        "filter" => parse_filter_operation(fields, dataset),
+        "split" | "weight" | "make_dummies" => {
             Err(unsupported_dataset_operation(operation))
         }
         other => Err(invalid_dataset_operation_error(&format!(
@@ -3759,7 +3833,7 @@ mod tests {
         let unsupported_operation = session
             .ffi_dataset_apply(
                 "d1".to_owned(),
-                r#"{"op":"filter","condition":"x > 1"}"#.to_owned(),
+                r#"{"op":"split"}"#.to_owned(),
             )
             .unwrap_err();
         assert_eq!(
@@ -5322,6 +5396,12 @@ mod tests {
             Some(4)
         );
         assert_eq!(
+            info_after_supported
+                .get("filter_active")
+                .and_then(JsonValue::as_bool),
+            Some(true)
+        );
+        assert_eq!(
             info_columns[0].get("n_missing").and_then(JsonValue::as_u64),
             Some(2)
         );
@@ -5541,6 +5621,255 @@ mod tests {
                 .and_then(|error| error.get("suggested_actions")),
             Some(expected_suggested_actions)
         );
+    }
+
+    #[test]
+    fn case_filter_has_a_strict_typed_contract_and_affects_analysis_jobs() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let marked_missing = parse_json(
+            &session
+                .dataset_apply(
+                    "d1",
+                    r#"{"op":"set_user_missing","column":"x","values":[4.0]}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(marked_missing.get("revision").and_then(JsonValue::as_u64), Some(1));
+
+        for (request, expected_code) in [
+            (
+                r#"{"op":"filter","column":"x","comparison":"gt"}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"filter","column":"x","comparison":"gt","value":"1"}"#,
+                "E_TYPE_MISMATCH",
+            ),
+            (
+                r#"{"op":"filter","column":"x","comparison":"gt","value":null}"#,
+                "E_TYPE_MISMATCH",
+            ),
+            (
+                r#"{"op":"filter","column":"x","comparison":"is_missing","value":null}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"filter","column":"x","comparison":"greater","value":1.0}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (r#"{"op":"filter","clear":false}"#, "E_INVALID_REQUEST"),
+            (
+                r#"{"op":"filter","clear":true,"column":"x"}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"filter","column":"x","comparison":"gt","value":1.0,"extra":true}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (r#"{"op":"filter","clear":true}"#, "E_INVALID_REQUEST"),
+        ] {
+            let error = session.dataset_apply("d1", request).unwrap_err();
+            assert_eq!(
+                parse_json(&error.error_json)
+                    .unwrap()
+                    .get("code")
+                    .and_then(JsonValue::as_str),
+                Some(expected_code),
+                "unexpected error code for {request}"
+            );
+        }
+        let unchanged = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
+        assert_eq!(unchanged.get("revision").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(unchanged.get("filter_active").and_then(JsonValue::as_bool), Some(false));
+
+        let filter = parse_json(
+            &session
+                .dataset_apply(
+                    "d1",
+                    r#"{"op":"filter","column":"x","comparison":"gt","value":1.0}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(filter.get("revision").and_then(JsonValue::as_u64), Some(2));
+        assert_eq!(filter.get("filter_active").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(filter.get("n_rows").and_then(JsonValue::as_u64), Some(4));
+
+        let raw_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[0]).unwrap()).unwrap();
+        assert_eq!(raw_rows.get("row_count").and_then(JsonValue::as_u64), Some(4));
+        assert_eq!(
+            raw_rows
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .last()
+                .and_then(JsonValue::as_f64),
+            Some(4.0),
+            "filtering must not delete or renumber stored cases"
+        );
+        let raw_profile = parse_json(&session.dataset_column_profile("d1", 0).unwrap()).unwrap();
+        assert_eq!(raw_profile.get("missing_count").and_then(JsonValue::as_u64), Some(1));
+        let raw_stats = raw_profile.get("stats").unwrap();
+        assert_eq!(raw_stats.get("n").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(raw_stats.get("mean").and_then(JsonValue::as_f64), Some(2.0));
+
+        let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"d1","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":1}"#;
+        let summarize_mean = || {
+            let poll = await_job(&session.run_method(request).unwrap());
+            assert_eq!(poll.get("state").and_then(JsonValue::as_str), Some("succeeded"));
+            let row = poll
+                .get("result")
+                .and_then(|result| result.get("blocks"))
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .get("rows")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .as_array()
+                .unwrap();
+            (
+                row[1].as_u64().unwrap(),
+                row[3].as_f64().unwrap(),
+            )
+        };
+        assert_eq!(summarize_mean(), (2, 2.5));
+
+        let script_poll = await_job(
+            &session
+                .run_script("stata", "summarize x", "d1")
+                .unwrap(),
+        );
+        assert_eq!(script_poll.get("state").and_then(JsonValue::as_str), Some("succeeded"));
+        let script_result = script_poll.get("result").unwrap();
+        assert_eq!(script_result.get("dataset_id").and_then(JsonValue::as_str), Some("d1"));
+        assert_eq!(script_result.get("dataset_revision").and_then(JsonValue::as_u64), Some(2));
+        let script_row = script_poll
+            .get("result")
+            .and_then(|result| result.get("blocks"))
+            .and_then(JsonValue::as_array)
+            .unwrap()[0]
+            .get("rows")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0]
+            .as_array()
+            .unwrap();
+        assert_eq!(script_row[1].as_u64(), Some(2));
+        assert_eq!(script_row[3].as_f64(), Some(2.5));
+
+        let undone = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
+        assert_eq!(undone.get("revision").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(undone.get("filter_active").and_then(JsonValue::as_bool), Some(false));
+        assert_eq!(summarize_mean(), (3, 2.0));
+        let redone = parse_json(&session.dataset_redo("d1").unwrap()).unwrap();
+        assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(4));
+        assert_eq!(redone.get("filter_active").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(summarize_mean(), (2, 2.5));
+
+        let cleared = parse_json(
+            &session
+                .dataset_apply("d1", r#"{"op":"filter","clear":true}"#)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(cleared.get("revision").and_then(JsonValue::as_u64), Some(5));
+        assert_eq!(cleared.get("filter_active").and_then(JsonValue::as_bool), Some(false));
+        assert_eq!(summarize_mean(), (3, 2.0));
+        let undo_clear = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
+        assert_eq!(undo_clear.get("revision").and_then(JsonValue::as_u64), Some(6));
+        assert_eq!(undo_clear.get("filter_active").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(summarize_mean(), (2, 2.5));
+    }
+
+    #[test]
+    fn case_filter_json_values_match_all_storage_types_without_coercion() {
+        let session = new_session();
+        let columns = vec![
+            Column::new("real", ColumnData::F64(vec![Some(1.0), Some(2.0)])).unwrap(),
+            Column::new("integer", ColumnData::I64(vec![Some(-1), Some(1)])).unwrap(),
+            Column::new(
+                "text",
+                ColumnData::Str(vec![Some("a".to_owned()), Some("b".to_owned())]),
+            )
+            .unwrap(),
+            Column::new("boolean", ColumnData::Bool(vec![Some(false), Some(true)])).unwrap(),
+            Column::new("day", ColumnData::Date(vec![Some(-1), Some(1)])).unwrap(),
+            Column::new("instant", ColumnData::DateTime(vec![Some(-1), Some(1)])).unwrap(),
+        ];
+        session
+            .register_dataset(Dataset::new("typed-filter", "Typed filter", 2, columns).unwrap())
+            .unwrap();
+
+        for (request, expected_revision) in [
+            (
+                r#"{"op":"filter","column":"real","comparison":"gt","value":1.5}"#,
+                1_u64,
+            ),
+            (
+                r#"{"op":"filter","column":"integer","comparison":"gt","value":0}"#,
+                2_u64,
+            ),
+            (
+                r#"{"op":"filter","column":"text","comparison":"gte","value":"b"}"#,
+                3_u64,
+            ),
+            (
+                r#"{"op":"filter","column":"boolean","comparison":"eq","value":true}"#,
+                4_u64,
+            ),
+            (
+                r#"{"op":"filter","column":"day","comparison":"gt","value":0}"#,
+                5_u64,
+            ),
+            (
+                r#"{"op":"filter","column":"instant","comparison":"gt","value":0}"#,
+                6_u64,
+            ),
+            (
+                r#"{"op":"filter","column":"day","comparison":"is_missing"}"#,
+                7_u64,
+            ),
+            (
+                r#"{"op":"filter","column":"instant","comparison":"is_not_missing"}"#,
+                8_u64,
+            ),
+        ] {
+            let info = parse_json(&session.dataset_apply("typed-filter", request).unwrap()).unwrap();
+            assert_eq!(
+                info.get("revision").and_then(JsonValue::as_u64),
+                Some(expected_revision)
+            );
+            assert_eq!(info.get("filter_active").and_then(JsonValue::as_bool), Some(true));
+        }
+
+        let before = parse_json(&session.dataset_info("typed-filter").unwrap()).unwrap();
+        for request in [
+            r#"{"op":"filter","column":"real","comparison":"gt","value":"1"}"#,
+            r#"{"op":"filter","column":"integer","comparison":"gt","value":1.0}"#,
+            r#"{"op":"filter","column":"text","comparison":"eq","value":1}"#,
+            r#"{"op":"filter","column":"boolean","comparison":"eq","value":"true"}"#,
+            r#"{"op":"filter","column":"day","comparison":"gt","value":0.5}"#,
+            r#"{"op":"filter","column":"instant","comparison":"gt","value":0.5}"#,
+        ] {
+            let error = session.dataset_apply("typed-filter", request).unwrap_err();
+            assert_eq!(
+                parse_json(&error.error_json)
+                    .unwrap()
+                    .get("code")
+                    .and_then(JsonValue::as_str),
+                Some("E_TYPE_MISMATCH"),
+                "unexpected error code for {request}"
+            );
+            assert_eq!(
+                parse_json(&session.dataset_info("typed-filter").unwrap()).unwrap(),
+                before,
+                "wrong-typed comparison mutated the active filter"
+            );
+        }
     }
 
     #[test]
@@ -6176,7 +6505,7 @@ mod tests {
             );
         }
         let unsupported = session
-            .dataset_apply("d1", r#"{"op":"filter","condition":"x > 1"}"#)
+            .dataset_apply("d1", r#"{"op":"split"}"#)
             .unwrap_err();
         assert_eq!(
             parse_json(&unsupported.error_json)
