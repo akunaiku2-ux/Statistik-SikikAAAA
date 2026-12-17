@@ -116,15 +116,16 @@
         "include_missing": true
       },
       "revision": 12
+    },
+    {
+      "request": {
+        "op": "split",
+        "columns": ["group_code"]
+      },
+      "revision": 13
     }
   ],
   "recognized_not_implemented": [
-    {
-      "request": {
-        "op": "split"
-      },
-      "error_code": "E_METHOD_NOT_IMPLEMENTED"
-    },
     {
       "request": {
         "op": "weight"
@@ -163,6 +164,12 @@
     {
       "request": {
         "op": "compute"
+      },
+      "error_code": "E_INVALID_REQUEST"
+    },
+    {
+      "request": {
+        "op": "split"
       },
       "error_code": "E_INVALID_REQUEST"
     }

@@ -25,7 +25,7 @@ use samples::{
 };
 use stat_data::{
     Column, ColumnData, DataError, DataType, Dataset, DatasetHistory, DatasetInfo,
-    DatasetOperation, FilterComparison, Measure, RowsWindow, Value,
+    DatasetOperation, FilterComparison, Measure, RowsWindow, Value, MAX_SPLIT_COLUMNS,
 };
 use stat_engine::{
     method_catalog, method_descriptor, run_method_cancellable as execute_method_cancellable,
@@ -190,6 +190,11 @@ impl From<DataError> for BridgeError {
                 "E_INVALID_REQUEST",
                 "Tidak ada perubahan dataset untuk diulangi.",
                 "There is no dataset change to redo.",
+            ),
+            DataError::Cancelled => (
+                "E_CANCELLED",
+                "Operasi dataset dibatalkan.",
+                "The dataset operation was cancelled.",
             ),
             DataError::AllocationFailed | DataError::RevisionOverflow => (
                 "E_INTERNAL",
@@ -763,12 +768,11 @@ impl Session {
             if cancelled.load(Ordering::Acquire) {
                 return Err(cancelled_error());
             }
-            let result = execute_method_cancellable(&dataset, &request_copy, cancelled)
-                .map_err(BridgeError::from)?;
+            let result = execute_method_result_value(&dataset, &request_copy, cancelled)?;
             if cancelled.load(Ordering::Acquire) {
                 return Err(cancelled_error());
             }
-            Ok(method_result_value(&result))
+            Ok(result)
         })
     }
 
@@ -831,20 +835,14 @@ impl Session {
                         (key.clone(), value)
                     })
                     .collect();
-                let mut result = execute_method_cancellable(&dataset, &request, cancelled)
-                    .map_err(BridgeError::from)?;
-                for block in &mut result.blocks {
-                    match block {
-                        ResultBlock::Table(table) => {
-                            table.id = format!("script_command_{command_index}_{}", table.id);
-                        }
-                    }
-                }
+                let mut result =
+                    execute_method_result_value(&dataset, &request, cancelled)?;
+                prefix_result_block_ids(&mut result, &format!("script_command_{command_index}"))?;
                 results.push((
                     command_index,
                     command.source_line,
                     command.method_id,
-                    method_result_value(&result),
+                    result,
                 ));
             }
             script_result_value(language, &dataset_id, dataset_revision, results)
@@ -1640,6 +1638,233 @@ fn method_result_value(result: &MethodResult) -> JsonValue {
         ("blocks", JsonValue::Array(blocks)),
         ("references", JsonValue::Array(references)),
     ])
+}
+
+/// Executes a method on an already-filtered snapshot, combining per-group
+/// output when Split Group is configured.
+fn execute_method_result_value(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    cancelled: &AtomicBool,
+) -> Result<JsonValue, BridgeError> {
+    let split_groups = dataset
+        .split_groups_cancellable(cancelled)
+        .map_err(BridgeError::from)?;
+    if split_groups.columns.is_empty() {
+        let result = execute_method_cancellable(dataset, request, cancelled)
+            .map_err(BridgeError::from)?;
+        return Ok(method_result_value(&result));
+    }
+    if split_groups.groups.is_empty() {
+        if dataset.row_count() != 0 {
+            return Err(BridgeError::new(
+                "E_INTERNAL",
+                "Grup Split Group tidak dapat dibentuk.",
+                "The Split Group partitions could not be formed.",
+                "an active split configuration produced no groups for a non-empty analysis snapshot",
+            ));
+        }
+        // The caller supplies an analysis snapshot after filtering. Run on that
+        // empty snapshot only to preserve normal method/request validation; do
+        // not fall back to the unfiltered dataset or fabricate split results.
+        let result = execute_method_cancellable(dataset, request, cancelled)
+            .map_err(BridgeError::from)?;
+        return Ok(method_result_value(&result));
+    }
+
+    let mut base_result = None;
+    let mut blocks = Vec::new();
+    let mut warnings = Vec::new();
+    for (index, group) in split_groups.groups.iter().enumerate() {
+        if cancelled.load(Ordering::Acquire) {
+            return Err(cancelled_error());
+        }
+        let grouped_dataset = dataset
+            .materialize_split_group(&split_groups, index, cancelled)
+            .map_err(BridgeError::from)?;
+        let result = execute_method_cancellable(&grouped_dataset, request, cancelled)
+            .map_err(BridgeError::from)?;
+        let (result_header, group_blocks, group_warnings) =
+            split_result_sections(method_result_value(&result))?;
+        if base_result.is_none() {
+            base_result = Some(result_header);
+        }
+        let group_index = index + 1;
+        let group_value = split_group_context(
+            &split_groups.columns,
+            group.values(),
+            group_index,
+        )?;
+        append_split_result_items(
+            &mut blocks,
+            group_blocks,
+            &group_value,
+            group_index,
+            true,
+        )?;
+        append_split_result_items(
+            &mut warnings,
+            group_warnings,
+            &group_value,
+            group_index,
+            false,
+        )?;
+    }
+
+    let mut combined = base_result.ok_or_else(|| {
+        BridgeError::new(
+            "E_INTERNAL",
+            "Hasil grup tidak dapat digabungkan.",
+            "The split-group results could not be combined.",
+            "no split result was produced",
+        )
+    })?;
+    match &mut combined {
+        JsonValue::Object(fields) => {
+            fields.insert("blocks".to_owned(), JsonValue::Array(blocks));
+            fields.insert("warnings".to_owned(), JsonValue::Array(warnings));
+        }
+        _ => {
+            return Err(BridgeError::new(
+                "E_INTERNAL",
+                "Hasil analisis tidak valid.",
+                "The analysis result is invalid.",
+                "serialized method result is not an object",
+            ));
+        }
+    }
+    Ok(combined)
+}
+
+fn split_result_sections(
+    result: JsonValue,
+) -> Result<(JsonValue, Vec<JsonValue>, Vec<JsonValue>), BridgeError> {
+    let JsonValue::Object(mut fields) = result else {
+        return Err(BridgeError::new(
+            "E_INTERNAL",
+            "Hasil analisis tidak valid.",
+            "The analysis result is invalid.",
+            "serialized method result is not an object",
+        ));
+    };
+    let Some(JsonValue::Array(blocks)) = fields.remove("blocks") else {
+        return Err(BridgeError::new(
+            "E_INTERNAL",
+            "Hasil analisis tidak memiliki blok.",
+            "The analysis result has no blocks array.",
+            "serialized method result blocks is not an array",
+        ));
+    };
+    let Some(JsonValue::Array(warnings)) = fields.remove("warnings") else {
+        return Err(BridgeError::new(
+            "E_INTERNAL",
+            "Hasil analisis tidak memiliki peringatan.",
+            "The analysis result has no warnings array.",
+            "serialized method result warnings is not an array",
+        ));
+    };
+    Ok((JsonValue::Object(fields), blocks, warnings))
+}
+
+fn split_group_context(
+    columns: &[String],
+    values: &[Option<Value>],
+    group_index: usize,
+) -> Result<JsonValue, BridgeError> {
+    if columns.len() != values.len() {
+        return Err(BridgeError::new(
+            "E_INTERNAL",
+            "Kunci grup tidak sesuai dengan konfigurasi Split Group.",
+            "The group keys do not match the Split Group configuration.",
+            "split columns and group values have different lengths",
+        ));
+    }
+    let keys = columns
+        .iter()
+        .zip(values)
+        .map(|(column, value)| {
+            (
+                column.clone(),
+                value.as_ref().map(value_json).unwrap_or(JsonValue::Null),
+            )
+        })
+        .collect();
+    Ok(object(vec![
+        ("index", JsonValue::number_usize(group_index)),
+        ("keys", JsonValue::Object(keys)),
+    ]))
+}
+
+fn append_split_result_items(
+    target: &mut Vec<JsonValue>,
+    items: Vec<JsonValue>,
+    group: &JsonValue,
+    group_index: usize,
+    prefix_ids: bool,
+) -> Result<(), BridgeError> {
+    target
+        .try_reserve(items.len())
+        .map_err(|_| allocation_error())?;
+    for mut item in items {
+        let JsonValue::Object(fields) = &mut item else {
+            return Err(BridgeError::new(
+                "E_INTERNAL",
+                "Bagian hasil analisis tidak valid.",
+                "An analysis result section is invalid.",
+                "split result item is not an object",
+            ));
+        };
+        if prefix_ids {
+            let id = fields
+                .get("id")
+                .and_then(JsonValue::as_str)
+                .ok_or_else(|| {
+                    BridgeError::new(
+                        "E_INTERNAL",
+                        "Blok hasil analisis tidak memiliki ID.",
+                        "An analysis result block has no ID.",
+                        "split result block id is not a string",
+                    )
+                })?;
+            fields.insert(
+                "id".to_owned(),
+                JsonValue::string(format!("split_group_{group_index}_{id}")),
+            );
+        }
+        fields.insert("split_group".to_owned(), group.clone());
+        target.push(item);
+    }
+    Ok(())
+}
+
+fn prefix_result_block_ids(result: &mut JsonValue, prefix: &str) -> Result<(), BridgeError> {
+    let JsonValue::Object(result_fields) = result else {
+        return Err(BridgeError::new(
+            "E_INTERNAL",
+            "Hasil analisis tidak valid.",
+            "The analysis result is invalid.",
+            "serialized method result is not an object",
+        ));
+    };
+    let Some(JsonValue::Array(blocks)) = result_fields.get_mut("blocks") else {
+        return Err(BridgeError::new(
+            "E_INTERNAL",
+            "Hasil analisis tidak memiliki tabel.",
+            "The analysis result has no blocks array.",
+            "serialized method result blocks is not an array",
+        ));
+    };
+    for block in blocks {
+        if let JsonValue::Object(fields) = block {
+            if let Some(id) = fields.get("id").and_then(JsonValue::as_str) {
+                fields.insert(
+                    "id".to_owned(),
+                    JsonValue::string(format!("{prefix}_{id}")),
+                );
+            }
+        }
+    }
+    Ok(())
 }
 
 fn script_result_value(
@@ -2617,6 +2842,51 @@ fn parse_make_dummies_operation(
     Ok(DatasetOperation::AddColumns { columns })
 }
 
+fn parse_split_operation(
+    fields: &BTreeMap<String, JsonValue>,
+    dataset: &Dataset,
+) -> Result<DatasetOperation, BridgeError> {
+    validate_operation_fields(fields, &["op", "columns"])?;
+    let raw_columns = fields
+        .get("columns")
+        .and_then(JsonValue::as_array)
+        .ok_or_else(|| invalid_dataset_operation_error("columns must be an array of names"))?;
+    if raw_columns.len() > MAX_SPLIT_COLUMNS {
+        return Err(invalid_dataset_operation_error(&format!(
+            "split supports at most {MAX_SPLIT_COLUMNS} columns"
+        )));
+    }
+    let mut columns = Vec::new();
+    columns
+        .try_reserve_exact(raw_columns.len())
+        .map_err(|_| allocation_error())?;
+    let mut seen = HashSet::new();
+    seen.try_reserve(raw_columns.len())
+        .map_err(|_| allocation_error())?;
+    for value in raw_columns {
+        let name = value
+            .as_str()
+            .ok_or_else(|| invalid_dataset_operation_error("every split column must be a string"))?;
+        if name.trim().is_empty() {
+            return Err(invalid_dataset_operation_error(
+                "split column names must not be blank",
+            ));
+        }
+        if dataset.column(name).is_none() {
+            return Err(BridgeError::from(DataError::UnknownColumnName(
+                name.to_owned(),
+            )));
+        }
+        if !seen.insert(name.to_owned()) {
+            return Err(invalid_dataset_operation_error(&format!(
+                "split column is listed more than once: {name}"
+            )));
+        }
+        columns.push(name.to_owned());
+    }
+    Ok(DatasetOperation::SetSplitColumns { columns })
+}
+
 fn compare_dummy_values(left: &Value, right: &Value) -> std::cmp::Ordering {
     use std::cmp::Ordering;
 
@@ -3307,7 +3577,8 @@ fn parse_dataset_operation(
         }
         "filter" => parse_filter_operation(fields, dataset),
         "make_dummies" => parse_make_dummies_operation(fields, dataset),
-        "split" | "weight" => Err(unsupported_dataset_operation(operation)),
+        "split" => parse_split_operation(fields, dataset),
+        "weight" => Err(unsupported_dataset_operation(operation)),
         other => Err(invalid_dataset_operation_error(&format!(
             "unknown dataset operation: {other}"
         ))),
@@ -3434,9 +3705,9 @@ mod tests {
         engine_info, ffi_boundary, ffi_engine_info, ffi_job_poll_boundary, ffi_json_boundary,
         ffi_list_methods, ffi_list_sample_datasets, ffi_new_session, list_methods,
         list_sample_datasets, new_session, parse_json, spawn_job, BridgeError, Job, JsonValue,
-        UniFfiBridgeError, MAX_DUMMY_LEVELS, MAX_RECODE_RULES,
+        UniFfiBridgeError, MAX_DUMMY_LEVELS, MAX_RECODE_RULES, MAX_SPLIT_COLUMNS,
     };
-    use stat_data::{Column, ColumnData, Dataset, Value};
+    use stat_data::{Column, ColumnData, DataError, Dataset, Value, MAX_SPLIT_GROUPS};
     use stat_engine::EngineError;
 
     fn demo_dataset() -> Dataset {
@@ -4010,13 +4281,13 @@ mod tests {
             info_after_redo.get("can_redo").and_then(JsonValue::as_bool),
             Some(false)
         );
-        let unsupported_operation = session
-            .ffi_dataset_apply("d1".to_owned(), r#"{"op":"split"}"#.to_owned())
+        let invalid_split = session
+            .ffi_dataset_apply(
+                "d1".to_owned(),
+                r#"{"op":"split","columns":["missing_column"]}"#.to_owned(),
+            )
             .unwrap_err();
-        assert_eq!(
-            ffi_error_code(&unsupported_operation),
-            "E_METHOD_NOT_IMPLEMENTED"
-        );
+        assert_eq!(ffi_error_code(&invalid_split), "E_INVALID_REQUEST");
         let no_redo_after_new_change = parse_json(
             &session
                 .ffi_dataset_apply(
@@ -6018,6 +6289,16 @@ mod tests {
             Some(true)
         );
         assert_eq!(
+            info_after_supported
+                .get("split_cols")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_u64)
+                .collect::<Vec<_>>(),
+            vec![Some(3)]
+        );
+        assert_eq!(
             info_columns[0].get("n_missing").and_then(JsonValue::as_u64),
             Some(2)
         );
@@ -6285,6 +6566,462 @@ mod tests {
                 .as_ref()
                 .and_then(|error| error.get("suggested_actions")),
             Some(expected_suggested_actions)
+        );
+    }
+
+    #[test]
+    fn split_operation_parser_is_strict_and_history_is_reversible() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let initial = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
+        let invalid_requests = [
+            r#"{"op":"split"}"#,
+            r#"{"op":"split","columns":"group"}"#,
+            r#"{"op":"split","columns":[null]}"#,
+            r#"{"op":"split","columns":[" "]}"#,
+            r#"{"op":"split","columns":["missing"]}"#,
+            r#"{"op":"split","columns":["group","group"]}"#,
+            r#"{"op":"split","columns":["group"],"extra":true}"#,
+        ];
+        for request in invalid_requests {
+            let error = session.dataset_apply("d1", request).unwrap_err();
+            assert_eq!(ffi_error_code(&error), "E_INVALID_REQUEST", "{request}");
+            assert_eq!(
+                parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+                initial,
+                "invalid split request mutated dataset state: {request}"
+            );
+        }
+        let too_many = format!(
+            "{{\"op\":\"split\",\"columns\":[{}]}}",
+            (0..=MAX_SPLIT_COLUMNS)
+                .map(|index| format!("\"g{index}\""))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        let error = session.dataset_apply("d1", &too_many).unwrap_err();
+        assert_eq!(ffi_error_code(&error), "E_INVALID_REQUEST");
+        assert_eq!(
+            parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+            initial
+        );
+
+        let applied = parse_json(
+            &session
+                .dataset_apply("d1", r#"{"op":"split","columns":["group","x"]}"#)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(applied.get("revision").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(
+            applied
+                .get("split_cols")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_u64)
+                .collect::<Vec<_>>(),
+            vec![Some(2), Some(0)]
+        );
+
+        let undone = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
+        assert_eq!(undone.get("revision").and_then(JsonValue::as_u64), Some(2));
+        assert!(undone
+            .get("split_cols")
+            .and_then(JsonValue::as_array)
+            .unwrap()
+            .is_empty());
+        let redone = parse_json(&session.dataset_redo("d1").unwrap()).unwrap();
+        assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(
+            redone
+                .get("split_cols")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_u64)
+                .collect::<Vec<_>>(),
+            vec![Some(2), Some(0)]
+        );
+        let cleared = parse_json(
+            &session
+                .dataset_apply("d1", r#"{"op":"split","columns":[]}"#)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(cleared.get("revision").and_then(JsonValue::as_u64), Some(4));
+        assert!(cleared
+            .get("split_cols")
+            .and_then(JsonValue::as_array)
+            .unwrap()
+            .is_empty());
+        let restored = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
+        assert_eq!(restored.get("revision").and_then(JsonValue::as_u64), Some(5));
+        assert_eq!(
+            restored
+                .get("split_cols")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_u64)
+                .collect::<Vec<_>>(),
+            vec![Some(2), Some(0)]
+        );
+    }
+
+    #[test]
+    fn split_grouped_summary_ols_and_scripts_emit_deterministic_group_context() {
+        let dataset = Dataset::new(
+            "split.ols",
+            "Split OLS",
+            9,
+            vec![
+                Column::new(
+                    "region",
+                    ColumnData::Str(vec![
+                        Some("A".to_owned()),
+                        Some("A".to_owned()),
+                        Some("A".to_owned()),
+                        Some("B".to_owned()),
+                        Some("B".to_owned()),
+                        Some("B".to_owned()),
+                        None,
+                        None,
+                        None,
+                    ]),
+                )
+                .unwrap(),
+                Column::new(
+                    "x",
+                    ColumnData::F64(vec![
+                        Some(1.0),
+                        Some(2.0),
+                        Some(3.0),
+                        Some(1.0),
+                        Some(2.0),
+                        Some(3.0),
+                        Some(1.0),
+                        Some(2.0),
+                        Some(3.0),
+                    ]),
+                )
+                .unwrap(),
+                Column::new(
+                    "y",
+                    ColumnData::F64(vec![
+                        Some(3.0),
+                        Some(5.0),
+                        Some(7.0),
+                        Some(0.0),
+                        Some(3.0),
+                        Some(6.0),
+                        Some(5.0),
+                        Some(6.0),
+                        Some(7.0),
+                    ]),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let session = new_session();
+        session.register_dataset(dataset).unwrap();
+        let split_info = parse_json(
+            &session
+                .dataset_apply("split.ols", r#"{"op":"split","columns":["region"]}"#)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(split_info.get("revision").and_then(JsonValue::as_u64), Some(1));
+
+        let summary_request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"split.ols","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":7}"#;
+        let summary_poll = await_job(session.run_method(summary_request).unwrap().as_ref());
+        assert_eq!(
+            summary_poll.get("state").and_then(JsonValue::as_str),
+            Some("succeeded")
+        );
+        let summary_result = summary_poll.get("result").unwrap();
+        let summary_blocks = summary_result.get("blocks").and_then(JsonValue::as_array).unwrap();
+        assert_eq!(summary_blocks.len(), 3);
+        for (index, expected_region) in [Some("A"), Some("B"), None].into_iter().enumerate() {
+            let block = &summary_blocks[index];
+            let expected_id = format!("split_group_{}_descriptives.summary", index + 1);
+            assert_eq!(
+                block.get("id").and_then(JsonValue::as_str),
+                Some(expected_id.as_str())
+            );
+            let group = block.get("split_group").unwrap();
+            assert_eq!(
+                group.get("index").and_then(JsonValue::as_u64),
+                Some((index + 1) as u64)
+            );
+            let key = group.get("keys").and_then(|keys| keys.get("region")).unwrap();
+            match expected_region {
+                Some(expected) => assert_eq!(key.as_str(), Some(expected)),
+                None => assert!(matches!(key, JsonValue::Null)),
+            }
+            assert_eq!(
+                block.get("rows").and_then(JsonValue::as_array).unwrap()[0]
+                    .as_array()
+                    .unwrap()[1]
+                    .as_u64(),
+                Some(3)
+            );
+        }
+
+        session
+            .dataset_apply(
+                "split.ols",
+                r#"{"op":"filter","column":"x","comparison":"gt","value":1.0}"#,
+            )
+            .unwrap();
+        let filtered_poll = await_job(session.run_method(summary_request).unwrap().as_ref());
+        assert_eq!(
+            filtered_poll.get("state").and_then(JsonValue::as_str),
+            Some("succeeded")
+        );
+        for block in filtered_poll
+            .get("result")
+            .and_then(|result| result.get("blocks"))
+            .and_then(JsonValue::as_array)
+            .unwrap()
+        {
+            assert_eq!(
+                block.get("rows").and_then(JsonValue::as_array).unwrap()[0]
+                    .as_array()
+                    .unwrap()[1]
+                    .as_u64(),
+                Some(2),
+                "Split Group must use the active filter selection"
+            );
+        }
+        session
+            .dataset_apply("split.ols", r#"{"op":"filter","clear":true}"#)
+            .unwrap();
+
+        let ols_request = r#"{"contract":"1.0","method_id":"general.reg.ols","dataset_id":"split.ols","profile":"neutral","roles":{"dependent":["y"],"predictors":["x"]},"options":{"include_intercept":true},"seed":7}"#;
+        let ols_poll = await_job(session.run_method(ols_request).unwrap().as_ref());
+        assert_eq!(
+            ols_poll.get("state").and_then(JsonValue::as_str),
+            Some("succeeded")
+        );
+        let ols_blocks = ols_poll
+            .get("result")
+            .and_then(|result| result.get("blocks"))
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        assert_eq!(ols_blocks.len(), 6);
+        let expected_coefficients = [(1.0, 2.0), (-3.0, 3.0), (4.0, 1.0)];
+        for (group_index, (expected_intercept, expected_slope)) in
+            expected_coefficients.into_iter().enumerate()
+        {
+            let block = &ols_blocks[group_index * 2];
+            let expected_id = format!("split_group_{}_ols.coefficients", group_index + 1);
+            assert_eq!(
+                block.get("id").and_then(JsonValue::as_str),
+                Some(expected_id.as_str())
+            );
+            let rows = block.get("rows").and_then(JsonValue::as_array).unwrap();
+            let intercept = rows[0].as_array().unwrap()[1].as_f64().unwrap();
+            let slope = rows[1].as_array().unwrap()[1].as_f64().unwrap();
+            assert!((intercept - expected_intercept).abs() < 1.0e-10);
+            assert!((slope - expected_slope).abs() < 1.0e-10);
+        }
+
+        let script_poll = await_job(
+            session
+                .run_script("stata", "summarize x", "split.ols")
+                .unwrap()
+                .as_ref(),
+        );
+        assert_eq!(
+            script_poll.get("state").and_then(JsonValue::as_str),
+            Some("succeeded")
+        );
+        let script_result = script_poll.get("result").unwrap();
+        let script_blocks = script_result.get("blocks").and_then(JsonValue::as_array).unwrap();
+        assert_eq!(script_blocks.len(), 3);
+        assert!(script_blocks[0]
+            .get("id")
+            .and_then(JsonValue::as_str)
+            .unwrap()
+            .starts_with("script_command_1_split_group_1_"));
+        assert_eq!(
+            script_blocks[0]
+                .get("split_group")
+                .and_then(|group| group.get("index"))
+                .and_then(JsonValue::as_u64),
+            Some(1)
+        );
+        let before_clear_split = parse_json(&session.dataset_info("split.ols").unwrap()).unwrap();
+        assert_eq!(before_clear_split.get("revision").and_then(JsonValue::as_u64), Some(3));
+        let cleared_split = parse_json(
+            &session
+                .dataset_apply("split.ols", r#"{"op":"split","columns":[]}"#)
+                .unwrap(),
+        )
+        .unwrap();
+        assert!(cleared_split
+            .get("split_cols")
+            .and_then(JsonValue::as_array)
+            .unwrap()
+            .is_empty());
+        let plain_poll = await_job(session.run_method(summary_request).unwrap().as_ref());
+        assert_eq!(
+            plain_poll.get("state").and_then(JsonValue::as_str),
+            Some("succeeded")
+        );
+        let plain_blocks = plain_poll
+            .get("result")
+            .and_then(|result| result.get("blocks"))
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        assert_eq!(plain_blocks.len(), 1);
+        assert!(plain_blocks[0].get("split_group").is_none());
+    }
+
+    #[test]
+    fn split_with_empty_filter_does_not_fall_back_to_unsplit_rows() {
+        let dataset = Dataset::new(
+            "split.empty_filter",
+            "Empty filtered split",
+            3,
+            vec![
+                Column::new(
+                    "group",
+                    ColumnData::Str(vec![
+                        Some("A".to_owned()),
+                        Some("A".to_owned()),
+                        Some("B".to_owned()),
+                    ]),
+                )
+                .unwrap(),
+                Column::new(
+                    "x",
+                    ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0)]),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let session = new_session();
+        session.register_dataset(dataset).unwrap();
+        session
+            .dataset_apply(
+                "split.empty_filter",
+                r#"{"op":"split","columns":["group"]}"#,
+            )
+            .unwrap();
+        session
+            .dataset_apply(
+                "split.empty_filter",
+                r#"{"op":"filter","column":"x","comparison":"gt","value":10.0}"#,
+            )
+            .unwrap();
+        let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"split.empty_filter","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":1}"#;
+        let poll = await_job(session.run_method(request).unwrap().as_ref());
+        assert_eq!(poll.get("state").and_then(JsonValue::as_str), Some("failed"));
+        assert_eq!(
+            poll.get("error")
+                .and_then(|error| error.get("code"))
+                .and_then(JsonValue::as_str),
+            Some("E_NOT_ENOUGH_OBS")
+        );
+        assert!(poll.get("result").is_none());
+        let info = parse_json(&session.dataset_info("split.empty_filter").unwrap()).unwrap();
+        assert_eq!(info.get("revision").and_then(JsonValue::as_u64), Some(2));
+        assert_eq!(info.get("filter_active").and_then(JsonValue::as_bool), Some(true));
+    }
+
+    #[test]
+    fn a_failed_split_group_does_not_publish_prior_group_results() {
+        let dataset = Dataset::new(
+            "split.partial_failure",
+            "Split partial failure",
+            4,
+            vec![
+                Column::new(
+                    "group",
+                    ColumnData::Str(vec![
+                        Some("A".to_owned()),
+                        Some("A".to_owned()),
+                        Some("B".to_owned()),
+                        Some("B".to_owned()),
+                    ]),
+                )
+                .unwrap(),
+                Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), None, None])).unwrap(),
+            ],
+        )
+        .unwrap();
+        let session = new_session();
+        session.register_dataset(dataset).unwrap();
+        session
+            .dataset_apply(
+                "split.partial_failure",
+                r#"{"op":"split","columns":["group"]}"#,
+            )
+            .unwrap();
+        let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"split.partial_failure","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":1}"#;
+        let poll = await_job(session.run_method(request).unwrap().as_ref());
+        assert_eq!(poll.get("state").and_then(JsonValue::as_str), Some("failed"));
+        assert_eq!(
+            poll.get("error")
+                .and_then(|error| error.get("code"))
+                .and_then(JsonValue::as_str),
+            Some("E_NOT_ENOUGH_OBS")
+        );
+        assert!(poll.get("result").is_none());
+        assert_eq!(
+            parse_json(&session.dataset_info("split.partial_failure").unwrap())
+                .unwrap()
+                .get("revision")
+                .and_then(JsonValue::as_u64),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn split_group_limit_fails_the_job_without_partial_result() {
+        let row_count = MAX_SPLIT_GROUPS + 1;
+        let keys = (0..row_count)
+            .map(|value| Some(value as i64))
+            .collect::<Vec<_>>();
+        let scores = (0..row_count)
+            .map(|value| Some(value as f64))
+            .collect::<Vec<_>>();
+        let dataset = Dataset::new(
+            "split.too_many",
+            "Too many split groups",
+            row_count,
+            vec![
+                Column::new("key", ColumnData::I64(keys)).unwrap(),
+                Column::new("x", ColumnData::F64(scores)).unwrap(),
+            ],
+        )
+        .unwrap();
+        let session = new_session();
+        session.register_dataset(dataset).unwrap();
+        session
+            .dataset_apply("split.too_many", r#"{"op":"split","columns":["key"]}"#)
+            .unwrap();
+        let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"split.too_many","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":1}"#;
+        let poll = await_job(session.run_method(request).unwrap().as_ref());
+        assert_eq!(poll.get("state").and_then(JsonValue::as_str), Some("failed"));
+        assert_eq!(
+            poll.get("error")
+                .and_then(|error| error.get("code"))
+                .and_then(JsonValue::as_str),
+            Some("E_INVALID_REQUEST")
+        );
+        assert!(poll.get("result").is_none());
+        assert_eq!(
+            parse_json(&session.dataset_info("split.too_many").unwrap())
+                .unwrap()
+                .get("revision")
+                .and_then(JsonValue::as_u64),
+            Some(1),
+            "failed split analysis must not mutate the dataset"
         );
     }
 
@@ -7180,6 +7917,14 @@ mod tests {
             value.get("message_en").and_then(JsonValue::as_str),
             Some("The analysis was cancelled.")
         );
+        let data_error = BridgeError::from(DataError::Cancelled);
+        assert_eq!(
+            parse_json(&data_error.error_json)
+                .unwrap()
+                .get("code")
+                .and_then(JsonValue::as_str),
+            Some("E_CANCELLED")
+        );
     }
 
     #[test]
@@ -7213,11 +7958,21 @@ mod tests {
                 Some("E_INVALID_REQUEST")
             );
         }
-        let unsupported = session
+        let invalid_split = session
             .dataset_apply("d1", r#"{"op":"split"}"#)
             .unwrap_err();
         assert_eq!(
-            parse_json(&unsupported.error_json)
+            parse_json(&invalid_split.error_json)
+                .unwrap()
+                .get("code")
+                .and_then(JsonValue::as_str),
+            Some("E_INVALID_REQUEST")
+        );
+        let unsupported_weight = session
+            .dataset_apply("d1", r#"{"op":"weight"}"#)
+            .unwrap_err();
+        assert_eq!(
+            parse_json(&unsupported_weight.error_json)
                 .unwrap()
                 .get("code")
                 .and_then(JsonValue::as_str),

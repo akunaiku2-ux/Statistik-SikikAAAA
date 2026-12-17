@@ -9,9 +9,12 @@
 //! and user-missing rows last and records a reversible row permutation. A
 //! typed case filter stores a reversible selection mask; statistical jobs use
 //! a selected-row analysis view without deleting or renumbering stored cases.
+//! Split Group stores a reversible typed column selection and materializes one
+//! deterministic group snapshot at a time for analysis.
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering as AtomicOrdering};
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 
@@ -307,13 +310,23 @@ impl ColumnData {
     }
 
     fn select_rows(&self, rows: &[usize]) -> Result<Self, DataError> {
+        self.select_rows_cancellable(rows, None)
+    }
+
+    fn select_rows_cancellable(
+        &self,
+        rows: &[usize],
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<Self, DataError> {
         Ok(match self {
-            Self::F64(values) => Self::F64(select_optional_values(values, rows)?),
-            Self::I64(values) => Self::I64(select_optional_values(values, rows)?),
-            Self::Str(values) => Self::Str(select_optional_values(values, rows)?),
-            Self::Bool(values) => Self::Bool(select_optional_values(values, rows)?),
-            Self::Date(values) => Self::Date(select_optional_values(values, rows)?),
-            Self::DateTime(values) => Self::DateTime(select_optional_values(values, rows)?),
+            Self::F64(values) => Self::F64(select_optional_values(values, rows, cancelled)?),
+            Self::I64(values) => Self::I64(select_optional_values(values, rows, cancelled)?),
+            Self::Str(values) => Self::Str(select_optional_values(values, rows, cancelled)?),
+            Self::Bool(values) => Self::Bool(select_optional_values(values, rows, cancelled)?),
+            Self::Date(values) => Self::Date(select_optional_values(values, rows, cancelled)?),
+            Self::DateTime(values) => {
+                Self::DateTime(select_optional_values(values, rows, cancelled)?)
+            }
         })
     }
 
@@ -425,12 +438,18 @@ impl ColumnData {
 fn select_optional_values<T: Clone>(
     values: &[Option<T>],
     rows: &[usize],
+    cancelled: Option<&AtomicBool>,
 ) -> Result<Vec<Option<T>>, DataError> {
     let mut selected = Vec::new();
     selected
         .try_reserve_exact(rows.len())
         .map_err(|_| DataError::AllocationFailed)?;
-    for &row in rows {
+    for (index, &row) in rows.iter().enumerate() {
+        if index & 1023 == 0 {
+            if let Some(cancelled) = cancelled {
+                check_data_cancellation(cancelled)?;
+            }
+        }
         let value = values.get(row).ok_or(DataError::UnknownRow {
             row,
             row_count: values.len(),
@@ -438,6 +457,28 @@ fn select_optional_values<T: Clone>(
         selected.push(value.clone());
     }
     Ok(selected)
+}
+
+fn check_data_cancellation(cancelled: &AtomicBool) -> Result<(), DataError> {
+    if cancelled.load(AtomicOrdering::Acquire) {
+        Err(DataError::Cancelled)
+    } else {
+        Ok(())
+    }
+}
+
+// Process-local identities let a lazy group snapshot reject a divergent clone
+// even when its dataset ID, revision, row count, and split configuration match.
+static NEXT_DATASET_SNAPSHOT_ID: AtomicU64 = AtomicU64::new(1);
+
+fn next_dataset_snapshot_id() -> Result<u64, DataError> {
+    NEXT_DATASET_SNAPSHOT_ID
+        .fetch_update(
+            AtomicOrdering::Relaxed,
+            AtomicOrdering::Relaxed,
+            |current| current.checked_add(1),
+        )
+        .map_err(|_| DataError::RevisionOverflow)
 }
 
 /// Column data plus metadata consumed by data views and statistical guards.
@@ -579,13 +620,28 @@ impl Column {
     }
 
     fn select_rows(&self, rows: &[usize]) -> Result<Self, DataError> {
+        self.select_rows_cancellable(rows, None)
+    }
+
+    fn select_rows_cancellable(
+        &self,
+        rows: &[usize],
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<Self, DataError> {
+        if let Some(cancelled) = cancelled {
+            check_data_cancellation(cancelled)?;
+        }
+        let data = match cancelled {
+            Some(cancelled) => self.data.select_rows_cancellable(rows, Some(cancelled))?,
+            None => self.data.select_rows(rows)?,
+        };
         Ok(Self {
             name: self.name.clone(),
             label: self.label.clone(),
             measure: self.measure,
             value_labels: self.value_labels.clone(),
             user_missing: self.user_missing.clone(),
-            data: self.data.select_rows(rows)?,
+            data,
         })
     }
 
@@ -606,9 +662,14 @@ impl Column {
     }
 }
 
+/// Maximum number of variables accepted in an active Split Group definition.
+pub const MAX_SPLIT_COLUMNS: usize = 8;
+/// Maximum number of distinct groups emitted by one analysis snapshot.
+pub const MAX_SPLIT_GROUPS: usize = 1_024;
+
 /// A dataset held entirely in memory. Revisions start at zero; `DatasetHistory`
 /// advances them monotonically for each committed mutation, undo, or redo.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Dataset {
     dataset_id: String,
     name: String,
@@ -616,6 +677,21 @@ pub struct Dataset {
     revision: u64,
     columns: Vec<Column>,
     filter_mask: Option<Vec<bool>>,
+    split_columns: Vec<u32>,
+    /// Internal identity regenerated on each successful history transition.
+    snapshot_id: u64,
+}
+
+impl PartialEq for Dataset {
+    fn eq(&self, other: &Self) -> bool {
+        self.dataset_id == other.dataset_id
+            && self.name == other.name
+            && self.row_count == other.row_count
+            && self.revision == other.revision
+            && self.columns == other.columns
+            && self.filter_mask == other.filter_mask
+            && self.split_columns == other.split_columns
+    }
 }
 
 /// Supported atomic operations for the JSON dataset-mutation facade.
@@ -662,6 +738,9 @@ pub enum DatasetOperation {
         value: Option<Value>,
     },
     ClearFilter,
+    SetSplitColumns {
+        columns: Vec<String>,
+    },
 }
 
 impl Dataset {
@@ -704,6 +783,8 @@ impl Dataset {
             revision: 0,
             columns,
             filter_mask: None,
+            split_columns: Vec::new(),
+            snapshot_id: next_dataset_snapshot_id()?,
         })
     }
 
@@ -757,7 +838,7 @@ impl Dataset {
             can_redo: false,
             filter_active: self.filter_mask.is_some(),
             weight_col: None,
-            split_cols: Vec::new(),
+            split_cols: self.split_columns.clone(),
             columns,
         }
     }
@@ -817,7 +898,210 @@ impl Dataset {
             columns,
         )?;
         view.revision = self.revision;
+        view.split_columns = self.split_columns.clone();
         Ok(view)
+    }
+
+    /// Partitions the current selected-row view into deterministic split groups.
+    /// A system-missing or user-missing value is one shared missing key.
+    pub fn split_groups(&self) -> Result<DatasetSplitGroups, DataError> {
+        self.split_groups_cancellable(&AtomicBool::new(false))
+    }
+
+    /// Cancellable variant used by asynchronous method execution. Group order
+    /// is ascending by the typed key tuple, with missing keys last.
+    pub fn split_groups_cancellable(
+        &self,
+        cancelled: &AtomicBool,
+    ) -> Result<DatasetSplitGroups, DataError> {
+        check_data_cancellation(cancelled)?;
+        if let Some(mask) = &self.filter_mask {
+            if mask.len() != self.row_count {
+                return Err(DataError::InvalidFilterMaskLength {
+                    row_count: self.row_count,
+                    mask_len: mask.len(),
+                });
+            }
+        }
+        if self.split_columns.is_empty() {
+            return Ok(DatasetSplitGroups {
+                columns: Vec::new(),
+                groups: Vec::new(),
+                source_dataset_id: try_clone_string(&self.dataset_id)?,
+                source_revision: self.revision,
+                source_row_count: self.row_count,
+                split_columns: Vec::new(),
+                snapshot_id: self.snapshot_id,
+            });
+        }
+
+        let mut split_names = Vec::new();
+        split_names
+            .try_reserve_exact(self.split_columns.len())
+            .map_err(|_| DataError::AllocationFailed)?;
+        let mut split_columns = Vec::new();
+        split_columns
+            .try_reserve_exact(self.split_columns.len())
+            .map_err(|_| DataError::AllocationFailed)?;
+        for &index in &self.split_columns {
+            let index_usize = usize::try_from(index).map_err(|_| DataError::UnknownColumn {
+                index,
+                column_count: self.columns.len(),
+            })?;
+            let column = self.columns.get(index_usize).ok_or(DataError::UnknownColumn {
+                index,
+                column_count: self.columns.len(),
+            })?;
+            split_names.push(try_clone_string(&column.name)?);
+            split_columns.push(column);
+        }
+
+        let mut groups: Vec<SplitGroupRows> = Vec::new();
+        groups
+            .try_reserve(self.row_count.min(MAX_SPLIT_GROUPS))
+            .map_err(|_| DataError::AllocationFailed)?;
+        let mut group_positions: HashMap<Vec<SplitValueKey<'_>>, usize> = HashMap::new();
+        group_positions
+            .try_reserve(self.row_count.min(MAX_SPLIT_GROUPS))
+            .map_err(|_| DataError::AllocationFailed)?;
+        let mut key = Vec::new();
+        key.try_reserve_exact(split_columns.len())
+            .map_err(|_| DataError::AllocationFailed)?;
+
+        for row in 0..self.row_count {
+            if row & 1023 == 0 {
+                check_data_cancellation(cancelled)?;
+            }
+            if self
+                .filter_mask
+                .as_ref()
+                .is_some_and(|mask| !mask[row])
+            {
+                continue;
+            }
+            key.clear();
+            for column in &split_columns {
+                key.push(split_value_key_at_row(column, row)?);
+            }
+            if let Some(group_index) = group_positions.get(&key).copied() {
+                groups[group_index]
+                    .rows
+                    .try_reserve(1)
+                    .map_err(|_| DataError::AllocationFailed)?;
+                groups[group_index].rows.push(row);
+            } else {
+                if groups.len() == MAX_SPLIT_GROUPS {
+                    return Err(DataError::TooManySplitGroups {
+                        limit: MAX_SPLIT_GROUPS,
+                    });
+                }
+                let group_index = groups.len();
+                let values = split_values_at_row(&split_columns, row)?;
+                let mut stored_key = Vec::new();
+                stored_key
+                    .try_reserve_exact(key.len())
+                    .map_err(|_| DataError::AllocationFailed)?;
+                stored_key.extend_from_slice(&key);
+                let mut rows = Vec::new();
+                rows.try_reserve(1)
+                    .map_err(|_| DataError::AllocationFailed)?;
+                rows.push(row);
+                groups
+                    .try_reserve(1)
+                    .map_err(|_| DataError::AllocationFailed)?;
+                group_positions
+                    .try_reserve(1)
+                    .map_err(|_| DataError::AllocationFailed)?;
+                group_positions.entry(stored_key).or_insert(group_index);
+                groups.push(SplitGroupRows { values, rows });
+            }
+        }
+
+        check_data_cancellation(cancelled)?;
+        drop(group_positions);
+        drop(key);
+        groups.sort_unstable_by(|left, right| compare_split_values(&left.values, &right.values));
+        check_data_cancellation(cancelled)?;
+        let mut split_groups = Vec::new();
+        split_groups
+            .try_reserve_exact(groups.len())
+            .map_err(|_| DataError::AllocationFailed)?;
+        for (group_index, group) in groups.into_iter().enumerate() {
+            if group_index & 31 == 0 {
+                check_data_cancellation(cancelled)?;
+            }
+            split_groups.push(DatasetSplitGroup {
+                values: group.values,
+                rows: group.rows,
+            });
+        }
+
+        Ok(DatasetSplitGroups {
+            columns: split_names,
+            groups: split_groups,
+            source_dataset_id: try_clone_string(&self.dataset_id)?,
+            source_revision: self.revision,
+            source_row_count: self.row_count,
+            split_columns: try_clone_u32s(&self.split_columns)?,
+            snapshot_id: self.snapshot_id,
+        })
+    }
+
+    /// Materializes one group snapshot at a time so grouped execution does not
+    /// retain a second full copy of every dataset column in memory.
+    pub fn materialize_split_group(
+        &self,
+        split_groups: &DatasetSplitGroups,
+        group_index: usize,
+        cancelled: &AtomicBool,
+    ) -> Result<Self, DataError> {
+        check_data_cancellation(cancelled)?;
+        if split_groups.snapshot_id != self.snapshot_id
+            || split_groups.source_dataset_id.as_str() != self.dataset_id()
+            || split_groups.source_revision != self.revision
+            || split_groups.source_row_count != self.row_count
+            || split_groups.split_columns.as_slice() != self.split_columns.as_slice()
+            || split_groups.columns.len() != self.split_columns.len()
+        {
+            return Err(DataError::SplitGroupSnapshotMismatch);
+        }
+        for (position, &column_index) in self.split_columns.iter().enumerate() {
+            let index = usize::try_from(column_index).map_err(|_| {
+                DataError::InvalidSplitColumnIndex {
+                    index: column_index,
+                    column_count: self.columns.len(),
+                }
+            })?;
+            let column = self.columns.get(index).ok_or(DataError::InvalidSplitColumnIndex {
+                index: column_index,
+                column_count: self.columns.len(),
+            })?;
+            if split_groups.columns[position].as_str() != column.name() {
+                return Err(DataError::SplitGroupSnapshotMismatch);
+            }
+        }
+        let group = split_groups
+            .groups
+            .get(group_index)
+            .ok_or(DataError::InvalidSplitGroupIndex {
+                index: group_index,
+                group_count: split_groups.groups.len(),
+            })?;
+        let mut columns = Vec::new();
+        columns
+            .try_reserve_exact(self.columns.len())
+            .map_err(|_| DataError::AllocationFailed)?;
+        for column in &self.columns {
+            columns.push(column.select_rows_cancellable(&group.rows, Some(cancelled))?);
+        }
+        let mut dataset = Self::new(
+            self.dataset_id.clone(),
+            self.name.clone(),
+            group.rows.len(),
+            columns,
+        )?;
+        dataset.revision = self.revision;
+        Ok(dataset)
     }
 
     fn sorted_row_permutation(
@@ -1096,6 +1380,42 @@ impl Dataset {
     }
 }
 
+fn try_clone_u32s(values: &[u32]) -> Result<Vec<u32>, DataError> {
+    let mut cloned = Vec::new();
+    cloned
+        .try_reserve_exact(values.len())
+        .map_err(|_| DataError::AllocationFailed)?;
+    cloned.extend_from_slice(values);
+    Ok(cloned)
+}
+
+fn validate_split_column_indexes(columns: &[u32], column_count: usize) -> Result<(), DataError> {
+    if columns.len() > MAX_SPLIT_COLUMNS {
+        return Err(DataError::TooManySplitColumns {
+            limit: MAX_SPLIT_COLUMNS,
+        });
+    }
+    let mut seen = HashSet::new();
+    seen.try_reserve(columns.len())
+        .map_err(|_| DataError::AllocationFailed)?;
+    for &index in columns {
+        let index_usize = usize::try_from(index).map_err(|_| DataError::InvalidSplitColumnIndex {
+            index,
+            column_count,
+        })?;
+        if index_usize >= column_count {
+            return Err(DataError::InvalidSplitColumnIndex {
+                index,
+                column_count,
+            });
+        }
+        if !seen.insert(index) {
+            return Err(DataError::DuplicateSplitColumnIndex(index));
+        }
+    }
+    Ok(())
+}
+
 fn apply_permutation_to_slice<T>(values: &mut [T], permutation: &[usize], visited: &mut [bool]) {
     for start in 0..permutation.len() {
         if visited[start] {
@@ -1173,10 +1493,12 @@ enum HistoryPatch {
     RestoreColumn {
         index: usize,
         column: Column,
+        split_columns: Vec<u32>,
     },
     RestoreColumns {
         index: usize,
         columns: Vec<Column>,
+        split_columns: Vec<u32>,
     },
     DropColumnAt {
         index: usize,
@@ -1190,6 +1512,9 @@ enum HistoryPatch {
     },
     SetFilter {
         mask: Option<Vec<bool>>,
+    },
+    SetSplitColumns {
+        columns: Vec<u32>,
     },
 }
 
@@ -1205,6 +1530,35 @@ impl Dataset {
             .iter()
             .position(|column| column.name == name)
             .ok_or_else(|| DataError::UnknownColumnName(name.to_owned()))
+    }
+
+    fn split_columns_after_drop(&self, index: usize, count: usize) -> Result<Vec<u32>, DataError> {
+        let end = index.checked_add(count).ok_or(DataError::TooManyColumns)?;
+        if count == 0 || end > self.columns.len() {
+            return Err(DataError::InvalidColumnPosition {
+                index: end,
+                column_count: self.columns.len(),
+            });
+        }
+        let mut split_columns = Vec::new();
+        split_columns
+            .try_reserve_exact(self.split_columns.len())
+            .map_err(|_| DataError::AllocationFailed)?;
+        for &split_index in &self.split_columns {
+            let split_index_usize = usize::try_from(split_index).map_err(|_| {
+                DataError::InvalidSplitColumnIndex {
+                    index: split_index,
+                    column_count: self.columns.len(),
+                }
+            })?;
+            if split_index_usize < index {
+                split_columns.push(split_index);
+            } else if split_index_usize >= end {
+                let adjusted = split_index_usize - count;
+                split_columns.push(u32::try_from(adjusted).map_err(|_| DataError::TooManyColumns)?);
+            }
+        }
+        Ok(split_columns)
     }
 
     fn apply_operation(&mut self, operation: DatasetOperation) -> Result<HistoryPatch, DataError> {
@@ -1330,10 +1684,14 @@ impl Dataset {
             }
             DatasetOperation::DropColumn { column } => {
                 let index = self.named_column_index(&column)?;
+                let previous_split_columns = try_clone_u32s(&self.split_columns)?;
+                let next_split_columns = self.split_columns_after_drop(index, 1)?;
                 let removed = self.columns.remove(index);
+                self.split_columns = next_split_columns;
                 Ok(HistoryPatch::RestoreColumn {
                     index,
                     column: removed,
+                    split_columns: previous_split_columns,
                 })
             }
             DatasetOperation::SortRows { column, descending } => {
@@ -1390,6 +1748,29 @@ impl Dataset {
                 Ok(HistoryPatch::SetFilter {
                     mask: Some(previous),
                 })
+            }
+            DatasetOperation::SetSplitColumns { columns } => {
+                if columns.len() > MAX_SPLIT_COLUMNS {
+                    return Err(DataError::TooManySplitColumns {
+                        limit: MAX_SPLIT_COLUMNS,
+                    });
+                }
+                let mut indexes = Vec::new();
+                indexes
+                    .try_reserve_exact(columns.len())
+                    .map_err(|_| DataError::AllocationFailed)?;
+                let mut seen = HashSet::new();
+                seen.try_reserve(columns.len())
+                    .map_err(|_| DataError::AllocationFailed)?;
+                for name in &columns {
+                    let index = self.named_column_index(name)?;
+                    if !seen.insert(index) {
+                        return Err(DataError::DuplicateSplitColumn(name.clone()));
+                    }
+                    indexes.push(u32::try_from(index).map_err(|_| DataError::TooManyColumns)?);
+                }
+                let previous = std::mem::replace(&mut self.split_columns, indexes);
+                Ok(HistoryPatch::SetSplitColumns { columns: previous })
             }
         }
     }
@@ -1518,14 +1899,22 @@ impl Dataset {
                     new_name: previous,
                 })
             }
-            HistoryPatch::RestoreColumn { index, column } => {
+            HistoryPatch::RestoreColumn {
+                index,
+                column,
+                split_columns,
+            } => {
                 if index > self.columns.len() {
                     let error = DataError::InvalidColumnPosition {
                         index,
                         column_count: self.columns.len(),
                     };
                     return Err((
-                        Box::new(HistoryPatch::RestoreColumn { index, column }),
+                        Box::new(HistoryPatch::RestoreColumn {
+                            index,
+                            column,
+                            split_columns,
+                        }),
                         error,
                     ));
                 }
@@ -1536,33 +1925,92 @@ impl Dataset {
                 {
                     let error = DataError::DuplicateColumnName(column.name.clone());
                     return Err((
-                        Box::new(HistoryPatch::RestoreColumn { index, column }),
+                        Box::new(HistoryPatch::RestoreColumn {
+                            index,
+                            column,
+                            split_columns,
+                        }),
+                        error,
+                    ));
+                }
+                let resulting_count = match self.columns.len().checked_add(1) {
+                    Some(count) if count <= u32::MAX as usize => count,
+                    _ => {
+                        return Err((
+                            Box::new(HistoryPatch::RestoreColumn {
+                                index,
+                                column,
+                                split_columns,
+                            }),
+                            DataError::TooManyColumns,
+                        ));
+                    }
+                };
+                if let Err(error) = validate_split_column_indexes(&split_columns, resulting_count) {
+                    return Err((
+                        Box::new(HistoryPatch::RestoreColumn {
+                            index,
+                            column,
+                            split_columns,
+                        }),
+                        error,
+                    ));
+                }
+                if column.data.len() != self.row_count {
+                    let error = DataError::InconsistentRowCount {
+                        column: column.name.clone(),
+                        expected: self.row_count,
+                        actual: column.data.len(),
+                    };
+                    return Err((
+                        Box::new(HistoryPatch::RestoreColumn {
+                            index,
+                            column,
+                            split_columns,
+                        }),
                         error,
                     ));
                 }
                 if self.columns.try_reserve(1).is_err() {
                     return Err((
-                        Box::new(HistoryPatch::RestoreColumn { index, column }),
+                        Box::new(HistoryPatch::RestoreColumn {
+                            index,
+                            column,
+                            split_columns,
+                        }),
                         DataError::AllocationFailed,
                     ));
                 }
                 self.columns.insert(index, column);
+                self.split_columns = split_columns;
                 Ok(HistoryPatch::DropColumnAt { index })
             }
-            HistoryPatch::RestoreColumns { index, columns } => {
+            HistoryPatch::RestoreColumns {
+                index,
+                columns,
+                split_columns,
+            } => {
                 if index > self.columns.len() {
                     let error = DataError::InvalidColumnPosition {
                         index,
                         column_count: self.columns.len(),
                     };
                     return Err((
-                        Box::new(HistoryPatch::RestoreColumns { index, columns }),
+                        Box::new(HistoryPatch::RestoreColumns {
+                            index,
+                            columns,
+                            split_columns,
+                        }),
                         error,
                     ));
                 }
                 if columns.is_empty() {
                     return Err((
-                        Box::new(HistoryPatch::RestoreColumns { index, columns }),
+                        Box::new(HistoryPatch::RestoreColumns {
+                            index,
+                            columns,
+                            split_columns,
+                        }),
                         DataError::EmptyColumnBatch,
                     ));
                 }
@@ -1570,12 +2018,17 @@ impl Dataset {
                     Some(count) if count <= u32::MAX as usize => count,
                     _ => {
                         return Err((
-                            Box::new(HistoryPatch::RestoreColumns { index, columns }),
+                            Box::new(HistoryPatch::RestoreColumns {
+                                index,
+                                columns,
+                                split_columns,
+                            }),
                             DataError::TooManyColumns,
                         ));
                     }
                 };
                 let validation = (|| {
+                    validate_split_column_indexes(&split_columns, resulting_count)?;
                     let mut names = HashSet::new();
                     names
                         .try_reserve(resulting_count)
@@ -1599,13 +2052,21 @@ impl Dataset {
                 })();
                 if let Err(error) = validation {
                     return Err((
-                        Box::new(HistoryPatch::RestoreColumns { index, columns }),
+                        Box::new(HistoryPatch::RestoreColumns {
+                            index,
+                            columns,
+                            split_columns,
+                        }),
                         error,
                     ));
                 }
                 if self.columns.try_reserve_exact(columns.len()).is_err() {
                     return Err((
-                        Box::new(HistoryPatch::RestoreColumns { index, columns }),
+                        Box::new(HistoryPatch::RestoreColumns {
+                            index,
+                            columns,
+                            split_columns,
+                        }),
                         DataError::AllocationFailed,
                     ));
                 }
@@ -1613,6 +2074,7 @@ impl Dataset {
                 for (offset, column) in columns.into_iter().enumerate() {
                     self.columns.insert(index + offset, column);
                 }
+                self.split_columns = split_columns;
                 Ok(HistoryPatch::DropColumnsAt { index, count })
             }
             HistoryPatch::DropColumnsAt { index, count } => {
@@ -1638,6 +2100,18 @@ impl Dataset {
                         error,
                     ));
                 }
+                let previous_split_columns = match try_clone_u32s(&self.split_columns) {
+                    Ok(columns) => columns,
+                    Err(error) => {
+                        return Err((Box::new(HistoryPatch::DropColumnsAt { index, count }), error));
+                    }
+                };
+                let next_split_columns = match self.split_columns_after_drop(index, count) {
+                    Ok(columns) => columns,
+                    Err(error) => {
+                        return Err((Box::new(HistoryPatch::DropColumnsAt { index, count }), error));
+                    }
+                };
                 let mut columns = Vec::new();
                 if columns.try_reserve_exact(count).is_err() {
                     return Err((
@@ -1646,7 +2120,12 @@ impl Dataset {
                     ));
                 }
                 columns.extend(self.columns.drain(index..end));
-                Ok(HistoryPatch::RestoreColumns { index, columns })
+                self.split_columns = next_split_columns;
+                Ok(HistoryPatch::RestoreColumns {
+                    index,
+                    columns,
+                    split_columns: previous_split_columns,
+                })
             }
             HistoryPatch::DropColumnAt { index } => {
                 if index >= self.columns.len() {
@@ -1656,8 +2135,25 @@ impl Dataset {
                     };
                     return Err((Box::new(HistoryPatch::DropColumnAt { index }), error));
                 }
+                let previous_split_columns = match try_clone_u32s(&self.split_columns) {
+                    Ok(columns) => columns,
+                    Err(error) => {
+                        return Err((Box::new(HistoryPatch::DropColumnAt { index }), error));
+                    }
+                };
+                let next_split_columns = match self.split_columns_after_drop(index, 1) {
+                    Ok(columns) => columns,
+                    Err(error) => {
+                        return Err((Box::new(HistoryPatch::DropColumnAt { index }), error));
+                    }
+                };
                 let column = self.columns.remove(index);
-                Ok(HistoryPatch::RestoreColumn { index, column })
+                self.split_columns = next_split_columns;
+                Ok(HistoryPatch::RestoreColumn {
+                    index,
+                    column,
+                    split_columns: previous_split_columns,
+                })
             }
             HistoryPatch::ReorderRows { permutation } => {
                 let inverse = match invert_row_permutation(&permutation, self.row_count) {
@@ -1689,6 +2185,16 @@ impl Dataset {
                 }
                 let previous = std::mem::replace(&mut self.filter_mask, mask);
                 Ok(HistoryPatch::SetFilter { mask: previous })
+            }
+            HistoryPatch::SetSplitColumns { columns } => {
+                if let Err(error) = validate_split_column_indexes(&columns, self.columns.len()) {
+                    return Err((
+                        Box::new(HistoryPatch::SetSplitColumns { columns }),
+                        error,
+                    ));
+                }
+                let previous = std::mem::replace(&mut self.split_columns, columns);
+                Ok(HistoryPatch::SetSplitColumns { columns: previous })
             }
         }
     }
@@ -1732,8 +2238,10 @@ impl DatasetHistory {
                 .try_reserve(1)
                 .map_err(|_| DataError::AllocationFailed)?;
         }
+        let next_snapshot_id = next_dataset_snapshot_id()?;
         let inverse = self.current.apply_operation(operation)?;
         self.current.revision = next_revision;
+        self.current.snapshot_id = next_snapshot_id;
         if self.undo.len() == Self::MAX_HISTORY_DEPTH {
             self.undo.remove(0);
         }
@@ -1750,10 +2258,12 @@ impl DatasetHistory {
         self.redo
             .try_reserve(1)
             .map_err(|_| DataError::AllocationFailed)?;
+        let next_snapshot_id = next_dataset_snapshot_id()?;
         let patch = self.undo.pop().expect("checked non-empty undo history");
         match self.current.apply_history_patch(patch) {
             Ok(reverse) => {
                 self.current.revision = next_revision;
+                self.current.snapshot_id = next_snapshot_id;
                 self.redo.push(reverse);
                 Ok(self.info())
             }
@@ -1772,10 +2282,12 @@ impl DatasetHistory {
         self.undo
             .try_reserve(1)
             .map_err(|_| DataError::AllocationFailed)?;
+        let next_snapshot_id = next_dataset_snapshot_id()?;
         let patch = self.redo.pop().expect("checked non-empty redo history");
         match self.current.apply_history_patch(patch) {
             Ok(reverse) => {
                 self.current.revision = next_revision;
+                self.current.snapshot_id = next_snapshot_id;
                 if self.undo.len() == Self::MAX_HISTORY_DEPTH {
                     self.undo.remove(0);
                 }
@@ -1787,6 +2299,38 @@ impl DatasetHistory {
                 Err(error)
             }
         }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DatasetSplitGroups {
+    /// Active split-variable names in request order.
+    pub columns: Vec<String>,
+    /// Groups sorted by their typed key tuple; source row order is kept inside each group.
+    pub groups: Vec<DatasetSplitGroup>,
+    source_dataset_id: String,
+    source_revision: u64,
+    source_row_count: usize,
+    split_columns: Vec<u32>,
+    /// Process-local guard against applying these row indices to a divergent clone.
+    snapshot_id: u64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DatasetSplitGroup {
+    /// One key per `DatasetSplitGroups::columns`; `None` represents system or user missing.
+    values: Vec<Option<Value>>,
+    /// Source row indices selected for this group, kept private and materialized on demand.
+    rows: Vec<usize>,
+}
+
+impl DatasetSplitGroup {
+    pub fn values(&self) -> &[Option<Value>] {
+        &self.values
+    }
+
+    pub fn row_count(&self) -> usize {
+        self.rows.len()
     }
 }
 
@@ -1803,6 +2347,155 @@ pub struct DatasetInfo {
     pub weight_col: Option<u32>,
     pub split_cols: Vec<u32>,
     pub columns: Vec<ColumnInfo>,
+}
+
+#[derive(Debug, Clone)]
+struct SplitGroupRows {
+    values: Vec<Option<Value>>,
+    rows: Vec<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum SplitValueKey<'a> {
+    Missing,
+    F64(u64),
+    I64(i64),
+    Str(&'a str),
+    Bool(bool),
+    Date(i32),
+    DateTime(i64),
+}
+
+fn split_value_key_at_row<'a>(
+    column: &'a Column,
+    row: usize,
+) -> Result<SplitValueKey<'a>, DataError> {
+    if column.is_missing(row) {
+        return Ok(SplitValueKey::Missing);
+    }
+    let row_count = column.data.len();
+    let key = match &column.data {
+        ColumnData::F64(values) => {
+            let value = values
+                .get(row)
+                .and_then(Option::as_ref)
+                .ok_or(DataError::UnknownRow { row, row_count })?;
+            let bits = if *value == 0.0 {
+                0.0_f64.to_bits()
+            } else {
+                value.to_bits()
+            };
+            SplitValueKey::F64(bits)
+        }
+        ColumnData::I64(values) => SplitValueKey::I64(
+            *values
+                .get(row)
+                .and_then(Option::as_ref)
+                .ok_or(DataError::UnknownRow { row, row_count })?,
+        ),
+        ColumnData::Str(values) => SplitValueKey::Str(
+            values
+                .get(row)
+                .and_then(Option::as_ref)
+                .ok_or(DataError::UnknownRow { row, row_count })?
+                .as_str(),
+        ),
+        ColumnData::Bool(values) => SplitValueKey::Bool(
+            *values
+                .get(row)
+                .and_then(Option::as_ref)
+                .ok_or(DataError::UnknownRow { row, row_count })?,
+        ),
+        ColumnData::Date(values) => SplitValueKey::Date(
+            *values
+                .get(row)
+                .and_then(Option::as_ref)
+                .ok_or(DataError::UnknownRow { row, row_count })?,
+        ),
+        ColumnData::DateTime(values) => SplitValueKey::DateTime(
+            *values
+                .get(row)
+                .and_then(Option::as_ref)
+                .ok_or(DataError::UnknownRow { row, row_count })?,
+        ),
+    };
+    Ok(key)
+}
+
+fn split_values_at_row(columns: &[&Column], row: usize) -> Result<Vec<Option<Value>>, DataError> {
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(columns.len())
+        .map_err(|_| DataError::AllocationFailed)?;
+    for column in columns {
+        if column.is_missing(row) {
+            values.push(None);
+            continue;
+        }
+        let row_count = column.data.len();
+        let value = match &column.data {
+            ColumnData::F64(values) => values
+                .get(row)
+                .and_then(|value| *value)
+                .map(Value::F64),
+            ColumnData::I64(values) => values
+                .get(row)
+                .and_then(|value| *value)
+                .map(Value::I64),
+            ColumnData::Str(values) => match values.get(row) {
+                Some(Some(value)) => Some(Value::Str(try_clone_string(value)?)),
+                _ => None,
+            },
+            ColumnData::Bool(values) => values
+                .get(row)
+                .and_then(|value| *value)
+                .map(Value::Bool),
+            ColumnData::Date(values) => values
+                .get(row)
+                .and_then(|value| *value)
+                .map(Value::Date),
+            ColumnData::DateTime(values) => values
+                .get(row)
+                .and_then(|value| *value)
+                .map(Value::DateTime),
+        }
+        .ok_or(DataError::UnknownRow { row, row_count })?;
+        values.push(Some(match value {
+            Value::F64(number) if number == 0.0 => Value::F64(0.0),
+            value => value,
+        }));
+    }
+    Ok(values)
+}
+
+fn try_clone_string(value: &str) -> Result<String, DataError> {
+    let mut cloned = String::new();
+    cloned
+        .try_reserve_exact(value.len())
+        .map_err(|_| DataError::AllocationFailed)?;
+    cloned.push_str(value);
+    Ok(cloned)
+}
+
+fn compare_split_values(left: &[Option<Value>], right: &[Option<Value>]) -> Ordering {
+    for (left, right) in left.iter().zip(right) {
+        let ordering = match (left, right) {
+            (None, None) => Ordering::Equal,
+            (None, Some(_)) => Ordering::Greater,
+            (Some(_), None) => Ordering::Less,
+            (Some(Value::F64(left)), Some(Value::F64(right))) => left.total_cmp(right),
+            (Some(Value::I64(left)), Some(Value::I64(right))) => left.cmp(right),
+            (Some(Value::Str(left)), Some(Value::Str(right))) => left.cmp(right),
+            (Some(Value::Bool(left)), Some(Value::Bool(right))) => left.cmp(right),
+            (Some(Value::Date(left)), Some(Value::Date(right))) => left.cmp(right),
+            (Some(Value::DateTime(left)), Some(Value::DateTime(right))) => left.cmp(right),
+            _ => Ordering::Equal,
+        };
+        if ordering != Ordering::Equal {
+            return ordering;
+        }
+    }
+    left.len().cmp(&right.len())
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1876,6 +2569,24 @@ pub enum DataError {
     NoUndoAvailable,
     NoRedoAvailable,
     NoActiveFilter,
+    DuplicateSplitColumn(String),
+    DuplicateSplitColumnIndex(u32),
+    InvalidSplitColumnIndex {
+        index: u32,
+        column_count: usize,
+    },
+    TooManySplitColumns {
+        limit: usize,
+    },
+    TooManySplitGroups {
+        limit: usize,
+    },
+    InvalidSplitGroupIndex {
+        index: usize,
+        group_count: usize,
+    },
+    SplitGroupSnapshotMismatch,
+    Cancelled,
     InvalidFilterValue {
         column: String,
         reason: &'static str,
@@ -1966,6 +2677,33 @@ impl Display for DataError {
             Self::NoUndoAvailable => f.write_str("there is no dataset operation to undo"),
             Self::NoRedoAvailable => f.write_str("there is no dataset operation to redo"),
             Self::NoActiveFilter => f.write_str("there is no active case filter to clear"),
+            Self::DuplicateSplitColumn(name) => {
+                write!(f, "split column was selected more than once: {name}")
+            }
+            Self::DuplicateSplitColumnIndex(index) => {
+                write!(f, "split column index {index} was selected more than once")
+            }
+            Self::InvalidSplitColumnIndex {
+                index,
+                column_count,
+            } => write!(
+                f,
+                "split column index {index} is outside the {column_count} available columns"
+            ),
+            Self::TooManySplitColumns { limit } => {
+                write!(f, "Split Group accepts at most {limit} columns")
+            }
+            Self::TooManySplitGroups { limit } => {
+                write!(f, "Split Group emits at most {limit} groups per analysis")
+            }
+            Self::InvalidSplitGroupIndex { index, group_count } => write!(
+                f,
+                "split group index {index} is outside the {group_count} available groups"
+            ),
+            Self::SplitGroupSnapshotMismatch => {
+                f.write_str("split groups do not belong to this dataset snapshot")
+            }
+            Self::Cancelled => f.write_str("dataset operation was cancelled"),
             Self::InvalidFilterValue { column, reason } => {
                 write!(f, "invalid filter for column {column}: {reason}")
             }
@@ -2323,10 +3061,11 @@ fn append_delimited_field(output: &mut String, field: &str, delimiter: u8) {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::sync::atomic::AtomicBool;
 
     use super::{
         Column, ColumnData, DataError, Dataset, DatasetHistory, DatasetOperation, FilterComparison,
-        Measure, Value,
+        Measure, Value, MAX_SPLIT_COLUMNS, MAX_SPLIT_GROUPS,
     };
 
     fn sample_dataset() -> Dataset {
@@ -3257,6 +3996,434 @@ mod tests {
         assert_eq!(history.info().revision, 0);
         assert!(!history.info().filter_active);
         assert!(!history.info().can_undo);
+    }
+
+    #[test]
+    fn split_groups_use_native_order_for_all_storage_types_and_merge_signed_zero() {
+        let cases = vec![
+            (
+                "f64",
+                Column::new(
+                    "key",
+                    ColumnData::F64(vec![Some(-0.0), Some(0.0), Some(1.0), None]),
+                )
+                .unwrap(),
+                vec![Some(Value::F64(0.0)), Some(Value::F64(1.0)), None],
+            ),
+            (
+                "i64",
+                Column::new(
+                    "key",
+                    ColumnData::I64(vec![Some(2), Some(-1), None, Some(2)]),
+                )
+                .unwrap(),
+                vec![Some(Value::I64(-1)), Some(Value::I64(2)), None],
+            ),
+            (
+                "str",
+                Column::new(
+                    "key",
+                    ColumnData::Str(vec![
+                        Some("z".to_owned()),
+                        Some("a".to_owned()),
+                        None,
+                        Some("z".to_owned()),
+                    ]),
+                )
+                .unwrap(),
+                vec![
+                    Some(Value::Str("a".to_owned())),
+                    Some(Value::Str("z".to_owned())),
+                    None,
+                ],
+            ),
+            (
+                "bool",
+                Column::new(
+                    "key",
+                    ColumnData::Bool(vec![Some(true), Some(false), None, Some(true)]),
+                )
+                .unwrap(),
+                vec![Some(Value::Bool(false)), Some(Value::Bool(true)), None],
+            ),
+            (
+                "date",
+                Column::new(
+                    "key",
+                    ColumnData::Date(vec![Some(2), Some(-1), None, Some(2)]),
+                )
+                .unwrap(),
+                vec![Some(Value::Date(-1)), Some(Value::Date(2)), None],
+            ),
+            (
+                "datetime",
+                Column::new(
+                    "key",
+                    ColumnData::DateTime(vec![Some(20), Some(-10), None, Some(20)]),
+                )
+                .unwrap(),
+                vec![
+                    Some(Value::DateTime(-10)),
+                    Some(Value::DateTime(20)),
+                    None,
+                ],
+            ),
+        ];
+
+        for (name, column, expected_keys) in cases {
+            let dataset = Dataset::new(
+                format!("split.{name}"),
+                format!("{name} groups"),
+                4,
+                vec![column],
+            )
+            .unwrap();
+            let mut history = DatasetHistory::new(dataset);
+            history
+                .apply(DatasetOperation::SetSplitColumns {
+                    columns: vec!["key".to_owned()],
+                })
+                .unwrap();
+            let split = history.current_dataset().split_groups().unwrap();
+            assert_eq!(split.columns, vec!["key"]);
+            assert_eq!(
+                split
+                    .groups
+                    .iter()
+                    .map(|group| group.values()[0].clone())
+                    .collect::<Vec<_>>(),
+                expected_keys,
+                "wrong sorted keys for {name}"
+            );
+            let mut grouped_row_count = 0;
+            for (group_index, group) in split.groups.iter().enumerate() {
+                assert!(group.row_count() > 0);
+                grouped_row_count += group.row_count();
+                let grouped_dataset = history
+                    .current_dataset()
+                    .materialize_split_group(&split, group_index, &AtomicBool::new(false))
+                    .unwrap();
+                assert_eq!(grouped_dataset.row_count(), group.row_count());
+                assert!(grouped_dataset.info().split_cols.is_empty());
+            }
+            assert_eq!(grouped_row_count, 4);
+        }
+    }
+
+    #[test]
+    fn split_group_snapshots_are_bound_to_their_mutated_dataset_copy() {
+        let dataset = Dataset::new(
+            "split.clone_snapshot",
+            "Split snapshot copy",
+            3,
+            vec![
+                Column::new("key", ColumnData::I64(vec![Some(1), Some(1), Some(2)])).unwrap(),
+                Column::new("score", ColumnData::I64(vec![Some(10), Some(20), Some(30)])).unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut split_source = DatasetHistory::new(dataset.clone());
+        let mut diverged_copy = DatasetHistory::new(dataset);
+
+        split_source
+            .apply(DatasetOperation::SetSplitColumns {
+                columns: vec!["key".to_owned()],
+            })
+            .unwrap();
+        split_source
+            .apply(DatasetOperation::SetMeasure {
+                column: "key".to_owned(),
+                measure: Measure::Nominal,
+            })
+            .unwrap();
+        diverged_copy
+            .apply(DatasetOperation::EditCell {
+                column: "key".to_owned(),
+                row: 1,
+                value: Some(Value::I64(2)),
+            })
+            .unwrap();
+        diverged_copy
+            .apply(DatasetOperation::SetSplitColumns {
+                columns: vec!["key".to_owned()],
+            })
+            .unwrap();
+
+        assert_eq!(split_source.info().revision, diverged_copy.info().revision);
+        assert_eq!(split_source.info().split_cols, diverged_copy.info().split_cols);
+        let groups = split_source.current_dataset().split_groups().unwrap();
+        let source_clone = split_source.current_dataset().clone();
+        assert!(source_clone
+            .materialize_split_group(&groups, 0, &AtomicBool::new(false))
+            .is_ok());
+        assert_eq!(
+            diverged_copy.current_dataset().materialize_split_group(
+                &groups,
+                0,
+                &AtomicBool::new(false),
+            ),
+            Err(DataError::SplitGroupSnapshotMismatch)
+        );
+    }
+
+    #[test]
+    fn split_columns_history_tracks_indices_across_rename_and_drop() {
+        let mut history = DatasetHistory::new(sample_dataset());
+        let split = history
+            .apply(DatasetOperation::SetSplitColumns {
+                columns: vec!["group".to_owned(), "score".to_owned()],
+            })
+            .unwrap();
+        assert_eq!(split.revision, 1);
+        assert_eq!(split.split_cols, vec![1, 0]);
+
+        let renamed = history
+            .apply(DatasetOperation::RenameColumn {
+                column: "group".to_owned(),
+                new_name: "cohort".to_owned(),
+            })
+            .unwrap();
+        assert_eq!(renamed.split_cols, vec![1, 0]);
+
+        let dropped = history
+            .apply(DatasetOperation::DropColumn {
+                column: "score".to_owned(),
+            })
+            .unwrap();
+        assert_eq!(dropped.split_cols, vec![0]);
+        assert_eq!(history.current_dataset().column("cohort").unwrap().name(), "cohort");
+
+        let restored = history.undo().unwrap();
+        assert_eq!(restored.split_cols, vec![1, 0]);
+        assert!(history.current_dataset().column("score").is_some());
+        let dropped_again = history.redo().unwrap();
+        assert_eq!(dropped_again.split_cols, vec![0]);
+
+        let cleared = history
+            .apply(DatasetOperation::SetSplitColumns { columns: Vec::new() })
+            .unwrap();
+        assert!(cleared.split_cols.is_empty());
+        assert_eq!(history.undo().unwrap().split_cols, vec![0]);
+
+        let dropped_split_column = history
+            .apply(DatasetOperation::DropColumn {
+                column: "cohort".to_owned(),
+            })
+            .unwrap();
+        assert!(dropped_split_column.split_cols.is_empty());
+        assert_eq!(history.undo().unwrap().split_cols, vec![0]);
+        assert!(history.redo().unwrap().split_cols.is_empty());
+    }
+
+    #[test]
+    fn split_groups_respect_filter_and_reject_invalid_or_excessive_configs_atomically() {
+        let region = Column::new(
+            "region",
+            ColumnData::Str(vec![
+                Some("B".to_owned()),
+                Some("A".to_owned()),
+                Some("B".to_owned()),
+                Some("A".to_owned()),
+                None,
+                Some("A".to_owned()),
+                Some("B".to_owned()),
+                Some("X".to_owned()),
+            ]),
+        )
+        .unwrap()
+        .with_user_missing(vec![Value::Str("X".to_owned())])
+        .unwrap();
+        let dataset = Dataset::new(
+            "split.filtered",
+            "Filtered split",
+            8,
+            vec![
+                region,
+                Column::new("year", ColumnData::I64(vec![
+                    Some(2), Some(2), Some(1), Some(1), Some(2), Some(1), Some(2), Some(2),
+                ]))
+                .unwrap(),
+                Column::new("score", ColumnData::I64(vec![
+                    Some(10), Some(20), Some(30), Some(40), Some(50), Some(60), Some(70), Some(80),
+                ]))
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(dataset);
+        history
+            .apply(DatasetOperation::SetSplitColumns {
+                columns: vec!["region".to_owned(), "year".to_owned()],
+            })
+            .unwrap();
+        let all_groups = history.current_dataset().split_groups().unwrap();
+        assert_eq!(all_groups.groups.len(), 5);
+        assert_eq!(
+            all_groups.groups[0].values(),
+            &[Some(Value::Str("A".to_owned())), Some(Value::I64(1))]
+        );
+        let first_group = history
+            .current_dataset()
+            .materialize_split_group(&all_groups, 0, &AtomicBool::new(false))
+            .unwrap();
+        assert_eq!(
+            first_group.columns()[2].data(),
+            &ColumnData::I64(vec![Some(40), Some(60)])
+        );
+        assert_eq!(
+            all_groups.groups[4].values(),
+            &[None, Some(Value::I64(2))]
+        );
+        let missing_group = history
+            .current_dataset()
+            .materialize_split_group(&all_groups, 4, &AtomicBool::new(false))
+            .unwrap();
+        assert_eq!(missing_group.row_count(), 2);
+        assert_eq!(
+            missing_group.columns()[0].data(),
+            &ColumnData::Str(vec![None, Some("X".to_owned())])
+        );
+        assert_eq!(
+            history.current_dataset().materialize_split_group(
+                &all_groups,
+                all_groups.groups.len(),
+                &AtomicBool::new(false),
+            ),
+            Err(DataError::InvalidSplitGroupIndex {
+                index: all_groups.groups.len(),
+                group_count: all_groups.groups.len(),
+            })
+        );
+
+        history
+            .apply(DatasetOperation::SetFilter {
+                column: "score".to_owned(),
+                comparison: FilterComparison::Greater,
+                value: Some(Value::I64(30)),
+            })
+            .unwrap();
+        assert_eq!(
+            history.current_dataset().materialize_split_group(
+                &all_groups,
+                0,
+                &AtomicBool::new(false),
+            ),
+            Err(DataError::SplitGroupSnapshotMismatch)
+        );
+        let filtered = history.current_dataset().split_groups().unwrap();
+        assert_eq!(filtered.groups.len(), 3);
+        assert_eq!(
+            filtered
+                .groups
+                .iter()
+                .map(|group| group.row_count())
+                .sum::<usize>(),
+            5
+        );
+        assert_eq!(
+            filtered.groups[0].values(),
+            &[Some(Value::Str("A".to_owned())), Some(Value::I64(1))]
+        );
+        let filtered_first = history
+            .current_dataset()
+            .materialize_split_group(&filtered, 0, &AtomicBool::new(false))
+            .unwrap();
+        assert_eq!(
+            filtered_first.columns()[2].data(),
+            &ColumnData::I64(vec![Some(40), Some(60)])
+        );
+        assert_eq!(
+            filtered.groups[1].values(),
+            &[Some(Value::Str("B".to_owned())), Some(Value::I64(2))]
+        );
+        let filtered_second = history
+            .current_dataset()
+            .materialize_split_group(&filtered, 1, &AtomicBool::new(false))
+            .unwrap();
+        assert_eq!(
+            filtered_second.columns()[2].data(),
+            &ColumnData::I64(vec![Some(70)])
+        );
+        assert_eq!(
+            filtered.groups[2].values(),
+            &[None, Some(Value::I64(2))]
+        );
+        let filtered_missing = history
+            .current_dataset()
+            .materialize_split_group(&filtered, 2, &AtomicBool::new(false))
+            .unwrap();
+        assert_eq!(
+            filtered_missing.columns()[2].data(),
+            &ColumnData::I64(vec![Some(50), Some(80)])
+        );
+        let cancelled = AtomicBool::new(true);
+        assert_eq!(
+            history
+                .current_dataset()
+                .split_groups_cancellable(&cancelled),
+            Err(DataError::Cancelled)
+        );
+
+        let before_invalid = history.info();
+        assert!(matches!(
+            history.apply(DatasetOperation::SetSplitColumns {
+                columns: vec!["region".to_owned(), "region".to_owned()],
+            }),
+            Err(DataError::DuplicateSplitColumn(_))
+        ));
+        assert_eq!(history.info(), before_invalid);
+        assert!(matches!(
+            history.apply(DatasetOperation::SetSplitColumns {
+                columns: vec!["missing".to_owned()],
+            }),
+            Err(DataError::UnknownColumnName(_))
+        ));
+        assert_eq!(history.info(), before_invalid);
+        assert!(history
+            .current_dataset()
+            .materialize_split_group(&filtered, 0, &AtomicBool::new(false))
+            .is_ok());
+
+        let columns = (0..=MAX_SPLIT_COLUMNS)
+            .map(|index| {
+                Column::new(format!("g{index}"), ColumnData::Bool(vec![Some(true)]))
+                    .unwrap()
+            })
+            .collect();
+        let too_many_columns = Dataset::new("split.columns", "Too many columns", 1, columns)
+            .unwrap();
+        let mut too_many_history = DatasetHistory::new(too_many_columns);
+        let names = (0..=MAX_SPLIT_COLUMNS)
+            .map(|index| format!("g{index}"))
+            .collect();
+        assert!(matches!(
+            too_many_history.apply(DatasetOperation::SetSplitColumns { columns: names }),
+            Err(DataError::TooManySplitColumns { .. })
+        ));
+        assert_eq!(too_many_history.info().revision, 0);
+
+        let values = (0..=MAX_SPLIT_GROUPS as i64)
+            .map(Some)
+            .collect::<Vec<_>>();
+        let too_many_groups = Dataset::new(
+            "split.groups",
+            "Too many groups",
+            values.len(),
+            vec![Column::new("key", ColumnData::I64(values)).unwrap()],
+        )
+        .unwrap();
+        let mut too_many_group_history = DatasetHistory::new(too_many_groups);
+        too_many_group_history
+            .apply(DatasetOperation::SetSplitColumns {
+                columns: vec!["key".to_owned()],
+            })
+            .unwrap();
+        assert_eq!(
+            too_many_group_history.current_dataset().split_groups(),
+            Err(DataError::TooManySplitGroups {
+                limit: MAX_SPLIT_GROUPS,
+            })
+        );
     }
 
     #[test]
