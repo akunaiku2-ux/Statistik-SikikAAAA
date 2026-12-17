@@ -46,7 +46,6 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.espresso.Espresso.pressBack
 import androidx.test.platform.app.InstrumentationRegistry
 import id.statforge.canvas.ModelSketch
 import id.statforge.output.ResultChart
@@ -128,10 +127,10 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("script_source").performScrollTo().performTextInput("describe")
             compose.onNodeWithTag("import_script").performScrollTo().performClick()
             compose.onNodeWithTag("confirm_script_import").assertExists()
-            pressBack()
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
             compose.onNodeWithTag("confirm_script_import").assertDoesNotExist()
             compose.runOnIdle { assertEquals(Workspace.Analyze, controller.state.value.workspace) }
-            pressBack()
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
             compose.waitUntil(5_000) { controller.state.value.workspace == Workspace.Data }
             compose.onNodeWithTag("workspace_Analyze").performClick()
             compose.onNodeWithTag("script_source").performScrollTo().assertTextContains("describe")
