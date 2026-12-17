@@ -451,6 +451,17 @@ jobs:
           cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- sample-smoke | tee "$RUNNER_TEMP/sample-smoke.json"
           python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("::notice::Host sample smoke: " + r["status"] + " (not JNI)")' "$RUNNER_TEMP/sample-smoke.json"
           cat "$RUNNER_TEMP/sample-smoke.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check split group host behavior or planned nonmutation
+        run: |
+          cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- dataset-split-smoke > "$RUNNER_TEMP/dataset-split.json"
+          if python3 control/qa/contract-tests/check_dataset_split.py "$RUNNER_TEMP/dataset-split.json" > "$RUNNER_TEMP/dataset-split.log" 2>&1; then
+            cat "$RUNNER_TEMP/dataset-split.log"
+            cat "$RUNNER_TEMP/dataset-split.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/dataset-split.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/dataset-split.log" CORE-dataset-split
+            exit 1
+          fi
       - name: Check every planned method on the real CORE
         run: |
           cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- planned-smoke > "$RUNNER_TEMP/planned-smoke.json"

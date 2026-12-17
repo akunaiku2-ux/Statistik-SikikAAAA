@@ -71,6 +71,18 @@ jobs:
             python3 scripts/annotate_failure.py "$RUNNER_TEMP/dataset-sort-check.log" CORE-dataset-sort
             exit 1
           fi
+      - name: Check split group host behavior or planned nonmutation
+        if: steps.engine.outputs.present == 'true'
+        run: |
+          cargo run --quiet --manifest-path qa/engine-probe/Cargo.toml -- dataset-split-smoke > "$RUNNER_TEMP/dataset-split.json"
+          if python3 qa/contract-tests/check_dataset_split.py "$RUNNER_TEMP/dataset-split.json" > "$RUNNER_TEMP/dataset-split.log" 2>&1; then
+            cat "$RUNNER_TEMP/dataset-split.log"
+            cat "$RUNNER_TEMP/dataset-split.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/dataset-split.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/dataset-split.log" CORE-dataset-split
+            exit 1
+          fi
       - name: Check every planned method on real engine
         if: steps.engine.outputs.present == 'true'
         run: |
