@@ -2,7 +2,7 @@
 
 - **Status:** implemented as a bounded `datasetApply` operation; not full transformation-language support.
 - **Date:** 2026-12-16 UTC.
-- **Scope:** `rust-core/stat-ffi` parsing/dispatch and `rust-core/stat-data::DatasetHistory` atomic append/history support. This delivers the Charter A.7.1 `make_dummies` operation; Split Group is a separate bounded operation specified in CORE-0010, Weight Cases remains follow-up work, and C1/C2 are incomplete.
+- **Scope:** `rust-core/stat-ffi` parsing/dispatch and `rust-core/stat-data::DatasetHistory` atomic append/history support. This delivers the Charter A.7.1 `make_dummies` operation; Split Group is a separate bounded operation specified in CORE-0010; Weight Cases is separately specified and validated under CORE-0012. C1/C2 remain incomplete.
 - **Exact host evidence:** run [`50040509316`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50040509316) tested CORE code SHA `e51c12690ff22097c6f68d4af017f84f8d46400c` and passed `core-integration` (rustfmt, Clippy, workspace tests), `core-contract`, and `core-oracle-ols`. This is host-side evidence only; it is not JNI/device execution, current-branch native validation, or distribution-license approval.
 
 ## Decision
@@ -34,10 +34,10 @@ Only `op`, `column`, `prefix`, `drop_first`, and `include_missing` are accepted.
 - **Coerce categories to strings or numbers:** rejected because it can merge distinct typed values and silently lose precision. Matching and ordering stay within the source storage type.
 - **Treat user-missing codes as ordinary levels:** rejected because the dataset model already distinguishes those codes as missing for statistical use. The optional missing indicator combines them with system-missing.
 - **Generate columns incrementally:** rejected because a collision/limit failure could otherwise leave a partial transform. The operation uses the atomic multi-column history patch.
-- **Infer weights/split groups or rewrite the source:** explicitly out of scope. Split Group and Weight Cases remain separate operations; Split Group's independent grouped-analysis behavior is specified in CORE-0010, and no statistical-method support is inferred from dummy generation.
+- **Infer weights/split groups or rewrite the source:** explicitly out of scope. Split Group and Weight Cases are separate operations; their contracts are specified in CORE-0010 and CORE-0012, respectively. No statistical-method support is inferred from dummy generation.
 
 ## Validation and contract handoff
 
 Regression tests cover all six storage types, deterministic ordering, system/user missing handling, labels and metadata, first-level dropping, the missing indicator, one-step undo/redo, redo-branch truncation, invalid shapes, collisions, level/output limits, atomic failure, and the fixture contract. The fixture records `make_dummies` as supported at revision 12 and includes seven-column metadata/value assertions.
 
-The CORE-owned APP handoff is `docs/requests/from-core/20261216-to-app-dataset-operation-contract.md`. Its current support list reflects this implementation. Split Group is implemented as a separate bounded C2 step in CORE-0010; Weight Cases follows and is not implemented here.
+The CORE-owned APP handoff is `docs/requests/from-core/20261216-to-app-dataset-operation-contract.md`. Its current support list reflects this implementation. Split Group is implemented as a separate bounded C2 step in CORE-0010; Weight Cases is implemented separately under CORE-0012 and is not part of this dummy-generation ADR.

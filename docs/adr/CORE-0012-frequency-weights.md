@@ -47,6 +47,10 @@ No other procedure may silently ignore an active weight. Methods without tested 
 - **Physical case expansion:** rejected because a single frequency can be large and expansion would create avoidable memory and denial-of-service risks. Weighted QR and cumulative-frequency quantiles preserve the intended mathematics without expanding rows.
 - **Silently ignoring weights in unsupported methods:** rejected because it produces plausible but false results. The engine fails explicitly until a method has an implemented and tested weighted path.
 
+## Exact-target validation evidence
+
+CORE workflow run [50083017079](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50083017079), dispatched with the immutable target SHA `80edb80cb8fcb00b9eea72a0924252a5b1ae2b04`, passed `core-integration` (rustfmt, Clippy, and workspace tests), `core-contract`, and `core-oracle-ols`. The workspace tests include the Weight Cases strict-FFI, multi-column history undo/redo, and weighted summary/OLS/script replication regressions. The optional polynomial NIST diagnostic also passed in the OLS-oracle job. This is exact-target CORE host evidence only; the APP jobs were skipped, no Android/JNI/device or distribution-license acceptance is established, and C1/C2 remain incomplete.
+
 ## Validation obligations
 
 Tests must cover strict FFI grammar and atomic errors; integer/type/range and missing-value validation; info, history, undo/redo, drop/rename/sort/filter/split interaction; no raw row expansion; summary results against explicit replication (including type-7 quantiles and missing/zero weights); and OLS estimates, fit statistics, and standard errors against explicit replicated cases through both the numeric API and `run_method`. Unsupported methods must not emit unweighted results when a weight is active. No full C1/C2 completion, JNI/device validation, survey-weight support, or weight persistence is implied.
