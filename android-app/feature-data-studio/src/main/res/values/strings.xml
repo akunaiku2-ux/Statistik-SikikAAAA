@@ -47,4 +47,11 @@
     <string name="new_missing_code">New missing code</string>
     <string name="missing_code_invalid">Invalid, duplicate, or unsupported missing code.</string>
     <string name="review_missing_code">Review code</string>
+    <string name="add_value_label">Add value label</string>
+    <string name="hide_add_label">Hide value-label editor</string>
+    <string name="add_label_help">Enter the exact code text supplied to the engine. Existing labels are retained and are not replaced.</string>
+    <string name="label_code">Code text</string>
+    <string name="label_text">Label</string>
+    <string name="label_invalid">Enter a unique non-empty code and label within the size limits.</string>
+    <string name="review_value_label">Review label</string>
 </resources>

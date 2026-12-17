@@ -160,4 +160,7 @@
     <string name="confirm_missing_code_title">Tambah kode missing pengguna?</string>
     <string name="confirm_missing_code_description">Nilai yang cocok di %1$s akan diperlakukan sebagai missing pengguna; nilai tersimpan tidak dihapus. Form analisis dan output saat ini akan dikosongkan; undo bergantung pada riwayat mesin.</string>
     <string name="confirm_missing_code_action">Tambah kode</string>
+    <string name="confirm_value_label_title">Tambah label nilai?</string>
+    <string name="confirm_value_label_description">Tambahkan kode dan label ini ke %1$s? Label lama dan nilai tersimpan dipertahankan. Form analisis dan output saat ini akan dikosongkan; undo bergantung pada riwayat mesin.</string>
+    <string name="confirm_value_label_action">Tambah label</string>
 </resources>

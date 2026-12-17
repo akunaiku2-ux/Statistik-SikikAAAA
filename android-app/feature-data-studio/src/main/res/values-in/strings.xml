@@ -47,4 +47,11 @@
     <string name="new_missing_code">Kode missing baru</string>
     <string name="missing_code_invalid">Kode missing tidak valid, duplikat, atau tidak didukung.</string>
     <string name="review_missing_code">Tinjau kode</string>
+    <string name="add_value_label">Tambah label nilai</string>
+    <string name="hide_add_label">Sembunyikan editor label nilai</string>
+    <string name="add_label_help">Masukkan teks kode persis seperti yang akan dikirim ke mesin. Label yang ada dipertahankan dan tidak diganti.</string>
+    <string name="label_code">Teks kode</string>
+    <string name="label_text">Label</string>
+    <string name="label_invalid">Masukkan kode unik dan label yang tidak kosong sesuai batas ukuran.</string>
+    <string name="review_value_label">Tinjau label</string>
 </resources>

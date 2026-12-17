@@ -186,6 +186,7 @@ private data class ColumnRename(val datasetId: String, val revision: Long, val o
 private data class ColumnDrop(val datasetId: String, val revision: Long, val column: String)
 private data class RowSort(val datasetId: String, val revision: Long, val column: String, val direction: String)
 private data class MissingCodeAddition(val datasetId: String, val revision: Long, val column: String, val input: String)
+private data class ValueLabelAddition(val datasetId: String, val revision: Long, val column: String, val code: String, val label: String)
 
 @Composable
 private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
@@ -250,6 +251,19 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     var pendingDrop by remember { mutableStateOf<ColumnDrop?>(null) }
     var pendingSort by remember { mutableStateOf<RowSort?>(null) }
     var pendingMissingCode by remember { mutableStateOf<MissingCodeAddition?>(null) }
+    var pendingValueLabel by remember { mutableStateOf<ValueLabelAddition?>(null) }
+    pendingValueLabel?.let { change ->
+        AlertDialog(
+            onDismissRequest = { pendingValueLabel = null },
+            title = { Text(stringResource(R.string.confirm_value_label_title)) },
+            text = { Text(stringResource(R.string.confirm_value_label_description, change.column)) },
+            confirmButton = { TextButton(onClick = {
+                pendingValueLabel = null
+                controller.addValueLabel(change.datasetId, change.revision, change.column, change.code, change.label)
+            }, enabled = !state.busy, modifier = Modifier.testTag("confirm_value_label")) { Text(stringResource(R.string.confirm_value_label_action)) } },
+            dismissButton = { TextButton(onClick = { pendingValueLabel = null }, modifier = Modifier.testTag("cancel_value_label")) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     pendingMissingCode?.let { change ->
         AlertDialog(
             onDismissRequest = { pendingMissingCode = null },
@@ -407,6 +421,8 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 dataset?.let { pendingSort = RowSort(it.datasetId, it.revision, inspected.column.name, direction) }
             }, canSort = dataset?.filterActive == false, onAddMissingCode = { input ->
                 dataset?.let { pendingMissingCode = MissingCodeAddition(it.datasetId, it.revision, inspected.column.name, input) }
+            }, onAddValueLabel = { code, label ->
+                dataset?.let { pendingValueLabel = ValueLabelAddition(it.datasetId, it.revision, inspected.column.name, code, label) }
             })
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {

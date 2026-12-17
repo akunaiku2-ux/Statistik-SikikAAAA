@@ -32,6 +32,7 @@ import id.statforge.engine.api.missingDefinitionText
 import id.statforge.engine.api.canDrawProfileDistribution
 import id.statforge.engine.api.isValidColumnRename
 import id.statforge.engine.api.appendMissingCode
+import id.statforge.engine.api.appendValueLabel
 import id.statforge.feature.data.studio.R
 
 /** Inspector displays engine fields and optionally offers supported measurement-level edits. */
@@ -44,9 +45,13 @@ fun ColumnInspector(
     onDrop: (() -> Unit)? = null, canDrop: Boolean = false,
     onSort: ((String) -> Unit)? = null, canSort: Boolean = false,
     onAddMissingCode: ((String) -> Unit)? = null,
+    onAddValueLabel: ((String, String) -> Unit)? = null,
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val chartDescription = stringResource(R.string.distribution_description)
+    var showAddLabel by remember(column) { mutableStateOf(false) }
+    var labelCode by remember(column) { mutableStateOf("") }
+    var labelText by remember(column) { mutableStateOf("") }
     var showAddMissing by remember(column) { mutableStateOf(false) }
     var missingInput by remember(column) { mutableStateOf("") }
     var showSort by remember(column) { mutableStateOf(false) }
@@ -64,6 +69,24 @@ fun ColumnInspector(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(column.label?.takeIf { it.isNotBlank() } ?: column.name, style = MaterialTheme.typography.headlineSmall)
             Text("${column.name} · ${column.dtype} · ${column.measure}", style = MaterialTheme.typography.bodyMedium)
+            if (onAddValueLabel != null) {
+                TextButton(onClick = { showAddLabel = !showAddLabel }, enabled = !busy, modifier = Modifier.testTag("add_label_options")) {
+                    Text(stringResource(if (showAddLabel) R.string.hide_add_label else R.string.add_value_label))
+                }
+                if (showAddLabel) {
+                    Text(stringResource(R.string.add_label_help), style = MaterialTheme.typography.bodySmall)
+                    val valid = appendValueLabel(column.valueLabels, labelCode, labelText) != null
+                    OutlinedTextField(value = labelCode, onValueChange = { if (it.length <= 120) labelCode = it },
+                        label = { Text(stringResource(R.string.label_code)) }, singleLine = true, enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().testTag("value_label_code"))
+                    OutlinedTextField(value = labelText, onValueChange = { if (it.length <= 1024) labelText = it },
+                        label = { Text(stringResource(R.string.label_text)) }, enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().testTag("value_label_text"))
+                    if (!valid) Text(stringResource(R.string.label_invalid), style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = { onAddValueLabel(labelCode, labelText) }, enabled = !busy && valid,
+                        modifier = Modifier.testTag("review_value_label")) { Text(stringResource(R.string.review_value_label)) }
+                }
+            }
             if (onAddMissingCode != null) {
                 TextButton(onClick = { showAddMissing = !showAddMissing }, enabled = !busy, modifier = Modifier.testTag("add_missing_options")) {
                     Text(stringResource(if (showAddMissing) R.string.hide_add_missing else R.string.add_missing_code))
