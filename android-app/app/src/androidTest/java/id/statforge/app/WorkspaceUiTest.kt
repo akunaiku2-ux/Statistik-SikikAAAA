@@ -25,6 +25,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
@@ -281,6 +282,7 @@ class WorkspaceUiTest {
         compose.onNodeWithTag("add_missing_options").performScrollTo().performClick()
         compose.onNodeWithTag("missing_code_input").performScrollTo().performTextInput("99")
         compose.onNodeWithTag("missing_code_input").performImeAction()
+        compose.onNodeWithTag("missing_code_input").assertIsNotFocused()
         compose.onNodeWithTag("review_missing_code").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals("99", reviewed) }
     }
