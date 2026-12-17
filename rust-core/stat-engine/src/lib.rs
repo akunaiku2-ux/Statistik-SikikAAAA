@@ -489,13 +489,14 @@ fn fit_ols_inner(
                     &basis.coefficient_transform,
                 )?,
         };
-        let coefficients = transform_coefficients(
-            &basis.coefficient_transform,
+        let coefficients =
+            transform_coefficients(&basis.coefficient_transform, &basis_coefficients, cancelled)?;
+        let (fitted_values, residuals) = fitted_and_residuals_with_product_compensation(
+            &basis.design,
             &basis_coefficients,
+            response,
             cancelled,
         )?;
-        let (fitted_values, residuals) =
-            fitted_and_residuals(&basis.design, &basis_coefficients, response, cancelled)?;
         (
             coefficients,
             standard_error_factors,
@@ -704,9 +705,7 @@ fn centered_polynomial_basis(
         return Ok(None);
     }
 
-    let parameter_count = degree
-        .checked_add(1)
-        .ok_or(EngineError::AllocationFailed)?;
+    let parameter_count = degree.checked_add(1).ok_or(EngineError::AllocationFailed)?;
     let design_len = predictors
         .rows()
         .checked_mul(parameter_count)
@@ -779,11 +778,7 @@ fn centered_polynomial_basis(
 
     Ok(Some(CenteredPolynomialBasis {
         design: Matrix::new(predictors.rows(), parameter_count, design_values)?,
-        coefficient_transform: Matrix::new(
-            parameter_count,
-            parameter_count,
-            transform_values,
-        )?,
+        coefficient_transform: Matrix::new(parameter_count, parameter_count, transform_values)?,
     }))
 }
 
@@ -860,6 +855,83 @@ fn fitted_and_residuals(
         residuals.push(residual);
     }
     Ok((fitted_values, residuals))
+}
+
+fn fitted_and_residuals_with_product_compensation(
+    design: &Matrix,
+    coefficients: &[f64],
+    response: &[f64],
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<f64>, Vec<f64>), EngineError> {
+    let mut fitted_values = Vec::new();
+    let mut residuals = Vec::new();
+    fitted_values
+        .try_reserve_exact(response.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    residuals
+        .try_reserve_exact(response.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+
+    for (row, response_value) in response.iter().enumerate() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let mut fitted = 0.0_f64;
+        let mut compensation = 0.0_f64;
+        for (col, coefficient) in coefficients.iter().enumerate() {
+            if col & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            let design_value = design.as_slice()[row * design.cols() + col];
+            let product = design_value * coefficient;
+            if !product.is_finite() {
+                return Err(EngineError::NonFiniteIntermediate { index: row });
+            }
+            let product_error = design_value.mul_add(*coefficient, -product);
+            if !product_error.is_finite() {
+                return Err(EngineError::NonFiniteIntermediate { index: row });
+            }
+            add_neumaier_component(&mut fitted, &mut compensation, product, row)?;
+            add_neumaier_component(
+                &mut fitted,
+                &mut compensation,
+                product_error,
+                row,
+            )?;
+        }
+        let fitted = fitted + compensation;
+        let residual = *response_value - fitted;
+        if !fitted.is_finite() || !residual.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: row });
+        }
+        fitted_values.push(fitted);
+        residuals.push(residual);
+    }
+    Ok((fitted_values, residuals))
+}
+
+fn add_neumaier_component(
+    sum: &mut f64,
+    compensation: &mut f64,
+    value: f64,
+    index: usize,
+) -> Result<(), EngineError> {
+    let next = *sum + value;
+    if !next.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index });
+    }
+    let error = if (*sum).abs() >= value.abs() {
+        (*sum - next) + value
+    } else {
+        (value - next) + *sum
+    };
+    let next_compensation = *compensation + error;
+    if !next_compensation.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index });
+    }
+    *sum = next;
+    *compensation = next_compensation;
+    Ok(())
 }
 
 fn online_mean(values: &[f64], cancelled: Option<&AtomicBool>) -> Result<f64, EngineError> {

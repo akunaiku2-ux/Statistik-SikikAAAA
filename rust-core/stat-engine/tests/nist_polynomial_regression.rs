@@ -30,9 +30,7 @@ const CASES: [NistPolynomialCase; 2] = [
     },
 ];
 
-fn parse_case(
-    case: &NistPolynomialCase,
-) -> (Vec<Observation>, Vec<CertifiedParameter>) {
+fn parse_case(case: &NistPolynomialCase) -> (Vec<Observation>, Vec<CertifiedParameter>) {
     let data_section = case
         .fixture
         .rsplit("Data:")
@@ -41,8 +39,7 @@ fn parse_case(
     let mut observations = Vec::new();
     for line in data_section.lines() {
         let mut fields = line.split_whitespace();
-        let (Some(response), Some(predictor), None) =
-            (fields.next(), fields.next(), fields.next())
+        let (Some(response), Some(predictor), None) = (fields.next(), fields.next(), fields.next())
         else {
             continue;
         };
@@ -81,7 +78,9 @@ fn parse_case(
             continue;
         };
         certified.push((
-            estimate.parse::<f64>().expect("certified estimate is numeric"),
+            estimate
+                .parse::<f64>()
+                .expect("certified estimate is numeric"),
             standard_error
                 .parse::<f64>()
                 .expect("certified standard error is numeric"),
@@ -117,13 +116,11 @@ fn check_polynomial_case(case: &NistPolynomialCase) {
         .collect::<Vec<_>>();
 
     let mut predictor_values = Vec::with_capacity(case.rows * case.degree);
-    let mut columns = vec![
-        Column::new(
-            "y",
-            ColumnData::F64(response.iter().copied().map(Some).collect()),
-        )
-        .expect("NIST response column is valid"),
-    ];
+    let mut columns = vec![Column::new(
+        "y",
+        ColumnData::F64(response.iter().copied().map(Some).collect()),
+    )
+    .expect("NIST response column is valid")];
     let mut generated_columns = (0..case.degree)
         .map(|_| Vec::with_capacity(case.rows))
         .collect::<Vec<_>>();

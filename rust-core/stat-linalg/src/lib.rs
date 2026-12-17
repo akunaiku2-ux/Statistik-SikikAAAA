@@ -505,7 +505,7 @@ impl Matrix {
     /// original column basis. `coefficient_transform` maps those coefficients
     /// to the reported basis; the second vector contains the corresponding
     /// factors `sqrt(diag(T (AᵀA)⁻¹ Tᵀ))`. Two residual-correction steps are
-    /// applied in the matrix's basis before returning the coefficients.
+    /// applied in the matrix's basis with product- and sum-error compensation.
     pub fn solve_least_squares_with_standard_error_factors_for_transform(
         &self,
         rhs: &[f64],
@@ -590,14 +590,27 @@ impl Matrix {
                     if col & 1023 == 0 {
                         check_cancellation(cancelled)?;
                     }
-                    let product = self.data[row * self.cols + col] * coefficients[col];
+                    let design_value = self.data[row * self.cols + col];
+                    let product = design_value * coefficients[col];
                     if !product.is_finite() {
                         return Err(LinalgError::NonFiniteIntermediate { row, col });
                     }
-                    let adjusted = product - compensation;
-                    let next = fitted + adjusted;
-                    compensation = (next - fitted) - adjusted;
-                    fitted = next;
+                    let product_error = design_value.mul_add(coefficients[col], -product);
+                    if !product_error.is_finite() {
+                        return Err(LinalgError::NonFiniteIntermediate { row, col });
+                    }
+                    compensated_add(&mut fitted, &mut compensation, product, row, col)?;
+                    compensated_add(
+                        &mut fitted,
+                        &mut compensation,
+                        product_error,
+                        row,
+                        col,
+                    )?;
+                }
+                let fitted = fitted + compensation;
+                if !fitted.is_finite() {
+                    return Err(LinalgError::NonFiniteIntermediate { row, col: 0 });
                 }
                 let value = rhs[row] - fitted;
                 if !value.is_finite() {
@@ -843,6 +856,31 @@ fn check_cancellation(cancelled: Option<&AtomicBool>) -> Result<(), LinalgError>
     } else {
         Ok(())
     }
+}
+
+fn compensated_add(
+    sum: &mut f64,
+    compensation: &mut f64,
+    value: f64,
+    row: usize,
+    col: usize,
+) -> Result<(), LinalgError> {
+    let next = *sum + value;
+    if !next.is_finite() {
+        return Err(LinalgError::NonFiniteIntermediate { row, col });
+    }
+    let error = if (*sum).abs() >= value.abs() {
+        (*sum - next) + value
+    } else {
+        (value - next) + *sum
+    };
+    let next_compensation = *compensation + error;
+    if !next_compensation.is_finite() {
+        return Err(LinalgError::NonFiniteIntermediate { row, col });
+    }
+    *sum = next;
+    *compensation = next_compensation;
+    Ok(())
 }
 
 /// Thin QR factors. `q` is `m x n`; `r` is `n x n`.
