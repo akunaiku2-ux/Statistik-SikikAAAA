@@ -105,6 +105,10 @@ class WorkflowValidationTest(unittest.TestCase):
         self.assertIn('inputs.nist_polynomial', steps['Diagnose polynomial OLS against NIST when requested']['if'])
         self.assertIn('candidate/rust-core/stat-ffi/Cargo.toml', steps['Build real-engine oracle probe']['run'])
         self.assertIn('control/qa/engine-probe', steps['Build real-engine oracle probe']['run'])
+        for build in (steps['Build real-engine oracle probe'],
+                      {step.get('name'): step for step in data['jobs']['core-contract']['steps']}['Probe and validate actual catalog']):
+            self.assertIn('rm -rf candidate/qa/engine-probe', build['run'])
+            self.assertLess(build['run'].index('rm -rf candidate/qa/engine-probe'), build['run'].index('cp -R control/qa/engine-probe'))
 
     def test_oracle_issue_writer_only_runs_on_failed_main_push(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-oracle.yml'
