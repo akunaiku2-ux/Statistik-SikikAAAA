@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
@@ -148,10 +150,16 @@ fun ModelSketch() {
             fun position(index: Int): Offset = Offset(size.width * ((index % 4 + 0.5f) / 4f), size.height * ((index / 4 + 0.5f) / 2f))
             val radius = minOf(size.width / 14f, size.height / 7f)
             model.paths.forEach { (from, to) ->
-                val start = position(from); val end = position(to)
-                val angle = atan2(end.y - start.y, end.x - start.x)
-                val tip = Offset(end.x - cos(angle) * radius, end.y - sin(angle) * radius)
-                drawLine(primary, start, tip, strokeWidth = 3.dp.toPx())
+                val fromCenter = position(from); val toCenter = position(to)
+                val geometry = sketchPathGeometry(SketchPoint(fromCenter.x, fromCenter.y), SketchPoint(toCenter.x, toCenter.y),
+                    radius, (to to from) in model.paths) ?: return@forEach
+                val tip = Offset(geometry.end.x, geometry.end.y)
+                val angle = atan2(geometry.end.y - geometry.control.y, geometry.end.x - geometry.control.x)
+                val curve = Path().apply {
+                    moveTo(geometry.start.x, geometry.start.y)
+                    quadraticTo(geometry.control.x, geometry.control.y, geometry.end.x, geometry.end.y)
+                }
+                drawPath(curve, primary, style = Stroke(width = 3.dp.toPx()))
                 val length = 10.dp.toPx()
                 drawLine(primary, tip, Offset(tip.x - cos(angle - 0.5f) * length, tip.y - sin(angle - 0.5f) * length), strokeWidth = 3.dp.toPx())
                 drawLine(primary, tip, Offset(tip.x - cos(angle + 0.5f) * length, tip.y - sin(angle + 0.5f) * length), strokeWidth = 3.dp.toPx())
