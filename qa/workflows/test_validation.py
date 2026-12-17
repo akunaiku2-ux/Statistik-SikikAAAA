@@ -86,6 +86,19 @@ class WorkflowValidationTest(unittest.TestCase):
         for job in data['jobs'].values():
             self.assertNotEqual(job.get('permissions', {}).get('checks'), 'write')
 
+    def test_software_emulation_is_explicit_and_fails_closed(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        option = data['on']['workflow_dispatch']['inputs']['software_emulation']
+        self.assertEqual(option['type'], 'boolean')
+        self.assertEqual(option['default'], 'false')
+        steps = {step.get('name'): step for step in data['jobs']['app-instrumentation']['steps']}
+        selection = steps['Configure emulator acceleration']
+        self.assertIn('inputs.software_emulation', selection['env']['ALLOW_SOFTWARE'])
+        self.assertIn('select_emulator_acceleration.sh', selection['run'])
+        self.assertIn('exit 1', selection['run'])
+        self.assertIn('inputs.software_emulation', data['concurrency']['group'])
+
     def test_cross_agent_oracle_has_independent_optional_polynomial_diagnostic(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'
         data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)

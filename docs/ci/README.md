@@ -42,7 +42,7 @@ dan `docs/blockers/platform.md` untuk bukti dan keterbatasan terkini.
   tercatat pada event, bukan commit lama yang di-hardcode; dispatch menguji
   SHA penuh yang diberikan. Tidak ada penerbitan check tambahan ke SHA base.
   APK debug standalone yang diunggah berlabel belum diverifikasi, bukan rilis;
-  job audit terpisah memeriksa ABI/native ELF, ZIP alignment dan signature. `instrumentation=true` secara eksplisit mengaktifkan emulator x86_64; job ini tidak membuktikan JNI bila bridge belum ada.
+  job audit terpisah memeriksa ABI/native ELF, ZIP alignment dan signature. `instrumentation=true` secara eksplisit mengaktifkan emulator x86_64; job ini tidak membuktikan JNI bila bridge belum ada. Tanpa akses KVM job gagal segera sesudah kompilasi APK tes dan melaporkan bahwa tes perangkat tidak berjalan. Untuk diagnostik saja, `software_emulation=true` mengizinkan fallback software yang dapat sangat lambat dan habis waktu; tidak mengubah gate bukti. Contoh run `50054269986` menghabiskan 20 menit pada boot software tanpa berhasil.
 
 Push dibatasi ke main dan PR ke main untuk menghindari pemicu ganda, dengan
 concurrency dan timeout. Cache hanya dipasang ketika teknologi dipakai; Go
