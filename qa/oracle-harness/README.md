@@ -39,3 +39,8 @@ lalu membuat satu issue per metode/commit. Error infrastruktur tidak disajikan
 sebagai regresi numerik. Tes negatif CI memutasi fixture **sementara** dan
 memastikan badan issue terbentuk tanpa membuat issue; pembuatan issue GitHub
 nyata hanya dijalankan bila ada kegagalan numerik pada main.
+
+Setelah perluasan fixture, CI main `50037459290` memverifikasi 204 fixture
+pada 17 metode: 24 pass numerik (summary/OLS) dan 180 respons planned
+`E_METHOD_NOT_IMPLEMENTED`. Angka 180 itu bukan perbandingan numerik dan
+belum memvalidasi opsi fixture.
