@@ -125,4 +125,6 @@
     <string name="switch_sample_title">Switch dataset?</string>
     <string name="switch_sample_description">Load %1$s? The current dataset, analysis form, and displayed output will be replaced. Save your work first.</string>
     <string name="switch_sample_confirm">Load sample</string>
+    <string name="replace_dataset_title">Replace current dataset?</string>
+    <string name="replace_dataset_description">Importing a file will replace the current dataset, analysis form, and displayed output. Save your work first.</string>
 </resources>

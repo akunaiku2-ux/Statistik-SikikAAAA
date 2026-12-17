@@ -109,4 +109,35 @@ class DatasetWindowControllerTest {
         }
     }
 
+    @Test fun failedSampleReplacementInvalidatesOldDataset() = runBlocking {
+        for (malformed in listOf(false, true)) {
+            val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+            val fake = FakeEngineGateway()
+            val session = object : EngineSession by fake.session {
+                override fun loadSampleDataset(sampleId: String): String {
+                    if (sampleId == "sample.test") return fake.session.loadSampleDataset(sampleId)
+                    if (malformed) return """{"unexpected":"committed but unreadable"}"""
+                    throw IllegalStateException("response lost after engine call")
+                }
+            }
+            val gateway = object : EngineGateway by fake { override fun newSession() = session }
+            val c = WorkspaceController(false, dispatcher) { gateway }
+            try {
+                withContext(dispatcher) { c.start() }
+                withTimeout(5000) { c.state.first { it.connection == Connection.Ready && !it.busy } }
+                withContext(dispatcher) { c.loadSample("sample.test") }
+                withTimeout(5000) { c.state.first { it.rows != null && !it.busy } }
+                withContext(dispatcher) { c.loadSample("replacement") }
+                val failed = withTimeout(5000) { c.state.first { it.error != null && !it.busy } }
+                assertNull(failed.dataset); assertNull(failed.rows); assertNull(failed.sampleId)
+                assertNull(failed.form); assertNull(failed.result)
+                assertEquals("The dataset state is uncertain; reopen the dataset.", failed.notice)
+            } finally {
+                withContext(dispatcher) { c.close() }
+                withTimeout(5000) { while (!fake.session.closed) delay(10) }
+                dispatcher.close()
+            }
+        }
+    }
+
 }

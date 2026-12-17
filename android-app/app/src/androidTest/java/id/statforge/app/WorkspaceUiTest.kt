@@ -32,6 +32,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -122,6 +123,25 @@ class WorkspaceUiTest {
             }
             compose.onNodeWithTag("cancel_run").assertExists()
         } finally { controller.close() }
+    }
+
+    @Test fun importReplacementCanBeCancelledBeforeOpeningPicker() {
+        val controller = WorkspaceController(false) { FakeEngineGateway() }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(5000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.onNodeWithTag("sample_sample.test").performClick()
+            compose.waitUntil(5000) { controller.state.value.dataset != null && !controller.state.value.busy }
+            compose.onNodeWithTag("import_data").performClick()
+            compose.onNodeWithTag("confirm_import").assertExists()
+            compose.onNodeWithTag("cancel_import").performClick()
+            compose.onNodeWithTag("confirm_import").assertDoesNotExist()
+            compose.runOnIdle { assertEquals("test-dataset", controller.state.value.dataset?.datasetId) }
+        } finally { compose.runOnIdle { controller.close() } }
     }
 
     @Test fun sampleCanBeChangedOnlyAfterConfirmation() {
