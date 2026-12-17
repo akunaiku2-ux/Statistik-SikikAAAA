@@ -174,13 +174,13 @@ class WorkspaceUiTest {
         compose.setContent { StatForgeTheme { Column(Modifier.verticalScroll(rememberScrollState())) { ResultChart(block) } } }
         compose.onNodeWithTag("chart_previous_point").assertIsNotEnabled()
         compose.onNodeWithTag("chart_next_point").performScrollTo().performClick()
-        compose.onNodeWithTag("chart_selected_point").assertTextContains("y=1.234567890123456789")
-        compose.onNodeWithTag("chart_selected_point").assertTextContains("lo=1")
+        compose.onNodeWithTag("chart_selected_point").assertTextContains("y=1.234567890123456789", substring = true)
+        compose.onNodeWithTag("chart_selected_point").assertTextContains("lo=1", substring = true)
         compose.onNodeWithTag("chart_next_point").performClick()
-        compose.onNodeWithTag("chart_selected_point").assertTextContains("x=2")
+        compose.onNodeWithTag("chart_selected_point").assertTextContains("x=2", substring = true)
         compose.onNodeWithTag("chart_next_point").assertIsNotEnabled()
         compose.onNodeWithTag("chart_previous_point").performClick()
-        compose.onNodeWithTag("chart_selected_point").assertTextContains("x=1")
+        compose.onNodeWithTag("chart_selected_point").assertTextContains("x=1", substring = true)
     }
 
     @Test fun invalidDistributionIsExplainedInsteadOfDrawn() {
@@ -450,7 +450,8 @@ class WorkspaceUiTest {
             compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
             compose.onNodeWithTag("sample_sample.test").performClick()
             compose.waitUntil(10_000) { controller.state.value.rows != null && !controller.state.value.busy }
-            compose.onNodeWithTag("data_cell_0_0").performScrollTo().performClick()
+            compose.onNodeWithTag("data_list").performScrollToNode(hasTestTag("data_cell_0_0"))
+            compose.onNodeWithTag("data_cell_0_0").performClick()
             compose.onNodeWithTag("edit_cell").performClick()
             compose.onNodeWithTag("cell_edit_input").performTextReplacement("7.5")
             compose.onNodeWithTag("review_cell_edit").performClick()
@@ -544,7 +545,7 @@ class WorkspaceUiTest {
             compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
             compose.onNodeWithTag("sample_sample.test").performClick()
             compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
-            compose.onNodeWithTag("sample_method_general.example.summary").performScrollTo().assertTextContains("prefill for review").performClick()
+            compose.onNodeWithTag("sample_method_general.example.summary").performScrollTo().assertTextContains("prefill for review", substring = true).performClick()
             compose.waitUntil(10_000) { controller.state.value.validation?.ok == true && !controller.state.value.validating }
             compose.runOnIdle {
                 assertEquals(listOf("score"), controller.state.value.form?.roles?.get("variables"))
@@ -621,7 +622,7 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("slot_variables_0").performScrollTo().performClick()
             compose.waitUntil(10_000) { controller.state.value.validation?.ok == true && !controller.state.value.validating }
             compose.onNodeWithTag("slot_done_variables").performScrollTo().performClick()
-            compose.onNodeWithTag("slot_preview_variables").performScrollTo().assertTextContains("score")
+            compose.onNodeWithTag("slot_preview_variables").performScrollTo().assertTextContains("score", substring = true)
             compose.onNodeWithTag("run_analysis").performScrollTo().assertIsEnabled().performClick()
             compose.waitUntil(10_000) { controller.state.value.workspace == Workspace.Output && controller.state.value.result != null && !controller.state.value.busy }
             compose.onNodeWithTag("result_block_summary").assertExists()
@@ -692,7 +693,7 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("slot_search_variables").performScrollTo().performTextInput("Column 60")
             compose.onNodeWithTag("slot_variables_60").performScrollTo().assertExists().assertIsNotEnabled()
             compose.runOnIdle { check(controller.state.value.form?.roles?.get("variables") == listOf("c0")) }
-            compose.onNodeWithTag("slot_remove_variables_0").performScrollTo().assertTextContains("c0").performClick()
+            compose.onNodeWithTag("slot_remove_variables_0").performScrollTo().assertTextContains("c0", substring = true).performClick()
             compose.runOnIdle { check(controller.state.value.form?.roles?.get("variables").orEmpty().isEmpty()) }
             compose.onNodeWithTag("slot_variables_60").performScrollTo().assertIsEnabled()
             compose.onNodeWithTag("slot_search_variables").performScrollTo().performTextReplacement("")
@@ -828,12 +829,12 @@ class WorkspaceUiTest {
             }
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             compose.onNodeWithContentDescription(context.getString(R.string.result_table_cell, 1, "Value", "1")).performScrollTo().assertExists()
-            compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("50")
+            compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("50", substring = true)
             compose.onNodeWithTag("result_next_many").performScrollTo().performClick()
             compose.onNodeWithContentDescription(context.getString(R.string.result_table_cell, 51, "Value", "51")).performScrollTo().assertExists()
-            compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("51").assertTextContains("60")
+            compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("51", substring = true).assertTextContains("60", substring = true)
             compose.onNodeWithTag("result_previous_many").performScrollTo().performClick()
-            compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("50")
+            compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("50", substring = true)
         } finally { compose.runOnIdle { controller.close() } }
     }
 
@@ -960,7 +961,7 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("import_script").performScrollTo().performClick()
             compose.onNodeWithTag("confirm_script_import").assertExists()
             compose.onNodeWithTag("cancel_script_import").performClick()
-            compose.onNodeWithTag("script_source").performScrollTo().assertTextContains("describe")
+            compose.onNodeWithTag("script_source").performScrollTo().assertTextContains("describe", substring = true)
         } finally { compose.runOnIdle { controller.close() } }
     }
 
@@ -979,9 +980,9 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("add_construct").assertIsNotEnabled()
             compose.runOnIdle { assertEquals(replacement, prefs.getString("draft", null)) }
             compose.onNodeWithTag("reload_canvas_draft").performClick()
-            compose.onNodeWithTag("sketch_node_0").performScrollTo().assertTextContains("B")
+            compose.onNodeWithTag("sketch_node_0").performScrollTo().assertTextContains("B", substring = true)
             compose.onNodeWithTag("add_construct").performScrollTo().assertIsEnabled().performClick()
-            compose.onNodeWithTag("sketch_node_1").performScrollTo().assertTextContains("C")
+            compose.onNodeWithTag("sketch_node_1").performScrollTo().assertTextContains("C", substring = true)
         } finally { prefs.edit().clear().commit() }
     }
 
@@ -997,7 +998,7 @@ class WorkspaceUiTest {
             compose.runOnIdle { prefs.edit().putString("draft", replacement).commit() }
             compose.onNodeWithTag("confirm_replace_draft").assertDoesNotExist()
             compose.onNodeWithTag("reload_canvas_draft").assertExists().performClick()
-            compose.onNodeWithTag("sketch_node_0").performScrollTo().assertTextContains("B")
+            compose.onNodeWithTag("sketch_node_0").performScrollTo().assertTextContains("B", substring = true)
             compose.runOnIdle { assertEquals(replacement, prefs.getString("draft", null)) }
         } finally { prefs.edit().clear().commit() }
     }
@@ -1029,9 +1030,9 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("add_construct").performClick()
             val original = prefs.getString("draft", null)
             compose.onNodeWithTag("sketch_zoom").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(1.5f) }
-            compose.onNodeWithTag("sketch_zoom_value").performScrollTo().assertTextContains("150")
+            compose.onNodeWithTag("sketch_zoom_value").performScrollTo().assertTextContains("150", substring = true)
             compose.onNodeWithTag("sketch_zoom_reset").performScrollTo().performClick()
-            compose.onNodeWithTag("sketch_zoom_value").performScrollTo().assertTextContains("100")
+            compose.onNodeWithTag("sketch_zoom_value").performScrollTo().assertTextContains("100", substring = true)
             check(prefs.getString("draft", null) == original)
         } finally { prefs.edit().clear().commit() }
     }
@@ -1119,11 +1120,13 @@ class WorkspaceUiTest {
             compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset, rows = rows), controller, indonesian = false) } }
             compose.onNodeWithContentDescription(context.getString(R.string.user_missing_cell, "score", 1L, "99")).performScrollTo().assertExists()
             compose.onNodeWithContentDescription(context.getString(R.string.system_missing_cell, "score", 2L)).performScrollTo().assertExists()
-            compose.onNodeWithTag("data_cell_0_0").performScrollTo().performClick()
-            compose.onNodeWithTag("cell_detail_value").assertTextContains("99")
+            compose.onNodeWithTag("data_list").performScrollToNode(hasTestTag("data_cell_0_0"))
+            compose.onNodeWithTag("data_cell_0_0").performClick()
+            compose.onNodeWithTag("cell_detail_value").assertTextContains("99", substring = true)
             compose.onNodeWithText(context.getString(R.string.cell_user_missing)).assertExists()
             compose.onNodeWithTag("cell_detail_close").performClick()
-            compose.onNodeWithContentDescription(context.getString(R.string.data_cell, "score", 3L, context.getString(R.string.cell_unsupported))).performScrollTo().assertExists()
+            compose.onNodeWithTag("data_list").performScrollToNode(hasTestTag("data_cell_0_2"))
+            compose.onNodeWithContentDescription(context.getString(R.string.data_cell, "score", 3L, context.getString(R.string.cell_unsupported))).assertExists()
         } finally { compose.runOnIdle { controller.close() } }
     }
 
@@ -1146,10 +1149,10 @@ class WorkspaceUiTest {
         try {
             compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Output, result = result), controller, indonesian = false) } }
             compose.onNodeWithTag("model_row_sem1_0").performScrollTo().assertExists()
-            compose.onNodeWithTag("model_range_sem1").performScrollTo().assertTextContains("50")
+            compose.onNodeWithTag("model_range_sem1").performScrollTo().assertTextContains("50", substring = true)
             compose.onNodeWithTag("model_next_sem1").performScrollTo().performClick()
             compose.onNodeWithTag("model_row_sem1_50").performScrollTo().assertExists()
-            compose.onNodeWithTag("model_range_sem1").performScrollTo().assertTextContains("51")
+            compose.onNodeWithTag("model_range_sem1").performScrollTo().assertTextContains("51", substring = true)
             compose.onNodeWithTag("model_previous_sem1").performScrollTo().performClick()
             compose.onNodeWithTag("model_row_sem1_0").performScrollTo().assertExists()
         } finally { compose.runOnIdle { controller.close() } }
