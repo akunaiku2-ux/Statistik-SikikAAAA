@@ -34,7 +34,7 @@ simple_spec.loader.exec_module(simple)
 
 class NistSimpleSourceTest(unittest.TestCase):
     def test_counts_and_numerical_mutations(self):
-        for name, count in [('Norris', 36), ('NoInt1', 11)]:
+        for name, count in [('Norris', 36), ('NoInt1', 11), ('Filip', 82), ('Wampler1', 21)]:
             with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
                 source = ROOT / 'tools/oracle_r/nist' / f'{name}.dat'
                 parsed = simple.parse(source, name)
@@ -58,3 +58,20 @@ class NistSimpleSourceTest(unittest.TestCase):
                 altered.write_text(text)
                 with self.subTest(text=text[:80]), self.assertRaises(ValueError):
                     simple.parse(altered, 'Norris')
+
+    def test_polynomial_certified_coefficient_mutation_and_truncation(self):
+        for name in ('Filip', 'Wampler1'):
+            source = ROOT / 'tools/oracle_r/nist' / f'{name}.dat'
+            original = source.read_text()
+            expected = simple.parse(source, name)
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                altered = Path(tmp) / 'data.dat'
+                lines = original.splitlines()
+                line = next(i for i, text in enumerate(lines) if text.split() and text.split()[0] == 'B0')
+                parts = lines[line].split()
+                lines[line] = ' '.join((parts[0], '12345', parts[2]))
+                altered.write_text('\n'.join(lines))
+                self.assertNotEqual(simple.parse(altered, name), expected)
+                altered.write_text('\n'.join(lines[:-1]))
+                with self.assertRaises(ValueError):
+                    simple.parse(altered, name)
