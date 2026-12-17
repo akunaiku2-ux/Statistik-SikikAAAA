@@ -117,7 +117,7 @@ fun ModelSketch() {
         }
         OutlinedTextField(value = name, onValueChange = { if (it.length <= 120) name = it }, label = { Text(stringResource(R.string.construct_name)) }, singleLine = true, modifier = Modifier.testTag("construct_name_input"))
         Button(onClick = { apply(model.addConstruct(name)); name = "" }, enabled = !recoveryNeeded && validConstructName(name) && model.nodes.size < 8, modifier = Modifier.testTag("add_construct")) { Text(stringResource(R.string.add_construct)) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { redo.add(model); save(undo.removeAt(undo.lastIndex)); selected = null }, enabled = !recoveryNeeded && undo.isNotEmpty()) { Text(stringResource(R.string.undo)) }
             OutlinedButton(onClick = { undo.add(model); save(redo.removeAt(redo.lastIndex)); selected = null }, enabled = !recoveryNeeded && redo.isNotEmpty()) { Text(stringResource(R.string.redo)) }
         }

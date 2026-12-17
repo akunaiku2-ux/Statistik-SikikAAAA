@@ -226,7 +226,7 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.data), style = MaterialTheme.typography.headlineSmall) }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { openLauncher.launch(arrayOf("*/*")) }, enabled = !state.busy) { Text(stringResource(R.string.import_data)) }
                 if (dataset != null) OutlinedButton(onClick = {
                     exportDatasetId = dataset.datasetId
@@ -247,7 +247,7 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
             item {
                 Text(dataset.name, style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.dataset_size, dataset.rowCount, dataset.columnCount))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = controller::undo, enabled = !state.busy && dataset.canUndo) { Text(stringResource(R.string.undo)) }
                     OutlinedButton(onClick = controller::redo, enabled = !state.busy && dataset.canRedo) { Text(stringResource(R.string.redo)) }
                 }
@@ -325,7 +325,7 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                     }
                 }
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (rows.offset > 0) OutlinedButton(onClick = { controller.showPage((rows.offset - 1).coerceAtLeast(0)) }, enabled = !state.busy) { Text(stringResource(R.string.previous)) }
                         if (rows.offset + rows.rowCount < dataset.rowCount) OutlinedButton(onClick = { controller.showPage(rows.offset + rows.rowCount) }, enabled = !state.busy) { Text(stringResource(R.string.next)) }
                     }
@@ -344,7 +344,7 @@ private fun AnalyzeScreen(state: WorkspaceState, controller: WorkspaceController
     var console by rememberSaveable { mutableStateOf(false) }
     val tabState = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !console, onClick = { console = false }, label = { Text(stringResource(R.string.procedures)) })
             FilterChip(selected = console, onClick = { console = true }, label = { Text(stringResource(R.string.script_console)) })
         }
@@ -438,7 +438,7 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                     if (label.isNotBlank()) Text("• ${safeEngineMessage(label, indonesian)}", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = controller::validate, enabled = !state.busy && form.problems().isEmpty() && state.invalidOptions.isEmpty() && !state.seedInvalid) { Text(stringResource(R.string.check)) }
                 Button(onClick = controller::run, enabled = !state.busy && !state.validating && state.validation?.ok == true && state.validation.issues.none { it.severity == "error" }, modifier = Modifier.testTag("run_analysis")) { Text(stringResource(R.string.run)) }
             }
@@ -704,7 +704,7 @@ private fun ResultMetadata(result: AnalysisResult) {
                 }
                 if (options.size > 50) {
                     Text(stringResource(R.string.result_row_range, range.first + 1, range.last + 1, options.size), Modifier.testTag("effective_options_range"), style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { page-- }, enabled = page > 0, modifier = Modifier.testTag("effective_options_previous")) { Text(stringResource(R.string.previous)) }
                         OutlinedButton(onClick = { page++ }, enabled = range.last + 1 < options.size, modifier = Modifier.testTag("effective_options_next")) { Text(stringResource(R.string.next)) }
                     }
@@ -782,7 +782,7 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
                 }
                 if (range != null && rows != null && rows.size > 50) {
                     Text(stringResource(R.string.result_row_range, range.first + 1, range.last + 1, rows.size), Modifier.testTag("result_row_range_$blockId"), style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { page-- }, enabled = page > 0, modifier = Modifier.testTag("result_previous_$blockId")) { Text(stringResource(R.string.previous)) }
                         OutlinedButton(onClick = { page++ }, enabled = range.last + 1 < rows.size, modifier = Modifier.testTag("result_next_$blockId")) { Text(stringResource(R.string.next)) }
                     }
@@ -838,7 +838,7 @@ private fun ModelResultContent(block: JsonObject, blockId: String) {
     }
     if (rows.size > 50) {
         Text(stringResource(R.string.result_row_range, range.first + 1, range.last + 1, rows.size), Modifier.testTag("model_range_$blockId"), style = MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { page-- }, enabled = page > 0, modifier = Modifier.testTag("model_previous_$blockId")) { Text(stringResource(R.string.previous)) }
             OutlinedButton(onClick = { page++ }, enabled = range.last + 1 < rows.size, modifier = Modifier.testTag("model_next_$blockId")) { Text(stringResource(R.string.next)) }
         }
