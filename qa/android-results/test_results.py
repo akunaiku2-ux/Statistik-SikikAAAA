@@ -1,4 +1,5 @@
 import importlib.util
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -21,4 +22,21 @@ class ResultsTest(unittest.TestCase):
             self.assertEqual([v['state'] for v in mod.summarize(tmp)], ['failure', 'error', 'failure', 'passed'])
             p.write_text('not xml')
             with self.assertRaises(ValueError): mod.summarize(tmp)
+    def test_cli_requires_actual_pass_when_started(self):
+        script = Path(__file__).resolve().parents[2] / 'scripts/summarize_android_results.py'
+        with tempfile.TemporaryDirectory() as tmp:
+            def run(*extra):
+                return subprocess.run(['python3', str(script), tmp, *extra], text=True, capture_output=True)
+            self.assertEqual(run().returncode, 0)  # Preserve earlier infrastructure failure.
+            self.assertNotEqual(run('--started').returncode, 0)
+            p = Path(tmp) / 'result.xml'
+            p.write_text('<testsuite><testcase name="notrun"><skipped/></testcase></testsuite>')
+            self.assertNotEqual(run('--started').returncode, 0)
+            p.write_text('<testsuite><testcase name="one"/><testcase name="two"><failure/></testcase></testsuite>')
+            result = run('--started')
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('passed=1, failure=1, error=0, skipped=0', result.stdout)
+            p.write_text('<testsuite><testcase name="one"/></testsuite>')
+            self.assertEqual(run('--started').returncode, 0)
+
 if __name__ == '__main__': unittest.main()

@@ -59,11 +59,16 @@ def main():
     if not cases:
         print('::warning::No instrumentation test cases found; device execution is not proven' +
               (' (test script started).' if args.started else ' (test script did not start).'))
-        return 0
+        return int(args.started)
+    counts = {state: sum(case['state'] == state for case in cases)
+              for state in ('passed', 'failure', 'error', 'skipped')}
+    print('::notice::Instrumentation XML case records: ' + ', '.join(
+        f'{state}={count}' for state, count in counts.items()) +
+        '; these are XML records, not deduplicated test identities.')
     for case in cases:
         message = json.dumps(case, ensure_ascii=True).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
         print(f"::{'error' if case['state'] in {'failure', 'error'} else 'notice'}::{message}")
-    return int(any(case['state'] in {'failure', 'error'} for case in cases))
+    return int(any(case['state'] in {'failure', 'error'} for case in cases) or not counts['passed'])
 
 
 if __name__ == '__main__':
