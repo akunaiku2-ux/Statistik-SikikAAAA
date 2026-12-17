@@ -12,6 +12,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.runtime.mutableStateOf
@@ -242,6 +244,25 @@ class WorkspaceUiTest {
         compose.onNodeWithTag("bin_page_actions").performScrollTo()
         compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.next_bins)).performScrollTo().performClick()
         compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_bin_value, 26, "26")).performScrollTo().assertExists()
+    }
+
+    @Test fun inspectorMissingCodeReviewRemainsReachableAtDoubleFontScale() {
+        val column = DatasetColumn(0, "score", "Score", "f64", "scale", emptyMap(), emptyList(), 0)
+        var reviewed: String? = null
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                StatForgeTheme {
+                    ColumnInspector(column, parseColumnProfile("{}"), onDismiss = {}, onAddMissingCode = { reviewed = it })
+                }
+            }
+        }
+        compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
+        compose.onNodeWithTag("add_missing_options").performScrollTo().performClick()
+        compose.onNodeWithTag("missing_code_input").performScrollTo().performTextInput("99")
+        compose.onNodeWithTag("missing_code_input").performImeAction()
+        compose.onNodeWithTag("review_missing_code").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals("99", reviewed) }
     }
 
     @Test fun missingEngineOffersRetry() {
