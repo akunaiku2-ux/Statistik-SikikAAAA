@@ -13,9 +13,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -272,11 +269,8 @@ class WorkspaceUiTest {
     @Test fun inspectorMissingCodeReviewRemainsReachableAtDoubleFontScale() {
         val column = DatasetColumn(0, "score", "Score", "f64", "scale", emptyMap(), emptyList(), 0)
         var reviewed: String? = null
-        lateinit var rootView: android.view.View
         compose.setContent {
             val density = LocalDensity.current
-            val view = LocalView.current
-            SideEffect { rootView = view }
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
                 StatForgeTheme {
                     ColumnInspector(column, parseColumnProfile("{}"), onDismiss = {}, onAddMissingCode = { reviewed = it })
@@ -287,11 +281,6 @@ class WorkspaceUiTest {
         compose.onNodeWithTag("add_missing_options").performScrollTo().performClick()
         compose.onNodeWithTag("missing_code_input").performScrollTo().performTextInput("99")
         compose.onNodeWithTag("missing_code_input").performImeAction()
-        // IME animations are driven by Android, not the Compose test clock. Avoid
-        // scrolling against the old viewport while the keyboard is still closing.
-        compose.waitUntil(10_000) {
-            ViewCompat.getRootWindowInsets(rootView)?.isVisible(WindowInsetsCompat.Type.ime()) == false
-        }
         compose.onNodeWithTag("review_missing_code").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals("99", reviewed) }
     }

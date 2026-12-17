@@ -55,7 +55,6 @@ fun ColumnInspector(
     onAddValueLabel: ((String, String) -> Unit)? = null, onUpdateValueLabel: ((String, String?) -> Unit)? = null,
 ) {
     val primary = MaterialTheme.colorScheme.primary
-    val focusManager = LocalFocusManager.current
     val chartDescription = stringResource(R.string.distribution_description)
     var showEditTools by remember(column) { mutableStateOf(false) }
     var editingLabelCode by remember(column) { mutableStateOf<String?>(null) }
@@ -80,6 +79,8 @@ fun ColumnInspector(
     // the partially expanded viewport; keep a single fully expanded scroll surface.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        // A sheet owns a separate dialog window and focus tree.
+        val focusManager = LocalFocusManager.current
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(column.label?.takeIf { it.isNotBlank() } ?: column.name, style = MaterialTheme.typography.headlineSmall)
             Text("${column.name} · ${column.dtype} · ${column.measure}", style = MaterialTheme.typography.bodyMedium)
