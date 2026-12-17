@@ -440,7 +440,10 @@ class WorkspaceController(
         cancellation.set(true)
         val runner = active.get()
         runner?.requestCancel()
-        scope.launch { try { runner?.cancel() } catch (e: Exception) { reportException(e) } }
+        scope.launch {
+            try { runner?.cancel() } catch (e: Exception) { reportException(e)
+            } catch (_: LinkageError) { mutable.update { it.copy(connection = Connection.Failed, error = genericError()) } }
+        }
     }
 
     fun dismissError() { mutable.update { it.copy(error = null, errorActions = emptyList(), notice = null) } }
@@ -452,7 +455,8 @@ class WorkspaceController(
         cancelValidation()
         scope.launch {
             try {
-                try { active.get()?.cancel() } catch (_: Exception) { /* close remains necessary */ }
+                try { active.get()?.cancel() } catch (_: Exception) { /* close remains necessary */
+                } catch (_: LinkageError) { /* still release the session and temporary files */ }
                 withContext(Dispatchers.IO) {
                     lock.withLock {
                         try { session?.close() } finally {

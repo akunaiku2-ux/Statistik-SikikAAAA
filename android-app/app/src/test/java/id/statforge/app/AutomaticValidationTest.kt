@@ -1,5 +1,6 @@
 package id.statforge.app
 
+import id.statforge.engine.api.EngineJob
 import id.statforge.engine.api.EngineGateway
 import id.statforge.engine.api.EngineSession
 import java.util.concurrent.CountDownLatch
@@ -296,6 +297,46 @@ class AutomaticValidationTest {
         } finally {
             withContext(dispatcher) { controller.close() }
             withTimeout(5000) { while (!second.session.closed) delay(10) }
+            dispatcher.close()
+        }
+    }
+
+    @Test fun closeStillReleasesSessionWhenNativeCancelHasLinkageError() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        val polling = CompletableDeferred<Unit>()
+        val allowFinish = java.util.concurrent.atomic.AtomicBoolean(false)
+        val cancelAttempted = CompletableDeferred<Unit>()
+        val session = object : EngineSession by fake.session {
+            override fun runMethod(requestJson: String): EngineJob = object : EngineJob {
+                override fun poll(): String {
+                    polling.complete(Unit)
+                    return if (allowFinish.get()) """{"state":"cancelled","progress":0,"stage":"done"}"""
+                    else """{"state":"running","progress":10,"stage":"running"}"""
+                }
+                override fun cancel() { cancelAttempted.complete(Unit); throw LinkageError("unavailable") }
+                override fun close() = Unit
+            }
+        }
+        val gateway = object : EngineGateway by fake { override fun newSession() = session }
+        val controller = WorkspaceController(false, dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { controller.start() }
+            withTimeout(5000) { controller.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { controller.loadSample("sample.test") }
+            val ready = withTimeout(5000) { controller.state.first { it.dataset != null && !it.busy } }
+            withContext(dispatcher) { controller.chooseMethod(ready.methods.single()); controller.toggleColumn("variables", "score") }
+            withTimeout(5000) { controller.state.first { it.validation?.ok == true && !it.validating } }
+            withContext(dispatcher) { controller.run() }
+            withTimeout(5000) { polling.await() }
+            withContext(dispatcher) { controller.close() }
+            withTimeout(5000) { cancelAttempted.await() }
+            allowFinish.set(true)
+            withTimeout(5000) { while (!fake.session.closed) delay(10) }
+            assertTrue(fake.session.closed)
+        } finally {
+            allowFinish.set(true)
+            withContext(dispatcher) { controller.close() }
             dispatcher.close()
         }
     }
