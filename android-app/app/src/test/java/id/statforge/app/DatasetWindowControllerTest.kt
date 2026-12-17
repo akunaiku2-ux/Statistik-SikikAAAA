@@ -340,4 +340,33 @@ class DatasetWindowControllerTest {
         }
     }
 
+    @Test fun historyRejectsForeignOrNonAdvancingDatasetResponses() = runBlocking {
+        for (redo in listOf(false, true)) for (foreign in listOf(false, true)) {
+            val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+            val fake = FakeEngineGateway()
+            val session = object : EngineSession by fake.session {
+                override fun loadSampleDataset(sampleId: String) = fake.session.loadSampleDataset(sampleId)
+                    .replace("\"can_undo\":false", "\"can_undo\":true")
+                    .replace("\"can_redo\":false", "\"can_redo\":true")
+                private fun response(): String = fake.session.loadSampleDataset("sample.test").let {
+                    if (foreign) it.replace("test-dataset", "other-dataset").replace("\"revision\":1", "\"revision\":2") else it
+                }
+                override fun datasetUndo(datasetId: String) = response()
+                override fun datasetRedo(datasetId: String) = response()
+            }
+            val gateway = object : EngineGateway by fake { override fun newSession() = session }
+            val c = WorkspaceController(false, dispatcher) { gateway }
+            try {
+                withContext(dispatcher) { c.start() }; withTimeout(5000) { c.state.first { it.connection == Connection.Ready && !it.busy } }
+                withContext(dispatcher) { c.loadSample("sample.test") }; withTimeout(5000) { c.state.first { it.rows != null && !it.busy } }
+                withContext(dispatcher) { if (redo) c.redo() else c.undo() }
+                val failed = withTimeout(5000) { c.state.first { it.error != null && !it.busy } }
+                assertNull(failed.dataset); assertNull(failed.rows); assertNull(failed.result)
+                assertEquals("The dataset state is uncertain; reopen the dataset.", failed.notice)
+            } finally {
+                withContext(dispatcher) { c.close() }; withTimeout(5000) { while (!fake.session.closed) delay(10) }; dispatcher.close()
+            }
+        }
+    }
+
 }

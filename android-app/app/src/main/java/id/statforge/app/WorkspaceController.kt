@@ -204,7 +204,9 @@ class WorkspaceController(
     fun undo() = perform {
         val dataset = requireNotNull(mutable.value.dataset)
         if (dataset.canUndo) {
-            val updated = mutationResult { requireNotNull(session).datasetUndo(dataset.datasetId) }
+            val updated = mutationResult(verify = { verifyHistoryResult(dataset, it) }) {
+                requireNotNull(session).datasetUndo(dataset.datasetId)
+            }
             showDataset(updated, mutable.value.sampleId.takeIf { updated.datasetId == dataset.datasetId })
         }
     }
@@ -212,8 +214,16 @@ class WorkspaceController(
     fun redo() = perform {
         val dataset = requireNotNull(mutable.value.dataset)
         if (dataset.canRedo) {
-            val updated = mutationResult { requireNotNull(session).datasetRedo(dataset.datasetId) }
+            val updated = mutationResult(verify = { verifyHistoryResult(dataset, it) }) {
+                requireNotNull(session).datasetRedo(dataset.datasetId)
+            }
             showDataset(updated, mutable.value.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
+    private fun verifyHistoryResult(previous: DatasetInfo, updated: DatasetInfo) {
+        require(updated.datasetId == previous.datasetId && updated.revision > previous.revision) {
+            "Unexpected dataset history response"
         }
     }
 
