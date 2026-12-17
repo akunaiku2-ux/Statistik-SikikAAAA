@@ -39,6 +39,13 @@ def allowed_expression(expression):
     return allowed(parsed)
 
 
+def owned_package(package, workspace, members):
+    name = package['name']
+    expected_manifest = (workspace / name / 'Cargo.toml').resolve()
+    manifest = Path(package['manifest_path']).resolve()
+    return package['id'] in members and name in OWN_NAMES and manifest == expected_manifest
+
+
 def audit(metadata):
     workspace = Path(metadata['workspace_root']).resolve()
     members = set(metadata['workspace_members'])
@@ -46,15 +53,11 @@ def audit(metadata):
     if not members or not packages or not members.issubset({p['id'] for p in packages}):
         raise ValueError('Cargo metadata has no complete workspace')
     findings = []
-    for package in metadata['packages']:
-        name = package['name']
-        expected_manifest = (workspace / name / 'Cargo.toml').resolve()
-        manifest = Path(package['manifest_path']).resolve()
-        is_owned = (package['id'] in members and name in OWN_NAMES and manifest == expected_manifest)
-        if is_owned:
+    for package in packages:
+        if owned_package(package, workspace, members):
             continue
         if not allowed_expression(package.get('license')):
-            findings.append({'name': name, 'version': package['version'], 'id': package['id'],
+            findings.append({'name': package['name'], 'version': package['version'], 'id': package['id'],
                              'license': package.get('license'), 'reason': 'missing, invalid or not on permissive allowlist'})
     return findings
 

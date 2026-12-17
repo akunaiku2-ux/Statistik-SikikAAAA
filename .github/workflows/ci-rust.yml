@@ -2,10 +2,10 @@ name: Rust checks
 on:
   push:
     branches: [main]
-    paths: ['rust-core/**', 'qa/**', 'tools/oracle_r/nist/**', 'scripts/check_cargo_licenses.py', 'scripts/audit_cargo_licenses.sh', 'scripts/annotate_failure.py', 'scripts/summarize_rustfmt.py', 'scripts/summarize_cargo_deny.py', 'deny.toml', '.github/workflows/ci-rust.yml']
+    paths: ['rust-core/**', 'qa/**', 'tools/oracle_r/nist/**', 'scripts/check_cargo_licenses.py', 'scripts/audit_cargo_licenses.sh', 'scripts/collect_cargo_license_evidence.py', 'scripts/annotate_failure.py', 'scripts/summarize_rustfmt.py', 'scripts/summarize_cargo_deny.py', 'deny.toml', '.github/workflows/ci-rust.yml']
   pull_request:
     branches: [main]
-    paths: ['rust-core/**', 'qa/**', 'tools/oracle_r/nist/**', 'scripts/check_cargo_licenses.py', 'scripts/audit_cargo_licenses.sh', 'scripts/annotate_failure.py', 'scripts/summarize_rustfmt.py', 'scripts/summarize_cargo_deny.py', 'deny.toml', '.github/workflows/ci-rust.yml']
+    paths: ['rust-core/**', 'qa/**', 'tools/oracle_r/nist/**', 'scripts/check_cargo_licenses.py', 'scripts/audit_cargo_licenses.sh', 'scripts/collect_cargo_license_evidence.py', 'scripts/annotate_failure.py', 'scripts/summarize_rustfmt.py', 'scripts/summarize_cargo_deny.py', 'deny.toml', '.github/workflows/ci-rust.yml']
 permissions:
   contents: read
 concurrency:
@@ -68,10 +68,22 @@ jobs:
         if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.toolchain.outcome == 'success' && hashFiles('rust-core/stat-linalg/Cargo.toml') != '' }}
         run: cargo test --manifest-path qa/nist-check/Cargo.toml
       - name: Check Cargo metadata license expressions
+        id: cargo_license
         if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.toolchain.outcome == 'success' }}
         run: |
           scripts/audit_cargo_licenses.sh "$RUNNER_TEMP/cargo-license-audit"
           echo 'Metadata SPDX check ran; license-text, Gradle and APK audits remain required.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Collect incomplete Cargo source license evidence
+        if: ${{ !cancelled() && steps.cargo_license.outcome == 'success' }}
+        run: python3 scripts/collect_cargo_license_evidence.py "$RUNNER_TEMP/cargo-license-audit/cargo-metadata.json" "$RUNNER_TEMP/cargo-license-source-evidence"
+      - name: Upload Cargo source license evidence
+        if: ${{ always() && !cancelled() && steps.cargo_license.outcome == 'success' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: cargo-license-source-evidence
+          path: ${{ runner.temp }}/cargo-license-source-evidence/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Install cargo-deny
         if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.toolchain.outcome == 'success' }}
         id: deny

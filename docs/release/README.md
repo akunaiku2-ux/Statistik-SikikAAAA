@@ -33,3 +33,12 @@ sebagai bukti. Audit ini konservatif terhadap seluruh workspace/all-features,
 bukan pemetaan paket ke artefak ARM64 atau inventaris teks/notice. CI Rust
 masih menjalankan cargo-deny secara terpisah; gate kandidat ini tidak menggantikan
 pemeriksaan tersebut maupun persetujuan distribusi.
+
+CI Rust dan kandidat native juga mengumpulkan `cargo-license-source-evidence`:
+berkas sumber `LICENSE*`, `LICENCE*`, `COPYING*`, `NOTICE*` serta `license_file`
+yang ditemukan untuk setiap paket metadata Cargo, bersama hash dan laporan
+paket yang tidak memiliki bukti. Hasil dibatasi ke workspace/Cargo home, ditolak
+bila melintasi root paket, dan disimpan sebagai artefak CI terpisah. Ini
+**bukan** `THIRD_PARTY_LICENSES` lengkap: metadata mencakup dependensi host/dev,
+pengumpulan heuristik dapat melewatkan teks atau notice, dan belum ada pemetaan
+ke isi APK, audit kewajiban atau persetujuan distribusi.
