@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- Memperkuat checker batch script dengan referensi independen terbatas (n/mean summary dan intercept/slope OLS) selain schema/provenance, serta tes mutasi nilai, duplikasi baris/kolom dan tabel hilang. 35 tes kontrak sintetis lulus lokal; hasil engine nyata menunggu CI.
-- Hasil JNI APP `09032184b03f91b00a65ccea0f7df0749b95ed7f` yang sebelumnya terhalang batas API kemudian terverifikasi: `50118713017` lulus tepat satu smoke gateway/sample/summary pada emulator. Bukan seluruh metode/perangkat fisik/rilis.
-- PR #84 merge `fc30b7b`: pemeriksaan numerik batch skrip lulus pada CI `50134014456` dan CORE `5a433a4` `50134006490`. CORE `09f98b27c81e262cce6cbc10452d6a331672950f` juga lulus Rust/contract/host oracle default+polynomial `50135152102`. Hasil kandidat terbatas dan bukan JNI.
 - APP `c79857eae3004ca6a4217a08c1bb881357cd9d85` lulus JNI emulator `50135163507` namun UI `50135157594` gagal dengan 63 passed/2 failed XML records; detail #69/#43. Penyebab belum pasti; uji ulang exact SHA telah didispatch, hasil belum diketahui. Bukan bukti rilis.
+- P7 kinerja: menambah input baseline SHA immutable opsional pada dispatch performance supaya komparasi 100k×30 dapat diulang antar-commit pada runner sama tanpa mengganggu push/PR. Input keliru ditolak, SHA dicatat, tanpa baseline tetap NOT RUN, bootstrap tetap terpisah planned. 16 tes workflow dan 10 tes perf lokal lulus; CI nyata belum diverifikasi.
+- PR #86 merge `e5d4203`; dispatch performance `50138050205` baseline `3350ae1` vs kandidat `5df6d3c` lulus >25% (sumber engine sama), push `50139294567` juga lulus; input baseline sengaja invalid gagal sebelum checkout `50139352909`. Bootstrap 5000× tetap NOT RUN. Detail angka di traceability.
+- APP `c79857e` UI gagal 2 record di `50135157594` tetapi lulus retry exact SHA `50136485341` (65 record); akar sebab belum diketahui. APP `6d42afa` lulus UI `50139322595` (66 records) dan JNI `50139328060`, head berubah. Issue #69 tetap terbuka. Hambatan final atribusi/lisensi APK, GPL proyek dan signing produksi kini dicatat sebagai issue #87; tidak ada persetujuan distribusi.
 
 ## Katalog
 
@@ -45,5 +45,6 @@ Laporan pembanding mesin aktual tidak tersedia.
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
 - for:app: 1 (maksimum 100 issue terbaru diperiksa)
   - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)
-- for:platform: 1 (maksimum 100 issue terbaru diperiksa)
+- for:platform: 2 (maksimum 100 issue terbaru diperiksa)
+  - [\[PLATFORM\] Complete APK third-party notices and distribution licensing review](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/87)
   - [\[PLATFORM\] Jalankan Android CI pada branch APP dan sediakan workflow dispatch](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/12)
