@@ -2974,6 +2974,7 @@ enum BinaryNumericOperator {
 
 #[derive(Debug, Clone, Copy)]
 enum NumericFunction {
+    Lag,
     Abs,
     Exp,
     Ln,
@@ -3016,8 +3017,12 @@ impl NumericExpression {
                 finite_compute_result(result)
             }
             Self::Function { function, argument } => {
-                let value = argument.evaluate(dataset, row)?;
+                let value = match function {
+                    NumericFunction::Lag => argument.evaluate(dataset, row.checked_sub(1)?)?,
+                    _ => argument.evaluate(dataset, row)?,
+                };
                 let result = match function {
+                    NumericFunction::Lag => value,
                     NumericFunction::Abs => value.abs(),
                     NumericFunction::Exp => value.exp(),
                     NumericFunction::Ln if value > 0.0 => value.ln(),
@@ -3807,6 +3812,7 @@ impl<'a> NumericExpressionParser<'a> {
         depth: usize,
     ) -> Result<NumericExpression, BridgeError> {
         let function = match name.to_ascii_lowercase().as_str() {
+            "lag" => NumericFunction::Lag,
             "abs" => NumericFunction::Abs,
             "exp" => NumericFunction::Exp,
             "ln" => NumericFunction::Ln,
@@ -6094,6 +6100,70 @@ mod tests {
     }
 
     #[test]
+    fn compute_lag_reads_previous_stored_case_and_propagates_missing() {
+        let session = new_session();
+        let x = Column::new(
+            "x",
+            ColumnData::F64(vec![Some(1.0), Some(2.0), None, Some(4.0), Some(99.0), Some(6.0)]),
+        )
+        .unwrap()
+        .with_user_missing(vec![Value::F64(99.0)])
+        .unwrap();
+        let dataset = Dataset::new("lag", "Lag test", 6, vec![x]).unwrap();
+        session.register_dataset(dataset).unwrap();
+
+        session
+            .dataset_apply(
+                "lag",
+                r#"{"op":"filter","column":"x","comparison":"gt","value":1.0}"#,
+            )
+            .unwrap();
+        session
+            .dataset_apply(
+                "lag",
+                r#"{"op":"compute","new_column":"lag_x","expression":"lag(x)"}"#,
+            )
+            .unwrap();
+        session
+            .dataset_apply(
+                "lag",
+                r#"{"op":"compute","new_column":"lag_expr","expression":"LAG(x + 10)"}"#,
+            )
+            .unwrap();
+
+        let rows = parse_json(&session.dataset_rows("lag", 0, 6, &[1, 2]).unwrap()).unwrap();
+        let columns = rows.get("columns").and_then(JsonValue::as_array).unwrap();
+        for (column_index, expected) in [
+            (0, vec![None, Some(1.0), Some(2.0), None, Some(4.0), None]),
+            (1, vec![None, Some(11.0), Some(12.0), None, Some(14.0), None]),
+        ] {
+            let values = columns[column_index]
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap();
+            assert_eq!(
+                values.iter().map(JsonValue::as_f64).collect::<Vec<_>>(),
+                expected
+            );
+            assert_eq!(
+                columns[column_index]
+                    .get("user_missing_flags")
+                    .and_then(JsonValue::as_array)
+                    .unwrap()
+                    .iter()
+                    .map(JsonValue::as_bool)
+                    .collect::<Vec<_>>(),
+                vec![Some(false); 6]
+            );
+        }
+
+        let info = parse_json(&session.dataset_info("lag").unwrap()).unwrap();
+        assert_eq!(info.get("revision").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(info.get("n_cols").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(info.get("filter_active").and_then(JsonValue::as_bool), Some(true));
+    }
+
+    #[test]
     fn compute_maps_undefined_row_arithmetic_to_system_missing() {
         let session = new_session();
         session.register_dataset(demo_dataset()).unwrap();
@@ -6255,7 +6325,7 @@ mod tests {
                 "E_TYPE_MISMATCH",
             ),
             (
-                r#"{"op":"compute","new_column":"unsupported","expression":"lag(x)"}"#,
+                r#"{"op":"compute","new_column":"unsupported","expression":"diff(x)"}"#,
                 "E_INVALID_REQUEST",
             ),
             (
@@ -6769,7 +6839,7 @@ mod tests {
             info_after_supported
                 .get("n_cols")
                 .and_then(JsonValue::as_u64),
-            Some(7)
+            Some(8)
         );
         assert_eq!(
             info_after_supported
@@ -6843,6 +6913,18 @@ mod tests {
                 Some(0)
             );
         }
+        assert_eq!(
+            info_columns[7].get("name").and_then(JsonValue::as_str),
+            Some("lag_x")
+        );
+        assert_eq!(
+            info_columns[7].get("dtype").and_then(JsonValue::as_str),
+            Some("f64")
+        );
+        assert_eq!(
+            info_columns[7].get("n_missing").and_then(JsonValue::as_u64),
+            Some(2)
+        );
         let rows_after_supported =
             parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1, 2]).unwrap()).unwrap();
         let x_window = &rows_after_supported
@@ -6955,6 +7037,32 @@ mod tests {
                 expected_values
             );
         }
+        let lag_window = parse_json(&session.dataset_rows("d1", 0, 4, &[7]).unwrap()).unwrap();
+        let lag_column = &lag_window
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0];
+        assert_eq!(lag_column.get("name").and_then(JsonValue::as_str), Some("lag_x"));
+        assert_eq!(
+            lag_column
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_f64)
+                .collect::<Vec<_>>(),
+            vec![None, Some(3.0), Some(5.0), None]
+        );
+        assert_eq!(
+            lag_column
+                .get("user_missing_flags")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_bool)
+                .collect::<Vec<_>>(),
+            vec![Some(false); 4]
+        );
 
         let fix_contract = fixture.get("validation_fix").unwrap();
         assert!(fix_contract

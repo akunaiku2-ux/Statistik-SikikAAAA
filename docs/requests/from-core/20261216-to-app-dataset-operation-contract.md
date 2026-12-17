@@ -23,6 +23,7 @@
 {"op":"filter","column":"score","comparison":"gt","value":2.5}
 {"op":"filter","clear":true}
 {"op":"compute","new_column":"log_income","expression":"ln(income)"}
+{"op":"compute","new_column":"previous_income","expression":"lag(income)"}
 {"op":"recode","column":"group","new_column":"group_code","target_type":"i64","rules":[{"from":"Control","to":0},{"from":"Treatment","to":1}],"otherwise":"missing"}
 {"op":"split","columns":["region","year"]}
 {"op":"split","columns":[]}
@@ -30,7 +31,7 @@
 
 ### Bounded `compute` expression subset
 
-`compute` creates a new `f64`/Scale column and never overwrites an existing column. Its strict request shape is `{"op":"compute","new_column":"<unique name>","expression":"<expression>"}`. The expression parser is a small, non-evaluating grammar: finite decimal/scientific numeric literals, numeric `f64`/`i64` column names, backtick-quoted column names (double a backtick to escape it), unary `+`/`-`, `+ - * /`, parentheses, and unary `abs`, `exp`, `ln`, `log10`, and `sqrt` functions (function names are case-insensitive). Standard arithmetic precedence applies; there is no exponentiation operator, assignment, comparison, conditional, or code execution. `lag`, `diff`, `zscore`, `dummy`, and all other unlisted functions are rejected.
+`compute` creates a new `f64`/Scale column and never overwrites an existing column. Its strict request shape is `{"op":"compute","new_column":"<unique name>","expression":"<expression>"}`. The expression parser is a small, non-evaluating grammar: finite decimal/scientific numeric literals, numeric `f64`/`i64` column names, backtick-quoted column names (double a backtick to escape it), unary `+`/`-`, `+ - * /`, parentheses, and unary `lag`, `abs`, `exp`, `ln`, `log10`, and `sqrt` functions (function names are case-insensitive). `lag(expr)` reads the immediately previous stored case, returns system-missing for the first stored case, and uses raw row order regardless of active filters or Split Group. It is not time/index-aware and does not support arbitrary lag offsets. Standard arithmetic precedence applies; there is no exponentiation operator, assignment, comparison, conditional, or code execution. `diff`, `zscore`, `dummy`, and all other unlisted functions are rejected.
 
 System-missing values, user-missing codes, division by zero, out-of-domain `ln`/`log10`/`sqrt`, and non-finite arithmetic results propagate as system-missing (`null`) in the new column; a computed column has no user-missing codes. Non-numeric columns and malformed/unknown references reject the whole request without mutation. `i64` inputs are accepted only when every non-user-missing input value is within ±9,007,199,254,740,992 (exactly representable as `f64`); larger values fail with `E_TYPE_MISMATCH` rather than silently losing input precision. No label/measure metadata is inferred from source columns. The parser bounds expressions to 4,096 bytes, 64 nested levels, and 256 syntax nodes. The column is added atomically to `DatasetHistory`; undo removes it and redo restores it, with the normal monotonic revision behavior. See `docs/adr/CORE-0006-safe-numeric-compute.md` for the current narrow scope and follow-up gaps.
 

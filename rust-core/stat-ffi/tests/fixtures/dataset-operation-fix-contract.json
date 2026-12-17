@@ -119,17 +119,25 @@
     },
     {
       "request": {
+        "op": "compute",
+        "new_column": "lag_x",
+        "expression": "lag(x)"
+      },
+      "revision": 13
+    },
+    {
+      "request": {
         "op": "split",
         "columns": ["group_code"]
       },
-      "revision": 13
+      "revision": 14
     },
     {
       "request": {
         "op": "weight",
         "column": "x"
       },
-      "revision": 14,
+      "revision": 15,
       "weight_col": 0
     },
     {
@@ -137,7 +145,7 @@
         "op": "weight",
         "column": null
       },
-      "revision": 15,
+      "revision": 16,
       "weight_col": null
     }
   ],
@@ -192,6 +200,14 @@
       "request": {
         "op": "weight",
         "column": 3
+      },
+      "error_code": "E_INVALID_REQUEST"
+    },
+    {
+      "request": {
+        "op": "compute",
+        "new_column": "unsupported_diff",
+        "expression": "diff(x)"
       },
       "error_code": "E_INVALID_REQUEST"
     }

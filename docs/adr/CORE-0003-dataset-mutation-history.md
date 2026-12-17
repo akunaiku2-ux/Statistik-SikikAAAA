@@ -2,7 +2,7 @@
 
 - **Status:** accepted for the bounded dataset-operation subset. Exact-target host run [`50040509316`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50040509316) on CORE code SHA `e51c12690ff22097c6f68d4af017f84f8d46400c` passed rustfmt, Clippy, workspace tests, contract, and OLS oracle, including the typed case-filter and `make_dummies` increments. Native prerequisites [`50037342298`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50037342298) remain pre-rebase evidence with license caveats; Android E2E run [`50028917279`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50028917279) stopped at the KVM gate before emulator tests. These bounded operations do not complete C1/C2 or establish JNI/device support.
 - **Date:** 2026-12-16 UTC.
-- **Scope:** Rust-owned `stat-data::DatasetHistory` and `stat-ffi::Session::{dataset_info,dataset_apply,dataset_undo,dataset_redo}`. Stable single-key sorting, bounded numeric `compute`, typed append-only `recode`, the single-predicate case filter, and typed `make_dummies` are narrow C2 increments; none completes C1 or the broader C2 transformation engine.
+- **Scope:** Rust-owned `stat-data::DatasetHistory` and `stat-ffi::Session::{dataset_info,dataset_apply,dataset_undo,dataset_redo}`. Stable single-key sorting, bounded numeric `compute` (now including a raw-order one-row `lag(expr)`), typed append-only `recode`, the single-predicate case filter, and typed `make_dummies` are narrow C2 increments; none completes C1 or the broader C2 transformation engine.
 
 ## Decision
 
