@@ -152,4 +152,9 @@
     <string name="confirm_drop_title">Hapus kolom dan datanya?</string>
     <string name="confirm_drop_description">Hapus %1$s beserta seluruh nilainya dari dataset ini? Form analisis dan output saat ini akan dikosongkan. Undo bergantung pada riwayat mesin; simpan salinan terlebih dahulu.</string>
     <string name="confirm_drop_action">Hapus kolom</string>
+    <string name="confirm_sort_title">Urutkan baris dataset?</string>
+    <string name="confirm_sort_description">Urutkan semua baris berdasarkan %1$s (%2$s)? Nilai missing di akhir dan baris dengan nilai sama mempertahankan urutannya. Form analisis dan output saat ini akan dikosongkan; undo bergantung pada riwayat mesin.</string>
+    <string name="confirm_sort_action">Urutkan baris</string>
+    <string name="sort_ascending">menaik</string>
+    <string name="sort_descending">menurun</string>
 </resources>

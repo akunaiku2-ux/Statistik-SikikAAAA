@@ -35,4 +35,10 @@
     <string name="review_rename">Tinjau nama baru</string>
     <string name="drop_column">Hapus kolom</string>
     <string name="keep_last_column">Setidaknya satu kolom harus tetap ada.</string>
+    <string name="sort_rows">Urutkan baris</string>
+    <string name="hide_sort">Sembunyikan pilihan urutan</string>
+    <string name="sort_filter_unavailable">Pengurutan tidak tersedia saat filter aktif.</string>
+    <string name="sort_description">Semua kolom bergerak bersama; nilai missing di akhir. Nilai sama mempertahankan urutannya.</string>
+    <string name="sort_ascending">Menaik</string>
+    <string name="sort_descending">Menurun</string>
 </resources>

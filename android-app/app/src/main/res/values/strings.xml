@@ -152,4 +152,9 @@
     <string name="confirm_drop_title">Remove column and its data?</string>
     <string name="confirm_drop_description">Remove %1$s and all its values from this dataset? The analysis form and displayed output will be cleared. Undo depends on the engine history; save a copy first.</string>
     <string name="confirm_drop_action">Remove column</string>
+    <string name="confirm_sort_title">Sort dataset rows?</string>
+    <string name="confirm_sort_description">Sort all rows by %1$s (%2$s)? Missing values go last and tied rows retain their order. The analysis form and displayed output will be cleared; undo depends on engine history.</string>
+    <string name="confirm_sort_action">Sort rows</string>
+    <string name="sort_ascending">ascending</string>
+    <string name="sort_descending">descending</string>
 </resources>
