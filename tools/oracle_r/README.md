@@ -4,7 +4,7 @@
 
 Fixture belum merupakan bukti kesesuaian mesin. Nama slot/opsi dan nama hasil adalah **usulan pengujian**, bukan jaminan semantik kontrak (Charter belum menentukan slot, opsi, atau struktur tabel per metode). Sebelum perbandingan, adaptor harus membuka kolom sebagai dataset mesin, mengganti `dataset_id` dengan ID nyata, mencocokkan katalog, serta memetakan tabel hasil ke field `expected`; jangan membandingkan nilai yang tidak memiliki arti identik. Hanya profil neutral dan kasus deterministik saat ini. Referensi untuk profil SPSS/Stata/EViews/SmartPLS, bootstrap dan metode lain belum tersedia. Salinan NIST StRD Longley, Norris dan NoInt1 serta verifikasi sumber primer dijelaskan di `nist/README.md`. Tidak ada klaim cakupan seluruh registri atau hasil mesin.
 
-CI membuat ulang fixture dan memeriksa validitas numerik sederhana; artefak bersifat sementara, bukan pengganti harness diferensial. Versi R, library dan platform tercatat pada `r_session_info`.
+Job `generate` membuat ulang fixture dan memeriksa reproduksibilitasnya; job `summary-engine` terpisah menjalankan adaptor diferensial host OLS/summary terhadap snapshot, memeriksa kasus tepi serta cakupan katalog. Artefak bersifat sementara; ini bukan pengujian JNI atau cakupan semua metode. Versi R, library dan platform tercatat pada `r_session_info`.
 
 Toleransi referensi saat ini adalah batas absolut `1e-10` dan toleransi relatif `0`; pembanding mendukung kedua parameter, tetapi tidak melonggarkan batas absolut untuk kasus ini.
 
