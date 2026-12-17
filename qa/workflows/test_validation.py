@@ -105,6 +105,22 @@ class WorkflowValidationTest(unittest.TestCase):
         self.assertIn('inputs.native_smoke', steps['Require native smoke result when requested']['if'])
         self.assertNotIn('always()', steps['Require native smoke result when requested']['if'])
 
+    def test_candidate_uses_independent_sort_and_script_contracts(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        steps = {step.get('name'): step for step in data['jobs']['core-contract']['steps']}
+        sort = steps['Check candidate host dataset sorting and history']['run']
+        self.assertIn('candidate/qa/engine-probe/Cargo.toml -- dataset-sort-smoke', sort)
+        self.assertIn('control/qa/contract-tests/check_dataset_sort.py', sort)
+        script = steps['Check candidate host script poll and batch semantics']['run']
+        for text in ('script-smoke', 'script-semantics', 'check_script_poll.py',
+                     'check_script_semantics.py', 'control/qa/contract-tests/$checker', 'exit 1'):
+            self.assertIn(text, script)
+        for step in (steps['Check candidate host dataset sorting and history'],
+                     steps['Check candidate host script poll and batch semantics']):
+            self.assertNotEqual(step.get('continue-on-error'), 'true')
+            self.assertNotIn('always()', step.get('if', ''))
+
     def test_weight_probe_uses_weight_checker(self):
         root = Path(__file__).resolve().parents[2] / '.github/workflows'
         for filename, job in (('ci-contract.yml','schema'), ('ci-cross-agent.yml','core-contract')):

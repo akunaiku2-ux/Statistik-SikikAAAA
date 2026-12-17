@@ -483,6 +483,42 @@ jobs:
           cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- sample-smoke | tee "$RUNNER_TEMP/sample-smoke.json"
           python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("::notice::Host sample smoke: " + r["status"] + " (not JNI)")' "$RUNNER_TEMP/sample-smoke.json"
           cat "$RUNNER_TEMP/sample-smoke.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check candidate host dataset sorting and history
+        run: |
+          if ! cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- dataset-sort-smoke > "$RUNNER_TEMP/dataset-sort.json" 2> "$RUNNER_TEMP/dataset-sort-probe.log"; then
+            cat "$RUNNER_TEMP/dataset-sort-probe.log"
+            python3 control/scripts/summarize_rust_check.py "$RUNNER_TEMP/dataset-sort-probe.log" CORE-sort-probe
+            exit 1
+          fi
+          if python3 control/qa/contract-tests/check_dataset_sort.py "$RUNNER_TEMP/dataset-sort.json" > "$RUNNER_TEMP/dataset-sort-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/dataset-sort-check.log"
+            cat "$RUNNER_TEMP/dataset-sort-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/dataset-sort-check.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/dataset-sort-check.log" CORE-dataset-sort
+            exit 1
+          fi
+      - name: Check candidate host script poll and batch semantics
+        run: |
+          for mode in script-smoke script-semantics; do
+            if ! cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- "$mode" > "$RUNNER_TEMP/$mode.json" 2> "$RUNNER_TEMP/$mode-probe.log"; then
+              cat "$RUNNER_TEMP/$mode-probe.log"
+              python3 control/scripts/summarize_rust_check.py "$RUNNER_TEMP/$mode-probe.log" CORE-script-probe
+              exit 1
+            fi
+            case "$mode" in
+              script-smoke) checker=check_script_poll.py ;;
+              script-semantics) checker=check_script_semantics.py ;;
+            esac
+            if python3 "control/qa/contract-tests/$checker" "$RUNNER_TEMP/$mode.json" > "$RUNNER_TEMP/$mode-check.log" 2>&1; then
+              cat "$RUNNER_TEMP/$mode-check.log"
+              cat "$RUNNER_TEMP/$mode-check.log" >> "$GITHUB_STEP_SUMMARY"
+            else
+              cat "$RUNNER_TEMP/$mode-check.log"
+              python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/$mode-check.log" CORE-script-contract
+              exit 1
+            fi
+          done
       - name: Check split group host behavior or planned nonmutation
         run: |
           if ! cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- dataset-split-smoke > "$RUNNER_TEMP/dataset-split.json" 2> "$RUNNER_TEMP/dataset-split-probe.log"; then
