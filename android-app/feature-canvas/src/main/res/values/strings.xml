@@ -42,4 +42,6 @@
     <string name="sketch_path_color_key">Construct color distinguishes whether an incoming path exists. This describes the sketch, not statistical validation.</string>
     <string name="sketch_has_incoming">Has incoming path</string>
     <string name="sketch_no_incoming">No incoming path</string>
+    <string name="draft_changed">The saved sketch changed elsewhere or could not be saved. Reload it before editing; the current view will be replaced.</string>
+    <string name="reload_draft">Reload saved sketch</string>
 </resources>

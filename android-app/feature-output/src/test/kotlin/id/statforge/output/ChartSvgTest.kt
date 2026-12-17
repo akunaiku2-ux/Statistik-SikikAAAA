@@ -65,6 +65,14 @@ class ChartSvgTest {
         assertFalse(canExportChartSvg(chart("""{"series":[${List(7) { series }.joinToString(",")}]}""")))
         assertFalse(canExportChartSvg(chart("""{"title":"${"x".repeat(81)}","series":[$series]}""")))
         assertFalse(canExportChartSvg(chart("""{"series":[{"name":"bad\nlabel","kind":"points","x":[1],"y":[2]}]}""")))
+        for (forbidden in listOf("\uFFFE", "\uFFFF", "\uD800")) {
+            val block = kotlinx.serialization.json.buildJsonObject {
+                put("title", kotlinx.serialization.json.JsonPrimitive("before${forbidden}after"))
+                put("series", chart("""{"series":[$series]}""")["series"]!!)
+            }
+            assertFalse(canExportChartSvg(block))
+            assertNull(chartToSvg(block))
+        }
     }
 
     @Test fun preservesConfidenceIntervalsForLineSeriesAndRejectsIncompleteBounds() {

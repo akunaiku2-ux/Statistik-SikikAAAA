@@ -11,7 +11,10 @@ private const val MAX_SVG_LABEL_LENGTH = 80
 /** Bound output work and reject charts whose content cannot be faithfully represented. */
 private fun canExportSvgChart(block: JsonObject, chart: ChartData): Boolean {
     val title = (block["title"] as? JsonPrimitive)?.content.orEmpty()
-    fun safeLabel(value: String) = value.length <= MAX_SVG_LABEL_LENGTH && value.none { it.isISOControl() || Character.isSurrogate(it) }
+    // Reject characters the XML writer would otherwise drop, rather than silently changing a label.
+    fun safeLabel(value: String) = value.length <= MAX_SVG_LABEL_LENGTH && value.none {
+        it.isISOControl() || Character.isSurrogate(it) || it == '\uFFFE' || it == '\uFFFF'
+    }
     return !chart.hasUnsupportedSeries && !chart.hasAnnotations && !chart.hasInvalidCoordinates && chart.bounds != null &&
         chart.series.size <= MAX_SVG_SERIES && chart.series.fold(0L) { count, series -> count + series.points.size } <= MAX_SVG_POINTS &&
         safeLabel(title) && safeLabel(chart.xLabel) && safeLabel(chart.yLabel) && chart.series.all { safeLabel(it.name) }

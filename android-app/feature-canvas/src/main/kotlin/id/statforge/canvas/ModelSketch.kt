@@ -42,10 +42,22 @@ fun ModelSketch() {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val preferences = remember(context) { context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE) }
-    val stored = remember(preferences) { preferences.getString("draft", null) }
+    fun readDraft() = runCatching { preferences.getString("draft", null) }.getOrElse { "!unreadable!" }
+    val stored = remember(preferences) { readDraft() }
     val restored = remember(stored) { stored?.let(SketchDraft::decode) }
     var recoveryNeeded by rememberSaveable { mutableStateOf(stored != null && restored == null) }
     var model by rememberSaveable(stateSaver = SketchSaver) { mutableStateOf(restored ?: Sketch()) }
+    var expectedDraft by rememberSaveable { mutableStateOf(stored) }
+    var externalChange by remember { mutableStateOf(false) }
+    DisposableEffect(preferences) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if ((key == "draft" || key == null) && readDraft() != expectedDraft) externalChange = true
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        if (readDraft() != expectedDraft) externalChange = true
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val locked = recoveryNeeded || externalChange
     val undo = remember { mutableStateListOf<Sketch>() }
     val redo = remember { mutableStateListOf<Sketch>() }
     var name by rememberSaveable { mutableStateOf("") }
@@ -59,25 +71,33 @@ fun ModelSketch() {
     var zoom by rememberSaveable { mutableFloatStateOf(1f) }
     var dragIndex by remember { mutableStateOf<Int?>(null) }
     var dragPreview by remember { mutableStateOf<SketchPoint?>(null) }
-    fun save(next: Sketch) {
+    fun save(next: Sketch): Boolean {
+        if (externalChange || readDraft() != expectedDraft) {
+            externalChange = true
+            return false
+        }
+        val encoded = SketchDraft.encode(next)
+        val previous = expectedDraft
+        expectedDraft = encoded
+        val written = runCatching { preferences.edit().putString("draft", encoded).apply(); true }.getOrDefault(false)
+        if (!written) { expectedDraft = previous; externalChange = true; return false }
         model = next
-        preferences.edit().putString("draft", SketchDraft.encode(next)).apply()
+        return true
     }
-    fun apply(next: Sketch) {
-        if (next == model) return
-        undo.add(model)
+    fun apply(next: Sketch): Boolean {
+        if (locked || next == model) return false
+        val previous = model
+        if (!save(next)) return false
+        undo.add(previous)
         if (undo.size > 50) undo.removeAt(0)
-        save(next)
         redo.clear()
         selected = null
+        return true
     }
     fun move(index: Int, position: SketchPoint) {
         val next = model.moveConstruct(index, position)
         moveBlocked = next == model && model.positions.getOrNull(index) != position
-        if (next != model) {
-            apply(next)
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
+        if (next != model && apply(next)) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
@@ -86,18 +106,21 @@ fun ModelSketch() {
     val onIncoming = MaterialTheme.colorScheme.onTertiary
     val incoming = remember(model) { nodesWithIncomingPaths(model) }
     val description = stringResource(R.string.diagram_description)
-    if (replaceDraftRequested && recoveryNeeded) {
+    if (replaceDraftRequested && recoveryNeeded && !externalChange) {
         AlertDialog(
             onDismissRequest = { replaceDraftRequested = false },
             title = { Text(stringResource(R.string.replace_draft_confirm_title)) },
             text = { Text(stringResource(R.string.replace_draft_confirm_description)) },
             confirmButton = { TextButton(onClick = {
-                save(Sketch()); undo.clear(); redo.clear(); selected = null; moveIndex = null; moveBlocked = false; recoveryNeeded = false; replaceDraftRequested = false
+                if (save(Sketch())) {
+                    undo.clear(); redo.clear(); selected = null; moveIndex = null; moveBlocked = false; recoveryNeeded = false
+                }
+                replaceDraftRequested = false
             }, modifier = Modifier.testTag("confirm_replace_draft")) { Text(stringResource(R.string.replace_draft)) } },
             dismissButton = { TextButton(onClick = { replaceDraftRequested = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
-    val removeTarget = removeIndex?.takeIf { it in model.nodes.indices && !recoveryNeeded }
+    val removeTarget = removeIndex?.takeIf { it in model.nodes.indices && !locked }
     if (removeTarget != null) {
         val affected = model.paths.count { (from, to) -> from == removeTarget || to == removeTarget }
         AlertDialog(
@@ -109,7 +132,7 @@ fun ModelSketch() {
             dismissButton = { TextButton(onClick = { removeIndex = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
-    val target = renameIndex?.takeIf { it in model.nodes.indices && !recoveryNeeded }
+    val target = renameIndex?.takeIf { it in model.nodes.indices && !locked }
     if (target != null) {
         AlertDialog(
             onDismissRequest = { renameIndex = null },
@@ -125,19 +148,41 @@ fun ModelSketch() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.canvas_title), style = MaterialTheme.typography.headlineSmall)
         Text(stringResource(R.string.canvas_notice), style = MaterialTheme.typography.bodySmall)
-        if (recoveryNeeded) {
+        if (externalChange) {
+            Text(stringResource(R.string.draft_changed), color = MaterialTheme.colorScheme.error)
+            OutlinedButton(onClick = {
+                val latest = readDraft()
+                val decoded = latest?.let(SketchDraft::decode)
+                expectedDraft = latest
+                model = decoded ?: Sketch()
+                recoveryNeeded = latest != null && decoded == null
+                externalChange = false
+                undo.clear(); redo.clear(); selected = null; moveIndex = null; moveBlocked = false
+                renameIndex = null; removeIndex = null; replaceDraftRequested = false
+            }, modifier = Modifier.testTag("reload_canvas_draft")) { Text(stringResource(R.string.reload_draft)) }
+        } else if (recoveryNeeded) {
             Text(stringResource(R.string.draft_unreadable), color = MaterialTheme.colorScheme.error)
             OutlinedButton(onClick = { replaceDraftRequested = true }, modifier = Modifier.testTag("replace_unreadable_draft")) {
                 Text(stringResource(R.string.replace_draft))
             }
         }
         OutlinedTextField(value = name, onValueChange = { if (it.length <= 120) name = it }, label = { Text(stringResource(R.string.construct_name)) }, singleLine = true, modifier = Modifier.testTag("construct_name_input"))
-        Button(onClick = { apply(model.addConstruct(name)); name = "" }, enabled = !recoveryNeeded && validConstructName(name) && model.nodes.size < 8 && model.availablePosition() != null, modifier = Modifier.testTag("add_construct")) { Text(stringResource(R.string.add_construct)) }
+        Button(onClick = { if (apply(model.addConstruct(name))) name = "" }, enabled = !locked && validConstructName(name) && model.nodes.size < 8 && model.availablePosition() != null, modifier = Modifier.testTag("add_construct")) { Text(stringResource(R.string.add_construct)) }
         if (model.nodes.size < 8 && model.availablePosition() == null) Text(stringResource(R.string.sketch_no_space), style = MaterialTheme.typography.bodySmall)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { redo.add(model); save(undo.removeAt(undo.lastIndex)); selected = null; moveIndex = null; moveBlocked = false }, enabled = !recoveryNeeded && undo.isNotEmpty()) { Text(stringResource(R.string.undo)) }
-            OutlinedButton(onClick = { undo.add(model); save(redo.removeAt(redo.lastIndex)); selected = null; moveIndex = null; moveBlocked = false }, enabled = !recoveryNeeded && redo.isNotEmpty()) { Text(stringResource(R.string.redo)) }
-            OutlinedButton(onClick = { apply(model.autoLayout()); moveBlocked = false }, enabled = !recoveryNeeded && model.autoLayout() != model,
+            OutlinedButton(onClick = {
+                val previous = model
+                if (undo.isNotEmpty() && save(undo.last())) {
+                    undo.removeAt(undo.lastIndex); redo.add(previous); selected = null; moveIndex = null; moveBlocked = false
+                }
+            }, enabled = !locked && undo.isNotEmpty()) { Text(stringResource(R.string.undo)) }
+            OutlinedButton(onClick = {
+                val previous = model
+                if (redo.isNotEmpty() && save(redo.last())) {
+                    redo.removeAt(redo.lastIndex); undo.add(previous); selected = null; moveIndex = null; moveBlocked = false
+                }
+            }, enabled = !locked && redo.isNotEmpty()) { Text(stringResource(R.string.redo)) }
+            OutlinedButton(onClick = { apply(model.autoLayout()); moveBlocked = false }, enabled = !locked && model.autoLayout() != model,
                 modifier = Modifier.testTag("sketch_auto_layout")) { Text(stringResource(R.string.sketch_auto_layout)) }
         }
         if (model.nodes.isNotEmpty()) {
@@ -152,7 +197,7 @@ fun ModelSketch() {
             Text(stringResource(R.string.connect_help))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 model.nodes.forEachIndexed { index, label ->
-                    FilterChip(selected = selected == index, enabled = !recoveryNeeded, modifier = Modifier.testTag("sketch_node_$index"), onClick = {
+                    FilterChip(selected = selected == index, enabled = !locked, modifier = Modifier.testTag("sketch_node_$index"), onClick = {
                         val from = selected
                         if (from == null) selected = index
                         else if (from == index) selected = null
@@ -180,10 +225,10 @@ fun ModelSketch() {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                 Canvas(Modifier.width(canvasWidth).height(240.dp * zoom).semantics { contentDescription = description }
                     .testTag("sketch_diagram")
-                    .pointerInput(model, recoveryNeeded) {
+                    .pointerInput(model, locked) {
                         detectDragGesturesAfterLongPress(
                             onDragStart = { touch ->
-                                if (!recoveryNeeded && size.width > 0 && size.height > 0) {
+                                if (!locked && size.width > 0 && size.height > 0) {
                                     val radius = minOf(size.width / 14f, size.height / 7f)
                                     dragIndex = model.positions.indices.firstOrNull { index ->
                                         val point = model.positions[index]
@@ -255,12 +300,12 @@ fun ModelSketch() {
                 Text(stringResource(if (index in incoming) R.string.sketch_has_incoming else R.string.sketch_no_incoming),
                     modifier = Modifier.testTag("sketch_path_status_$index"), style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    TextButton(onClick = { renameIndex = index; renameInput = label }, enabled = !recoveryNeeded,
+                    TextButton(onClick = { renameIndex = index; renameInput = label }, enabled = !locked,
                         modifier = Modifier.testTag("rename_construct_$index")) { Text(stringResource(R.string.rename_construct)) }
-                    TextButton(onClick = { removeIndex = index }, enabled = !recoveryNeeded, modifier = Modifier.testTag("remove_construct_$index")) {
+                    TextButton(onClick = { removeIndex = index }, enabled = !locked, modifier = Modifier.testTag("remove_construct_$index")) {
                         Text(stringResource(R.string.remove_construct, "${index + 1}. $label"))
                     }
-                    TextButton(onClick = { moveIndex = if (moveIndex == index) null else index; moveBlocked = false }, enabled = !recoveryNeeded,
+                    TextButton(onClick = { moveIndex = if (moveIndex == index) null else index; moveBlocked = false }, enabled = !locked,
                         modifier = Modifier.testTag("move_construct_$index")) { Text(stringResource(R.string.sketch_move_construct, "${index + 1}. $label")) }
                 }
                 if (moveIndex == index) {
@@ -271,7 +316,7 @@ fun ModelSketch() {
                             Triple(R.string.sketch_up, 0f, -0.05f), Triple(R.string.sketch_down, 0f, 0.05f)).forEachIndexed { direction, (labelId, dx, dy) ->
                             val directionLabel = stringResource(labelId)
                             val moveDescription = stringResource(R.string.sketch_move_direction, "${index + 1}. $label", directionLabel)
-                            OutlinedButton(onClick = { move(index, SketchPoint(point.x + dx, point.y + dy)) }, enabled = !recoveryNeeded,
+                            OutlinedButton(onClick = { move(index, SketchPoint(point.x + dx, point.y + dy)) }, enabled = !locked,
                                 modifier = Modifier.semantics { contentDescription = moveDescription }.testTag("sketch_move_${index}_$direction")) { Text(directionLabel) }
                         }
                     }
@@ -283,7 +328,7 @@ fun ModelSketch() {
             val destination = "${to + 1}. ${model.nodes[to]}"
             Column(Modifier.fillMaxWidth()) {
                 Text("$source → $destination")
-                TextButton(onClick = { apply(model.removePath(from, to)) }, enabled = !recoveryNeeded) {
+                TextButton(onClick = { apply(model.removePath(from, to)) }, enabled = !locked) {
                     Text(stringResource(R.string.remove_path, source, destination))
                 }
             }

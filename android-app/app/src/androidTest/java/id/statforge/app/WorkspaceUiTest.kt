@@ -876,6 +876,44 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun canvasProtectsChangesFromAnotherScreenUntilExplicitReload() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val replacement = "statforge-sketch-2\nN:Qg\nM:0:0.125:0.25"
+        try {
+            compose.setContent { StatForgeTheme { ModelSketch() } }
+            compose.onNodeWithTag("construct_name_input").performTextInput("A")
+            compose.onNodeWithTag("add_construct").performClick()
+            compose.runOnIdle { prefs.edit().putString("draft", replacement).commit() }
+            compose.onNodeWithTag("reload_canvas_draft").assertExists()
+            compose.onNodeWithTag("construct_name_input").performTextInput("C")
+            compose.onNodeWithTag("add_construct").assertIsNotEnabled()
+            compose.runOnIdle { assertEquals(replacement, prefs.getString("draft", null)) }
+            compose.onNodeWithTag("reload_canvas_draft").performClick()
+            compose.onNodeWithTag("sketch_node_0").performScrollTo().assertTextContains("B")
+            compose.onNodeWithTag("add_construct").performScrollTo().assertIsEnabled().performClick()
+            compose.onNodeWithTag("sketch_node_1").performScrollTo().assertTextContains("C")
+        } finally { prefs.edit().clear().commit() }
+    }
+
+    @Test fun canvasDoesNotReplaceANewerDraftFromAnOldConfirmation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)
+        prefs.edit().putString("draft", "old unknown version").commit()
+        val replacement = "statforge-sketch-2\nN:Qg\nM:0:0.125:0.25"
+        try {
+            compose.setContent { StatForgeTheme { ModelSketch() } }
+            compose.onNodeWithTag("replace_unreadable_draft").performClick()
+            compose.onNodeWithTag("confirm_replace_draft").assertExists()
+            compose.runOnIdle { prefs.edit().putString("draft", replacement).commit() }
+            compose.onNodeWithTag("confirm_replace_draft").assertDoesNotExist()
+            compose.onNodeWithTag("reload_canvas_draft").assertExists().performClick()
+            compose.onNodeWithTag("sketch_node_0").performScrollTo().assertTextContains("B")
+            compose.runOnIdle { assertEquals(replacement, prefs.getString("draft", null)) }
+        } finally { prefs.edit().clear().commit() }
+    }
+
     @Test fun canvasPathStatusDescribesOnlyIncomingConnections() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)
