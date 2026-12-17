@@ -1,5 +1,5 @@
 <resources>
-    <string name="chart_unavailable">This chart has no displayable numeric data.</string>
+    <string name="chart_unavailable">This chart cannot be drawn at this numeric scale, or has no displayable numeric data.</string>
     <string name="chart_hint">Tap the chart to inspect the nearest point.</string>
     <string name="chart_description">Chart of numeric results. Tap to inspect the nearest point.</string>
     <string name="show_chart_values">Show chart values</string>

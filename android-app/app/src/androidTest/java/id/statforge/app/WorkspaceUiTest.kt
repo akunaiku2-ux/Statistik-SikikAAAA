@@ -697,6 +697,17 @@ class WorkspaceUiTest {
         compose.onNodeWithText("x=1 · y=1").assertExists()
     }
 
+    @Test fun unscalableChartStillOffersExactValues() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val block = Json.parseToJsonElement("""{"series":[{"kind":"points","x":[-1e308,1e308],"y":[0,1]}]}""").jsonObject
+        compose.setContent { StatForgeTheme { Column(Modifier.verticalScroll(rememberScrollState())) { ResultChart(block) } } }
+        compose.onNodeWithText(context.getString(id.statforge.feature.output.R.string.chart_unavailable)).assertExists()
+        compose.onNodeWithContentDescription(context.getString(id.statforge.feature.output.R.string.chart_description)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(id.statforge.feature.output.R.string.show_chart_values)).performScrollTo().performClick()
+        compose.onNodeWithText("x=-1e308 · y=0").performScrollTo().assertExists()
+        compose.onNodeWithText("x=1e308 · y=1").performScrollTo().assertExists()
+    }
+
     @Test fun chartDisclosesInvalidConfidenceBounds() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val block = Json.parseToJsonElement("""{"type":"chart","series":[{"kind":"line","x":[1],"y":[3],"lo":[5],"hi":[2]}]}""").jsonObject

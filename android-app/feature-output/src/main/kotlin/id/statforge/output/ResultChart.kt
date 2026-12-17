@@ -36,14 +36,6 @@ fun ResultChart(block: JsonObject) {
         return
     }
     val bounds = chart.bounds
-    if (bounds == null) {
-        Column {
-            if (chart.hasInvalidCoordinates) Text(stringResource(R.string.chart_invalid_coordinates), color = MaterialTheme.colorScheme.error)
-            if (chart.hasAnnotations) Text(stringResource(R.string.chart_annotations_omitted), color = MaterialTheme.colorScheme.error)
-            Text(stringResource(R.string.chart_unavailable))
-        }
-        return
-    }
     var selectedIndex by remember(block) { mutableIntStateOf(-1) }
     var showValues by remember(block) { mutableStateOf(false) }
     var valuePage by remember(block) { mutableIntStateOf(0) }
@@ -66,7 +58,8 @@ fun ResultChart(block: JsonObject) {
         if (chart.hasAnnotations) Text(stringResource(R.string.chart_annotations_omitted), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         if (chart.hasInvalidCoordinates) Text(stringResource(R.string.chart_invalid_coordinates), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         if (chart.yLabel.isNotBlank()) Text(chart.yLabel, style = MaterialTheme.typography.labelSmall)
-        if (canDraw) Canvas(
+        if (bounds == null) Text(stringResource(R.string.chart_unavailable))
+        if (bounds != null && canDraw) Canvas(
             Modifier.fillMaxWidth().height(220.dp)
                 .semantics { contentDescription = description }
                 .pointerInput(chart, pad, values) {
@@ -132,9 +125,9 @@ fun ResultChart(block: JsonObject) {
                 it.point.y?.let { y -> drawLine(axisColor, Offset(pad, py(y)), Offset(pad + w, py(y)), strokeWidth = 1.dp.toPx()) }
             }
         }
-        if (!canDraw) Text(stringResource(R.string.chart_too_dense), style = MaterialTheme.typography.bodySmall)
+        if (bounds != null && !canDraw) Text(stringResource(R.string.chart_too_dense), style = MaterialTheme.typography.bodySmall)
         if (chart.xLabel.isNotBlank()) Text(chart.xLabel, style = MaterialTheme.typography.labelSmall)
-        if (canDraw) Text(stringResource(R.string.chart_hint), style = MaterialTheme.typography.bodySmall)
+        if (bounds != null && canDraw) Text(stringResource(R.string.chart_hint), style = MaterialTheme.typography.bodySmall)
         if (values.isNotEmpty()) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { selectedIndex-- }, enabled = selectedIndex > 0, modifier = Modifier.testTag("chart_previous_point")) {
@@ -155,10 +148,10 @@ fun ResultChart(block: JsonObject) {
         chart.series.forEachIndexed { index, series ->
             if (series.name.isNotBlank()) Text(series.name, color = colors[index % colors.size], style = MaterialTheme.typography.labelSmall)
         }
-        OutlinedButton(onClick = { showValues = !showValues }) {
+        if (values.isNotEmpty()) OutlinedButton(onClick = { showValues = !showValues }) {
             Text(stringResource(if (showValues) R.string.hide_chart_values else R.string.show_chart_values))
         }
-        if (showValues) {
+        if (showValues && values.isNotEmpty()) {
             val start = valuePage * 25
             val end = start + minOf(25, values.size - start)
             values.subList(start, end).forEach { selection ->
