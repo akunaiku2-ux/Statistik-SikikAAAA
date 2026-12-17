@@ -2635,7 +2635,7 @@ fn validate_sem_model_dataset(
                 )
             })?;
             if !matches!(column.data_type(), DataType::F64 | DataType::I64)
-                || column.measure() == Measure::Nominal
+                || !matches!(column.measure(), Measure::Scale | Measure::Ordinal)
             {
                 return Err(role_validation_failure(
                     "Indikator model harus berupa kolom numerik scale atau ordinal.",
@@ -4087,7 +4087,7 @@ mod tests {
         list_sample_datasets, new_session, parse_json, spawn_job, BridgeError, Job, JsonValue,
         UniFfiBridgeError, MAX_DUMMY_LEVELS, MAX_RECODE_RULES, MAX_SPLIT_COLUMNS,
     };
-    use stat_data::{Column, ColumnData, DataError, Dataset, Value, MAX_SPLIT_GROUPS};
+    use stat_data::{Column, ColumnData, DataError, Dataset, Measure, Value, MAX_SPLIT_GROUPS};
     use stat_engine::EngineError;
 
     fn demo_dataset() -> Dataset {
@@ -7771,6 +7771,99 @@ mod tests {
                 "wrong-typed comparison mutated the active filter"
             );
         }
+    }
+
+    #[test]
+    fn sem_model_indicators_require_numeric_scale_or_ordinal_measure() {
+        let fixture: JsonValue = parse_json(include_str!(
+            "../tests/fixtures/model-project-contract-v1.json"
+        ))
+        .unwrap();
+        let model_request = fixture.get("model_request").unwrap();
+        let method_id = model_request
+            .get("method_id")
+            .and_then(JsonValue::as_str)
+            .unwrap();
+        let profile = model_request
+            .get("profile")
+            .and_then(JsonValue::as_str)
+            .unwrap();
+        let mut nominal_model = model_request.get("model").unwrap().clone();
+        assert!(replace_json_path(
+            &mut nominal_model,
+            &[
+                "constructs".to_owned(),
+                "0".to_owned(),
+                "indicators".to_owned(),
+                "0".to_owned(),
+            ],
+            JsonValue::string("nominal_score")
+        ));
+        let mut ordinal_model = model_request.get("model").unwrap().clone();
+        assert!(replace_json_path(
+            &mut ordinal_model,
+            &[
+                "constructs".to_owned(),
+                "0".to_owned(),
+                "indicators".to_owned(),
+                "0".to_owned(),
+            ],
+            JsonValue::string("ordinal_score")
+        ));
+
+        let session = new_session();
+        let x = Column::new(
+            "x",
+            ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0)]),
+        )
+        .unwrap();
+        let y = Column::new(
+            "y",
+            ColumnData::F64(vec![Some(6.0), Some(6.5), Some(7.0), Some(7.5)]),
+        )
+        .unwrap();
+        let nominal_score = Column::new(
+            "nominal_score",
+            ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0)]),
+        )
+        .unwrap()
+        .with_measure(Measure::Nominal);
+        let ordinal_score = Column::new(
+            "ordinal_score",
+            ColumnData::I64(vec![Some(1), Some(2), Some(3), Some(4)]),
+        )
+        .unwrap()
+        .with_measure(Measure::Ordinal);
+        session
+            .register_dataset(
+                Dataset::new(
+                    "d1",
+                    "SEM measurement guards",
+                    4,
+                    vec![x, y, nominal_score, ordinal_score],
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        let nominal_response = parse_json(&session.validate_request(&sem_model_request(
+            method_id,
+            profile,
+            &nominal_model,
+        )))
+        .unwrap();
+        assert_eq!(validation_issue_code(&nominal_response), "E_INVALID_REQUEST");
+        let ordinal_response = parse_json(&session.validate_request(&sem_model_request(
+            method_id,
+            profile,
+            &ordinal_model,
+        )))
+        .unwrap();
+        assert_eq!(
+            validation_issue_code(&ordinal_response),
+            "E_METHOD_NOT_IMPLEMENTED",
+            "numeric ordinal indicators pass structural validation, but estimation remains unavailable"
+        );
     }
 
     #[test]
