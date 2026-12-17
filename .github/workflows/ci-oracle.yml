@@ -61,6 +61,17 @@ jobs:
             python3 scripts/annotate_failure.py "$RUNNER_TEMP/ols-log.txt" CORE-ols-oracle
             exit 1
           fi
+      - name: Compare host OLS facade to selected NIST certified values
+        if: ${{ !cancelled() }}
+        run: |
+          if python3 qa/engine-probe/check_nist_facade.py qa/engine-probe/target/debug/statforge-catalog-probe --output "$RUNNER_TEMP/nist-facade-report.json" > "$RUNNER_TEMP/nist-facade.log" 2>&1; then
+            cat "$RUNNER_TEMP/nist-facade.log"
+            cat "$RUNNER_TEMP/nist-facade.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/nist-facade.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/nist-facade.log" CORE-nist-facade
+            exit 1
+          fi
       - name: Compare real summary jobs to R references
         if: ${{ !cancelled() }}
         run: |
@@ -115,6 +126,7 @@ jobs:
           path: |
             ${{ runner.temp }}/summary-report.json
             ${{ runner.temp }}/ols-report.json
+            ${{ runner.temp }}/nist-facade-report.json
             ${{ runner.temp }}/coverage-report.json
             ${{ runner.temp }}/coverage-report.md
             ${{ runner.temp }}/engine-status.md
