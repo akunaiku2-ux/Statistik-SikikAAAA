@@ -21,6 +21,51 @@ fn await_job(job: &Job) -> Result<String, Box<dyn Error>> {
     await_job_for(job, Duration::from_secs(10))
 }
 
+// Exercise the same sample path as the Android smoke test without JNI. An empty
+// catalog is explicitly NOT RUN; a listed but unusable sample is a failure.
+fn sample_smoke() -> Result<(), Box<dyn Error>> {
+    let catalog = parse_json_value(&statforge::list_sample_datasets())?;
+    let items = catalog.as_array().ok_or("sample catalog is not an array")?;
+    if items.is_empty() {
+        println!(r#"{{"status":"not_run","reason":"sample catalog empty"}}"#);
+        return Ok(());
+    }
+    if !items.iter().any(|item| item.get("id").and_then(|v| v.as_str()) == Some("sample.survey_likert_pls")) {
+        return Err("nonempty sample catalog lacks required survey sample".into());
+    }
+    let session = new_session();
+    let info = parse_json_value(&session.load_sample_dataset("sample.survey_likert_pls")?)?;
+    let id = info.get("dataset_id").and_then(|v| v.as_str()).ok_or("sample dataset id missing")?;
+    let columns = info.get("columns").and_then(|v| v.as_array()).ok_or("sample columns missing")?;
+    let mut validated = None;
+    for column in columns {
+        let dtype = column.get("dtype").and_then(|v| v.as_str()).unwrap_or("");
+        if dtype != "f64" && dtype != "i64" { continue; }
+        let name = column.get("name").and_then(|v| v.as_str()).ok_or("column name missing")?;
+        let request = format!(r#"{{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":{},"profile":"neutral","roles":{{"variables":[{}]}},"options":{{}},"seed":42}}"#,
+            statforge::BridgeJsonValue::string(id).to_json(), statforge::BridgeJsonValue::string(name).to_json());
+        let validation = parse_json_value(&session.validate_request(&request))?;
+        if validation.get("ok").and_then(|v| v.as_bool()) == Some(true) {
+            validated = Some(request);
+            break;
+        }
+    }
+    let request = validated.ok_or("no numeric sample column passed summary validation")?;
+    let job = session.run_method(&request)?;
+    let poll = await_job(job.as_ref())?;
+    let result = parse_json_value(&poll)?;
+    if result.get("state").and_then(|v| v.as_str()) != Some("succeeded") {
+        return Err(format!("sample summary job did not succeed: {poll}").into());
+    }
+    let payload = result.get("result").ok_or("sample summary result missing")?;
+    if payload.get("method_id").and_then(|v| v.as_str()) != Some("general.descriptives.summary") ||
+        payload.get("blocks").and_then(|v| v.as_array()).map_or(true, |v| v.is_empty()) {
+        return Err("sample summary has unexpected method or empty blocks".into());
+    }
+    println!(r#"{{"status":"passed","scope":"host sample summary; not JNI"}}"#);
+    Ok(())
+}
+
 fn contract_smoke() -> Result<(), Box<dyn Error>> {
     let session = new_session();
     let column = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), None, Some(4.0)]))?;
@@ -156,6 +201,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("{}", statforge::list_methods());
         return Ok(());
     }
+    if args.len() == 2 && args[1] == "sample-smoke" { return sample_smoke(); }
     if args.len() == 2 && args[1] == "contract-smoke" { return contract_smoke(); }
     if args.len() == 2 && args[1] == "script-smoke" { return script_smoke(); }
     if args.len() == 2 && args[1] == "script-semantics" { return script_semantics(); }
