@@ -179,7 +179,8 @@ fn parse_model_xml(bytes: &[u8]) -> Result<SemModelSpecification, BridgeError> {
         construct_ids.insert(node.id.as_str(), construct_id);
     }
 
-    let mut indicators_by_latent = HashMap::<String, Vec<String>>::with_capacity(latent_nodes.len());
+    let mut indicators_by_latent =
+        HashMap::<String, Vec<String>>::with_capacity(latent_nodes.len());
     let mut modes_by_latent = HashMap::<String, &'static str>::with_capacity(latent_nodes.len());
     for node in &latent_nodes {
         indicators_by_latent.insert(node.id.clone(), Vec::new());
@@ -189,12 +190,12 @@ fn parse_model_xml(bytes: &[u8]) -> Result<SemModelSpecification, BridgeError> {
         HashSet::with_capacity(document.connections.len());
     let mut connected_manifest_ids = HashSet::new();
     for connection in &document.connections {
-        let source = nodes_by_id
-            .get(connection.source.as_str())
-            .ok_or_else(|| unsupported_splsm_error("connection source references an unknown node"))?;
-        let target = nodes_by_id
-            .get(connection.target.as_str())
-            .ok_or_else(|| unsupported_splsm_error("connection target references an unknown node"))?;
+        let source = nodes_by_id.get(connection.source.as_str()).ok_or_else(|| {
+            unsupported_splsm_error("connection source references an unknown node")
+        })?;
+        let target = nodes_by_id.get(connection.target.as_str()).ok_or_else(|| {
+            unsupported_splsm_error("connection target references an unknown node")
+        })?;
         match (&source.kind, &target.kind) {
             (SplsmNodeKind::Latent { .. }, SplsmNodeKind::Manifest { indicator }) => {
                 connected_manifest_ids.insert(target.id.as_str());
@@ -306,9 +307,9 @@ fn add_indicator(
     indicator: &str,
     mode: &'static str,
 ) -> Result<(), BridgeError> {
-    let indicators = indicators_by_latent
-        .get_mut(latent_id)
-        .ok_or_else(|| unsupported_splsm_error("indicator edge does not reference a latent node"))?;
+    let indicators = indicators_by_latent.get_mut(latent_id).ok_or_else(|| {
+        unsupported_splsm_error("indicator edge does not reference a latent node")
+    })?;
     if indicators.iter().any(|actual| actual == indicator) {
         return Err(unsupported_splsm_error(
             "a construct has a duplicate indicator binding",
@@ -438,22 +439,23 @@ fn declared_encoding(bytes: &[u8]) -> Result<Option<String>, BridgeError> {
     let declaration = std::str::from_utf8(&bytes[..declaration_end])
         .map_err(|_| unsupported_splsm_error("XML declaration must be ASCII-compatible"))?;
     if declaration_attribute(declaration, "version")?.as_deref() != Some("1.0") {
-        return Err(unsupported_splsm_error("only XML 1.0 declarations are supported"));
+        return Err(unsupported_splsm_error(
+            "only XML 1.0 declarations are supported",
+        ));
     }
     declaration_attribute(declaration, "encoding")
 }
 
-fn declaration_attribute(
-    declaration: &str,
-    key: &str,
-) -> Result<Option<String>, BridgeError> {
+fn declaration_attribute(declaration: &str, key: &str) -> Result<Option<String>, BridgeError> {
     let lower = declaration.to_ascii_lowercase();
     let Some(index) = lower.find(key) else {
         return Ok(None);
     };
     let rest = declaration[index + key.len()..].trim_start();
     let Some(rest) = rest.strip_prefix('=') else {
-        return Err(unsupported_splsm_error("XML declaration attribute is malformed"));
+        return Err(unsupported_splsm_error(
+            "XML declaration attribute is malformed",
+        ));
     };
     let rest = rest.trim_start();
     let Some(quote) = rest
