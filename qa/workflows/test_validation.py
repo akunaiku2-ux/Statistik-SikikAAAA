@@ -86,6 +86,26 @@ class WorkflowValidationTest(unittest.TestCase):
         for job in data['jobs'].values():
             self.assertNotEqual(job.get('permissions', {}).get('checks'), 'write')
 
+    def test_cross_agent_oracle_has_independent_optional_polynomial_diagnostic(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        inputs = data['on']['workflow_dispatch']['inputs']
+        self.assertEqual(inputs['nist_polynomial']['default'], 'false')
+        self.assertEqual(inputs['nist_polynomial']['type'], 'boolean')
+        job = data['jobs']['core-oracle-ols']
+        self.assertIn("inputs.target == 'core'", job['if'])
+        steps = {step.get('name'): step for step in job['steps']}
+        for name in ('Compare multivariable OLS job against R fixtures',
+                     'Compare OLS facade to selected NIST values',
+                     'Compare Longley OLS facade to NIST',
+                     'Diagnose polynomial OLS against NIST when requested'):
+            self.assertIn('steps.oracle-probe.outcome', steps[name]['if'])
+            self.assertIn('!cancelled()', steps[name]['if'])
+            self.assertIn('exit 1', steps[name]['run'])
+        self.assertIn('inputs.nist_polynomial', steps['Diagnose polynomial OLS against NIST when requested']['if'])
+        self.assertIn('candidate/rust-core/stat-ffi/Cargo.toml', steps['Build real-engine oracle probe']['run'])
+        self.assertIn('control/qa/engine-probe', steps['Build real-engine oracle probe']['run'])
+
     def test_oracle_issue_writer_only_runs_on_failed_main_push(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-oracle.yml'
         data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
