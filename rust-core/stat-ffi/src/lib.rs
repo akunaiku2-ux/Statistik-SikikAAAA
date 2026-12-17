@@ -2474,9 +2474,7 @@ fn parse_make_dummies_operation(
         None => source_name,
     };
     if prefix.trim().is_empty() {
-        return Err(invalid_dataset_operation_error(
-            "prefix must not be blank",
-        ));
+        return Err(invalid_dataset_operation_error("prefix must not be blank"));
     }
     let drop_first = match fields.get("drop_first") {
         Some(value) => value
@@ -2485,9 +2483,9 @@ fn parse_make_dummies_operation(
         None => false,
     };
     let include_missing = match fields.get("include_missing") {
-        Some(value) => value.as_bool().ok_or_else(|| {
-            invalid_dataset_operation_error("include_missing must be a boolean")
-        })?,
+        Some(value) => value
+            .as_bool()
+            .ok_or_else(|| invalid_dataset_operation_error("include_missing must be a boolean"))?,
         None => false,
     };
 
@@ -2513,7 +2511,10 @@ fn parse_make_dummies_operation(
             continue;
         }
         let value = match value {
-            Value::F64(number) if number == 0.0 => Value::F64(0.0),
+            Value::F64(number) => {
+                let normalized = if number == 0.0 { 0.0 } else { number };
+                Value::F64(normalized)
+            }
             value => value,
         };
         let key = value_key(&value);
@@ -2539,9 +2540,7 @@ fn parse_make_dummies_operation(
         .try_reserve_exact(categories.len())
         .map_err(|_| allocation_error())?;
     indexed_categories.extend(categories.into_iter().enumerate());
-    indexed_categories.sort_unstable_by(|(_, left), (_, right)| {
-        compare_dummy_values(left, right)
-    });
+    indexed_categories.sort_unstable_by(|(_, left), (_, right)| compare_dummy_values(left, right));
 
     let mut old_to_sorted = Vec::new();
     old_to_sorted
@@ -2610,12 +2609,9 @@ fn parse_make_dummies_operation(
             .map_err(|_| allocation_error())?;
         values.extend(row_levels.iter().map(|level| Some(level.is_none())));
         columns.push(
-            Column::new(
-                format!("{prefix}_missing"),
-                ColumnData::Bool(values),
-            )
-            .map_err(BridgeError::from)?
-            .with_label(format!("{source_name} = missing")),
+            Column::new(format!("{prefix}_missing"), ColumnData::Bool(values))
+                .map_err(BridgeError::from)?
+                .with_label(format!("{source_name} = missing")),
         );
     }
     Ok(DatasetOperation::AddColumns { columns })

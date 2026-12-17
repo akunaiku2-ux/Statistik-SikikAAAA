@@ -2583,7 +2583,11 @@ mod tests {
                 ColumnData::Bool(vec![Some(true), Some(false), None, Some(true)]),
             )
             .unwrap(),
-            Column::new("code", ColumnData::I64(vec![Some(1), Some(2), Some(3), None])).unwrap(),
+            Column::new(
+                "code",
+                ColumnData::I64(vec![Some(1), Some(2), Some(3), None]),
+            )
+            .unwrap(),
         ];
         let added = history
             .apply(DatasetOperation::AddColumns {
@@ -2613,8 +2617,7 @@ mod tests {
         assert!(matches!(
             history.apply(DatasetOperation::AddColumns {
                 columns: vec![
-                    Column::new("would_be_added", ColumnData::Bool(vec![Some(true); 4]))
-                        .unwrap(),
+                    Column::new("would_be_added", ColumnData::Bool(vec![Some(true); 4])).unwrap(),
                     Column::new("score", ColumnData::Bool(vec![Some(false); 4])).unwrap(),
                 ],
             }),
@@ -2636,7 +2639,9 @@ mod tests {
         assert!(history.current_dataset().column("valid_first").is_none());
 
         assert!(matches!(
-            history.apply(DatasetOperation::AddColumns { columns: Vec::new() }),
+            history.apply(DatasetOperation::AddColumns {
+                columns: Vec::new(),
+            }),
             Err(DataError::EmptyColumnBatch)
         ));
         assert_eq!(history.info(), before_invalid);
