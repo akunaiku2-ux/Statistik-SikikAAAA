@@ -114,8 +114,8 @@ pub(super) fn validate_dataset_binding(
     validate_sem_model_dataset(&project.model, dataset).map_err(|failure| {
         BridgeError::new(
             "E_INVALID_REQUEST",
-            &failure.message_id,
-            &failure.message_en,
+            failure.message_id,
+            failure.message_en,
             failure.column.as_deref().unwrap_or("model.dataset_binding"),
         )
     })?;
@@ -157,10 +157,7 @@ pub(super) fn save_project(
     .to_json())
 }
 
-pub(super) fn open_result(
-    project: &ProjectDocument,
-    binding: &DatasetBinding,
-) -> String {
+pub(super) fn open_result(project: &ProjectDocument, binding: &DatasetBinding) -> String {
     object(vec![
         ("contract", JsonValue::string("1.0")),
         ("format", JsonValue::string("sforge")),
@@ -175,10 +172,7 @@ pub(super) fn open_result(
     .to_json()
 }
 
-fn parse_project_value(
-    value: JsonValue,
-    stored: bool,
-) -> Result<ProjectDocument, BridgeError> {
+fn parse_project_value(value: JsonValue, stored: bool) -> Result<ProjectDocument, BridgeError> {
     if value.as_object().is_none() {
         return Err(invalid_project_error("project must be a JSON object"));
     }
@@ -250,11 +244,7 @@ fn parse_project_value(
     })
 }
 
-fn required_project_text(
-    value: &JsonValue,
-    key: &str,
-    path: &str,
-) -> Result<String, BridgeError> {
+fn required_project_text(value: &JsonValue, key: &str, path: &str) -> Result<String, BridgeError> {
     let text = value
         .get(key)
         .and_then(JsonValue::as_str)
@@ -281,11 +271,11 @@ fn optional_u64(value: &JsonValue, key: &str) -> Result<Option<u64>, BridgeError
 fn optional_text(value: &JsonValue, key: &str) -> Result<Option<String>, BridgeError> {
     match value.get(key) {
         None => Ok(None),
-        Some(value) => value
-            .as_str()
-            .map(str::to_owned)
-            .map(Some)
-            .ok_or_else(|| invalid_project_error(&format!("project.dataset.{key} must be text"))),
+        Some(value) => {
+            value.as_str().map(str::to_owned).map(Some).ok_or_else(|| {
+                invalid_project_error(&format!("project.dataset.{key} must be text"))
+            })
+        }
     }
 }
 
@@ -335,7 +325,10 @@ fn dataset_binding_value(dataset_id: &str, revision: u64, binding: &DatasetBindi
         ("revision", JsonValue::number_u64(revision)),
         ("row_count", JsonValue::number_u64(binding.row_count)),
         ("column_count", JsonValue::number_u64(binding.column_count)),
-        ("fingerprint", JsonValue::string(binding.fingerprint.clone())),
+        (
+            "fingerprint",
+            JsonValue::string(binding.fingerprint.clone()),
+        ),
     ])
 }
 
@@ -530,14 +523,14 @@ fn encode_archive(payload: &[u8]) -> Result<Vec<u8>, BridgeError> {
     let central_offset = LOCAL_FILE_HEADER_BYTES
         .checked_add(ENTRY_NAME.len())
         .and_then(|length| length.checked_add(payload.len()))
-        .ok_or_else(|| allocation_error())?;
+        .ok_or_else(allocation_error)?;
     let central_size = CENTRAL_DIRECTORY_HEADER_BYTES
         .checked_add(ENTRY_NAME.len())
-        .ok_or_else(|| allocation_error())?;
+        .ok_or_else(allocation_error)?;
     let archive_size = central_offset
         .checked_add(central_size)
         .and_then(|length| length.checked_add(END_OF_CENTRAL_DIRECTORY_BYTES))
-        .ok_or_else(|| allocation_error())?;
+        .ok_or_else(allocation_error)?;
     let central_offset = u32::try_from(central_offset)
         .map_err(|_| unsupported_archive_error("archive is too large for ZIP32"))?;
     let central_size = u32::try_from(central_size)
@@ -949,10 +942,8 @@ mod tests {
         let central_offset = super::read_u32(&archive, eocd_offset + 16).unwrap() as usize;
 
         let mut multiple_entries = archive.clone();
-        multiple_entries[eocd_offset + 8..eocd_offset + 10]
-            .copy_from_slice(&2_u16.to_le_bytes());
-        multiple_entries[eocd_offset + 10..eocd_offset + 12]
-            .copy_from_slice(&2_u16.to_le_bytes());
+        multiple_entries[eocd_offset + 8..eocd_offset + 10].copy_from_slice(&2_u16.to_le_bytes());
+        multiple_entries[eocd_offset + 10..eocd_offset + 12].copy_from_slice(&2_u16.to_le_bytes());
         assert!(decode_archive(&multiple_entries).is_err());
 
         let mut compressed = archive.clone();
