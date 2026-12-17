@@ -5,7 +5,7 @@
 - `docs/requests/from-app/20261216T130000Z-to-core-script-dataset-revision.md`
 - `docs/requests/from-app/20261216T132000Z-to-core-script-job-result.md`
 
-**Status:** the bounded mutation subset and `dataset_info`/script-provenance contract passed exact-target host validation at CORE code SHA `c97f98286dbe80bbda3f48ef5adbb3250b4868a3` (run `49861867454`). This run includes tests that enforce the 32-action history cap through both `DatasetHistory` and the `Session` facade, monotonic revisions through undo/redo, and non-mutating exhausted stacks. Run `49856551214` is earlier exact-target evidence at `be66776104089adbc4d9356f73e8737decddaff4`; run `49845184413` covers the baseline at `df4698e3825a3ac03fa484af6a22d69685bc1619`. This remains bounded host evidence only, not full C1/C2 or Android/JNI/device validation. CORE has not modified APP- or PLATFORM-owned files.
+**Status:** the bounded mutation subset, `dataset_info`/script-provenance contract, and the new single-column row-sort operation passed exact-target host validation on CORE SHA `b133c1b412d46e3d3d04957ac9f5dd543c141ee7` (run [`49989028329`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/49989028329)). `core-integration` (rustfmt, Clippy, workspace tests), `core-contract`, and `core-oracle-ols` all passed. Sort tests cover type ordering, stable ties, system/user-missing last in both directions, aligned columns, invalid input non-mutation, and undo/redo revisions. This remains bounded host evidence only, not full C1/C2 or Android/JNI/device validation. CORE has not modified APP- or PLATFORM-owned files.
 
 ## Supported `datasetApply` subset
 
@@ -19,11 +19,12 @@
 {"op":"edit_cell","column":"score","row":1,"value":null}
 {"op":"rename","column":"group","new_name":"cohort"}
 {"op":"drop_column","column":"cohort"}
+{"op":"sort","column":"score","direction":"asc"}
 ```
 
-Types are checked without implicit conversion. `null` in `edit_cell` sets system-missing; `set_user_missing.values` must contain non-null values matching the column storage type. `rename` rejects blank and duplicate names. `drop_column` is reversible. Unknown fields are rejected as `E_INVALID_REQUEST`.
+Types are checked without implicit conversion. `null` in `edit_cell` sets system-missing; `set_user_missing.values` must contain non-null values matching the column storage type. `rename` rejects blank and duplicate names. `drop_column` is reversible. `sort` accepts exactly one column and direction `asc` or `desc`, moves all columns together, keeps source order for ties, and places system-missing and user-missing rows last for either direction. It supports the stored `f64`, `i64`, text, bool, date, and datetime types without conversion. Unknown fields are rejected as `E_INVALID_REQUEST`.
 
-Charter-listed `compute`, `recode`, `filter`, `split`, `weight`, `sort`, and `make_dummies` are recognized but return `E_METHOD_NOT_IMPLEMENTED` without changing dataset contents, metadata, history, or revision. Unknown operation names return `E_INVALID_REQUEST` and are likewise non-mutating. The fixture-backed FFI test records supported operations, recognized-unimplemented operations, unknown operations, a null cell edit, and the empty validation-fix allowlist at `rust-core/stat-ffi/tests/fixtures/dataset-operation-fix-contract.json`.
+Charter-listed `compute`, `recode`, `filter`, `split`, `weight`, and `make_dummies` are recognized but return `E_METHOD_NOT_IMPLEMENTED` without changing dataset contents, metadata, history, or revision. Unknown operation names return `E_INVALID_REQUEST` and are likewise non-mutating. The fixture-backed FFI test records the supported operations (including sort at revision 6), recognized-unimplemented operations, unknown operations, a null cell edit, and the empty validation-fix allowlist at `rust-core/stat-ffi/tests/fixtures/dataset-operation-fix-contract.json`. A separate facade regression sorts a two-column dataset, verifies values remain row-aligned, and checks undo/redo.
 
 Successful `datasetApply`, `datasetUndo`, and `datasetRedo` return the updated `DatasetInfo`, including `revision`, `can_undo`, and `can_redo`. Revisions begin at zero and advance monotonically after each successful mutation/history action. Failed operations and empty undo/redo stacks leave state and revision unchanged. A new mutation clears redo; history retains at most 32 actions per dataset. See `docs/adr/CORE-0003-dataset-mutation-history.md` for the exact semantics.
 
@@ -39,4 +40,4 @@ The parser/engine coverage remains partial; `script.run.*` stays `planned` in th
 
 The `validate_request` fix allowlist is empty: emitted `ValidationIssue.fix` is `null`, and `error_json.suggested_actions` is an empty array. Charter A.7.5 examples are not enabled action IDs. No arbitrary fix payload is accepted or executed; an unapproved fix field is rejected by the strict operation parser without mutation.
 
-This is a bounded C1 dataset-operation subset, not full C1 or C2 transformation support. No additional charter operations are implied by the behavior above. Exact-target host run `49861867454` passed for code SHA `c97f98286dbe80bbda3f48ef5adbb3250b4868a3`; no Android/JNI/device result is inferred.
+This is a bounded dataset-operation subset, not full C1 or C2 transformation support. The narrow stable row-sort implementation is one step toward C2; the other six recognized transform operations remain unavailable. Exact-target host run [`49989028329`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/49989028329) passed for CORE code SHA `b133c1b412d46e3d3d04957ac9f5dd543c141ee7`; no Android/JNI/device result is inferred.
