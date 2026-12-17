@@ -20,4 +20,9 @@
     <string name="sketch_duplicate_names">Nama berulang: %1$s</string>
     <string name="sketch_isolated">Tidak terhubung dengan jalur: %1$s</string>
     <string name="sketch_cycle">Sketsa ini memiliki siklus berarah.</string>
+    <string name="replace_draft_confirm_title">Ganti draf yang tidak terbaca?</string>
+    <string name="replace_draft_confirm_description">Draf tersimpan akan diganti dengan sketsa kosong dan tidak dapat dipulihkan.</string>
+    <string name="confirm_remove_construct_title">Hapus konstruk?</string>
+    <string name="confirm_remove_construct_description">Hapus %1$s beserta %2$d jalur terkait? Perubahan ini dapat diurungkan.</string>
+    <string name="remove">Hapus</string>
 </resources>

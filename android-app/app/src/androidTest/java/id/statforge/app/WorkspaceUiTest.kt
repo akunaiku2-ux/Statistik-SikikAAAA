@@ -293,6 +293,43 @@ class WorkspaceUiTest {
         } finally { preferences.edit().clear().commit() }
     }
 
+    @Test fun unreadableSketchIsNotReplacedWithoutConfirmation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)
+        val original = "unknown-future-version"
+        prefs.edit().putString("draft", original).commit()
+        try {
+            compose.setContent { StatForgeTheme { ModelSketch() } }
+            compose.onNodeWithTag("replace_unreadable_draft").performClick()
+            compose.onNodeWithTag("confirm_replace_draft").assertExists()
+            check(prefs.getString("draft", null) == original)
+            compose.onNodeWithText(context.getString(id.statforge.canvas.R.string.cancel)).performClick()
+            check(prefs.getString("draft", null) == original)
+            compose.onNodeWithTag("replace_unreadable_draft").performClick()
+            compose.onNodeWithTag("confirm_replace_draft").performClick()
+            compose.waitUntil(5_000) { prefs.getString("draft", null) == "statforge-sketch-1" }
+        } finally { prefs.edit().clear().commit() }
+    }
+
+    @Test fun removingConstructRequiresConfirmationAndCanBeUndone() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        try {
+            compose.setContent { StatForgeTheme { ModelSketch() } }
+            compose.onNodeWithTag("construct_name_input").performTextInput("A")
+            compose.onNodeWithTag("add_construct").performClick()
+            compose.onNodeWithTag("remove_construct_0").performScrollTo().performClick()
+            compose.onNodeWithText(context.getString(id.statforge.canvas.R.string.cancel)).performClick()
+            compose.onNodeWithText("1. A").performScrollTo().assertExists()
+            compose.onNodeWithTag("remove_construct_0").performScrollTo().performClick()
+            compose.onNodeWithTag("confirm_remove_construct").performClick()
+            compose.onNodeWithText("1. A").assertDoesNotExist()
+            compose.onNodeWithText(context.getString(id.statforge.canvas.R.string.undo)).performScrollTo().performClick()
+            compose.onNodeWithText("1. A").performScrollTo().assertExists()
+        } finally { prefs.edit().clear().commit() }
+    }
+
     @Test fun canvasReportsStructuralObservationsWithoutClaimingValidation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)
