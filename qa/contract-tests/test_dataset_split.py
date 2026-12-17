@@ -20,11 +20,11 @@ def fixture(executed):
               'before': rows(0), 'after': rows(3 if executed else 0)}
     if not executed:
         result['current'] = info(0, [])
-        result['error'] = {'code':'E_METHOD_NOT_IMPLEMENTED'}
+        result['error'] = {'code':'E_METHOD_NOT_IMPLEMENTED', 'message_id':'planned', 'message_en':'planned', 'suggested_actions':[], 'details':{}, 'technical':''}
         return result
     result['applied'] = info(1, [0], True)
     result['after_invalid'] = copy.deepcopy(result['applied'])
-    result['invalid'] = {'code':'E_INVALID_REQUEST'}
+    result['invalid'] = {'code':'E_INVALID_REQUEST', 'message_id':'bad', 'message_en':'bad', 'suggested_actions':[], 'details':{}, 'technical':''}
     result['undone'] = info(2, [], False, True)
     result['redone'] = info(3, [0], True)
     columns = [{'key': key, 'label': key, 'align': 'left', 'format': 'text', 'decimals': 0} for key in ('variable', 'n', 'mean')]

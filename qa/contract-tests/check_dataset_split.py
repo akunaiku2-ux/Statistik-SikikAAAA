@@ -18,6 +18,8 @@ def validate(value):
             raise ValueError('unknown split status')
         for name in ('initial', 'current') if status == 'not_implemented' else ('initial', 'applied', 'after_invalid', 'undone', 'redone'):
             errors.extend(f'{name}: {e.message[:200]}' for e in Draft202012Validator(SCHEMAS['dataset-info'], registry=REGISTRY).iter_errors(value[name]))
+        error_name = 'error' if status == 'not_implemented' else 'invalid'
+        errors.extend(f'{error_name}: {e.message[:200]}' for e in Draft202012Validator(SCHEMAS['error'], registry=REGISTRY).iter_errors(value[error_name]))
         for name in ('before', 'after'):
             errors.extend(f'{name}: {e.message[:200]}' for e in Draft202012Validator(SCHEMAS['rows-window'], registry=REGISTRY).iter_errors(value[name]))
         if errors:
@@ -72,7 +74,7 @@ def main():
     if errors:
         print('\n'.join(errors), file=sys.stderr)
         return 1
-    print('Host split: ' + ('not implemented (nonmutation verified)' if value['status'] == 'not_implemented' else 'grouped summary and reversible history passed') + '; not JNI.')
+    print('::notice::Host split: ' + ('not implemented (nonmutation verified)' if value['status'] == 'not_implemented' else 'grouped summary and reversible history passed') + '; not JNI.')
     return 0
 
 
