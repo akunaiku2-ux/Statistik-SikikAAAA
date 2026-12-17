@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- Siklus pemantauan berikutnya: main `562f69af2c70a6cde5c9c6d1d51a617808e9badf` memakai Rust/Cargo, Android Gradle/Kotlin, R dan Python; tidak ditemukan proyek Node atau Flutter. Oracle main `50052837405`, kontrak `50052837157`, Rust `50052837290` dan guard `50052837186` lulus. Laporan artefak tidak dapat diunduh di sandbox (host penyimpanan Actions tidak tersedia), jadi hitungan detail katalog/oracle tidak diada-adakan.
-- CORE #58 exact `7e448da6499fc031470eed549219555780bc26b0`, dispatch `50053259584`: Rust fmt/clippy/tests, kontrak host (termasuk split), dan pembanding default R/NIST lulus; diagnostik polynomial opsional gagal, dilaporkan pada #59 dan #58. Belum bukti Android JNI. PR #66 sudah merged `562f69a` setelah pemeriksaan PR hijau; penggantian probe kontrol diverifikasi pada run kandidat `50051823222` dan `50052117093`. Pada main, split masih planned dan hanya nonmutasi yang diverifikasi, bukan lulus numerik.
-- APP #43 exact `5404d2143c28f0fb15ee2c71f8d0deab3b7e17b1` pada dispatch `50053332463` lulus debug unit test/lint/build, audit APK debug, dan build/audit kandidat debug-signed; instrumentasi tidak dijalankan, bukan bukti JNI/device atau signing produksi. Dispatch awal dengan SHA pendek `50053307923` sengaja ditolak validator input dan bukan kegagalan APP.
-- Hambatan aktif tetap: emulator/KVM dan JNI perangkat, akurasi polynomial NIST #59, kelengkapan atribusi/lisensi distribusi dan signing produksi. Tidak ada klaim Completion Audit atau DoD selesai.
+- Instrumentasi APP `a213fbcbed72de43b45926bd278b1771d7f2620e` pada `50059398757` benar-benar boot emulator dan menjalankan sebagian tes; beberapa `WorkspaceUiTest` gagal dan sebagian lulus. Issue #69 dibuka untuk analisis APP; anotasi dibatasi, bukan hitungan seluruh tes. Ini bukan tes native JNI independen. Native smoke `50060818622` terhenti di KVM setelah kompilasi, jadi JNI tetap belum terbukti.
+- Memperketat ringkasan XML instrumentasi: bila skrip sudah mulai, hasil kosong atau seluruh kasus skipped tidak lagi lulus; ringkasan menghitung record XML sebelum anotasi kasus yang dibatasi GitHub, bukan klaim identitas tes unik. Tes negatif dan positif lokal lulus, CI diperlukan.
+- CORE #58 exact `dae797a70400218ad8a2f40945b07271b01079f0`: `50060765135` lulus Rust fmt/clippy/workspace, kontrak/split host dan semua oracle default serta polynomial opt-in Filip/Wampler1. #59 tetap terbuka menunggu verifikasi setelah merge/main; bukan JNI.
+- APP #43 exact `56f462fbfced9b1c47178b1de229a0aa5604cc03`: `50061946271` boot emulator dan menjalankan instrumentasi APP; ringkasan XML mencatat 45 passed, 16 failed, 0 error, 0 skipped **record**, tanpa deduplikasi identitas. Issue #69 memuat contoh kegagalan dan artefak. Tes unit/lint/build, audit APK, dan kandidat debug-signed lulus; bukan tes JNI independen atau bukti signing produksi. PR #70 merge `acd0c78` memperkuat ringkasan XML dan CI guard.
 
 ## Katalog
 
@@ -43,6 +43,7 @@ Laporan pembanding mesin aktual tidak tersedia.
   - [\[CORE\] NIST polynomial OLS facade exceeds certified-value tolerance](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/59)
   - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
-- for:app: 0 (maksimum 100 issue terbaru diperiksa)
+- for:app: 1 (maksimum 100 issue terbaru diperiksa)
+  - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)
 - for:platform: 1 (maksimum 100 issue terbaru diperiksa)
   - [\[PLATFORM\] Jalankan Android CI pada branch APP dan sediakan workflow dispatch](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/12)
