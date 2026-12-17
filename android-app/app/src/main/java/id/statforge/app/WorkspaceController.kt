@@ -297,6 +297,43 @@ class WorkspaceController(
         }
     }
 
+    /** Row offsets are editable only when no filter can change the visible-to-physical mapping. */
+    fun editCell(expectedId: String, expectedRevision: Long, columnName: String, row: Long, input: String, systemMissing: Boolean) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) {
+                throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang sel." else "The dataset changed; select the cell again.")
+            }
+            val dataset = requireNotNull(selected)
+            val column = dataset.columns.firstOrNull { it.name == columnName } ?: throw InputProblem(genericError())
+            if (dataset.filterActive || row !in 0 until dataset.rowCount) throw InputProblem(
+                if (indonesian) "Sel tidak dapat diedit saat filter aktif atau baris tidak tersedia." else "The cell cannot be edited with an active filter or an unavailable row.")
+            val value = parseCellEdit(column.dtype, input, systemMissing) ?: throw InputProblem(
+                if (indonesian) "Nilai tidak sesuai dengan tipe kolom." else "The value does not match the column type.")
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("edit_cell"))
+                put("column", kotlinx.serialization.json.JsonPrimitive(columnName))
+                put("row", kotlinx.serialization.json.JsonPrimitive(row))
+                put("value", value)
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && info.columns.firstOrNull { it.index == column.index }?.let {
+                        it.name == columnName && it.dtype == column.dtype
+                    } == true) { "Unexpected cell edit response" }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+            val position = updated.columns.indexOfFirst { it.index == column.index }
+            val offset = (position / COLUMN_WINDOW_SIZE) * COLUMN_WINDOW_SIZE
+            if (row > 0 || offset > 0) {
+                val rows = paging.page(requireNotNull(session), updated, row, columnWindow(updated.columns, offset).map { it.index })
+                mutable.update { it.copy(rows = rows, columnOffset = offset) }
+            }
+        }
+    }
+
     fun closeInspector() { mutable.update { it.copy(inspectedColumn = null) } }
 
     fun showPage(row: Long) = perform {

@@ -242,4 +242,53 @@ class DatasetWindowControllerTest {
         }
     }
 
+    @Test fun editCellChecksRevisionTypeAndRefreshesActualEngineValues() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        var calls = 0
+        var edited = false
+        var filtered = false
+        val session = object : EngineSession by fake.session {
+            override fun loadSampleDataset(sampleId: String): String = fake.session.loadSampleDataset(sampleId)
+                .replace("\"filter_active\":false", "\"filter_active\":$filtered")
+            override fun datasetApply(datasetId: String, opJson: String): String {
+                calls++
+                val op = Json.parseToJsonElement(opJson).jsonObject
+                assertEquals("edit_cell", op.getValue("op").jsonPrimitive.content)
+                assertEquals("score", op.getValue("column").jsonPrimitive.content)
+                assertEquals("1", op.getValue("row").jsonPrimitive.content)
+                assertEquals("7.5", op.getValue("value").jsonPrimitive.content)
+                edited = true
+                return fake.session.loadSampleDataset("sample.test").replace("\"revision\":1", "\"revision\":2")
+                    .replace("\"can_undo\":false", "\"can_undo\":true")
+            }
+            override fun datasetRows(datasetId: String, offset: Long, limit: Int, cols: IntArray): String {
+                val original = fake.session.datasetRows(datasetId, offset, limit, cols)
+                return if (!edited) original else original.replace("\"revision\":1", "\"revision\":2").replace("[1,3]", "[1,7.5]")
+            }
+        }
+        val gateway = object : EngineGateway by fake { override fun newSession() = session }
+        val c = WorkspaceController(false, dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { c.start() }; withTimeout(5000) { c.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { c.loadSample("sample.test") }; withTimeout(5000) { c.state.first { it.rows != null && !it.busy } }
+            withContext(dispatcher) { c.editCell("test-dataset", 0, "score", 1, "7.5", false) }
+            withTimeout(5000) { c.state.first { it.error != null && !it.busy } }; assertEquals(0, calls)
+            withContext(dispatcher) { c.editCell("test-dataset", 1, "score", 1, "NaN", false) }
+            withTimeout(5000) { c.state.first { it.error != null && !it.busy } }; assertEquals(0, calls)
+            withContext(dispatcher) { c.editCell("test-dataset", 1, "score", 1, "7.5", false) }
+            val changed = withTimeout(5000) { c.state.first { it.dataset?.revision == 2L && !it.busy } }
+            assertEquals(1, calls); assertEquals("7.5", changed.rows?.columns?.single()?.values?.get(1)?.jsonPrimitive?.content)
+            assertTrue(changed.dataset!!.canUndo); assertNull(changed.form); assertNull(changed.result)
+            edited = false; filtered = true
+            withContext(dispatcher) { c.loadSample("sample.test") }
+            withTimeout(5000) { c.state.first { it.dataset?.filterActive == true && !it.busy } }
+            withContext(dispatcher) { c.editCell("test-dataset", 1, "score", 1, "7.5", false) }
+            withTimeout(5000) { c.state.first { it.error != null && !it.busy } }
+            assertEquals(1, calls); assertNotNull(c.state.value.dataset)
+        } finally {
+            withContext(dispatcher) { c.close() }; withTimeout(5000) { while (!fake.session.closed) delay(10) }; dispatcher.close()
+        }
+    }
+
 }
