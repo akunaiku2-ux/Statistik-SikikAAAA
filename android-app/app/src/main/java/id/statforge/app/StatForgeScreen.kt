@@ -299,9 +299,11 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
             if (recommendations.isNotEmpty()) {
                 item { Text(stringResource(R.string.sample_recommended), style = MaterialTheme.typography.titleMedium) }
                 items(recommendations, key = { "recommendation_${it.id}" }) { method ->
-                    OutlinedButton(onClick = { controller.chooseMethod(method) }, enabled = !state.busy,
+                    OutlinedButton(onClick = { controller.chooseSampleMethod(method) }, enabled = !state.busy,
                         modifier = Modifier.fillMaxWidth().testTag("sample_method_${method.id}")) {
-                        Text(if (indonesian) method.titleId else method.titleEn)
+                        val title = if (indonesian) method.titleId else method.titleEn
+                        val template = sampleTemplateForm(sample, method, dataset)
+                        Text(if (template != null) stringResource(R.string.sample_template_action, title) else title)
                     }
                 }
             }

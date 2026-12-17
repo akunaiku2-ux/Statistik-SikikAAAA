@@ -76,6 +76,9 @@ data class SampleDataset(
     @SerialName("description_id") val descriptionId: String,
     @SerialName("description_en") val descriptionEn: String,
     @SerialName("suitable_for") val suitableFor: List<String>,
+    // Keep an optional extension as raw JSON: malformed or future templates must not
+    // make the entire sample catalog unreadable.
+    @SerialName("quick_templates") val quickTemplates: JsonElement? = null,
 )
 
 @Serializable

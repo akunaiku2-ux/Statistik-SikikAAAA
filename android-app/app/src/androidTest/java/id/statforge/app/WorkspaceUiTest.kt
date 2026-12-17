@@ -125,6 +125,30 @@ class WorkspaceUiTest {
         } finally { controller.close() }
     }
 
+    @Test fun sampleTemplateIsReviewableAndDoesNotRunAutomatically() {
+        val fake = FakeEngineGateway()
+        val gateway = object : EngineGateway by fake {
+            override fun listSampleDatasets() = """[{"id":"sample.test","title_id":"Contoh","title_en":"Example","description_id":"","description_en":"","suitable_for":["general.example.summary"],"quick_templates":[{"sample_id":"sample.test","template_id":"sample.test.summary.v1","template_version":1,"method_id":"general.example.summary","profile":"neutral","roles":{"variables":["score"]},"options":{}}]}]"""
+        }
+        val controller = WorkspaceController(false) { gateway }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.onNodeWithTag("sample_sample.test").performClick()
+            compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
+            compose.onNodeWithTag("sample_method_general.example.summary").performScrollTo().assertTextContains("prefill for review").performClick()
+            compose.waitUntil(10_000) { controller.state.value.validation?.ok == true && !controller.state.value.validating }
+            compose.runOnIdle {
+                assertEquals(listOf("score"), controller.state.value.form?.roles?.get("variables"))
+                assertEquals(0, fake.session.runCount)
+            }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun importReplacementCanBeCancelledBeforeOpeningPicker() {
         val controller = WorkspaceController(false) { FakeEngineGateway() }
         try {

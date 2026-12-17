@@ -41,4 +41,30 @@ class FakeGatewayFlowTest {
             dispatcher.close()
         }
     }
+    @Test fun sampleTemplatePrefillsButNeverRunsWithoutUserAction() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        val gateway = object : id.statforge.engine.api.EngineGateway by fake {
+            override fun listSampleDatasets() = """[{"id":"sample.test","title_id":"Contoh","title_en":"Example","description_id":"","description_en":"","suitable_for":["general.example.summary"],"quick_templates":[{"sample_id":"sample.test","template_id":"sample.test.summary.v1","template_version":1,"method_id":"general.example.summary","profile":"neutral","roles":{"variables":["score"]},"options":{}}]}]"""
+        }
+        val controller = WorkspaceController(false, dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { controller.start() }
+            withTimeout(5000) { controller.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { controller.loadSample("sample.test") }
+            val ready = withTimeout(5000) { controller.state.first { it.dataset != null && !it.busy } }
+            withContext(dispatcher) { controller.chooseSampleMethod(ready.methods.single()) }
+            val valid = withTimeout(5000) { controller.state.first { it.validation?.ok == true && !it.validating } }
+            assertEquals(listOf("score"), valid.form?.roles?.get("variables"))
+            assertEquals("test-dataset", valid.form?.request()?.datasetId)
+            assertEquals(0, fake.session.runCount)
+            assertNull(valid.result)
+            assertEquals(Workspace.Analyze, valid.workspace)
+        } finally {
+            withContext(dispatcher) { controller.close() }
+            withTimeout(5000) { while (!fake.session.closed) delay(10) }
+            dispatcher.close()
+        }
+    }
+
 }
