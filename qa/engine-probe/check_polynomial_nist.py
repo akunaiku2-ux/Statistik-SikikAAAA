@@ -54,7 +54,16 @@ def main():
     reports = {name: run(args.probe, name) for name in ('Wampler1', 'Filip')}
     args.output.write_text(json.dumps(reports, indent=2, allow_nan=False) + '\n', encoding='utf-8')
     for name, report in reports.items():
-        print(f"NIST {name}: {report['status']} " + '; '.join(report['errors']))
+        print(f"NIST {name}: {report['status']}")
+        for message in report['errors']:
+            print(f"{name}: {message}")
+        for label, values in report['values'].items():
+            for field, details in values.items():
+                if details['absolute_difference'] > details['bound']:
+                    print(f"{name} {label}.{field}: actual={details['actual']:.17g}, "
+                          f"NIST={details['certified']:.17g}, "
+                          f"absolute_difference={details['absolute_difference']:.17g}, "
+                          f"bound={details['bound']:.17g}")
     return int(any(report['status'] != 'pass' for report in reports.values()))
 
 
