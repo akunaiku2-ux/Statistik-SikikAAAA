@@ -125,6 +125,85 @@ class WorkspaceUiTest {
         } finally { controller.close() }
     }
 
+    @Test fun sortCanBeCancelledBeforeChangingTheDataset() {
+        val fake = FakeEngineGateway()
+        val controller = WorkspaceController(false) { fake }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.onNodeWithTag("sample_sample.test").performClick()
+            compose.waitUntil(10_000) { controller.state.value.rows != null && !controller.state.value.busy }
+            compose.onNodeWithTag("column_header_0").performScrollTo().performClick()
+            compose.waitUntil(10_000) { controller.state.value.inspectedColumn != null && !controller.state.value.busy }
+            compose.onNodeWithTag("sort_options").performClick()
+            compose.onNodeWithTag("sort_asc").performClick()
+            compose.onNodeWithTag("confirm_sort").assertExists()
+            compose.onNodeWithTag("cancel_sort").performClick()
+            compose.onNodeWithTag("confirm_sort").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(1L, controller.state.value.dataset?.revision) }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
+    @Test fun columnRemovalRequiresConfirmationAndCanBeCancelled() {
+        val controller = WorkspaceController(false) { FakeEngineGateway() }
+        val dataset = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":0,"n_cols":2,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"a","dtype":"i64","measure":"scale","n_missing":0},{"index":1,"name":"b","dtype":"i64","measure":"scale","n_missing":0}]}""")
+        try {
+            compose.setContent {
+                StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset,
+                    inspectedColumn = InspectedColumn(dataset.columns.first(), parseColumnProfile("{}"))), controller, false) }
+            }
+            compose.onNodeWithTag("drop_column").performClick()
+            compose.onNodeWithTag("confirm_drop_column").assertExists()
+            compose.onNodeWithTag("cancel_drop_column").performClick()
+            compose.onNodeWithTag("confirm_drop_column").assertDoesNotExist()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
+    @Test fun lastColumnCannotBeRemovedFromInspector() {
+        val fake = FakeEngineGateway()
+        val controller = WorkspaceController(false) { fake }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.onNodeWithTag("sample_sample.test").performClick()
+            compose.waitUntil(10_000) { controller.state.value.rows != null && !controller.state.value.busy }
+            compose.onNodeWithTag("column_header_0").performScrollTo().performClick()
+            compose.waitUntil(10_000) { controller.state.value.inspectedColumn != null && !controller.state.value.busy }
+            compose.onNodeWithTag("drop_column").assertIsNotEnabled()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
+    @Test fun cellEditCanBeReviewedAndCancelled() {
+        val fake = FakeEngineGateway()
+        val controller = WorkspaceController(false) { fake }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.onNodeWithTag("sample_sample.test").performClick()
+            compose.waitUntil(10_000) { controller.state.value.rows != null && !controller.state.value.busy }
+            compose.onNodeWithTag("data_cell_0_0").performScrollTo().performClick()
+            compose.onNodeWithTag("edit_cell").performClick()
+            compose.onNodeWithTag("cell_edit_input").performTextReplacement("7.5")
+            compose.onNodeWithTag("review_cell_edit").performClick()
+            compose.onNodeWithTag("confirm_cell_edit").assertExists()
+            compose.onNodeWithTag("cancel_cell_edit").performClick()
+            compose.onNodeWithTag("confirm_cell_edit").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(1L, controller.state.value.dataset?.revision) }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun renameColumnCanBeCancelledWithoutMutation() {
         val fake = FakeEngineGateway()
         val controller = WorkspaceController(false) { fake }

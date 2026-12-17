@@ -137,4 +137,24 @@
     <string name="confirm_rename_title">Rename column?</string>
     <string name="confirm_rename_description">Rename %1$s to %2$s? The current analysis form and displayed output will be cleared. The change can be undone if the engine permits.</string>
     <string name="confirm_rename_action">Rename</string>
+    <string name="edit_cell">Edit cell</string>
+    <string name="edit_cell_title">Edit %1$s, row %2$d</string>
+    <string name="set_system_missing">Set system missing</string>
+    <string name="cell_new_value">New value</string>
+    <string name="cell_float_note">Numeric values are stored as floating-point numbers by the engine.</string>
+    <string name="cell_invalid_value">Enter a value compatible with the column type.</string>
+    <string name="review_cell_edit">Review edit</string>
+    <string name="save_cell">Save value</string>
+    <string name="confirm_cell_edit_title">Save cell change?</string>
+    <string name="confirm_cell_edit_description">Change %1$s, row %2$d? The analysis form and displayed output will be cleared. The change can be undone if the engine permits.</string>
+    <string name="cell_edit_filtered">Cell editing is unavailable while a filter is active.</string>
+    <string name="cell_edit_unsupported">Editing this cell type is not supported.</string>
+    <string name="confirm_drop_title">Remove column and its data?</string>
+    <string name="confirm_drop_description">Remove %1$s and all its values from this dataset? The analysis form and displayed output will be cleared. Undo depends on the engine history; save a copy first.</string>
+    <string name="confirm_drop_action">Remove column</string>
+    <string name="confirm_sort_title">Sort dataset rows?</string>
+    <string name="confirm_sort_description">Sort all rows by %1$s (%2$s)? Missing values go last and tied rows retain their order. The analysis form and displayed output will be cleared; undo depends on engine history.</string>
+    <string name="confirm_sort_action">Sort rows</string>
+    <string name="sort_ascending">ascending</string>
+    <string name="sort_descending">descending</string>
 </resources>

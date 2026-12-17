@@ -178,19 +178,101 @@ private fun Workspace.label(): Int = when (this) {
     Workspace.Output -> R.string.output
 }
 
-private data class DataCellDetail(val column: String, val row: Long, val value: String, val missing: CellMissing, val unsupported: Boolean)
+private data class DataCellDetail(val datasetId: String, val revision: Long, val column: String, val dtype: String,
+    val row: Long, val value: String, val missing: CellMissing, val unsupported: Boolean)
+private data class PendingCellEdit(val detail: DataCellDetail, val input: String, val missing: Boolean)
 private data class MeasureChange(val datasetId: String, val revision: Long, val column: String, val measure: String)
 private data class ColumnRename(val datasetId: String, val revision: Long, val oldName: String, val newName: String)
+private data class ColumnDrop(val datasetId: String, val revision: Long, val column: String)
+private data class RowSort(val datasetId: String, val revision: Long, val column: String, val direction: String)
 
 @Composable
 private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
     val dataset = state.dataset
     val context = LocalContext.current
     var cellDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
+    var editDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
+    var pendingCellEdit by remember { mutableStateOf<PendingCellEdit?>(null) }
+    pendingCellEdit?.let { change ->
+        AlertDialog(
+            onDismissRequest = { pendingCellEdit = null },
+            title = { Text(stringResource(R.string.confirm_cell_edit_title)) },
+            text = { Text(stringResource(R.string.confirm_cell_edit_description, change.detail.column, change.detail.row)) },
+            confirmButton = { TextButton(onClick = {
+                pendingCellEdit = null
+                controller.editCell(change.detail.datasetId, change.detail.revision, change.detail.column,
+                    change.detail.row - 1, change.input, change.missing)
+            }, enabled = !state.busy, modifier = Modifier.testTag("confirm_cell_edit")) { Text(stringResource(R.string.save_cell)) } },
+            dismissButton = { TextButton(onClick = { pendingCellEdit = null }, modifier = Modifier.testTag("cancel_cell_edit")) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    editDetail?.let { detail ->
+        var input by remember(detail) { mutableStateOf(if (detail.missing == CellMissing.SYSTEM || detail.missing == CellMissing.SYSTEM_AND_USER) "" else detail.value) }
+        var missing by remember(detail) { mutableStateOf(detail.missing == CellMissing.SYSTEM || detail.missing == CellMissing.SYSTEM_AND_USER) }
+        val parsed = remember(detail.dtype, input, missing) { parseCellEdit(detail.dtype, input, missing) }
+        AlertDialog(
+            onDismissRequest = { editDetail = null },
+            title = { Text(stringResource(R.string.edit_cell_title, detail.column, detail.row)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val label = stringResource(R.string.set_system_missing)
+                        Switch(checked = missing, onCheckedChange = { missing = it }, modifier = Modifier.semantics { contentDescription = label })
+                        Text(label, Modifier.padding(top = 12.dp))
+                    }
+                    if (!missing) {
+                        if (detail.dtype == "bool") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("true", "false").forEach { choice ->
+                                    FilterChip(selected = input == choice, onClick = { input = choice }, label = { Text(choice) })
+                                }
+                            }
+                        } else {
+                            OutlinedTextField(value = input, onValueChange = { if (it.length <= 4096) input = it },
+                                label = { Text(stringResource(R.string.cell_new_value)) }, isError = parsed == null,
+                                modifier = Modifier.fillMaxWidth().testTag("cell_edit_input"))
+                        }
+                        if (detail.dtype == "f64") Text(stringResource(R.string.cell_float_note), style = MaterialTheme.typography.bodySmall)
+                        if (parsed == null) Text(stringResource(R.string.cell_invalid_value), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { editDetail = null; pendingCellEdit = PendingCellEdit(detail, input, missing) },
+                enabled = parsed != null && !state.busy, modifier = Modifier.testTag("review_cell_edit")) { Text(stringResource(R.string.review_cell_edit)) } },
+            dismissButton = { TextButton(onClick = { editDetail = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     var showSamples by rememberSaveable { mutableStateOf(false) }
     var pendingSample by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingMeasure by remember { mutableStateOf<MeasureChange?>(null) }
     var pendingRename by remember { mutableStateOf<ColumnRename?>(null) }
+    var pendingDrop by remember { mutableStateOf<ColumnDrop?>(null) }
+    var pendingSort by remember { mutableStateOf<RowSort?>(null) }
+    pendingSort?.let { change ->
+        val direction = stringResource(if (change.direction == "asc") R.string.sort_ascending else R.string.sort_descending)
+        AlertDialog(
+            onDismissRequest = { pendingSort = null },
+            title = { Text(stringResource(R.string.confirm_sort_title)) },
+            text = { Text(stringResource(R.string.confirm_sort_description, change.column, direction)) },
+            confirmButton = { TextButton(onClick = {
+                pendingSort = null
+                controller.sortRows(change.datasetId, change.revision, change.column, change.direction)
+            }, enabled = !state.busy, modifier = Modifier.testTag("confirm_sort")) { Text(stringResource(R.string.confirm_sort_action)) } },
+            dismissButton = { TextButton(onClick = { pendingSort = null }, modifier = Modifier.testTag("cancel_sort")) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    pendingDrop?.let { change ->
+        AlertDialog(
+            onDismissRequest = { pendingDrop = null },
+            title = { Text(stringResource(R.string.confirm_drop_title)) },
+            text = { Text(stringResource(R.string.confirm_drop_description, change.column)) },
+            confirmButton = { TextButton(onClick = {
+                pendingDrop = null
+                controller.dropColumn(change.datasetId, change.revision, change.column)
+            }, enabled = !state.busy, modifier = Modifier.testTag("confirm_drop_column")) { Text(stringResource(R.string.confirm_drop_action)) } },
+            dismissButton = { TextButton(onClick = { pendingDrop = null }, modifier = Modifier.testTag("cancel_drop_column")) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     pendingRename?.let { change ->
         AlertDialog(
             onDismissRequest = { pendingRename = null },
@@ -248,9 +330,19 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                     val preview = remember(detail.value) { cellPreview(detail.value) }
                     SelectionContainer { Text(preview.text, Modifier.testTag("cell_detail_value")) }
                     if (preview.truncated) Text(stringResource(R.string.cell_value_truncated), color = MaterialTheme.colorScheme.error)
+                    if (dataset?.filterActive == true) Text(stringResource(R.string.cell_edit_filtered), style = MaterialTheme.typography.bodySmall)
+                    else if (detail.dtype !in setOf("str", "bool", "i64", "f64") || detail.unsupported) Text(stringResource(R.string.cell_edit_unsupported), style = MaterialTheme.typography.bodySmall)
                 }
             },
-            confirmButton = { TextButton(onClick = { cellDetail = null }, modifier = Modifier.testTag("cell_detail_close")) { Text(stringResource(R.string.dismiss)) } },
+            confirmButton = {
+                Row {
+                    if (!detail.unsupported && dataset?.filterActive == false && detail.dtype in setOf("str", "bool", "i64", "f64") && !cellPreview(detail.value).truncated) {
+                        TextButton(onClick = { cellDetail = null; editDetail = detail }, enabled = !state.busy,
+                            modifier = Modifier.testTag("edit_cell")) { Text(stringResource(R.string.edit_cell)) }
+                    }
+                    TextButton(onClick = { cellDetail = null }, modifier = Modifier.testTag("cell_detail_close")) { Text(stringResource(R.string.dismiss)) }
+                }
+            },
         )
     }
     var importDatasetId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -295,7 +387,11 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
             }, busy = state.busy, existingNames = dataset?.columns?.map { it.name }.orEmpty(),
             onRename = { newName ->
                 dataset?.let { pendingRename = ColumnRename(it.datasetId, it.revision, inspected.column.name, newName) }
-            })
+            }, onDrop = {
+                dataset?.let { pendingDrop = ColumnDrop(it.datasetId, it.revision, inspected.column.name) }
+            }, canDrop = (dataset?.columns?.size ?: 0) > 1, onSort = { direction ->
+                dataset?.let { pendingSort = RowSort(it.datasetId, it.revision, inspected.column.name, direction) }
+            }, canSort = dataset?.filterActive == false)
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.data), style = MaterialTheme.typography.headlineSmall) }
@@ -402,7 +498,8 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                             val display = if (missing == CellMissing.USER || missing == CellMissing.SYSTEM_AND_USER) "$raw †" else raw
                             val actionLabel = stringResource(R.string.open_cell_detail)
                             Text(display, Modifier.width(140.dp).heightIn(min = 48.dp)
-                                .clickable(onClickLabel = actionLabel) { cellDetail = DataCellDetail(column.name, rows.offset + index + 1, raw, missing, unsupported) }
+                                .clickable(onClickLabel = actionLabel) { cellDetail = DataCellDetail(dataset.datasetId, dataset.revision, column.name,
+                                    dataset.columns.firstOrNull { it.index == column.index }?.dtype.orEmpty(), rows.offset + index + 1, raw, missing, unsupported) }
                                 .semantics { contentDescription = description }.testTag("data_cell_${column.index}_${rows.offset + index}"), maxLines = 1)
                         }
                     }

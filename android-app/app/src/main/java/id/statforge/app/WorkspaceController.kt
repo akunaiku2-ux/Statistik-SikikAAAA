@@ -204,7 +204,9 @@ class WorkspaceController(
     fun undo() = perform {
         val dataset = requireNotNull(mutable.value.dataset)
         if (dataset.canUndo) {
-            val updated = mutationResult { requireNotNull(session).datasetUndo(dataset.datasetId) }
+            val updated = mutationResult(verify = { verifyHistoryResult(dataset, it) }) {
+                requireNotNull(session).datasetUndo(dataset.datasetId)
+            }
             showDataset(updated, mutable.value.sampleId.takeIf { updated.datasetId == dataset.datasetId })
         }
     }
@@ -212,8 +214,16 @@ class WorkspaceController(
     fun redo() = perform {
         val dataset = requireNotNull(mutable.value.dataset)
         if (dataset.canRedo) {
-            val updated = mutationResult { requireNotNull(session).datasetRedo(dataset.datasetId) }
+            val updated = mutationResult(verify = { verifyHistoryResult(dataset, it) }) {
+                requireNotNull(session).datasetRedo(dataset.datasetId)
+            }
             showDataset(updated, mutable.value.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
+    private fun verifyHistoryResult(previous: DatasetInfo, updated: DatasetInfo) {
+        require(updated.datasetId == previous.datasetId && updated.revision > previous.revision) {
+            "Unexpected dataset history response"
         }
     }
 
@@ -292,6 +302,98 @@ class WorkspaceController(
                 require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
                     info.columns.firstOrNull { it.index == column.index }?.name == newName &&
                     info.columns.none { it.name == oldName }) { "Unexpected dataset rename response" }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
+    /** Row offsets are editable only when no filter can change the visible-to-physical mapping. */
+    fun editCell(expectedId: String, expectedRevision: Long, columnName: String, row: Long, input: String, systemMissing: Boolean) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) {
+                throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang sel." else "The dataset changed; select the cell again.")
+            }
+            val dataset = requireNotNull(selected)
+            val column = dataset.columns.firstOrNull { it.name == columnName } ?: throw InputProblem(genericError())
+            if (dataset.filterActive || row !in 0 until dataset.rowCount) throw InputProblem(
+                if (indonesian) "Sel tidak dapat diedit saat filter aktif atau baris tidak tersedia." else "The cell cannot be edited with an active filter or an unavailable row.")
+            val value = parseCellEdit(column.dtype, input, systemMissing) ?: throw InputProblem(
+                if (indonesian) "Nilai tidak sesuai dengan tipe kolom." else "The value does not match the column type.")
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("edit_cell"))
+                put("column", kotlinx.serialization.json.JsonPrimitive(columnName))
+                put("row", kotlinx.serialization.json.JsonPrimitive(row))
+                put("value", value)
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && info.columns.firstOrNull { it.index == column.index }?.let {
+                        it.name == columnName && it.dtype == column.dtype
+                    } == true) { "Unexpected cell edit response" }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+            val position = updated.columns.indexOfFirst { it.index == column.index }
+            val offset = (position / COLUMN_WINDOW_SIZE) * COLUMN_WINDOW_SIZE
+            if (row > 0 || offset > 0) {
+                val rows = paging.page(requireNotNull(session), updated, row, columnWindow(updated.columns, offset).map { it.index })
+                mutable.update { it.copy(rows = rows, columnOffset = offset) }
+            }
+        }
+    }
+
+    fun dropColumn(expectedId: String, expectedRevision: Long, columnName: String) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) {
+                throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang kolom untuk dihapus." else "The dataset changed; choose the column again.")
+            }
+            val dataset = requireNotNull(selected)
+            if (dataset.columns.size <= 1 || dataset.columns.none { it.name == columnName }) throw InputProblem(
+                if (indonesian) "Setidaknya satu kolom harus tetap ada." else "At least one column must remain.")
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("drop_column"))
+                put("column", kotlinx.serialization.json.JsonPrimitive(columnName))
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && info.columnCount == dataset.columnCount - 1 &&
+                    info.columns.none { it.name == columnName } &&
+                    info.columns.map { it.name }.toSet() == dataset.columns.map { it.name }.toSet() - columnName) {
+                    "Unexpected column removal response"
+                }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
+    /** CORE sorts whole rows stably; the engine owns ordering and missing-value semantics. */
+    fun sortRows(expectedId: String, expectedRevision: Long, columnName: String, direction: String) {
+        if (closing || mutable.value.busy || direction !in setOf("asc", "desc")) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) {
+                throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang pengurutan." else "The dataset changed; choose the sort again.")
+            }
+            val dataset = requireNotNull(selected)
+            if (dataset.filterActive || dataset.columns.none { it.name == columnName }) throw InputProblem(
+                if (indonesian) "Pengurutan tidak tersedia untuk dataset ini." else "Sorting is unavailable for this dataset.")
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("sort"))
+                put("column", kotlinx.serialization.json.JsonPrimitive(columnName))
+                put("direction", kotlinx.serialization.json.JsonPrimitive(direction))
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && info.columnCount == dataset.columnCount &&
+                    info.columns.map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) }) {
+                    "Unexpected sort response"
+                }
             }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
             showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
         }
