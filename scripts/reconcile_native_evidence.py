@@ -35,6 +35,9 @@ def apk_libraries(path):
         for info in apk.infolist():
             if info.is_dir() or not (info.filename.startswith('lib/') and info.filename.endswith('.so')):
                 continue
+            parts = info.filename.split('/')
+            if len(parts) != 3 or any(part in ('', '.', '..') for part in parts) or '\\' in info.filename:
+                raise ValueError(f'unsafe or malformed native APK path: {info.filename!r}')
             if info.filename in libraries:
                 raise ValueError(f'duplicate native APK entry: {info.filename}')
             with apk.open(info) as data:
@@ -104,6 +107,9 @@ def main():
         print(f'::error::Native byte evidence failed: {exc}', file=sys.stderr)
         return 1
     print('::notice::Native APK byte evidence: ' + json.dumps(report['comparisons'], sort_keys=True) + '; not a license audit.')
+    names = list(report['apk_native_entries'])
+    details = json.dumps(names[:50], ensure_ascii=True).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+    print(f'::notice::Native APK has {len(names)} library entries (first 50): {details}; not complete attribution.')
     return 0
 
 

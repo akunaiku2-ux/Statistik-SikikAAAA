@@ -51,6 +51,14 @@ class NativeEvidenceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             module.reconcile(self.apk, self.rust, self.cache)
 
+    def test_malformed_native_paths_are_rejected(self):
+        for name in ('lib/../libescape.so', 'lib/arm64-v8a/deeper/file.so', 'lib/arm64-v8a/..\\evil.so'):
+            with self.subTest(name=name):
+                with zipfile.ZipFile(self.apk, 'w') as archive:
+                    archive.writestr(name, b'not a native library')
+                with self.assertRaises(ValueError):
+                    module.reconcile(self.apk, self.rust, self.cache)
+
     def test_ambiguous_aar_does_not_select_a_version_silently(self):
         other = self.aar.parent.parent / 'other/jna-5.18.1.aar'
         other.parent.mkdir()
