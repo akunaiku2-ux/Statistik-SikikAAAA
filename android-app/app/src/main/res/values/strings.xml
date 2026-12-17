@@ -199,4 +199,6 @@
     <string name="csv_export_confirmation">CSV content is not sanitized for spreadsheet formulas. A spreadsheet app may execute text as a formula. Open the file only in a trusted app with formula interpretation disabled, or cancel.</string>
     <string name="csv_export_continue">Continue to save</string>
     <string name="method_search_hint">Search by title, method ID, tier or family; up to 256 characters.</string>
+    <string name="seed_limit_hint">Up to 20 digits; unsigned 64-bit integer.</string>
+    <string name="option_limit_hint">Up to 4,096 characters; numeric input is limited to 128 after trimming.</string>
 </resources>

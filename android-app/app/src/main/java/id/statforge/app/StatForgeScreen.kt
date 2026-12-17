@@ -816,7 +816,7 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                     label = { Text(stringResource(R.string.seed)) },
                     isError = state.seedInvalid, enabled = !state.busy,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    supportingText = { if (state.seedInvalid) Text(stringResource(R.string.invalid_value)) },
+                    supportingText = { Text(stringResource(if (state.seedInvalid) R.string.invalid_value else R.string.seed_limit_hint)) },
                 )
             }
             if (form.problems().isNotEmpty()) Text(stringResource(R.string.incomplete_form), color = MaterialTheme.colorScheme.error)
@@ -1005,7 +1005,7 @@ private fun OptionEditor(option: MethodOption, form: AnalysisForm, state: Worksp
                 label = { Text(label) },
                 enabled = !state.busy,
                 isError = option.key in state.invalidOptions,
-                supportingText = { if (option.key in state.invalidOptions) Text(stringResource(R.string.invalid_value)) },
+                supportingText = { Text(stringResource(if (option.key in state.invalidOptions) R.string.invalid_value else R.string.option_limit_hint)) },
                 // Text input permits negative numbers and scientific notation on all keyboards.
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 modifier = Modifier.fillMaxWidth(),

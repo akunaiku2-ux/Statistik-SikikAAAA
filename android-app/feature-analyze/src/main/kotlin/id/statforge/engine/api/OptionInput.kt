@@ -3,9 +3,13 @@ package id.statforge.engine.api
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
+const val MAX_OPTION_INPUT_CHARS = 4096
+const val MAX_SEED_INPUT_CHARS = 20
+
 /** Returns null for invalid user input. Catalog defaults are retained until valid input is supplied. */
 fun parseOptionInput(option: MethodOption, input: String): JsonElement? {
-    if (option.type == "string") return JsonPrimitive(input)
+    if (input.length > MAX_OPTION_INPUT_CHARS) return null
+    if (option.type == "string") return if (Charsets.UTF_8.newEncoder().canEncode(input)) JsonPrimitive(input) else null
     if (option.type != "int" && option.type != "float") return null
     val normalized = input.trim()
     if (normalized.length > 128) return null

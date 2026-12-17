@@ -21,6 +21,13 @@ class OptionInputTest {
         assertNull(parseOptionInput(option, "1".repeat(129)))
         assertEquals(JsonPrimitive(0.0), parseOptionInput(option, "0e-9999"))
     }
+    @Test fun boundsStringsAndRejectsInvalidUnicode() {
+        val option = numeric.copy(type = "string")
+        assertNotNull(parseOptionInput(option, "x".repeat(MAX_OPTION_INPUT_CHARS)))
+        assertNull(parseOptionInput(option, "x".repeat(MAX_OPTION_INPUT_CHARS + 1)))
+        assertNull(parseOptionInput(option, "\uD800"))
+        assertEquals(JsonPrimitive("家庭 😀"), parseOptionInput(option, "家庭 😀"))
+    }
     @Test fun keepsStringsIncludingEmptyStrings() {
         assertEquals(JsonPrimitive(""), parseOptionInput(numeric.copy(type = "string"), ""))
         assertNull(parseOptionInput(numeric.copy(type = "enum"), "unknown"))

@@ -604,11 +604,20 @@ class WorkspaceController(
     }
 
     fun editOption(option: MethodOption, input: String) {
-        if (closing || mutable.value.busy) return
+        if (closing || mutable.value.busy || mutable.value.form?.method?.options?.firstOrNull { it.key == option.key } != option) return
+        if (input.length > MAX_OPTION_INPUT_CHARS) {
+            mutable.update { current ->
+                if (current.busy || current.form?.method?.options?.firstOrNull { it.key == option.key } != option) current
+                else current.copy(invalidOptions = current.invalidOptions + option.key, validation = null,
+                    error = if (indonesian) "Input opsi terlalu panjang; teks sebelumnya dipertahankan. Ubah opsi untuk melanjutkan." else "Option input is too long; the previous text was kept. Edit the option to continue.", errorActions = emptyList())
+            }
+            scheduleValidation(preserveMessages = true)
+            return
+        }
         val parsed = parseOptionInput(option, input)
         mutable.update { current ->
             val form = current.form ?: return@update current
-            if (form.method.options.none { it.key == option.key }) return@update current
+            if (current.busy || form.method.options.firstOrNull { it.key == option.key } != option) return@update current
             current.copy(
                 form = if (parsed != null) form.copy(options = form.options + (option.key to parsed)) else form,
                 optionDrafts = current.optionDrafts + (option.key to input),
@@ -620,10 +629,11 @@ class WorkspaceController(
     }
 
     fun chooseOption(option: MethodOption, value: JsonElement) {
-        if (closing || mutable.value.busy) return
+        if (closing || mutable.value.busy || mutable.value.form?.method?.options?.firstOrNull { it.key == option.key } != option) return
         mutable.update { current ->
             val form = current.form ?: return@update current
             val actual = form.method.options.firstOrNull { it.key == option.key } ?: return@update current
+            if (current.busy || actual != option) return@update current
             val allowed = when (actual.type) {
                 "bool" -> value == kotlinx.serialization.json.JsonPrimitive(true) || value == kotlinx.serialization.json.JsonPrimitive(false)
                 "enum" -> value in actual.choices
@@ -637,9 +647,18 @@ class WorkspaceController(
 
     fun editSeed(input: String) {
         if (closing || mutable.value.busy) return
+        if (input.length > MAX_SEED_INPUT_CHARS) {
+            mutable.update { current ->
+                if (current.busy || current.form == null) current else current.copy(seedInvalid = true, validation = null,
+                    error = if (indonesian) "Input seed terlalu panjang; teks sebelumnya dipertahankan. Ubah seed untuk melanjutkan." else "Seed input is too long; the previous text was kept. Edit the seed to continue.", errorActions = emptyList())
+            }
+            scheduleValidation(preserveMessages = true)
+            return
+        }
         val parsed = input.toULongOrNull()
         mutable.update { current ->
             val form = current.form ?: return@update current
+            if (current.busy) return@update current
             current.copy(form = if (parsed != null) form.copy(seed = parsed) else form, seedDraft = input, seedInvalid = parsed == null, validation = null)
         }
         scheduleValidation()
