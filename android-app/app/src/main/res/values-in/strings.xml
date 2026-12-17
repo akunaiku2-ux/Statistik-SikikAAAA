@@ -192,4 +192,6 @@
     <string name="variable_draft_auto_save">Pilihan variabel yang didukung disimpan secara privat di perangkat saat diubah. Hanya pilihan terbaru disimpan; opsi dan nilai data tidak disimpan.</string>
     <string name="variable_draft_restore_failed">Dataset, pilihan, atau operasi telah berubah. Ulangi pemulihan.</string>
     <string name="chart_svg_unavailable">Ekspor SVG tidak tersedia untuk grafik yang tidak didukung, beranotasi atau sangat padat, maupun label yang kompleks.</string>
+    <string name="table_export_unavailable">Ekspor tidak tersedia untuk isi tabel yang tidak didukung atau terlalu besar.</string>
+    <string name="csv_formula_warning">Ekspor tabel mencakup header dan sel, bukan catatan. Aplikasi spreadsheet dapat menafsirkan teks CSV sebagai rumus; periksa file sebelum membukanya.</string>
 </resources>

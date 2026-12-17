@@ -154,7 +154,7 @@ class WorkspaceController(
             val table = requireNotNull(mutable.value.result?.knownBlocks()?.firstOrNull {
                 (it["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "table" && it.toString() == tableJson
             })
-            if (hasUnsupportedTableShape(table)) throw InputProblem(if (indonesian) "Tabel tidak lengkap atau belum didukung untuk ekspor." else "This incomplete or unsupported table cannot be exported.")
+            if (!canExportResultTable(table)) throw InputProblem(if (indonesian) "Tabel tidak lengkap atau belum didukung untuk ekspor." else "This incomplete or unsupported table cannot be exported.")
             val response = requireNotNull(session).exportTable(tableJson, format)
             val contents = decodeTableExport(response, format)
             val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())

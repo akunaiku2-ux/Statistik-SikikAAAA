@@ -1166,12 +1166,19 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: (String
                 val columns = block["columns"] as? JsonArray
                 val rows = block["rows"] as? JsonArray
                 val unsupportedShape = remember(block) { hasUnsupportedTableShape(block) }
+                val exportable = remember(block) { canExportResultTable(block) }
                 if (unsupportedShape) {
                     Text(stringResource(R.string.table_shape_unsupported), color = MaterialTheme.colorScheme.error)
                 }
                 val range = resultRowWindow(rows?.size ?: 0, page)
                 Column(Modifier.horizontalScroll(rememberScrollState()).testTag("result_table_content_$blockId")) {
-                    Row { columns?.forEach { Text(cellText((it as? JsonObject)?.get("label")), Modifier.width(120.dp), style = MaterialTheme.typography.labelLarge) } }
+                    Row { columns?.forEachIndexed { index, column ->
+                        val spec = column as? JsonObject
+                        val header = listOf(spec?.get("label"), spec?.get("key"))
+                            .mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content }
+                            .firstOrNull { it.isNotBlank() } ?: stringResource(R.string.result_column_number, index + 1)
+                        Text(header, Modifier.width(120.dp), style = MaterialTheme.typography.labelLarge)
+                    } }
                     range?.forEach { rowIndex ->
                         Row {
                             (rows?.getOrNull(rowIndex) as? JsonArray)?.forEachIndexed { index, cell ->
@@ -1179,8 +1186,9 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: (String
                                 val format = (spec?.get("format") as? JsonPrimitive)?.content
                                 val decimals = (spec?.get("decimals") as? JsonPrimitive)?.intOrNull
                                 val rendered = formatResultCell(cell, format, decimals, locale, stringResource(R.string.result_cell_unsupported))
-                                val label = (spec?.get("label") as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
-                                    ?: stringResource(R.string.result_column_number, index + 1)
+                                val label = listOf(spec?.get("label"), spec?.get("key"))
+                                    .mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content }
+                                    .firstOrNull { it.isNotBlank() } ?: stringResource(R.string.result_column_number, index + 1)
                                 val description = stringResource(R.string.result_table_cell, rowIndex + 1, label, rendered)
                                 Text(rendered, Modifier.width(120.dp).semantics { contentDescription = description }, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
                             }
@@ -1195,10 +1203,12 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: (String
                     }
                 }
                 (block["notes"] as? JsonArray)?.forEach { note -> Text(cellText(note), style = MaterialTheme.typography.bodySmall) }
+                if (!exportable) Text(stringResource(R.string.table_export_unavailable), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                else Text(stringResource(R.string.csv_formula_warning), style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onExport("csv") }, enabled = !busy && !unsupportedShape) { Text(stringResource(R.string.export_table_csv)) }
-                    OutlinedButton(onClick = { onExport("html") }, enabled = !busy && !unsupportedShape) { Text(stringResource(R.string.export_table_html)) }
-                    OutlinedButton(onClick = { onExport("latex_booktabs") }, enabled = !busy && !unsupportedShape) { Text(stringResource(R.string.export_table_latex)) }
+                    OutlinedButton(onClick = { onExport("csv") }, enabled = !busy && exportable) { Text(stringResource(R.string.export_table_csv)) }
+                    OutlinedButton(onClick = { onExport("html") }, enabled = !busy && exportable) { Text(stringResource(R.string.export_table_html)) }
+                    OutlinedButton(onClick = { onExport("latex_booktabs") }, enabled = !busy && exportable) { Text(stringResource(R.string.export_table_latex)) }
                 }
             }
             "model_result" -> ModelResultContent(block, blockId)
