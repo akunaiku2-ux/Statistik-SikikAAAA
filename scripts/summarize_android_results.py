@@ -15,16 +15,34 @@ def summarize(directory):
         except (ET.ParseError, OSError) as exc:
             raise ValueError(f'unreadable result {path}: {exc}') from exc
         for case in root.iter('testcase'):
-            failure = next((child for child in case if child.tag in {'failure', 'error', 'skipped'}), None)
-            # Some JUnit producers record a test as not run in attributes
-            # rather than a <skipped> element. Never turn that into a pass.
+            # Prefer any failure/error over skipped when a malformed producer
+            # supplies more than one result element. Unknown explicit states
+            # are errors, not evidence of successful execution.
+            outcomes = [child for child in case if child.tag in {'failure', 'error', 'skipped'}]
+            failure = next((child for child in outcomes if child.tag in {'failure', 'error'}), None)
+            skipped = next((child for child in outcomes if child.tag == 'skipped'), None)
             status = case.get('status', '').strip().lower()
             result = case.get('result', '').strip().lower()
-            not_run = status in {'notrun', 'not_run', 'skipped', 'disabled'} or result in {'skipped', 'suppressed', 'notrun'}
-            state = failure.tag if failure is not None else ('skipped' if not_run else 'passed')
+            skipped_states = {'notrun', 'not_run', 'skipped', 'disabled', 'suppressed'}
+            failed_states = {'failed', 'failure', 'error'}
+            valid_status = {'', 'run', 'passed', 'success', 'completed'} | skipped_states | failed_states
+            valid_result = {'', 'run', 'passed', 'success', 'completed'} | skipped_states | failed_states
+            message = ''
+            if failure is not None:
+                state = failure.tag
+                message = failure.get('message') or failure.text or ''
+            elif status in failed_states or result in failed_states:
+                state, message = 'failure', 'test attributes report failure'
+            elif skipped is not None or status in skipped_states or result in skipped_states:
+                state = 'skipped'
+                if skipped is not None:
+                    message = skipped.get('message') or skipped.text or ''
+            elif status not in valid_status or result not in valid_result:
+                state, message = 'error', f'unrecognized status/result: {status!r}/{result!r}'
+            else:
+                state = 'passed'
             cases.append({'class': case.get('classname', ''), 'name': case.get('name', ''),
-                          'state': state,
-                          'message': ((failure.get('message') or failure.text or '')[:600] if failure is not None else '')})
+                          'state': state, 'message': message[:600]})
     return cases
 
 

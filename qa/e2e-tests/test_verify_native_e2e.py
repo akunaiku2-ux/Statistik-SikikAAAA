@@ -34,6 +34,17 @@ class NativeE2eEvidenceTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     verifier.verify(self.root)
 
+    def test_nonpassing_or_unknown_attribute_cannot_prove_execution(self):
+        for attribute in ('result="failed"', 'status="error"', 'status="running"',
+                          'result="suppressed"', 'result="unexpected"'):
+            with self.subTest(attribute=attribute):
+                self.write(self.case().replace('<testcase ', f'<testcase {attribute} '))
+                with self.assertRaises(ValueError):
+                    verifier.verify(self.root)
+        self.write(self.case('<skipped/><failure message="failure"/>'))
+        with self.assertRaises(ValueError):
+            verifier.verify(self.root)
+
     def test_missing_or_malformed_results_fail(self):
         with self.assertRaises(ValueError):
             verifier.verify(self.root)
