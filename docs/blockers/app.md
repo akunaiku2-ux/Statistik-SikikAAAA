@@ -22,3 +22,7 @@ APK instrumentation untuk SHA `7654fd5` berhasil dikompilasi dalam run 498101463
 - Run instrumentasi 49947222315 (`2b632ad`) kembali mencapai timeout boot emulator tanpa KVM sebelum skrip tes mulai; annotation melaporkan nol kasus. APK tes terkompilasi tetapi UI, TalkBack dan JNI tetap belum tervalidasi pada perangkat.
 
 - Pemeriksaan terbaru dengan JDK sementara 17 dari npm dan perintah `./gradlew testDebugUnitTest assembleDebug` tetap gagal saat mengunduh Gradle 9.6.0 karena `SSLHandshakeException`/EOF, sebelum menjalankan tes. Android SDK dan repositori Google tetap tidak tersedia secara lokal. Dispatch CI untuk `3552489` ditolak HTTP 403 rate limit API GitHub; perlu mencoba lagi setelah batas pulih.
+
+### Pembaruan emulator dan JNI
+
+- Hambatan emulator pada catatan historis di atas tidak lagi menyeluruh: PLATFORM berhasil menjalankan suite Compose dengan gateway palsu pada emulator x86_64 (50111799556, `df090cc`: 62 rekaman lulus, nol gagal/error/skipped) serta satu smoke JNI independen nyata (50111728765, `14302ee`: satu rekaman lulus). Ini tidak menghapus kebutuhan pengujian fisik arm64, TalkBack, font sistem, performa, lifecycle dan cakupan JNI/metode yang lebih luas. Unduh artefak/log penuh tetap gagal EOF di sandbox; bukti diambil dari anotasi dan status CI.
