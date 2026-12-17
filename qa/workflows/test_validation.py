@@ -189,6 +189,8 @@ class WorkflowValidationTest(unittest.TestCase):
         self.assertIn('inputs.baseline_sha', job['env']['BASE_SHA'])
         steps = {step.get('name'): step for step in job['steps']}
         self.assertIn('^[0-9a-f]{40}$', steps['Validate and identify performance revisions']['run'])
+        self.assertIn('all-zero baseline is not a commit', steps['Validate and identify performance revisions']['run'])
+        self.assertIn('regression comparison NOT RUN', steps['Validate and identify performance revisions']['run'])
         self.assertIn('exit 1', steps['Validate and identify performance revisions']['run'])
         self.assertEqual(steps['Checkout comparison baseline']['with']['ref'], '${{ env.BASE_SHA }}')
         self.assertEqual(steps['Checkout comparison baseline']['with']['persist-credentials'], 'false')
