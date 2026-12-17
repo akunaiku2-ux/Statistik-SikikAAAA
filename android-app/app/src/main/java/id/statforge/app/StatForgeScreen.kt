@@ -933,6 +933,13 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
     var stataSource by rememberSaveable { mutableStateOf("") }
     var spssSource by rememberSaveable { mutableStateOf("") }
     var eviewsSource by rememberSaveable { mutableStateOf("") }
+    // A rejected paste must not leave an old, apparently runnable draft in its place.
+    var stataTooLong by rememberSaveable { mutableStateOf(false) }
+    var spssTooLong by rememberSaveable { mutableStateOf(false) }
+    var eviewsTooLong by rememberSaveable { mutableStateOf(false) }
+    fun setTooLong(target: String, value: Boolean) {
+        when (target) { "stata" -> stataTooLong = value; "spss" -> spssTooLong = value; else -> eviewsTooLong = value }
+    }
     var importLanguage by rememberSaveable { mutableStateOf<String?>(null) }
     var importDigest by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmImport by rememberSaveable { mutableStateOf(false) }
@@ -957,17 +964,22 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
                 val current = when (target) { "stata" -> stataSource; "spss" -> spssSource; else -> eviewsSource }
                 if (text == null) importError = true
                 else if (!scriptSnapshotMatches(expectedDigest, current)) importStale = true
-                else when (target) {
-                    "stata" -> stataSource = text
-                    "spss" -> spssSource = text
-                    "eviews" -> eviewsSource = text
+                else {
+                    when (target) {
+                        "stata" -> stataSource = text
+                        "spss" -> spssSource = text
+                        "eviews" -> eviewsSource = text
+                    }
+                    setTooLong(target, false)
                 }
                 importing = false
             }
         }
     }
     val source = when (language) { "stata" -> stataSource; "spss" -> spssSource; else -> eviewsSource }
+    val sourceTooLong = when (language) { "stata" -> stataTooLong; "spss" -> spssTooLong; else -> eviewsTooLong }
     fun updateSource(value: String) {
+        setTooLong(language, value.length > MAX_SCRIPT_CHARS)
         if (value.length <= MAX_SCRIPT_CHARS) when (language) {
             "stata" -> stataSource = value
             "spss" -> spssSource = value
@@ -992,7 +1004,7 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
         Text(stringResource(R.string.script_notice), style = MaterialTheme.typography.bodySmall)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("stata", "spss", "eviews").forEach { choice ->
-                FilterChip(selected = language == choice, onClick = { language = choice }, label = { Text(choice) }, enabled = !state.busy && !importing)
+                FilterChip(selected = language == choice, onClick = { language = choice }, label = { Text(choice) }, enabled = !state.busy && !importing, modifier = Modifier.testTag("script_language_$choice"))
             }
         }
         if (!available) Text(stringResource(R.string.script_unavailable))
@@ -1003,14 +1015,17 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
         if (importStale) Text(stringResource(R.string.script_import_stale), color = MaterialTheme.colorScheme.error)
         val snippet = when (language) { "stata" -> "describe"; "spss" -> "DISPLAY DICTIONARY."; else -> "' EViews" }
         val withSnippet = remember(source, snippet) { appendScriptSnippet(source, snippet) }
-        OutlinedButton(onClick = { withSnippet?.let(::updateSource) }, enabled = !state.busy && !importing && withSnippet != null,
+        OutlinedButton(onClick = { withSnippet?.let(::updateSource) }, enabled = !state.busy && !importing && !sourceTooLong && withSnippet != null,
             modifier = Modifier.testTag("insert_script_snippet")) {
             Text(stringResource(R.string.insert_snippet, snippet))
         }
         if (withSnippet == null) Text(stringResource(R.string.script_snippet_limit), style = MaterialTheme.typography.bodySmall)
+        if (sourceTooLong) Text(stringResource(R.string.script_edit_too_long), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("script_edit_too_long"))
         OutlinedTextField(value = source, onValueChange = ::updateSource,
-            label = { Text(stringResource(R.string.script_source)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp).testTag("script_source"), enabled = !state.busy && !importing)
-        Button(onClick = { controller.runScript(language, source) }, enabled = !state.busy && !importing && available && source.isNotBlank()) {
+            label = { Text(stringResource(R.string.script_source)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp).testTag("script_source"),
+            isError = sourceTooLong, enabled = !state.busy && !importing)
+        Button(onClick = { controller.runScript(language, source) }, enabled = !state.busy && !importing && !sourceTooLong && available && source.isNotBlank(),
+            modifier = Modifier.testTag("run_script")) {
             Text(stringResource(R.string.run))
         }
     }

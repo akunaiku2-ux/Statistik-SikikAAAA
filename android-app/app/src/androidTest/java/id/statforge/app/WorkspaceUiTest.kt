@@ -35,6 +35,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -53,6 +54,7 @@ import android.graphics.BitmapFactory
 import id.statforge.datastudio.ColumnInspector
 import id.statforge.engine.api.parseColumnProfile
 import id.statforge.engine.api.ContractJson
+import id.statforge.engine.api.MAX_SCRIPT_CHARS
 import id.statforge.engine.api.DatasetInfo
 import id.statforge.engine.api.EngineGateway
 import id.statforge.engine.api.EngineSession
@@ -1000,6 +1002,35 @@ class WorkspaceUiTest {
             compose.waitUntil(10_000) { controller.state.value.form?.roles?.get("variables") == listOf("score") && controller.state.value.validation?.ok == true }
             compose.runOnIdle { assertEquals(0, fake.session.runCount); assertEquals(null, controller.state.value.result) }
         } finally { compose.runOnIdle { controller.close() }; prefs.edit().clear().commit() }
+    }
+
+    @Test fun oversizedScriptEditIsDisclosedAndBlocksRunAcrossRestorationAndLanguageSwitch() {
+        val fake = FakeEngineGateway()
+        val controller = WorkspaceController(false) { fake }
+        val methods = ContractJson.methods(fake.listMethods().replace("general.example.summary", "script.run.stata")).methods
+        val restoration = StateRestorationTester(compose)
+        try {
+            restoration.setContent {
+                StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Analyze, methods = methods), controller, false) }
+            }
+            compose.onNodeWithTag("open_script_console").performClick()
+            compose.onNodeWithTag("script_source").performScrollTo().performTextInput("describe")
+            compose.onNodeWithTag("run_script").performScrollTo().assertIsEnabled()
+            compose.onNodeWithTag("script_source").performScrollTo().performTextReplacement("x".repeat(MAX_SCRIPT_CHARS + 1))
+            compose.onNodeWithTag("script_edit_too_long").performScrollTo().assertExists()
+            compose.onNodeWithTag("script_source").assertTextContains("describe")
+            compose.onNodeWithTag("run_script").performScrollTo().assertIsNotEnabled()
+            restoration.emulateSavedInstanceStateRestore()
+            compose.onNodeWithTag("script_edit_too_long").performScrollTo().assertExists()
+            compose.onNodeWithTag("script_language_spss").performScrollTo().performClick()
+            compose.onNodeWithTag("script_edit_too_long").assertDoesNotExist()
+            compose.onNodeWithTag("script_language_stata").performScrollTo().performClick()
+            compose.onNodeWithTag("script_edit_too_long").performScrollTo().assertExists()
+            compose.onNodeWithTag("script_source").performScrollTo().performTextReplacement("summarize")
+            compose.onNodeWithTag("script_edit_too_long").assertDoesNotExist()
+            compose.onNodeWithTag("run_script").performScrollTo().assertIsEnabled()
+            compose.runOnIdle { assertEquals(0, fake.session.runCount) }
+        } finally { compose.runOnIdle { controller.close() } }
     }
 
     @Test fun importingOverScriptRequiresConfirmationAndCancelKeepsText() {

@@ -180,6 +180,7 @@
     <string name="script_replace_title">Ganti skrip saat ini?</string>
     <string name="script_replace_description">Impor file mengganti skrip saat ini untuk bahasa ini. Batalkan untuk mempertahankan teks.</string>
     <string name="script_import_stale">Skrip berubah saat file dipilih atau dibaca. Ulangi impor.</string>
+    <string name="script_edit_too_long">Perubahan melebihi batas skrip. Teks sebelumnya dipertahankan; ubah teks sebelum menjalankan.</string>
     <string name="script_snippet_limit">Cuplikan ini akan melebihi batas ukuran skrip.</string>
     <string name="variable_draft_restore_title">Pulihkan pilihan variabel?</string>
     <string name="variable_draft_restore_explanation">Hanya nama variabel yang dipulihkan; profil, opsi, dan seed tetap seperti yang ditampilkan. Metadata yang cocok tidak menjamin observasi sama. Periksa dataset dan form sebelum menjalankan.</string>
