@@ -72,3 +72,7 @@ x86_64 pada APK dan mewajibkan tepat satu hasil JUnit smoke yang sukses. Mode
 ini tidak menjalankan suite UI APP dan tidak mengklaim approval rilis. KVM tetap
 diperlukan secara default; fallback software hanya opt-in diagnostik. Bila
 emulator gagal boot atau hasil tes tidak ada, bukti JNI tidak ada.
+
+### Menjalankan ulang oracle R secara manual
+
+Gunakan `gh workflow run ci-oracle.yml --ref main` untuk regenerasi fixture R dan membandingkan facade pada tree main yang ditunjuk saat dispatch. Pemicu manual memiliki grup concurrency berbeda dari push sehingga tidak membatalkan pemeriksaan otomatis; tulis SHA dan URL run dalam catatan. Job pembuat issue otomatis tetap hanya berjalan pada kegagalan push main, sehingga hasil dispatch perlu dilaporkan secara eksplisit. Planned bukan pass numerik.

@@ -162,6 +162,16 @@ class WorkflowValidationTest(unittest.TestCase):
             self.assertIn('rm -rf candidate/qa/engine-probe', build['run'])
             self.assertLess(build['run'].index('rm -rf candidate/qa/engine-probe'), build['run'].index('cp -R control/qa/engine-probe'))
 
+    def test_oracle_can_be_dispatched_without_cancelling_push(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-oracle.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        self.assertIn('workflow_dispatch', data['on'])
+        self.assertIn('github.event_name', data['concurrency']['group'])
+        self.assertIn('push', data['on'])
+        self.assertIn('pull_request', data['on'])
+        for job in ('generate', 'summary-engine'):
+            self.assertNotIn('if', data['jobs'][job])
+
     def test_oracle_issue_writer_only_runs_on_failed_main_push(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-oracle.yml'
         data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)

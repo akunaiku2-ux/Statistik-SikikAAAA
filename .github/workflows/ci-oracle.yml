@@ -1,5 +1,6 @@
 name: R oracle fixtures
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths: ['tools/oracle_r/**', 'qa/oracle/**', 'qa/oracle-harness/**', 'qa/engine-probe/**', 'rust-core/**', '.github/workflows/ci-oracle.yml']
@@ -9,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 jobs:
   generate:
