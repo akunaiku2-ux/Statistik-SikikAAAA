@@ -134,4 +134,7 @@
     <string name="measure_nominal">Nominal</string>
     <string name="measure_ordinal">Ordinal</string>
     <string name="measure_scale">Scale</string>
+    <string name="confirm_rename_title">Rename column?</string>
+    <string name="confirm_rename_description">Rename %1$s to %2$s? The current analysis form and displayed output will be cleared. The change can be undone if the engine permits.</string>
+    <string name="confirm_rename_action">Rename</string>
 </resources>

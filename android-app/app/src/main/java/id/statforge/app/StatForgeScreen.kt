@@ -180,6 +180,7 @@ private fun Workspace.label(): Int = when (this) {
 
 private data class DataCellDetail(val column: String, val row: Long, val value: String, val missing: CellMissing, val unsupported: Boolean)
 private data class MeasureChange(val datasetId: String, val revision: Long, val column: String, val measure: String)
+private data class ColumnRename(val datasetId: String, val revision: Long, val oldName: String, val newName: String)
 
 @Composable
 private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
@@ -189,6 +190,19 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     var showSamples by rememberSaveable { mutableStateOf(false) }
     var pendingSample by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingMeasure by remember { mutableStateOf<MeasureChange?>(null) }
+    var pendingRename by remember { mutableStateOf<ColumnRename?>(null) }
+    pendingRename?.let { change ->
+        AlertDialog(
+            onDismissRequest = { pendingRename = null },
+            title = { Text(stringResource(R.string.confirm_rename_title)) },
+            text = { Text(stringResource(R.string.confirm_rename_description, change.oldName, change.newName)) },
+            confirmButton = { TextButton(onClick = {
+                pendingRename = null
+                controller.renameColumn(change.datasetId, change.revision, change.oldName, change.newName)
+            }, enabled = !state.busy, modifier = Modifier.testTag("confirm_rename")) { Text(stringResource(R.string.confirm_rename_action)) } },
+            dismissButton = { TextButton(onClick = { pendingRename = null }, modifier = Modifier.testTag("cancel_rename")) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     pendingMeasure?.let { change ->
         val measureLabel = stringResource(when (change.measure) {
             "nominal" -> R.string.measure_nominal
@@ -278,7 +292,10 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
         ColumnInspector(inspected.column, inspected.profile, controller::closeInspector,
             onChangeMeasure = { measure ->
                 dataset?.let { pendingMeasure = MeasureChange(it.datasetId, it.revision, inspected.column.name, measure) }
-            }, busy = state.busy)
+            }, busy = state.busy, existingNames = dataset?.columns?.map { it.name }.orEmpty(),
+            onRename = { newName ->
+                dataset?.let { pendingRename = ColumnRename(it.datasetId, it.revision, inspected.column.name, newName) }
+            })
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.data), style = MaterialTheme.typography.headlineSmall) }

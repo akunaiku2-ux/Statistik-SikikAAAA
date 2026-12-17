@@ -270,6 +270,33 @@ class WorkspaceController(
         }
     }
 
+    fun renameColumn(expectedId: String, expectedRevision: Long, oldName: String, newName: String) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) {
+                throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang kolom untuk diubah." else "The dataset changed; choose the column again.")
+            }
+            val dataset = requireNotNull(selected)
+            val column = dataset.columns.firstOrNull { it.name == oldName } ?: throw InputProblem(genericError())
+            if (!isValidColumnRename(oldName, newName, dataset.columns.map { it.name })) {
+                throw InputProblem(if (indonesian) "Nama kolom tidak valid atau sudah digunakan." else "The column name is invalid or already in use.")
+            }
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("rename"))
+                put("column", kotlinx.serialization.json.JsonPrimitive(oldName))
+                put("new_name", kotlinx.serialization.json.JsonPrimitive(newName))
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.columns.firstOrNull { it.index == column.index }?.name == newName &&
+                    info.columns.none { it.name == oldName }) { "Unexpected dataset rename response" }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
     fun closeInspector() { mutable.update { it.copy(inspectedColumn = null) } }
 
     fun showPage(row: Long) = perform {

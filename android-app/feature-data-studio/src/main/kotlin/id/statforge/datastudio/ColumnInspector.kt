@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -29,6 +30,7 @@ import id.statforge.engine.api.ColumnProfile
 import id.statforge.engine.api.DatasetColumn
 import id.statforge.engine.api.missingDefinitionText
 import id.statforge.engine.api.canDrawProfileDistribution
+import id.statforge.engine.api.isValidColumnRename
 import id.statforge.feature.data.studio.R
 
 /** Inspector displays engine fields and optionally offers supported measurement-level edits. */
@@ -37,9 +39,12 @@ import id.statforge.feature.data.studio.R
 fun ColumnInspector(
     column: DatasetColumn, profile: ColumnProfile, onDismiss: () -> Unit,
     onChangeMeasure: ((String) -> Unit)? = null, busy: Boolean = false,
+    existingNames: Collection<String> = emptyList(), onRename: ((String) -> Unit)? = null,
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val chartDescription = stringResource(R.string.distribution_description)
+    var showRename by remember(column) { mutableStateOf(false) }
+    var newName by remember(column) { mutableStateOf(column.name) }
     var showMeasures by remember(column) { mutableStateOf(false) }
     var showBins by remember(column, profile) { mutableStateOf(false) }
     var binOffset by remember(column, profile) { mutableIntStateOf(0) }
@@ -52,6 +57,21 @@ fun ColumnInspector(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(column.label?.takeIf { it.isNotBlank() } ?: column.name, style = MaterialTheme.typography.headlineSmall)
             Text("${column.name} · ${column.dtype} · ${column.measure}", style = MaterialTheme.typography.bodyMedium)
+            if (onRename != null) {
+                TextButton(onClick = { showRename = !showRename }, enabled = !busy, modifier = Modifier.testTag("rename_options")) {
+                    Text(stringResource(if (showRename) R.string.hide_rename else R.string.rename_column))
+                }
+                if (showRename) {
+                    val valid = isValidColumnRename(column.name, newName, existingNames)
+                    OutlinedTextField(value = newName, onValueChange = { if (it.length <= 120) newName = it },
+                        label = { Text(stringResource(R.string.new_column_name)) }, singleLine = true, enabled = !busy,
+                        isError = newName != column.name && !valid, modifier = Modifier.fillMaxWidth().testTag("rename_input"))
+                    Text(stringResource(R.string.rename_name_help), style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = { onRename(newName) }, enabled = !busy && valid, modifier = Modifier.testTag("rename_review")) {
+                        Text(stringResource(R.string.review_rename))
+                    }
+                }
+            }
             if (onChangeMeasure != null) {
                 TextButton(onClick = { showMeasures = !showMeasures }, enabled = !busy, modifier = Modifier.testTag("measure_options")) {
                     Text(stringResource(if (showMeasures) R.string.hide_measure_options else R.string.change_measure))

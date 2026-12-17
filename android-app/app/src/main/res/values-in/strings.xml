@@ -134,4 +134,7 @@
     <string name="measure_nominal">Nominal</string>
     <string name="measure_ordinal">Ordinal</string>
     <string name="measure_scale">Skala</string>
+    <string name="confirm_rename_title">Ubah nama kolom?</string>
+    <string name="confirm_rename_description">Ubah nama %1$s menjadi %2$s? Form analisis dan output saat ini akan dikosongkan. Perubahan dapat dibatalkan jika mesin mengizinkan.</string>
+    <string name="confirm_rename_action">Ubah nama</string>
 </resources>
