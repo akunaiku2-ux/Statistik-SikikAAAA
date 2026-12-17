@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import id.statforge.engine.api.*
 import id.statforge.output.chartToSvg
+import id.statforge.output.chartToPng
 import java.io.File
 import java.util.Locale
 import kotlinx.serialization.json.JsonElement
@@ -173,6 +174,20 @@ class WorkspaceController(
             val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
             output.use { it.write(svg.toByteArray(Charsets.UTF_8)) }
             mutable.update { it.copy(notice = if (indonesian) "Grafik SVG diekspor." else "SVG chart exported.") }
+        }
+    }
+
+    /** Render a bounded PNG only after rechecking the selected result snapshot. */
+    fun exportChartPng(resolver: ContentResolver, uri: Uri, chartJson: String) {
+        if (!readyForExport()) return
+        perform {
+            val chart = requireNotNull(mutable.value.result?.knownBlocks()?.firstOrNull {
+                (it["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "chart" && it.toString() == chartJson
+            })
+            val png = chartToPng(chart) ?: throw InputProblem(if (indonesian) "Grafik tidak dapat diekspor sebagai PNG." else "This chart cannot be exported as PNG.")
+            val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
+            output.use { it.write(png) }
+            mutable.update { it.copy(notice = if (indonesian) "Grafik PNG diekspor." else "PNG chart exported.") }
         }
     }
 

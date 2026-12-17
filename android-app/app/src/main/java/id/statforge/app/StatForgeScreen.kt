@@ -41,6 +41,7 @@ import id.statforge.canvas.ModelSketch
 import id.statforge.datastudio.ColumnInspector
 import id.statforge.output.ResultChart
 import id.statforge.output.canExportChartSvg
+import id.statforge.output.canExportChartPng
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -862,17 +863,21 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
     }
     var chartIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     var chartDigest by rememberSaveable { mutableStateOf<String?>(null) }
-    val svg = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/svg+xml")) { uri ->
+    fun exportSelectedChart(uri: Uri?, format: String) {
         val index = chartIndex
         val digest = chartDigest
         chartIndex = null
         chartDigest = null
         val block = index?.let { state.result?.blocks?.getOrNull(it) }
         if (uri != null) {
-            if (block != null && digest != null && blockDigest(block) == digest) controller.exportChartSvg(context.contentResolver, uri, block.toString())
-            else controller.reportStaleOutputExport()
+            if (block != null && digest != null && blockDigest(block) == digest) {
+                if (format == "png") controller.exportChartPng(context.contentResolver, uri, block.toString())
+                else controller.exportChartSvg(context.contentResolver, uri, block.toString())
+            } else controller.reportStaleOutputExport()
         }
     }
+    val svg = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/svg+xml")) { uri -> exportSelectedChart(uri, "svg") }
+    val png = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri -> exportSelectedChart(uri, "png") }
     val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         exportSelectedTable(uri, "csv")
     }
@@ -897,10 +902,10 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
             }
         }
         itemsIndexed(result.blocks) { index, block ->
-            ResultBlock(block, state.busy, onChartExport = {
+            ResultBlock(block, state.busy, onChartExport = { format ->
                 chartIndex = index
                 chartDigest = blockDigest(block)
-                svg.launch("statforge-chart.svg")
+                if (format == "png") png.launch("statforge-chart.png") else svg.launch("statforge-chart.svg")
             }) { format ->
                 tableIndex = index
                 tableDigest = blockDigest(block)
@@ -982,7 +987,7 @@ private fun ReferenceCard(reference: JournalReference, indonesian: Boolean) {
 }
 
 @Composable
-private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> Unit, onExport: (String) -> Unit) {
+private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: (String) -> Unit, onExport: (String) -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     val kind = cellText(block["type"])
     val blockId = (block["id"] as? JsonPrimitive)?.content.orEmpty()
@@ -1047,8 +1052,13 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
             "model_result" -> ModelResultContent(block, blockId)
             "chart" -> {
                 ResultChart(block)
-                val canExport = remember(block) { canExportChartSvg(block) }
-                OutlinedButton(onClick = onChartExport, enabled = !busy && canExport) { Text(stringResource(R.string.export_chart_svg)) }
+                val canSvg = remember(block) { canExportChartSvg(block) }
+                val canPng = remember(block) { canExportChartPng(block) }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onChartExport("svg") }, enabled = !busy && canSvg) { Text(stringResource(R.string.export_chart_svg)) }
+                    OutlinedButton(onClick = { onChartExport("png") }, enabled = !busy && canPng, modifier = Modifier.testTag("export_chart_png")) { Text(stringResource(R.string.export_chart_png)) }
+                }
+                if (!canPng) Text(stringResource(R.string.chart_png_unavailable), style = MaterialTheme.typography.bodySmall)
             }
             else -> Text(stringResource(R.string.block_unavailable))
         }

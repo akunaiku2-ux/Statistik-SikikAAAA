@@ -26,6 +26,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import id.statforge.canvas.ModelSketch
 import id.statforge.output.ResultChart
+import id.statforge.output.chartToPng
+import id.statforge.output.canExportChartPng
+import android.graphics.BitmapFactory
 import id.statforge.datastudio.ColumnInspector
 import id.statforge.engine.api.parseColumnProfile
 import id.statforge.engine.api.ContractJson
@@ -42,6 +45,9 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,6 +56,26 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class WorkspaceUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun chartPngContainsBoundedRasterAndRejectsUnsupportedData() {
+        val chart = Json.parseToJsonElement("""{"title":"Effect","series":[{"name":"Series","kind":"line","x":[1,2],"y":[2,3],"lo":[1,2],"hi":[3,4]}]}""").jsonObject
+        assertTrue(canExportChartPng(chart))
+        val bytes = chartToPng(chart)
+        assertNotNull(bytes)
+        val data = requireNotNull(bytes)
+        assertTrue(data.take(8).toByteArray().contentEquals(byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)))
+        val bitmap = requireNotNull(BitmapFactory.decodeByteArray(data, 0, data.size))
+        try {
+            assertEquals(1920, bitmap.width)
+            assertEquals(1200, bitmap.height)
+            assertTrue(bitmap.getPixel(220, 300) != android.graphics.Color.WHITE)
+        } finally { bitmap.recycle() }
+        val annotated = Json.parseToJsonElement("""{"series":[{"kind":"points","x":[1],"y":[2]}],"annotations":[{"label":"event"}]}""").jsonObject
+        assertFalse(canExportChartPng(annotated))
+        val denseValues = (1..5001).joinToString(",")
+        val dense = Json.parseToJsonElement("""{"series":[{"kind":"points","x":[$denseValues],"y":[$denseValues]}]}""").jsonObject
+        assertFalse(canExportChartPng(dense))
+    }
 
     @Test fun chartPointsCanBeInspectedWithoutTouchingThePlot() {
         val block = Json.parseToJsonElement("""{"series":[{"name":"Effect","kind":"line","x":[1,2],"y":[1.234567890123456789,3],"lo":[1,2],"hi":[2,4]}]}""").jsonObject

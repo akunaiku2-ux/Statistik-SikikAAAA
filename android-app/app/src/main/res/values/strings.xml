@@ -172,4 +172,6 @@
     <string name="confirm_label_remove_title">Remove value label?</string>
     <string name="confirm_label_remove_description">Remove the label for code %1$s in %2$s? Stored values and other labels are unchanged. The form and displayed output will be cleared; undo depends on engine history.</string>
     <string name="confirm_label_remove_action">Remove label</string>
+    <string name="export_chart_png">Export chart PNG</string>
+    <string name="chart_png_unavailable">PNG export is unavailable for unsupported, annotated, very dense or complex charts and labels. SVG may still be available.</string>
 </resources>

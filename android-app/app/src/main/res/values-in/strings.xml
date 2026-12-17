@@ -172,4 +172,6 @@
     <string name="confirm_label_remove_title">Hapus label nilai?</string>
     <string name="confirm_label_remove_description">Hapus label kode %1$s di %2$s? Nilai tersimpan dan label lain tidak berubah. Form dan output saat ini akan dikosongkan; undo bergantung pada riwayat mesin.</string>
     <string name="confirm_label_remove_action">Hapus label</string>
+    <string name="export_chart_png">Ekspor grafik PNG</string>
+    <string name="chart_png_unavailable">Ekspor PNG tidak tersedia untuk grafik atau label yang tidak didukung, beranotasi, sangat padat, atau kompleks. SVG mungkin masih tersedia.</string>
 </resources>
