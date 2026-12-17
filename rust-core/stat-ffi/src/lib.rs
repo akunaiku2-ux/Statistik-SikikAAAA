@@ -20,8 +20,8 @@ use std::thread;
 
 use json::{parse_json, JsonError, JsonValue};
 use samples::{
-    find_sample_dataset, EmbeddedSampleDataset, SampleQuickTemplate, SAMPLE_DATASETS,
-    QUICK_TEMPLATE_VERSION,
+    find_sample_dataset, EmbeddedSampleDataset, SampleQuickTemplate, QUICK_TEMPLATE_VERSION,
+    SAMPLE_DATASETS,
 };
 use stat_data::{
     Column, ColumnData, DataError, DataType, Dataset, DatasetHistory, DatasetInfo,
@@ -385,9 +385,7 @@ fn sample_quick_template_value(sample_id: &str, template: &SampleQuickTemplate) 
                 (
                     role.key,
                     JsonValue::array_from(
-                        role.columns
-                            .iter()
-                            .map(|column| JsonValue::string(*column)),
+                        role.columns.iter().map(|column| JsonValue::string(*column)),
                     ),
                 )
             })
@@ -534,14 +532,9 @@ impl Session {
             )
         })?;
         let dataset_id = self.allocate_dataset_id()?;
-        let dataset = Dataset::from_delimited_text(
-            dataset_id,
-            sample.dataset_name,
-            contents,
-            ',',
-            true,
-        )
-        .map_err(BridgeError::from)?;
+        let dataset =
+            Dataset::from_delimited_text(dataset_id, sample.dataset_name, contents, ',', true)
+                .map_err(BridgeError::from)?;
         self.register_dataset(dataset)
     }
 
@@ -2671,8 +2664,14 @@ mod tests {
                 .to_owned();
             assert!(dataset_ids.insert(dataset_id.clone()));
             assert_eq!(loaded.get("revision").and_then(JsonValue::as_u64), Some(0));
-            assert_eq!(loaded.get("can_undo").and_then(JsonValue::as_bool), Some(false));
-            assert_eq!(loaded.get("can_redo").and_then(JsonValue::as_bool), Some(false));
+            assert_eq!(
+                loaded.get("can_undo").and_then(JsonValue::as_bool),
+                Some(false)
+            );
+            assert_eq!(
+                loaded.get("can_redo").and_then(JsonValue::as_bool),
+                Some(false)
+            );
             let expected_rows = match sample_id {
                 "sample.survey_likert_pls" => 32,
                 "sample.panel_econ_did" => 48,
@@ -2697,9 +2696,7 @@ mod tests {
                     Some(sample_id)
                 );
                 assert_eq!(
-                    template
-                        .get("template_version")
-                        .and_then(JsonValue::as_u64),
+                    template.get("template_version").and_then(JsonValue::as_u64),
                     Some(1)
                 );
                 let template_id = template
@@ -3015,10 +3012,7 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(
-            sample.get("n_rows").and_then(JsonValue::as_u64),
-            Some(32)
-        );
+        assert_eq!(sample.get("n_rows").and_then(JsonValue::as_u64), Some(32));
         assert_eq!(sample.get("revision").and_then(JsonValue::as_u64), Some(0));
         std::fs::remove_file(input_path).unwrap();
         std::fs::remove_file(output_path).unwrap();

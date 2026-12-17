@@ -242,9 +242,7 @@ pub(crate) const SAMPLE_DATASETS: &[EmbeddedSampleDataset] = &[
 ];
 
 pub(crate) fn find_sample_dataset(sample_id: &str) -> Option<&'static EmbeddedSampleDataset> {
-    SAMPLE_DATASETS
-        .iter()
-        .find(|sample| sample.id == sample_id)
+    SAMPLE_DATASETS.iter().find(|sample| sample.id == sample_id)
 }
 
 pub(crate) const QUICK_TEMPLATE_VERSION: u64 = 1;
