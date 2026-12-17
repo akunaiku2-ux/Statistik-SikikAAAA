@@ -86,6 +86,16 @@ class WorkflowValidationTest(unittest.TestCase):
         for job in data['jobs'].values():
             self.assertNotEqual(job.get('permissions', {}).get('checks'), 'write')
 
+    def test_weight_probe_uses_weight_checker(self):
+        root = Path(__file__).resolve().parents[2] / '.github/workflows'
+        for filename, job in (('ci-contract.yml','schema'), ('ci-cross-agent.yml','core-contract')):
+            data = module.yaml.load((root / filename).read_text(), Loader=module.yaml.BaseLoader)
+            steps = {s.get('name'):s for s in data['jobs'][job]['steps']}
+            run = steps['Check frequency weight host behavior or planned nonmutation']['run']
+            self.assertIn('dataset-weight-smoke', run)
+            self.assertIn('check_dataset_weight.py', run)
+            self.assertNotIn('check_dataset_split.py', run)
+
     def test_software_emulation_is_explicit_and_fails_closed(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'
         data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
