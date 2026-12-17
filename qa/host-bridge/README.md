@@ -19,3 +19,8 @@ Ini menjembatani Kotlin/JNA dan Rust **di host Linux**, bukan Android JNI,
 instrumentasi APK, ABI arm64, atau bukti perangkat. Tidak mencakup metode lain,
 profil non-neutral atau seluruh kasus tepi. Dependency project uji ini bukan
 deklarasi dependensi APK dan belum mempunyai verifikasi Gradle lockfile.
+
+Tes keempat menjalankan 12 fixture OLS tiga prediktor dengan data/missing yang
+diperiksa setelah impor CSV, lalu pembanding memeriksa hasil terhadap R pada
+batas absolut 1e-10. Periksa run CI untuk hasil nyata: ini host JNA, bukan
+Android/JNI pada perangkat dan tidak meniadakan masalah polynomial #59.

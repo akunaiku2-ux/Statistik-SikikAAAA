@@ -7,7 +7,7 @@ from pathlib import Path
 
 def verify(directory):
     cases = {}
-    required = {'realHostGatewayRunsSummaryAndForwardsNativeErrors', 'realHostGatewayRunsSummaryOracleFixtures', 'realHostGatewayRunsOlsOracleFixtures'}
+    required = {'realHostGatewayRunsSummaryAndForwardsNativeErrors', 'realHostGatewayRunsSummaryOracleFixtures', 'realHostGatewayRunsOlsOracleFixtures', 'realHostGatewayRunsMultivariateOlsFixtures'}
     for path in Path(directory).glob('TEST-*.xml'):
         root = ET.parse(path).getroot()
         for case in root.iter('testcase'):
