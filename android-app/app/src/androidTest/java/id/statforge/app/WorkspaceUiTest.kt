@@ -839,7 +839,8 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("slot_next_variables").performScrollTo().performClick()
             compose.onNodeWithTag("slot_variables_30").performScrollTo().assertIsNotEnabled()
             compose.onNodeWithTag("slot_search_variables").performScrollTo().performTextInput("Column 60")
-            compose.onNodeWithTag("slot_search_variables").performImeAction().assertIsNotFocused()
+            compose.onNodeWithTag("slot_search_variables").performImeAction()
+            compose.onNodeWithTag("slot_search_variables").assertIsNotFocused()
             compose.onNodeWithTag("slot_variables_60").performScrollTo().assertExists().assertIsNotEnabled()
             compose.runOnIdle { check(controller.state.value.form?.roles?.get("variables") == listOf("c0")) }
             compose.onNodeWithTag("slot_remove_variables_0").performScrollTo().assertTextContains("c0", substring = true).performClick()
