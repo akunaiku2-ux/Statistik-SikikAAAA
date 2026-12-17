@@ -100,6 +100,17 @@ jobs:
             python3 scripts/annotate_failure.py "$RUNNER_TEMP/nist-facade.log" CORE-nist-facade
             exit 1
           fi
+      - name: Compare multivariable Longley facade to NIST
+        if: ${{ !cancelled() }}
+        run: |
+          if python3 qa/engine-probe/check_longley_facade.py qa/engine-probe/target/debug/statforge-catalog-probe --output "$RUNNER_TEMP/longley-facade-report.json" > "$RUNNER_TEMP/longley-facade.log" 2>&1; then
+            cat "$RUNNER_TEMP/longley-facade.log"
+            cat "$RUNNER_TEMP/longley-facade.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/longley-facade.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/longley-facade.log" CORE-longley-facade
+            exit 1
+          fi
       - name: Compare real summary jobs to R references
         if: ${{ !cancelled() }}
         run: |
@@ -155,6 +166,7 @@ jobs:
             ${{ runner.temp }}/summary-report.json
             ${{ runner.temp }}/ols-report.json
             ${{ runner.temp }}/nist-facade-report.json
+            ${{ runner.temp }}/longley-facade-report.json
             ${{ runner.temp }}/rust-oracle-report.json
             ${{ runner.temp }}/rust-oracle-report.md
             ${{ runner.temp }}/coverage-report.json
