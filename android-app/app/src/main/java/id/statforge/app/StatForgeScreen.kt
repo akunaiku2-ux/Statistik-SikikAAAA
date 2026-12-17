@@ -881,7 +881,7 @@ private fun SlotColumnPicker(form: AnalysisForm, slot: MethodSlot, busy: Boolean
                 }
                 if (selected.size > 20) {
                     val selectedCurrentPage = selectedRange.first / 20
-                    Text(stringResource(R.string.slot_column_range, selectedRange.first + 1, selectedRange.last + 1, selected.size), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.slot_selected_range, selectedRange.first + 1, selectedRange.last + 1, selected.size), style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { selectedPage = selectedCurrentPage - 1 }, enabled = !busy && selectedCurrentPage > 0,
                             modifier = Modifier.testTag("slot_selected_previous_${slot.key}")) { Text(stringResource(R.string.previous)) }
