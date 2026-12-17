@@ -13,6 +13,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -154,6 +156,31 @@ class WorkspaceUiTest {
             compose.runOnIdle { assertEquals(1, events.size); state = state.copy(notice = "Updated") }
             compose.runOnIdle { assertEquals(1, events.size); state = state.copy(completedRuns = 2) }
             compose.runOnIdle { assertEquals(2, events.size) }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
+    @Test fun indonesianAppearanceSwitchIsReachableAndLabeledAtDoubleFontScale() {
+        val controller = WorkspaceController(true) { null }
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        val config = android.content.res.Configuration(base.resources.configuration).apply {
+            setLocale(java.util.Locale.forLanguageTag("id-ID"))
+        }
+        val localized = base.createConfigurationContext(config)
+        var pureBlack by mutableStateOf(false)
+        try {
+            assertEquals("Hitam murni", localized.getString(R.string.appearance_pure_black))
+            compose.setContent {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalContext provides localized, LocalConfiguration provides config,
+                    LocalDensity provides Density(density.density, fontScale = 2f)) {
+                    StatForgeTheme(pureBlack = pureBlack, dark = true) {
+                        StatForgeScreen(WorkspaceState(connection = Connection.Missing), controller, true, pureBlack) { pureBlack = it }
+                    }
+                }
+            }
+            compose.onNodeWithTag("appearance_settings").assertIsDisplayed().performClick()
+            compose.onNodeWithContentDescription("Hitam murni").assertIsDisplayed().assertIsOff().performClick()
+            compose.onNodeWithTag("appearance_pure_black").assertIsOn()
         } finally { compose.runOnIdle { controller.close() } }
     }
 
