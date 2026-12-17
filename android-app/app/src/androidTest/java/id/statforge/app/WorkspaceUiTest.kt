@@ -621,6 +621,7 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("slot_variables_0").performScrollTo().performClick()
             compose.waitUntil(10_000) { controller.state.value.validation?.ok == true && !controller.state.value.validating }
             compose.onNodeWithTag("slot_done_variables").performScrollTo().performClick()
+            compose.onNodeWithTag("slot_preview_variables").performScrollTo().assertTextContains("score")
             compose.onNodeWithTag("run_analysis").performScrollTo().assertIsEnabled().performClick()
             compose.waitUntil(10_000) { controller.state.value.workspace == Workspace.Output && controller.state.value.result != null && !controller.state.value.busy }
             compose.onNodeWithTag("result_block_summary").assertExists()

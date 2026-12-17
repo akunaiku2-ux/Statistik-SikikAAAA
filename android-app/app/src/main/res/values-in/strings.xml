@@ -207,4 +207,7 @@
     <string name="slot_done">Selesai</string>
     <string name="slot_sheet_immediate">Pilihan langsung berubah. Selesai menutup panel ini; periksa form sebelum menjalankan.</string>
     <string name="slot_selected_range">Pilihan %1$d–%2$d dari %3$d</string>
+    <string name="slot_preview">Pratinjau pilihan: %1$s</string>
+    <string name="slot_preview_more">%1$d pilihan lainnya; buka panel untuk meninjau semuanya.</string>
+    <string name="slot_preview_truncated">Nama dipersingkat di sini; buka panel untuk melihat nama lengkap.</string>
 </resources>

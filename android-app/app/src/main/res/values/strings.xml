@@ -207,4 +207,7 @@
     <string name="slot_done">Done</string>
     <string name="slot_sheet_immediate">Selections change immediately. Done closes this sheet; review the form before running.</string>
     <string name="slot_selected_range">Selected %1$d–%2$d of %3$d</string>
+    <string name="slot_preview">Selected preview: %1$s</string>
+    <string name="slot_preview_more">%1$d more selected; open the sheet to review all.</string>
+    <string name="slot_preview_truncated">A name is shortened here; open the sheet to view it in full.</string>
 </resources>

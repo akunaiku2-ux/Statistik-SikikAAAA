@@ -854,6 +854,12 @@ private fun SlotColumnPicker(form: AnalysisForm, slot: MethodSlot, busy: Boolean
     Text(slotLabel, style = MaterialTheme.typography.titleMedium)
     val selected = form.roles[slot.key].orEmpty()
     Text(stringResource(R.string.slot_selected_count, selected.size, maxOf(slot.min, if (slot.required) 1 else 0), slot.max), style = MaterialTheme.typography.bodySmall)
+    if (selected.isNotEmpty()) {
+        val preview = remember(selected) { selectedSlotPreview(selected) }
+        Text(stringResource(R.string.slot_preview, preview.names.joinToString(", ")), modifier = Modifier.testTag("slot_preview_${slot.key}"), style = MaterialTheme.typography.bodySmall)
+        if (preview.remaining > 0) Text(stringResource(R.string.slot_preview_more, preview.remaining), style = MaterialTheme.typography.bodySmall)
+        if (preview.truncated) Text(stringResource(R.string.slot_preview_truncated), style = MaterialTheme.typography.bodySmall)
+    }
     OutlinedButton(onClick = { sheetOpen = true }, enabled = !busy, modifier = Modifier.testTag("slot_open_${slot.key}")) {
         Text(stringResource(R.string.slot_choose_variables, slotLabel))
     }
