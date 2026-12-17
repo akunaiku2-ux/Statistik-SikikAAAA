@@ -6,8 +6,16 @@ from pathlib import Path
 
 
 def extract(text):
-    lines = text.splitlines()
-    indices = [i for i, line in enumerate(lines) if re.search(r'\berror(?:\[[^\]]+\])?:|^\s*thread .* panicked at', line, re.I)]
+    # Strip terminal escapes before matching, not only while printing.
+    lines = re.sub(r'\x1b\[[0-9;]*[A-Za-z]', '', text).splitlines()
+    # Match compiler diagnostic positions, never occurrences of `error:` in
+    # source snippets such as `fn foo(error: &E)`. Cargo's short format
+    # prefixes diagnostics with file:line:column, while long format starts
+    # directly with error or a panic line.
+    diagnostic = re.compile(
+        r'^\s*(?:error(?:\[[^\]]+\])?:|thread .* panicked at|'
+        r'.+?:[0-9]+:[0-9]+:\s*error(?:\[[^\]]+\])?:)', re.I)
+    indices = [i for i, line in enumerate(lines) if diagnostic.search(line)]
     if indices:
         sections = []
         for index in indices[:12]:
