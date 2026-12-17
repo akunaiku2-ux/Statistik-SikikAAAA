@@ -52,3 +52,8 @@ split, atau JNI; planned bukan pass numerik.
 Probe ini juga menerapkan filter `x > 0` dengan bobot aktif dan membandingkan
 summary terhadap replikasi `[4,4,10]`, sambil memeriksa revision, mask aktif,
 dan row window tetap mentah; ini hanya satu interaksi, bukan cakupan penuh.
+
+Untuk batch skrip terbatas tersebut, checker juga menguji empat nilai referensi
+independen: `n=4`, mean x `2.5`, OLS intercept `1.0` dan slope `1.9`, dengan
+batas absolut 1e-10. Ini menguji isi dua tabel aktual, bukan semua sel/statistik
+atau keseluruhan bahasa skrip; tidak menggantikan oracle R maupun tes JNI.

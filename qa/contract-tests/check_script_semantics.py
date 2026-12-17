@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check one real two-command script batch, fail-fast and read-only semantics."""
 import json
+import math
 import sys
 from pathlib import Path
 from jsonschema import Draft202012Validator
@@ -9,6 +10,49 @@ from check_script_poll import SCHEMAS, REGISTRY
 CASES = {'before': 'rows-window', 'after_success': 'rows-window', 'after_failure': 'rows-window',
          'success': 'job-poll', 'failure': 'job-poll', 'parse_error': 'error'}
 COMMANDS = [(1, 1, 'general.descriptives.summary'), (2, 3, 'general.reg.ols')]
+
+
+
+def numeric_batch_errors(result):
+    """Bounded independent reference for x=[1,2,3,4], y=[3,5,6,9]."""
+    try:
+        blocks = result['blocks']
+        def table_rows(table_id, row_key):
+            found = [b for b in blocks if b.get('type') == 'table' and b.get('id') == table_id]
+            if len(found) != 1:
+                raise ValueError(f'expected exactly one {table_id} table')
+            table = found[0]
+            keys = [col['key'] for col in table['columns']]
+            if len(set(keys)) != len(keys) or row_key not in keys:
+                raise ValueError(f'{table_id}: missing or duplicate column key')
+            rows = {}
+            for row in table['rows']:
+                if not isinstance(row, list) or len(row) != len(keys):
+                    raise ValueError(f'{table_id}: malformed row')
+                entry = dict(zip(keys, row))
+                name = entry[row_key]
+                if not isinstance(name, str) or name in rows:
+                    raise ValueError(f'{table_id}: invalid or duplicate row identity')
+                rows[name] = entry
+            return rows
+        summary = table_rows('script_command_1_descriptives.summary', 'variable')
+        coefficients = table_rows('script_command_2_ols.coefficients', 'term')
+        if set(summary) != {'x'} or set(coefficients) != {'(Intercept)', 'x'}:
+            raise ValueError('unexpected summary or OLS row identities')
+        # x mean = 2.5; OLS slope = 9.5/5 = 1.9, intercept = 5.75 - 1.9*2.5 = 1.
+        checks = (('summary count', summary['x']['n'], 4),
+                  ('summary mean', summary['x']['mean'], 2.5),
+                  ('OLS intercept', coefficients['(Intercept)']['estimate'], 1.0),
+                  ('OLS slope', coefficients['x']['estimate'], 1.9))
+        errors = []
+        for name, actual, expected in checks:
+            if isinstance(actual, bool) or not isinstance(actual, (int, float)):
+                errors.append(f'{name}: invalid numeric value')
+            elif not math.isfinite(actual) or abs(actual - expected) > 1e-10:
+                errors.append(f'{name}: expected {expected}, got {actual}')
+        return errors
+    except (KeyError, TypeError, ValueError, IndexError, AttributeError, OverflowError) as exc:
+        return [f'invalid batch numeric structure: {exc}']
 
 
 def validate(values):
@@ -66,6 +110,7 @@ def validate(values):
                         seen.add(index)
             if seen != {1, 2}:
                 errors.append('expected output blocks from both commands')
+            errors.extend(numeric_batch_errors(result))
         failure = values['failure']
         if failure['state'] != 'failed' or not isinstance(failure.get('error'), dict) or 'result' in failure:
             errors.append('runtime failure must not publish a partial result')
@@ -86,7 +131,7 @@ def main():
     if errors:
         print('\n'.join(errors), file=sys.stderr)
         return 1
-    print('Real script batch: schema, provenance/order, fail-fast and read-only row window passed.')
+    print('Real script batch: schema, provenance/order, bounded numeric values, fail-fast and read-only row window passed.')
     return 0
 
 
