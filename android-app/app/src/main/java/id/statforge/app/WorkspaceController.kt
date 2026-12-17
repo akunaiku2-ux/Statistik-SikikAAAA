@@ -273,6 +273,20 @@ class WorkspaceController(
         scheduleValidation()
     }
 
+    /** A catalog template only pre-fills a reviewable form; validation and Run remain explicit. */
+    fun chooseSampleMethod(method: Method) {
+        if (closing || mutable.value.busy || !isMethodSelectable(method)) return
+        val current = mutable.value
+        val dataset = current.dataset ?: return
+        val sample = current.samples.firstOrNull { it.id == current.sampleId }
+        val form = sampleTemplateForm(sample, method, dataset)
+        if (form == null) { chooseMethod(method); return }
+        mutable.update { it.copy(form = form, validation = null, optionDrafts = emptyMap(), invalidOptions = emptySet(),
+            seedDraft = "0", seedInvalid = false, workspace = Workspace.Analyze,
+            notice = if (indonesian) "Template sample diterapkan. Periksa variabel dan opsi sebelum menjalankan." else "Sample template applied. Review variables and options before running.") }
+        scheduleValidation(preserveMessages = true)
+    }
+
     fun clearMethod() {
         if (!closing && !mutable.value.busy) {
             cancelValidation()

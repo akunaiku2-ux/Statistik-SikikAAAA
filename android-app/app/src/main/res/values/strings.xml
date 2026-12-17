@@ -127,4 +127,5 @@
     <string name="switch_sample_confirm">Load sample</string>
     <string name="replace_dataset_title">Replace current dataset?</string>
     <string name="replace_dataset_description">Importing a file will replace the current dataset, analysis form, and displayed output. Save your work first.</string>
+    <string name="sample_template_action">%1$s · prefill for review</string>
 </resources>
