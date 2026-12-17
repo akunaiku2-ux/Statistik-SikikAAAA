@@ -2442,12 +2442,19 @@ fn parse_recode_operation(
 ) -> Result<DatasetOperation, BridgeError> {
     validate_operation_fields(
         fields,
-        &["op", "column", "new_column", "target_type", "rules", "otherwise"],
+        &[
+            "op",
+            "column",
+            "new_column",
+            "target_type",
+            "rules",
+            "otherwise",
+        ],
     )?;
     let source_name = required_operation_string(fields, "column")?;
-    let source_column = dataset.column(source_name).ok_or_else(|| {
-        BridgeError::from(DataError::UnknownColumnName(source_name.to_owned()))
-    })?;
+    let source_column = dataset
+        .column(source_name)
+        .ok_or_else(|| BridgeError::from(DataError::UnknownColumnName(source_name.to_owned())))?;
     let source_type = source_column.data_type();
     let new_column = required_operation_string(fields, "new_column")?.to_owned();
     if new_column.trim().is_empty() {
@@ -2500,9 +2507,9 @@ fn parse_recode_operation(
         let from = parse_typed_operation_value(raw_from, source_type, false)?.ok_or_else(|| {
             invalid_dataset_operation_error("a recode rule cannot match system-missing values")
         })?;
-        let raw_to = rule
-            .get("to")
-            .ok_or_else(|| invalid_dataset_operation_error("each rule requires to; use null for missing"))?;
+        let raw_to = rule.get("to").ok_or_else(|| {
+            invalid_dataset_operation_error("each rule requires to; use null for missing")
+        })?;
         let to = parse_typed_operation_value(raw_to, target_type, true)?;
         let key = value_key(&from);
         if rules.contains_key(&key) {
@@ -2580,10 +2587,7 @@ fn empty_column_data(data_type: DataType, capacity: usize) -> Result<ColumnData,
     })
 }
 
-fn push_recode_value(
-    output: &mut ColumnData,
-    value: Option<Value>,
-) -> Result<(), BridgeError> {
+fn push_recode_value(output: &mut ColumnData, value: Option<Value>) -> Result<(), BridgeError> {
     match (output, value) {
         (ColumnData::F64(values), None) => values.push(None),
         (ColumnData::F64(values), Some(Value::F64(value))) => values.push(Some(value)),
@@ -2602,11 +2606,7 @@ fn push_recode_value(
                 "E_INTERNAL",
                 "Terjadi ketidaksesuaian tipe internal saat recode.",
                 "An internal type invariant failed while recoding.",
-                &format!(
-                    "expected {}, got {}",
-                    output.data_type(),
-                    value.data_type()
-                ),
+                &format!("expected {}, got {}", output.data_type(), value.data_type()),
             ));
         }
     }
@@ -4236,10 +4236,7 @@ mod tests {
         .unwrap();
         assert_eq!(applied.get("revision").and_then(JsonValue::as_u64), Some(1));
         assert_eq!(applied.get("n_cols").and_then(JsonValue::as_u64), Some(4));
-        let code_column = &applied
-            .get("columns")
-            .and_then(JsonValue::as_array)
-            .unwrap()[3];
+        let code_column = &applied.get("columns").and_then(JsonValue::as_array).unwrap()[3];
         assert_eq!(
             code_column.get("name").and_then(JsonValue::as_str),
             Some("group_code")
@@ -4273,10 +4270,7 @@ mod tests {
             Some(1)
         );
         let rows = parse_json(&session.dataset_rows("d1", 0, 4, &[3]).unwrap()).unwrap();
-        let code = &rows
-            .get("columns")
-            .and_then(JsonValue::as_array)
-            .unwrap()[0];
+        let code = &rows.get("columns").and_then(JsonValue::as_array).unwrap()[0];
         assert_eq!(
             code.get("values")
                 .and_then(JsonValue::as_array)
@@ -4299,13 +4293,22 @@ mod tests {
         let undone = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
         assert_eq!(undone.get("revision").and_then(JsonValue::as_u64), Some(2));
         assert_eq!(undone.get("n_cols").and_then(JsonValue::as_u64), Some(3));
-        assert_eq!(undone.get("can_redo").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            undone.get("can_redo").and_then(JsonValue::as_bool),
+            Some(true)
+        );
         let redone = parse_json(&session.dataset_redo("d1").unwrap()).unwrap();
         assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(3));
         assert_eq!(redone.get("n_cols").and_then(JsonValue::as_u64), Some(4));
+        let rows_after_redo = parse_json(&session.dataset_rows("d1", 0, 4, &[3]).unwrap()).unwrap();
         assert_eq!(
-            parse_json(&session.dataset_rows("d1", 0, 4, &[3]).unwrap()).unwrap(),
-            rows
+            rows_after_redo.get("columns"),
+            rows.get("columns"),
+            "redo restores the recoded values even though the revision advances"
+        );
+        assert_eq!(
+            rows_after_redo.get("revision").and_then(JsonValue::as_u64),
+            Some(3)
         );
     }
 
@@ -4327,10 +4330,7 @@ mod tests {
                 r#"{{"op":"recode","column":"group","new_column":"{new_column}","target_type":"{target_type}","rules":[{{"from":"A","to":{target_json}}}],"otherwise":"missing"}}"#
             );
             let info = parse_json(&session.dataset_apply("d1", &request).unwrap()).unwrap();
-            let column_info = &info
-                .get("columns")
-                .and_then(JsonValue::as_array)
-                .unwrap()[index + 3];
+            let column_info = &info.get("columns").and_then(JsonValue::as_array).unwrap()[index + 3];
             assert_eq!(
                 column_info.get("dtype").and_then(JsonValue::as_str),
                 Some(target_type)
@@ -4487,10 +4487,7 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        let kept = &keep_copy
-            .get("columns")
-            .and_then(JsonValue::as_array)
-            .unwrap()[0];
+        let kept = &keep_copy.get("columns").and_then(JsonValue::as_array).unwrap()[0];
         assert_eq!(
             kept.get("values")
                 .and_then(JsonValue::as_array)
@@ -4522,10 +4519,7 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        let mapped = &mapped_missing
-            .get("columns")
-            .and_then(JsonValue::as_array)
-            .unwrap()[0];
+        let mapped = &mapped_missing.get("columns").and_then(JsonValue::as_array).unwrap()[0];
         assert_eq!(
             mapped.get("values")
                 .and_then(JsonValue::as_array)
@@ -4544,8 +4538,14 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![Some(false); 4]
         );
+        let mapped_info = parse_json(&session.dataset_info("recode.missing").unwrap()).unwrap();
         assert_eq!(
-            mapped.get("n_missing").and_then(JsonValue::as_u64),
+            mapped_info
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[3]
+                .get("n_missing")
+                .and_then(JsonValue::as_u64),
             Some(1),
             "an explicitly recoded user-missing code becomes an ordinary output value"
         );
