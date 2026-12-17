@@ -27,6 +27,13 @@ class VerifyHostResultTest(unittest.TestCase):
                 with self.assertRaises(ValueError): verify_result.verify(directory)
             path.write_text('<testsuite>' + one + one + case(other) + third + fourth + '</testsuite>')
             with self.assertRaises(ValueError): verify_result.verify(directory)
+            for attribute in ('status="notrun"', 'result="suppressed"', 'status="failed"', 'result="unknown"'):
+                bad = one.replace('<testcase ', f'<testcase {attribute} ', 1)
+                path.write_text('<testsuite>' + bad + case(other) + third + fourth + '</testsuite>')
+                with self.subTest(attribute=attribute), self.assertRaises(ValueError): verify_result.verify(directory)
+            for attribute in ('failures="1"', 'errors="1"', 'skipped="1"', 'tests="0"', 'disabled="bad"'):
+                path.write_text(f'<testsuite {attribute}>' + one + case(other) + third + fourth + '</testsuite>')
+                with self.subTest(attribute=attribute), self.assertRaises(ValueError): verify_result.verify(directory)
 
 
 if __name__ == '__main__': unittest.main()

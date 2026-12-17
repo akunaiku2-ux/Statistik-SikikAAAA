@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `ad19179e177ab4da0352d5c18c54f115d18952e1`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `7877a432390ee2721ab608d25795598b671b9205`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `ad19179e177ab4da0352d5c18c54f115d18952e1`;
 
 [Progres lengkap](progress/platform.md)
 
-- PR #54 merge `a67b1bf`: 84 fixture base-R baru bagi tujuh metode planned. Run main `50037459290` lulus regenerasi native R, validasi fixture dan harness Rust; 204 fixture/17 metode menghasilkan 24 pass numerik dan 180 respons planned, bukan 204 pass numerik. Perangkat JNI dan audit distribusi tetap terblokir seperti tercatat.
-- Menambah sumber polynomial NIST Filip dan Wampler1 dari salinan mathnet commit `572ac3a`; masing-masing 82/21 observasi. Pengujian parser lokal 5 lulus, termasuk mutasi koefisien, observasi dan pemotongan. CI mengunduh sumber primer untuk perbandingan numerik; belum mengklaim lulus sampai run diperiksa. Ini belum pengujian engine polynomial.
-- PR `50043004839` lulus verifikasi primer numerik Filip/Wampler1 (identitas, observasi, koefisien/standard deviation; bukan seluruh byte/statistik). Menambah diagnostik host polynomial terpisah via workflow manual untuk menilai engine terhadap NIST, tanpa melaporkan lulus sebelum run; unit desain dan comparator lulus lokal.
-- Diagnostik NIST polynomial host manual `50043487926`, diulang `50043905889`, **gagal** untuk Filip dan Wampler1 pada toleransi relatif 1e-10 dengan lantai absolut 1e-10. Contoh Filip B0: Rust `-1467.48963851025` vs NIST `-1467.4896142298001`; Wampler1 B0: Rust `0.99999999912205095` vs 1. Isu [#59](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/59) memuat reproduksi, toleransi dan bukti; penyebab belum diketahui. Ini bukan hasil JNI maupun perbandingan absolut Rust-vs-R; diagnostik dispatch tetap gagal sampai masalah terselesaikan.
+- PR CI `50044567580` lulus 12/12 OLS tiga prediktor (empat listwise), 10 besaran/kasus pada absolut 1e-10, juga regenerasi native R. Ditambahkan penyiapan issue multivariat berbasis bukti dan tes mutasi sintetis; pembuatan issue nyata dibatasi pada kegagalan numerik push main dan belum diuji. Hasil ini tidak meniadakan #59.
+- Memperluas tes host gateway Kotlin/UniFFI/JNA untuk 12 fixture OLS tiga prediktor, memeriksa ulang setiap nilai/missing setelah impor CSV dan membandingkan poll dengan R; verifier JUnit kini mewajibkan tes keempat. Empat unit test Python dan actionlint lulus lokal; build/test Kotlin dan pembandingan native perlu diverifikasi di CI. Ini bukan Android JNI/perangkat.
+- Main `7877a43` bridge CI `50045905495` lulus empat tes host dan 12/12 fixture OLS multivariat melalui gateway Kotlin/JNA serta audit APK/ELF. Ini bukan JNI perangkat atau persetujuan distribusi. PR `50044971125` menguji mutasi sintetis dan validasi badan issue multivariat; run main `50045216296` lulus oracle, issue writer tidak dipanggil karena tidak ada regresi.
+- Verifier JUnit host diperketat agar status `notrun`, suppressed, gagal, status asing, hitungan kegagalan/skip suite dan suite nol tes tidak diterima sebagai bukti lulus; empat tes Python lokal lulus. Verifikasi pada Gradle/CI aktual masih diperlukan.
 
 ## Katalog
 
