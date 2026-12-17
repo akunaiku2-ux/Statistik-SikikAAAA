@@ -2590,10 +2590,7 @@ mod tests {
         assert_eq!(weighted_fit.rows[0][1], expanded_fit.rows[0][1]);
         assert_eq!(weighted_fit.rows[1][1], expanded_fit.rows[1][1]);
         for row in 2..weighted_fit.rows.len() {
-            match (
-                &weighted_fit.rows[row][1],
-                &expanded_fit.rows[row][1],
-            ) {
+            match (&weighted_fit.rows[row][1], &expanded_fit.rows[row][1]) {
                 (
                     super::TableCell::Number(Some(actual)),
                     super::TableCell::Number(Some(expected)),
