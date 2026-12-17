@@ -246,6 +246,24 @@ class WorkspaceUiTest {
         compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_bin_value, 26, "26")).performScrollTo().assertExists()
     }
 
+    @Test fun longErrorKeepsWorkspaceAndDismissReachableAtDoubleFontScale() {
+        val controller = WorkspaceController(false) { null }
+        try {
+            compose.setContent {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                    StatForgeTheme {
+                        StatForgeScreen(WorkspaceState(connection = Connection.Ready, error = "Long error ".repeat(80),
+                            errorActions = List(10) { "Suggested action $it" }), controller, false)
+                    }
+                }
+            }
+            compose.onNodeWithTag("dismiss_error").assertIsDisplayed().assertIsEnabled()
+            compose.onNodeWithTag("data_list").assertIsDisplayed()
+            compose.onNodeWithText("• Suggested action 9").performScrollTo().assertIsDisplayed()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun inspectorMissingCodeReviewRemainsReachableAtDoubleFontScale() {
         val column = DatasetColumn(0, "score", "Score", "f64", "scale", emptyMap(), emptyList(), 0)
         var reviewed: String? = null

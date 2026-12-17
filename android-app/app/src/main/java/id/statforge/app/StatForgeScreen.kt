@@ -138,18 +138,18 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                     }
                     state.notice?.let { message ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(message, Modifier.weight(1f))
+                            Text(message, Modifier.weight(1f).heightIn(max = 120.dp).verticalScroll(rememberScrollState()).testTag("notice_content"))
                             TextButton(onClick = controller::dismissError) { Text(stringResource(R.string.dismiss)) }
                         }
                     }
                     state.error?.let { message ->
-                        Column {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(message, Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
-                                TextButton(onClick = controller::dismissError) { Text(stringResource(R.string.dismiss)) }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f).heightIn(max = 120.dp).verticalScroll(rememberScrollState()).testTag("error_content")) {
+                                Text(message, color = MaterialTheme.colorScheme.error)
+                                if (state.errorActions.isNotEmpty()) Text(stringResource(R.string.suggested_actions), style = MaterialTheme.typography.labelMedium)
+                                state.errorActions.forEach { label -> Text("• $label", style = MaterialTheme.typography.bodySmall) }
                             }
-                            if (state.errorActions.isNotEmpty()) Text(stringResource(R.string.suggested_actions), style = MaterialTheme.typography.labelMedium)
-                            state.errorActions.forEach { label -> Text("• $label", style = MaterialTheme.typography.bodySmall) }
+                            TextButton(onClick = controller::dismissError, modifier = Modifier.testTag("dismiss_error")) { Text(stringResource(R.string.dismiss)) }
                         }
                     }
                     when (state.connection) {
