@@ -510,6 +510,25 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun catalogSearchFindsMethodByIdentifierWithinTierAndFamily() {
+        val controller = WorkspaceController(false) { FakeEngineGateway() }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.runOnIdle { controller.loadSample("sample.test") }
+            compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
+            compose.runOnIdle { controller.navigate(Workspace.Analyze) }
+            compose.onNodeWithTag("method_search").performTextInput("GENERAL.EXAMPLE")
+            compose.onNodeWithText("general / example").assertExists()
+            compose.onNodeWithTag("method_general.example.summary").assertExists().performClick()
+            compose.runOnIdle { assertEquals("general.example.summary", controller.state.value.form?.method?.id) }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun sampleTemplateIsReviewableAndDoesNotRunAutomatically() {
         val fake = FakeEngineGateway()
         val gateway = object : EngineGateway by fake {

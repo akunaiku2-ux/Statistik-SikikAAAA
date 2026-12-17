@@ -198,4 +198,5 @@
     <string name="csv_export_title">Export CSV without formula protection?</string>
     <string name="csv_export_confirmation">CSV content is not sanitized for spreadsheet formulas. A spreadsheet app may execute text as a formula. Open the file only in a trusted app with formula interpretation disabled, or cancel.</string>
     <string name="csv_export_continue">Continue to save</string>
+    <string name="method_search_hint">Search by title, method ID, tier or family; up to 256 characters.</string>
 </resources>

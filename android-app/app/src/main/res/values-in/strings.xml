@@ -198,4 +198,5 @@
     <string name="csv_export_title">Ekspor CSV tanpa perlindungan rumus?</string>
     <string name="csv_export_confirmation">Isi CSV tidak disanitasi dari rumus spreadsheet. Aplikasi spreadsheet dapat menjalankan teks sebagai rumus. Buka file hanya di aplikasi tepercaya dengan penafsiran rumus dinonaktifkan, atau batalkan.</string>
     <string name="csv_export_continue">Lanjutkan menyimpan</string>
+    <string name="method_search_hint">Cari berdasarkan judul, ID metode, tingkat atau keluarga; maksimal 256 karakter.</string>
 </resources>

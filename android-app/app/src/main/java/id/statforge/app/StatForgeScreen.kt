@@ -661,6 +661,7 @@ private fun AnalyzeScreen(state: WorkspaceState, controller: WorkspaceController
 
 private data class VariableRestoreTarget(val datasetId: String, val revision: Long, val serialized: String)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
     val haptic = LocalHapticFeedback.current
@@ -689,28 +690,32 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
         Text(stringResource(R.string.select_data_first), Modifier.padding(vertical = 24.dp))
     } else if (form == null) {
         Column(Modifier.fillMaxSize()) {
-            OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text(stringResource(R.string.search)) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            val filtered = state.methods.filter { method ->
-                val title = if (indonesian) method.titleId else method.titleEn
-                title.contains(query, ignoreCase = true) || method.family.contains(query, ignoreCase = true)
-            }
+            OutlinedTextField(value = query, onValueChange = { if (it.length <= 256) query = it }, label = { Text(stringResource(R.string.search)) },
+                supportingText = { Text(stringResource(R.string.method_search_hint)) },
+                modifier = Modifier.fillMaxWidth().testTag("method_search"), singleLine = true)
+            val groups = remember(state.methods, query) { filterMethodCatalog(state.methods, query) }
             LazyColumn(contentPadding = PaddingValues(vertical = 12.dp)) {
-                items(filtered, key = { it.id }) { method ->
-                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                        Text("${method.tier} / ${method.family}", style = MaterialTheme.typography.labelSmall)
-                        TextButton(onClick = { controller.chooseMethod(method) }, enabled = !state.busy && isMethodSelectable(method), modifier = Modifier.testTag("method_${method.id}")) {
-                            val availability = when {
-                                method.status != "implemented" -> " · ${stringResource(R.string.coming_soon)}"
-                                method.profilesSupported.isEmpty() -> " · ${stringResource(R.string.method_no_profile)}"
-                                else -> ""
+                groups.forEach { group ->
+                    stickyHeader {
+                        Text("${group.tier} / ${group.family}", Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(vertical = 6.dp),
+                            style = MaterialTheme.typography.labelLarge)
+                    }
+                    items(group.methods, key = { it.id }) { method ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            TextButton(onClick = { controller.chooseMethod(method) }, enabled = !state.busy && isMethodSelectable(method), modifier = Modifier.testTag("method_${method.id}")) {
+                                val availability = when {
+                                    method.status != "implemented" -> " · ${stringResource(R.string.coming_soon)}"
+                                    method.profilesSupported.isEmpty() -> " · ${stringResource(R.string.method_no_profile)}"
+                                    else -> ""
+                                }
+                                Text((if (indonesian) method.titleId else method.titleEn) + availability)
                             }
-                            Text((if (indonesian) method.titleId else method.titleEn) + availability)
+                            val description = if (indonesian) method.descriptionId else method.descriptionEn
+                            if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodySmall)
                         }
-                        val description = if (indonesian) method.descriptionId else method.descriptionEn
-                        if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                if (filtered.isEmpty()) item { Text(stringResource(R.string.no_methods)) }
+                if (groups.isEmpty()) item { Text(stringResource(R.string.no_methods)) }
             }
         }
     } else {
