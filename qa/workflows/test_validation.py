@@ -50,6 +50,12 @@ class WorkflowValidationTest(unittest.TestCase):
         finalize = next(i for i, step in enumerate(steps) if step.get('name') == 'Bind candidate evidence checksums to APK inventory')
         upload = next(i for i, step in enumerate(steps) if step.get('name') == 'Upload verified candidate and notes')
         self.assertLess(attach, finalize)
+        native_evidence = next(i for i, step in enumerate(steps) if step.get('name') == 'Collect candidate native byte evidence')
+        self.assertLess(attach, native_evidence)
+        self.assertLess(native_evidence, finalize)
+        self.assertIn('reconcile_native_evidence.py', steps[native_evidence]['run'])
+        self.assertIn("steps.native.outputs.enabled == 'true'", steps[native_evidence]['if'])
+        self.assertIn('--require-native-evidence', steps[finalize]['run'])
         self.assertLess(finalize, upload)
         self.assertIn('--require-draft', steps[finalize]['run'])
         self.assertIn('sha256sum --check', steps[finalize]['run'])
@@ -63,6 +69,14 @@ class WorkflowValidationTest(unittest.TestCase):
             self.assertIn('inputs.commit_sha', target)
         for job in data['jobs'].values():
             self.assertNotEqual(job.get('permissions', {}).get('checks'), 'write')
+
+    def test_bridge_rechecks_native_audit_dependencies(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-bridge.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        self.assertEqual(data['on']['push']['paths'], data['on']['pull_request']['paths'])
+        for required in ('scripts/check_apk_abi.py', 'scripts/verify_elf_alignment.*',
+                         'scripts/summarize_build_error.py', 'qa/release/test_apk_abi.py'):
+            self.assertIn(required, data['on']['pull_request']['paths'])
 
     def test_native_build_toolchain_is_conditionally_installed(self):
         root = Path(__file__).resolve().parents[2] / '.github/workflows'

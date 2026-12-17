@@ -59,6 +59,18 @@ jobs:
             python3 scripts/annotate_failure.py "$RUNNER_TEMP/core-smoke-check.log" CORE-contract
             exit 1
           fi
+      - name: Check real host dataset sorting and history
+        if: steps.engine.outputs.present == 'true'
+        run: |
+          cargo run --quiet --manifest-path qa/engine-probe/Cargo.toml -- dataset-sort-smoke > "$RUNNER_TEMP/dataset-sort.json"
+          if python3 qa/contract-tests/check_dataset_sort.py "$RUNNER_TEMP/dataset-sort.json" > "$RUNNER_TEMP/dataset-sort-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/dataset-sort-check.log"
+            cat "$RUNNER_TEMP/dataset-sort-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/dataset-sort-check.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/dataset-sort-check.log" CORE-dataset-sort
+            exit 1
+          fi
       - name: Check every planned method on real engine
         if: steps.engine.outputs.present == 'true'
         run: |

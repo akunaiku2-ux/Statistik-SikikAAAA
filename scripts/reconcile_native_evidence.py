@@ -117,7 +117,7 @@ def gradle_candidates(libs, cache, report):
                                           'comparison': 'byte-identical' if libs[name]['sha256'] == sha else 'bytes-differ-review-needed'})
     for name in matches:
         matches[name].sort(key=lambda item: (item['coordinate'], item['aar_sha256'], item['entry']))
-    return {'scope': 'Candidate AARs in Gradle cache from releaseRuntimeClasspath metadata; debug APK may use different variants',
+    return {'scope': 'Candidate AARs in Gradle cache from releaseRuntimeClasspath metadata; actual APK variant selection is not proven',
             'inspected_aar_files': inspected, 'candidates': matches}
 
 
@@ -172,7 +172,7 @@ def main():
         exact = {name: sorted({item['coordinate'] for item in candidates if item['comparison'] == 'byte-identical'})
                  for name, candidates in report['gradle_cache_candidates']['candidates'].items()}
         detail = json.dumps(exact, ensure_ascii=True, sort_keys=True).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-        print('::notice::Byte-identical cached AAR candidates from release POM graph: ' + detail + '; debug selection and attribution not proven.')
+        print('::notice::Byte-identical cached AAR candidates from release POM graph: ' + detail + '; APK selection and attribution not proven.')
     return 0
 
 

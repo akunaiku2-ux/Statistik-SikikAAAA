@@ -20,7 +20,7 @@ if [[ "$secret_count" != 0 && "$secret_count" != 4 ]]; then
 fi
 out="$RUNNER_TEMP/statforge-release"
 mkdir -p "$out"
-rm -f "$out"/*.apk "$out"/SHA256SUMS "$out"/RELEASE_NOTES.md "$out"/APK_CONTENT_INVENTORY.json "$out"/THIRD_PARTY_LICENSES.DRAFT.md
+rm -f "$out"/*.apk "$out"/SHA256SUMS "$out"/RELEASE_NOTES.md "$out"/APK_CONTENT_INVENTORY.json "$out"/APK_NATIVE_EVIDENCE.json "$out"/THIRD_PARTY_LICENSES.DRAFT.md
 cd "$root/android-app"
 if [[ "$secret_count" == 4 ]]; then
   [[ -f "$root/android-app/engine-bridge/build.gradle.kts" && -f "$root/rust-core/Cargo.lock" ]] || {
@@ -51,7 +51,9 @@ else
   cp "${inputs[0]}" "$apk"
   mode='DEBUG-SIGNED TEST ARTIFACT ONLY; not a production release.'
 fi
-if [[ "$secret_count" == 4 ]]; then
+# The debug-signed fallback may legitimately lack a bridge in an incomplete
+# checkout; when native inputs are present it must not silently omit the engine.
+if [[ "$secret_count" == 4 || ( -f "$root/android-app/engine-bridge/build.gradle.kts" && -f "$root/rust-core/Cargo.lock" ) ]]; then
   python3 "$root/scripts/check_apk_abi.py" "$apk" --require-engine
 else
   python3 "$root/scripts/check_apk_abi.py" "$apk"
