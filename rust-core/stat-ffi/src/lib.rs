@@ -31,7 +31,7 @@ use stat_engine::{
     method_catalog, method_descriptor, run_method_cancellable as execute_method_cancellable,
     summarize_column, CompatibilityProfile, EngineError, MethodDescriptor, MethodOptionKind,
     MethodOptionValue, MethodRequest, MethodResult, MethodStatus, ResultBlock, SemConstruct,
-    SemHigherOrder, SemLayoutPosition, SemModeration, SemModelSpecification, SemPath, TableBlock,
+    SemHigherOrder, SemLayoutPosition, SemModelSpecification, SemModeration, SemPath, TableBlock,
     TableCell, ENGINE_VERSION,
 };
 use stat_lang::{parse_script, ScriptLanguage, ScriptOption, ScriptPlan};
@@ -332,7 +332,10 @@ pub fn engine_info() -> String {
         ),
         ("methods_implemented", JsonValue::Array(implemented)),
         ("methods_planned", JsonValue::Array(planned)),
-        ("model_project_capabilities", model_project_capabilities_value()),
+        (
+            "model_project_capabilities",
+            model_project_capabilities_value(),
+        ),
     ])
     .to_json()
 }
@@ -788,20 +791,20 @@ impl Session {
             )
             .to_json();
         }
-        if !descriptor.profiles_supported.contains(&request.profile) {
-            return validation_issue(
-                "E_INVALID_REQUEST",
-                "Profil kompatibilitas ini belum didukung.",
-                "This compatibility profile is not supported.",
-                None,
-            )
-            .to_json();
-        }
         if descriptor.status == MethodStatus::Planned {
             return validation_issue(
                 "E_METHOD_NOT_IMPLEMENTED",
                 "Metode ini tercatat tetapi belum tersedia.",
                 "This method is listed but not implemented yet.",
+                None,
+            )
+            .to_json();
+        }
+        if !descriptor.profiles_supported.contains(&request.profile) {
+            return validation_issue(
+                "E_INVALID_REQUEST",
+                "Profil kompatibilitas ini belum didukung.",
+                "This compatibility profile is not supported.",
                 None,
             )
             .to_json();
@@ -1451,12 +1454,18 @@ fn parse_sem_model_spec(value: &JsonValue) -> Result<SemModelSpecification, Brid
                     &format!("{path}.higher_order"),
                     MAX_MODEL_CONSTRUCTS,
                 )?;
-                let approach = model_string(higher_order, "approach", &format!("{path}.higher_order"))?;
-                if lower.len() < 2 || !matches!(approach.as_str(), "repeated_indicators" | "two_stage") {
+                let approach =
+                    model_string(higher_order, "approach", &format!("{path}.higher_order"))?;
+                if lower.len() < 2
+                    || !matches!(approach.as_str(), "repeated_indicators" | "two_stage")
+                {
                     return Err(invalid_model_request(&format!("{path}.higher_order")));
                 }
                 let mut unique_lower = HashSet::with_capacity(lower.len());
-                if lower.iter().any(|construct| !unique_lower.insert(construct.as_str())) {
+                if lower
+                    .iter()
+                    .any(|construct| !unique_lower.insert(construct.as_str()))
+                {
                     return Err(invalid_model_request(&format!("{path}.higher_order.lower")));
                 }
                 Some(SemHigherOrder { lower, approach })
@@ -1702,10 +1711,7 @@ fn parse_method_request(input: &str) -> Result<MethodRequest, BridgeError> {
         };
         options.insert(key.clone(), value);
     }
-    let model = value
-        .get("model")
-        .map(parse_sem_model_spec)
-        .transpose()?;
+    let model = value.get("model").map(parse_sem_model_spec).transpose()?;
     Ok(MethodRequest {
         method_id,
         dataset_id,
@@ -7778,9 +7784,7 @@ mod tests {
             .and_then(JsonValue::as_array)
             .unwrap()
             .iter()
-            .any(|method| method
-                .as_str()
-                .is_some_and(|id| id.starts_with("sem."))));
+            .any(|method| method.as_str().is_some_and(|id| id.starts_with("sem."))));
 
         let model_request = fixture.get("model_request").unwrap();
         let method_id = model_request
@@ -7882,7 +7886,10 @@ mod tests {
             .project_save(project_path.to_str().unwrap(), "{}")
             .unwrap_err();
         assert_eq!(bridge_error_code(&save_error), "E_METHOD_NOT_IMPLEMENTED");
-        assert!(!project_path.exists(), "unsupported save must not create a file");
+        assert!(
+            !project_path.exists(),
+            "unsupported save must not create a file"
+        );
         let open_error = session
             .project_open(project_path.to_str().unwrap())
             .unwrap_err();
