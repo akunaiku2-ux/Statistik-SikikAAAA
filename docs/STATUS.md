@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- P7 kandidat: CORE `81265fd0e0079e43b200ed3a0511da68b42eae7f` `50116158843` gagal fmt dan kompilasi E0308 di `sforge.rs:283` (clippy juga deprecation); kontrak/oracle tidak berjalan. CORE berikutnya `d405393f12fcb31d01988f8ae8ae64377f13be63` lulus fmt/clippy/workspace, kontrak host dan oracle default/polynomial `50117380479`; diinformasikan ke #58/#59, belum bukti main atau JNI.
-- APP `44d00f80de9194b10bb9926853d26706615abe9f` lulus UI emulator `50116165948` (63 passed, 0 gagal/error/skipped XML records, tidak dideduplikasi), dan smoke JNI independen `50117385922` (tepat satu lulus, engine x86_64 terverifikasi). Ini bukan perangkat fisik, semua metode, atau approval distribusi; #43/#69 diperbarui.
-- P7: menambahkan probe host sort/history, script poll, dan batch script semantik yang sebelumnya hanya ada pada CI main ke dispatch lintas agen CORE; probe dan checker tetap milik PLATFORM, kegagalan fail-closed. 15 tes workflow dan 33 tes kontrak sintetis lokal lulus; perlu validasi kandidat nyata pada CI, bukan bukti JNI atau semua bahasa skrip.
-- PR #82 merge `c849677191475debc7da194b5572858e534babdc`: pada CORE `d405393` dispatch `50118838206` lulus tambahan sort/history dan script poll/batch serta Rust dan oracle; hasil host terbatas, diinformasikan ke #58. APP `09032184` UI emulator `50118708567` lulus 64 XML records; hasil smoke JNI `50118713017` belum dapat diverifikasi karena HTTP 403 batas API. Head APP telah berubah; jangan menyamakan hasil kandidat lama dengan head.
+- Memperkuat checker batch script dengan referensi independen terbatas (n/mean summary dan intercept/slope OLS) selain schema/provenance, serta tes mutasi nilai, duplikasi baris/kolom dan tabel hilang. 35 tes kontrak sintetis lulus lokal; hasil engine nyata menunggu CI.
+- Hasil JNI APP `09032184b03f91b00a65ccea0f7df0749b95ed7f` yang sebelumnya terhalang batas API kemudian terverifikasi: `50118713017` lulus tepat satu smoke gateway/sample/summary pada emulator. Bukan seluruh metode/perangkat fisik/rilis.
+- PR #84 merge `fc30b7b`: pemeriksaan numerik batch skrip lulus pada CI `50134014456` dan CORE `5a433a4` `50134006490`. CORE `09f98b27c81e262cce6cbc10452d6a331672950f` juga lulus Rust/contract/host oracle default+polynomial `50135152102`. Hasil kandidat terbatas dan bukan JNI.
+- APP `c79857eae3004ca6a4217a08c1bb881357cd9d85` lulus JNI emulator `50135163507` namun UI `50135157594` gagal dengan 63 passed/2 failed XML records; detail #69/#43. Penyebab belum pasti; uji ulang exact SHA telah didispatch, hasil belum diketahui. Bukan bukti rilis.
 
 ## Katalog
 
