@@ -342,6 +342,48 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun jumpToLargeDatasetRowShowsRequestedRowWithBoundedWindow() {
+        val fake = FakeEngineGateway()
+        val requests = java.util.concurrent.CopyOnWriteArrayList<Triple<Long, Int, Int>>()
+        val columns = (0 until 30).joinToString(",") { i ->
+            """{"index":$i,"name":"v$i","dtype":"f64","measure":"scale","n_missing":0}"""
+        }
+        val session = object : EngineSession by fake.session {
+            override fun loadSampleDataset(sampleId: String) =
+                """{"dataset_id":"large","name":"Large","n_rows":100001,"n_cols":30,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[$columns]}"""
+            override fun datasetRows(datasetId: String, offset: Long, limit: Int, cols: IntArray): String {
+                requests.add(Triple(offset, limit, cols.size))
+                val count = minOf(limit.toLong(), 100001L - offset).toInt()
+                val values = (0 until count).joinToString(",") { (offset + it).toString() }
+                val flags = List(count) { "false" }.joinToString(",")
+                val result = cols.joinToString(",") { i ->
+                    """{"index":$i,"name":"v$i","values":[$values],"user_missing_flags":[$flags]}"""
+                }
+                return """{"dataset_id":"large","revision":1,"offset":$offset,"row_count":$count,"columns":[$result]}"""
+            }
+        }
+        val controller = WorkspaceController(false) { object : EngineGateway by fake { override fun newSession() = session } }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.runOnIdle { controller.loadSample("sample.test") }
+            compose.waitUntil(10_000) { controller.state.value.rows != null && !controller.state.value.busy }
+            compose.onNodeWithTag("data_list").performScrollToNode(hasTestTag("jump_row_input"))
+            compose.onNodeWithTag("jump_row_input").performTextInput("99999")
+            compose.onNodeWithTag("jump_row_go").performClick()
+            compose.waitUntil(10_000) { controller.state.value.rows?.offset == 99950L && !controller.state.value.busy }
+            compose.onNodeWithTag("data_row_id_99998").assertIsDisplayed()
+            compose.runOnIdle {
+                assertTrue(requests.any { it.first == 99950L })
+                assertTrue(requests.all { it.second == 50 && it.third == 10 })
+            }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun changingAndRemovingValueLabelsRequireConfirmation() {
         val controller = WorkspaceController(false) { FakeEngineGateway() }
         val dataset = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":0,"n_cols":1,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"score","dtype":"f64","measure":"scale","n_missing":0,"value_labels":{"1":"One"}}]}""")

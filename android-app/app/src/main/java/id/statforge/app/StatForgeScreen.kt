@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -37,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import id.statforge.engine.api.*
@@ -515,7 +517,25 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 dataset?.let { pendingLabelChange = ValueLabelChange(it.datasetId, it.revision, inspected.column.name, code, label) }
             })
     }
-    LazyColumn(modifier = Modifier.testTag("data_list"), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    var requestedRow by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(requestedRow, state.rows, state.busy) {
+        val target = requestedRow ?: return@LaunchedEffect
+        if (state.busy) return@LaunchedEffect
+        val rows = state.rows
+        if (rows != null && target >= rows.offset && target - rows.offset < rows.rowCount) {
+            // Rows are followed by one footer item; wait for the new lazy layout
+            // before calculating the target index from its actual item count.
+            withFrameNanos { }
+            val rowIndex = listState.layoutInfo.totalItemsCount - 1 - rows.rowCount + (target - rows.offset).toInt()
+            val headerSize = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "dataset_headers" }?.size
+                ?: with(density) { 48.dp.roundToPx() }
+            if (rowIndex >= 0) listState.scrollToItem(rowIndex, scrollOffset = -headerSize)
+        }
+        requestedRow = null
+    }
+    LazyColumn(state = listState, modifier = Modifier.testTag("data_list"), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.data), style = MaterialTheme.typography.headlineSmall) }
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -593,11 +613,12 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 val target = rowInput.toLongOrNull()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = rowInput, onValueChange = { if (it.length <= 19) rowInput = it },
-                        label = { Text(stringResource(R.string.row_number)) }, modifier = Modifier.weight(1f),
+                        label = { Text(stringResource(R.string.row_number)) }, modifier = Modifier.weight(1f).testTag("jump_row_input"),
                         singleLine = true, enabled = !state.busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         isError = rowInput.isNotEmpty() && (target == null || target !in 1..dataset.rowCount))
-                    OutlinedButton(onClick = { target?.let { controller.showPage(it - 1) } },
-                        enabled = !state.busy && target != null && target in 1..dataset.rowCount) { Text(stringResource(R.string.go_to_row)) }
+                    OutlinedButton(onClick = { target?.let { requestedRow = it - 1; controller.showPage(it - 1) } },
+                        enabled = !state.busy && target != null && target in 1..dataset.rowCount,
+                        modifier = Modifier.testTag("jump_row_go")) { Text(stringResource(R.string.go_to_row)) }
                 }
                 if (rows == null) TextButton(onClick = { controller.showPage(0) }, enabled = !state.busy) { Text(stringResource(R.string.retry_rows)) }
             }
