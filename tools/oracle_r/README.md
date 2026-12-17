@@ -47,3 +47,10 @@ dibuat dengan R 4.6.0 webR, dan CI wajib menguji ulang dengan native R serta
 menggunakan facade host engine. Mereka belum menyiratkan JNI, profil selain
 neutral atau polynomial NIST yang terdokumentasi gagal. Periksa run CI untuk
 mengetahui hasil sebelum menyebutnya lulus.
+
+PR CI `50044567580` lulus native R reproducibility dan 12/12 perbandingan
+multivariat host pada batas absolut 1e-10, termasuk empat peringatan listwise.
+Laporan terpisah dari hitungan harness 204 fixture. Untuk selisih numerik pada
+push main, pembuat issue memeriksa ulang expected/toleransi terhadap fixture;
+uji mutasi sintetis tidak membuat issue sungguhan. Kesalahan struktural tidak
+diklaim sebagai regresi numerik; pembuatan issue aktual belum pernah diuji.

@@ -103,6 +103,20 @@ jobs:
             python3 scripts/annotate_failure.py "$RUNNER_TEMP/multivariate-ols.log" CORE-multivariate-ols-oracle
             exit 1
           fi
+      - name: Verify multivariable discrepancy issue preparation
+        run: |
+          root="$RUNNER_TEMP/multi-negative"
+          cp -R tools/oracle_r/multivariate "$root"
+          python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["expected"]["x1"] += 1; open(p,"w").write(json.dumps(d,allow_nan=False))' "$root/general.reg.ols/multi_01.json"
+          if python3 qa/engine-probe/check_multi_ols.py qa/engine-probe/target/debug/statforge-catalog-probe "$root/general.reg.ols" --output "$RUNNER_TEMP/multi-negative.json"; then
+            echo '::error::Synthetic multivariable discrepancy unexpectedly passed.'
+            exit 1
+          fi
+          python3 qa/oracle-harness/prepare_multivariate_issues.py "$RUNNER_TEMP/multi-negative.json" "$root" "$RUNNER_TEMP/multi-negative-issues" "$GITHUB_SHA" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          test -f "$RUNNER_TEMP/multi-negative-issues/general.reg.ols.md"
+          [[ $(find "$RUNNER_TEMP/multi-negative-issues" -type f | wc -l) == 1 ]]
+          grep -Fq '"absolute_difference"' "$RUNNER_TEMP/multi-negative-issues/general.reg.ols.md"
+          echo 'Synthetic multivariable discrepancy generated a validated issue body; no issue created.' >> "$GITHUB_STEP_SUMMARY"
       - name: Compare host OLS facade to selected NIST certified values
         if: ${{ !cancelled() }}
         run: |
@@ -233,3 +247,41 @@ jobs:
               gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label for:core --body-file "$body"
             fi
           done
+
+  report-multivariate-regression:
+    if: ${{ always() && !cancelled() && github.event_name == 'push' && needs.summary-engine.result == 'failure' }}
+    needs: [summary-engine]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: summary-r-oracle-report
+          path: ${{ runner.temp }}/oracle-report
+      - name: Validate numeric evidence and prepare issue
+        run: |
+          report="$RUNNER_TEMP/oracle-report/multivariate-ols-report.json"
+          if [[ ! -f "$report" ]]; then
+            echo '::notice::No multivariable report; failure is not classified as a numeric regression.'
+            exit 0
+          fi
+          python3 qa/oracle-harness/prepare_multivariate_issues.py "$report" tools/oracle_r/multivariate "$RUNNER_TEMP/multi-issues" "$GITHUB_SHA" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+      - name: Open issue for verified numeric discrepancy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          body="$RUNNER_TEMP/multi-issues/general.reg.ols.md"
+          [[ -f "$body" ]] || exit 0
+          title="[ORACLE multivariate] general.reg.ols on ${GITHUB_SHA:0:12}"
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label for:core --search "\"$title\" in:title" --limit 100 --json title --jq '.[].title')"
+          if grep -Fxq "$title" <<< "$existing"; then
+            echo "Issue already exists: $title"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label for:core --body-file "$body"
+          fi

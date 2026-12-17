@@ -70,14 +70,14 @@ def prepare(report, fixture_root, sha, run_url):
         encoded = json.dumps(example, ensure_ascii=True, indent=2, allow_nan=False)
         if len(encoded) > 20_000 or '```' in encoded:
             raise ValueError('unsafe or oversized fixture example')
-        failures.setdefault(method, []).append(encoded)
+        failures.setdefault(method, []).append((encoded, fixture['request'].get('roles', {})))
     issues = {}
     for method, examples in sorted(failures.items()):
         body = (f'Independent R-vs-Rust numerical discrepancy on commit `{sha}`.\n\n'
                 f'Action run: {run_url}\n\n'
                 'Minimal fixture request, input data and measured differences (one example):\n\n'
-                f'```json\n{examples[0]}\n```\n\n'
-                + ('The harness maps fixture roles y/x to dependent/predictors and intercept to include_intercept.\n\n' if method == 'general.reg.ols' else '')
+                f'```json\n{examples[0][0]}\n```\n\n'
+                + ('The harness maps fixture roles y/x to dependent/predictors and intercept to include_intercept.\n\n' if method == 'general.reg.ols' and set(examples[0][1]) == {'y', 'x'} else '')
                 + f'Total failing fixture cases for this method: {len(examples)}. '
                 'Potential causes include numeric implementation or profile/option conventions; '
                 'the cause is not established. Planned methods are not numerical passes. '
