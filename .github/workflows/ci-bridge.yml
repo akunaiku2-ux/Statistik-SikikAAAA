@@ -161,7 +161,14 @@ jobs:
           cp android-app/app/build/outputs/apk/debug/app-debug.apk "$candidate/statforge-arm64-debug-signed.apk"
           cp "$RUNNER_TEMP/native-apk-inventory.json" "$candidate/APK_CONTENT_INVENTORY.json"
           cp "$RUNNER_TEMP/license-draft/THIRD_PARTY_LICENSES.DRAFT.md" "$candidate/THIRD_PARTY_LICENSES.DRAFT.md"
-          cp "$RUNNER_TEMP/native-byte-evidence.json" "$candidate/APK_NATIVE_EVIDENCE.json"
+          rust_so=android-app/engine-bridge/build/generated/jniLibs/arm64-v8a/libstatforge.so
+          [[ -s "$rust_so" ]] || { echo '::error::Native build reference is missing'; exit 1; }
+          gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          python3 scripts/reconcile_native_evidence.py "$candidate/statforge-arm64-debug-signed.apk" \
+            --rust-so "$rust_so" \
+            --gradle-cache "$gradle_home/caches/modules-2/files-2.1" \
+            --gradle-license-report "$RUNNER_TEMP/native-gradle-license/gradle-license-report.json" \
+            --output "$candidate/APK_NATIVE_EVIDENCE.json"
           echo 'DEBUG EVIDENCE TEST ONLY; not a distribution candidate.' > "$candidate/RELEASE_NOTES.md"
           python3 scripts/finalize_release_evidence.py "$candidate" --require-draft --require-native-evidence
           (cd "$candidate" && sha256sum --check SHA256SUMS)
