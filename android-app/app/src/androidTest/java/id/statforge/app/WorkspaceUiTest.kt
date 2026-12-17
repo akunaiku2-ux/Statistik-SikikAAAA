@@ -1,5 +1,9 @@
 package id.statforge.app
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
@@ -46,6 +50,20 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class WorkspaceUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun chartPointsCanBeInspectedWithoutTouchingThePlot() {
+        val block = Json.parseToJsonElement("""{"series":[{"name":"Effect","kind":"line","x":[1,2],"y":[1.234567890123456789,3],"lo":[1,2],"hi":[2,4]}]}""").jsonObject
+        compose.setContent { StatForgeTheme { Column(Modifier.verticalScroll(rememberScrollState())) { ResultChart(block) } } }
+        compose.onNodeWithTag("chart_previous_point").assertIsNotEnabled()
+        compose.onNodeWithTag("chart_next_point").performScrollTo().performClick()
+        compose.onNodeWithTag("chart_selected_point").assertTextContains("y=1.234567890123456789")
+        compose.onNodeWithTag("chart_selected_point").assertTextContains("lo=1")
+        compose.onNodeWithTag("chart_next_point").performClick()
+        compose.onNodeWithTag("chart_selected_point").assertTextContains("x=2")
+        compose.onNodeWithTag("chart_next_point").assertIsNotEnabled()
+        compose.onNodeWithTag("chart_previous_point").performClick()
+        compose.onNodeWithTag("chart_selected_point").assertTextContains("x=1")
+    }
 
     @Test fun invalidDistributionIsExplainedInsteadOfDrawn() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

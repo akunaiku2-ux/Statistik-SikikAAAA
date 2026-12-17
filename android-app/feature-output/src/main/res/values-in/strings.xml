@@ -11,4 +11,7 @@
     <string name="chart_annotations_omitted">Anotasi grafik tidak ditampilkan. Ekspor SVG tidak tersedia untuk grafik ini.</string>
     <string name="chart_invalid_coordinates">Sebagian koordinat grafik tidak dapat direpresentasikan dan tidak ditampilkan. Ekspor SVG tidak tersedia.</string>
     <string name="chart_too_dense">Grafik terlalu padat untuk digambar dengan jelas. Periksa nilainya di bawah.</string>
+    <string name="chart_previous_point">Titik sebelumnya</string>
+    <string name="chart_next_point">Titik berikutnya</string>
+    <string name="chart_selected_position">Titik %1$d dari %2$d</string>
 </resources>

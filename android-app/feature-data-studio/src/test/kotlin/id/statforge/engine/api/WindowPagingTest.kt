@@ -28,6 +28,35 @@ class WindowPagingTest {
         pages.page(session, dataset, 100000, listOf(0))
         assertEquals(4, calls)
     }
+    @Test fun largeWideDatasetRequestsOnlyBoundedRowAndColumnWindows() {
+        val columns = (0 until 30).map { column.copy(index = it, name = "v$it") }
+        val metadata = dataset.copy(rowCount = 100_001, columnCount = columns.size, columns = columns)
+        val requests = mutableListOf<Triple<Long, Int, List<Int>>>()
+        val gateway = Proxy.newProxyInstance(EngineSession::class.java.classLoader, arrayOf(EngineSession::class.java)) { _, method, args ->
+            require(method.name == "datasetRows")
+            val offset = args[1] as Long
+            val limit = args[2] as Int
+            val indices = (args[3] as IntArray).toList()
+            requests += Triple(offset, limit, indices)
+            val count = minOf(limit.toLong(), metadata.rowCount - offset).toInt()
+            val values = List(count) { "1" }.joinToString(",")
+            val flags = List(count) { "false" }.joinToString(",")
+            val result = indices.joinToString(",") { i ->
+                """{"index":$i,"name":"v$i","values":[$values],"user_missing_flags":[$flags]}"""
+            }
+            """{"dataset_id":"d","revision":5,"offset":$offset,"row_count":$count,"columns":[$result]}"""
+        } as EngineSession
+        val paging = WindowPaging(pageSize = 50, maxPages = 2)
+        for (offset in listOf(0, 10, 20)) {
+            val indices = columnWindow(columns, offset).map { it.index }
+            assertEquals(50, paging.page(gateway, metadata, 50_000, indices).rowCount)
+            assertEquals(1, paging.page(gateway, metadata, 100_000, indices).rowCount)
+        }
+        assertEquals(6, requests.size)
+        assertTrue(requests.all { (_, limit, indices) -> limit == 50 && indices.size == 10 })
+        assertEquals(listOf(20, 21, 22, 23, 24, 25, 26, 27, 28, 29), requests.last().third)
+    }
+
     @Test fun rejectsStaleRevisionWithoutCachingIt() {
         val pages = WindowPaging()
         revision = 6

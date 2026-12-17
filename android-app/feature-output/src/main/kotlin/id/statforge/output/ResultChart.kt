@@ -15,6 +15,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -37,7 +40,7 @@ fun ResultChart(block: JsonObject) {
         Text(stringResource(R.string.chart_unavailable))
         return
     }
-    var selected by remember(block) { mutableStateOf<SelectedPoint?>(null) }
+    var selectedIndex by remember(block) { mutableIntStateOf(-1) }
     var showValues by remember(block) { mutableStateOf(false) }
     var valuePage by remember(block) { mutableIntStateOf(0) }
     val values = remember(chart) {
@@ -49,6 +52,7 @@ fun ResultChart(block: JsonObject) {
             }
         }
     }
+    val selected = values.getOrNull(selectedIndex)
     val canDraw = remember(chart) { canDrawInteractiveChart(chart) }
     val colors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.secondary)
     val axisColor = MaterialTheme.colorScheme.outline
@@ -67,14 +71,14 @@ fun ResultChart(block: JsonObject) {
                         val height = (size.height.toFloat() - 2 * pad).coerceAtLeast(1f)
                         val touchX = ((position.x - pad) / width).coerceIn(0f, 1f).toDouble()
                         val touchY = (1f - (position.y - pad) / height).coerceIn(0f, 1f).toDouble()
-                        selected = values.minByOrNull { selectedPoint ->
-                            val point = selectedPoint.point
+                        selectedIndex = values.indices.minByOrNull { index ->
+                            val point = values[index].point
                             val x = (point.x - bounds.minX) / (bounds.maxX - bounds.minX)
                             val value = point.y ?: (requireNotNull(point.low) / 2.0 + requireNotNull(point.high) / 2.0)
                             val y = (value - bounds.minY) / (bounds.maxY - bounds.minY)
                             val dx = x - touchX; val dy = y - touchY
                             dx * dx + dy * dy
-                        }
+                        } ?: -1
                     }
                 },
         ) {
@@ -118,14 +122,30 @@ fun ResultChart(block: JsonObject) {
                     previous = if (y == null) null else point
                 }
             }
-            selected?.let { drawLine(axisColor, Offset(px(it.point.x), pad), Offset(px(it.point.x), pad + h), strokeWidth = 1.dp.toPx()) }
+            selected?.let {
+                drawLine(axisColor, Offset(px(it.point.x), pad), Offset(px(it.point.x), pad + h), strokeWidth = 1.dp.toPx())
+                // For an interval-only point, a horizontal crosshair would imply an estimate that was not supplied.
+                it.point.y?.let { y -> drawLine(axisColor, Offset(pad, py(y)), Offset(pad + w, py(y)), strokeWidth = 1.dp.toPx()) }
+            }
         }
         if (!canDraw) Text(stringResource(R.string.chart_too_dense), style = MaterialTheme.typography.bodySmall)
         if (chart.xLabel.isNotBlank()) Text(chart.xLabel, style = MaterialTheme.typography.labelSmall)
         if (canDraw) Text(stringResource(R.string.chart_hint), style = MaterialTheme.typography.bodySmall)
+        if (values.isNotEmpty()) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { selectedIndex-- }, enabled = selectedIndex > 0, modifier = Modifier.testTag("chart_previous_point")) {
+                    Text(stringResource(R.string.chart_previous_point))
+                }
+                OutlinedButton(onClick = { selectedIndex++ }, enabled = selectedIndex < values.lastIndex, modifier = Modifier.testTag("chart_next_point")) {
+                    Text(stringResource(R.string.chart_next_point))
+                }
+            }
+        }
         selected?.let { selection ->
             val point = selection.point
-            Text(listOfNotNull(selection.series.takeIf(String::isNotBlank), "x=${point.xText}", point.yText?.let { "y=$it" }, point.lowText?.let { "lo=$it" }, point.highText?.let { "hi=$it" }).joinToString(" · "))
+            Text(stringResource(R.string.chart_selected_position, selectedIndex + 1, values.size) + ": " +
+                listOfNotNull(selection.series.takeIf(String::isNotBlank), "x=${point.xText}", point.yText?.let { "y=$it" }, point.lowText?.let { "lo=$it" }, point.highText?.let { "hi=$it" }).joinToString(" · "),
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("chart_selected_point"))
         }
         chart.series.forEachIndexed { index, series ->
             if (series.name.isNotBlank()) Text(series.name, color = colors[index % colors.size], style = MaterialTheme.typography.labelSmall)
