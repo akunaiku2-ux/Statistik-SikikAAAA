@@ -174,4 +174,7 @@
     <string name="confirm_label_remove_action">Hapus label</string>
     <string name="export_chart_png">Ekspor grafik PNG</string>
     <string name="chart_png_unavailable">Ekspor PNG tidak tersedia untuk grafik atau label yang tidak didukung, beranotasi, sangat padat, atau kompleks. SVG mungkin masih tersedia.</string>
+    <string name="appearance_title">Tampilan</string>
+    <string name="appearance_pure_black">Hitam murni</string>
+    <string name="appearance_pure_black_help">Gunakan latar hitam saat sistem dalam mode gelap. Permukaan yang ditinggikan tetap dibedakan.</string>
 </resources>

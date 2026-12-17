@@ -174,4 +174,7 @@
     <string name="confirm_label_remove_action">Remove label</string>
     <string name="export_chart_png">Export chart PNG</string>
     <string name="chart_png_unavailable">PNG export is unavailable for unsupported, annotated, very dense or complex charts and labels. SVG may still be available.</string>
+    <string name="appearance_title">Appearance</string>
+    <string name="appearance_pure_black">Pure black</string>
+    <string name="appearance_pure_black_help">Use black backgrounds when the system is in dark mode. Raised surfaces remain distinct.</string>
 </resources>

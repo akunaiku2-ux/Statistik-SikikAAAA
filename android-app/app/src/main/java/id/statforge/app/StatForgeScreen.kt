@@ -54,12 +54,40 @@ import kotlinx.serialization.json.intOrNull
 import java.security.MessageDigest
 
 @Composable
-fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
+fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean,
+                    pureBlack: Boolean = false, onPureBlackChange: ((Boolean) -> Unit)? = null) {
+    var appearanceOpen by rememberSaveable { mutableStateOf(false) }
+    if (appearanceOpen && onPureBlackChange != null) {
+        AlertDialog(
+            onDismissRequest = { appearanceOpen = false },
+            title = { Text(stringResource(R.string.appearance_title)) },
+            text = {
+                val switchLabel = stringResource(R.string.appearance_pure_black)
+                Column {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(switchLabel, Modifier.weight(1f))
+                        Switch(checked = pureBlack, onCheckedChange = onPureBlackChange,
+                            modifier = Modifier.semantics { contentDescription = switchLabel }.testTag("appearance_pure_black"))
+                    }
+                    Text(stringResource(R.string.appearance_pure_black_help), style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(onClick = { appearanceOpen = false }) { Text(stringResource(R.string.dismiss)) } },
+        )
+    }
     val workspaceStateHolder = rememberSaveableStateHolder()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
         Scaffold(
-            topBar = { Text(stringResource(R.string.app_name), modifier = Modifier.statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.headlineSmall) },
+            topBar = {
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(stringResource(R.string.app_name), modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                    if (onPureBlackChange != null) TextButton(onClick = { appearanceOpen = true }, modifier = Modifier.testTag("appearance_settings")) {
+                        Text(stringResource(R.string.appearance_title))
+                    }
+                }
+            },
             bottomBar = {
                 if (!wide && state.connection == Connection.Ready) {
                     NavigationBar {

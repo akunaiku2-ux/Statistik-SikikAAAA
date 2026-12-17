@@ -26,11 +26,16 @@ private val DarkColors = darkColorScheme(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun StatForgeTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun StatForgeTheme(pureBlack: Boolean = false, dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val context = LocalContext.current
     val colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else if (dark) DarkColors else LightColors
-    MaterialExpressiveTheme(colorScheme = colors, motionScheme = MotionScheme.expressive(), content = content)
+    val effectiveColors = if (dark && pureBlack) colors.copy(
+        background = Color.Black,
+        surface = Color.Black,
+        surfaceContainerLowest = Color.Black,
+        surfaceContainerLow = Color.Black,
+    ) else colors
+    MaterialExpressiveTheme(colorScheme = effectiveColors, motionScheme = MotionScheme.expressive(), content = content)
 }

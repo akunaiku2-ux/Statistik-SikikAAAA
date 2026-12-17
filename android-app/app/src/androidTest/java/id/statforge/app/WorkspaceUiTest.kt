@@ -4,6 +4,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
@@ -56,6 +64,26 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class WorkspaceUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun appearanceToggleChangesDarkBackgroundWithoutHidingControls() {
+        val controller = WorkspaceController(false) { null }
+        var surface = Color.Unspecified
+        try {
+            compose.setContent {
+                var enabled by remember { mutableStateOf(false) }
+                StatForgeTheme(pureBlack = enabled, dark = true) {
+                    val current = MaterialTheme.colorScheme.surface
+                    SideEffect { surface = current }
+                    StatForgeScreen(WorkspaceState(connection = Connection.Missing), controller, false, enabled) { enabled = it }
+                }
+            }
+            compose.onNodeWithTag("appearance_settings").performClick()
+            compose.onNodeWithTag("appearance_pure_black").assertIsOff().performClick().assertIsOn()
+            compose.runOnIdle { assertEquals(Color.Black, surface) }
+            compose.onNodeWithTag("appearance_pure_black").performClick().assertIsOff()
+            compose.runOnIdle { assertTrue(surface != Color.Black) }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
 
     @Test fun chartPngContainsBoundedRasterAndRejectsUnsupportedData() {
         val chart = Json.parseToJsonElement("""{"title":"Effect","series":[{"name":"Series","kind":"line","x":[1,2],"y":[2,3],"lo":[1,2],"hi":[3,4]}]}""").jsonObject
