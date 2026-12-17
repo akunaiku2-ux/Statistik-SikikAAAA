@@ -4600,7 +4600,9 @@ mod tests {
             .and_then(JsonValue::as_array)
             .unwrap();
         assert_eq!(
-            info_after_supported.get("n_cols").and_then(JsonValue::as_u64),
+            info_after_supported
+                .get("n_cols")
+                .and_then(JsonValue::as_u64),
             Some(3)
         );
         assert_eq!(
