@@ -183,7 +183,7 @@ fun ColumnInspector(
                         Text(stringResource(R.string.value_label_entry, code, label))
                         if (showEditTools && onUpdateValueLabel != null) {
                             val editable = updateValueLabel(column.valueLabels, code, null) != null
-                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.horizontalScroll(rememberScrollState()).testTag("value_label_actions_$absoluteIndex"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextButton(onClick = { editingLabelCode = code; editingLabelValue = label }, enabled = !busy && editable,
                                     modifier = Modifier.testTag("edit_value_label_$absoluteIndex")) {
                                     Text(stringResource(R.string.edit_value_label, absoluteIndex + 1))

@@ -915,7 +915,7 @@ private fun SlotColumnPicker(form: AnalysisForm, slot: MethodSlot, busy: Boolean
                 }
                 if (matches.size > SLOT_COLUMN_PAGE_SIZE) {
                     Text(stringResource(R.string.slot_column_range, range.first + 1, range.last + 1, matches.size), style = MaterialTheme.typography.bodySmall)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()).testTag("slot_page_actions_${slot.key}"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { page = currentPage - 1 }, enabled = !busy && currentPage > 0,
                             modifier = Modifier.testTag("slot_previous_${slot.key}")) { Text(stringResource(R.string.previous)) }
                         OutlinedButton(onClick = { page = currentPage + 1 }, enabled = !busy && range.last + 1 < matches.size,

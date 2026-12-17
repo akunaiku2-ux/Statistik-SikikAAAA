@@ -299,7 +299,7 @@ fun ModelSketch() {
                 Text("${index + 1}. $label")
                 Text(stringResource(if (index in incoming) R.string.sketch_has_incoming else R.string.sketch_no_incoming),
                     modifier = Modifier.testTag("sketch_path_status_$index"), style = MaterialTheme.typography.bodySmall)
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).testTag("construct_actions_$index")) {
                     TextButton(onClick = { renameIndex = index; renameInput = label }, enabled = !locked,
                         modifier = Modifier.testTag("rename_construct_$index")) { Text(stringResource(R.string.rename_construct)) }
                     TextButton(onClick = { removeIndex = index }, enabled = !locked, modifier = Modifier.testTag("remove_construct_$index")) {
@@ -311,7 +311,7 @@ fun ModelSketch() {
                 if (moveIndex == index) {
                     val point = model.positions[index]
                     Text(stringResource(R.string.sketch_position, (point.x * 100).roundToInt(), (point.y * 100).roundToInt()), style = MaterialTheme.typography.bodySmall)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()).testTag("sketch_move_actions_$index"), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf(Triple(R.string.sketch_left, -0.05f, 0f), Triple(R.string.sketch_right, 0.05f, 0f),
                             Triple(R.string.sketch_up, 0f, -0.05f), Triple(R.string.sketch_down, 0f, 0.05f)).forEachIndexed { direction, (labelId, dx, dy) ->
                             val directionLabel = stringResource(labelId)
