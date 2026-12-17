@@ -27,6 +27,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasTestTag
@@ -183,7 +184,7 @@ class WorkspaceUiTest {
             val localizedSwitch = compose.onNodeWithTag("appearance_pure_black")
             val switchNode = localizedSwitch.fetchSemanticsNode()
             assertTrue("Switch bounds: ${switchNode.boundsInRoot}; window bounds: ${switchNode.boundsInWindow}; semantics: ${switchNode.config}", localizedSwitch.isDisplayed())
-            localizedSwitch.assertIsOff().performClick()
+            localizedSwitch.assertContentDescriptionEquals("Hitam murni").assertIsOff().performClick()
             compose.onNodeWithTag("appearance_pure_black").assertIsOn()
         } finally { compose.runOnIdle { controller.close() } }
     }
