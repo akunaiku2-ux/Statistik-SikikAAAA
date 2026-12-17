@@ -82,33 +82,47 @@ class WorkspaceController(
     }
 
     fun loadSample(id: String) = perform {
-        showDataset(ContractJson.dataset(requireNotNull(session).loadSampleDataset(id)), sampleId = id)
+        showDataset(mutationResult { requireNotNull(session).loadSampleDataset(id) }, sampleId = id)
     }
 
     /** Copies a SAF document into private cache; its path remains valid until the session closes. */
-    fun openDocument(resolver: ContentResolver, uri: Uri, cacheDir: File) = perform {
-        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0) else null
-        } ?: uri.lastPathSegment.orEmpty()
-        val format = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        if (format !in setOf("csv", "tsv", "parquet", "sav", "zsav", "dta", "sforge")) {
-            throw InputProblem(if (indonesian) "Format file tidak didukung." else "This file format is not supported.")
+    fun openDocument(resolver: ContentResolver, uri: Uri, cacheDir: File, expectedId: String?, expectedRevision: Long?) {
+        if (closing) return
+        if (mutable.value.busy) {
+            mutable.update { it.copy(error = if (indonesian) "Operasi lain sedang berjalan; pilih ulang impor." else "Another operation is running; start the import again.", errorActions = emptyList()) }
+            return
         }
-        val file = File.createTempFile("statforge-import-", ".$format", cacheDir)
-        var retained = false
-        try {
-            val input = resolver.openInputStream(uri) ?: throw InputProblem(genericError())
-            try {
-                input.use { source -> file.outputStream().use { target -> copyImportWithReserve(source, target, cacheDir::getUsableSpace) } }
-            } catch (_: InsufficientImportSpace) {
-                throw InputProblem(if (indonesian) "Ruang penyimpanan sementara tidak cukup untuk impor." else "Not enough temporary storage space to import this file.")
+        perform {
+            val current = mutable.value.dataset
+            if (!(current == null && expectedId == null && expectedRevision == null) &&
+                !datasetSnapshotMatches(current, expectedId, expectedRevision)) {
+                throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang impor." else "The dataset changed; start the import again.")
             }
-            val response = requireNotNull(session).datasetOpen(file.absolutePath, format, "{}")
-            temporaryFiles.add(file)
-            retained = true
-            showDataset(ContractJson.dataset(response))
-        } finally {
-            if (!retained) file.delete()
+            val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            } ?: uri.lastPathSegment.orEmpty()
+            val format = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            if (format !in setOf("csv", "tsv", "parquet", "sav", "zsav", "dta", "sforge")) {
+                throw InputProblem(if (indonesian) "Format file tidak didukung." else "This file format is not supported.")
+            }
+            val file = File.createTempFile("statforge-import-", ".$format", cacheDir)
+            var retained = false
+            try {
+                val input = resolver.openInputStream(uri) ?: throw InputProblem(genericError())
+                try {
+                    input.use { source -> file.outputStream().use { target -> copyImportWithReserve(source, target, cacheDir::getUsableSpace) } }
+                } catch (_: InsufficientImportSpace) {
+                    throw InputProblem(if (indonesian) "Ruang penyimpanan sementara tidak cukup untuk impor." else "Not enough temporary storage space to import this file.")
+                }
+                // The engine may commit before returning an error or an unreadable response.
+                // Keep the private copy until the session closes even in that uncertain case.
+                temporaryFiles.add(file)
+                retained = true
+                val dataset = mutationResult { requireNotNull(session).datasetOpen(file.absolutePath, format, "{}") }
+                showDataset(dataset)
+            } finally {
+                if (!retained) file.delete()
+            }
         }
     }
 

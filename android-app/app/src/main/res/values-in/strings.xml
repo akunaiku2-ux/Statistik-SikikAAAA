@@ -125,4 +125,6 @@
     <string name="switch_sample_title">Ganti dataset?</string>
     <string name="switch_sample_description">Muat %1$s? Dataset, form analisis, dan output saat ini akan diganti. Simpan pekerjaan terlebih dahulu.</string>
     <string name="switch_sample_confirm">Muat sampel</string>
+    <string name="replace_dataset_title">Ganti dataset saat ini?</string>
+    <string name="replace_dataset_description">Mengimpor file akan mengganti dataset, form analisis, dan output saat ini. Simpan pekerjaan terlebih dahulu.</string>
 </resources>
