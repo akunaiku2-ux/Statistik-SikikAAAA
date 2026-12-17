@@ -145,7 +145,8 @@ fun ResultChart(block: JsonObject) {
             val point = selection.point
             Text(stringResource(R.string.chart_selected_position, selectedIndex + 1, values.size) + ": " +
                 listOfNotNull(selection.series.takeIf(String::isNotBlank), "x=${point.xText}", point.yText?.let { "y=$it" }, point.lowText?.let { "lo=$it" }, point.highText?.let { "hi=$it" }).joinToString(" · "),
-                Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("chart_selected_point"))
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("chart_selected_point"),
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
         }
         chart.series.forEachIndexed { index, series ->
             if (series.name.isNotBlank()) Text(series.name, color = colors[index % colors.size], style = MaterialTheme.typography.labelSmall)
@@ -159,7 +160,8 @@ fun ResultChart(block: JsonObject) {
             values.subList(start, end).forEach { selection ->
                 val point = selection.point
                 Text(listOfNotNull(selection.series.takeIf(String::isNotBlank), "x=${point.xText}",
-                    point.yText?.let { "y=$it" }, point.lowText?.let { "lo=$it" }, point.highText?.let { "hi=$it" }).joinToString(" · "))
+                    point.yText?.let { "y=$it" }, point.lowText?.let { "lo=$it" }, point.highText?.let { "hi=$it" }).joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { valuePage-- }, enabled = valuePage > 0) { Text(stringResource(R.string.chart_previous)) }

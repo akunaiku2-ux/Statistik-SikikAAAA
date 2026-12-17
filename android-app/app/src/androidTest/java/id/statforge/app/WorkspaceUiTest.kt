@@ -3,6 +3,10 @@ package id.statforge.app
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
@@ -81,6 +85,27 @@ class WorkspaceUiTest {
 
     @Before fun isolateVariableDraftBeforeTest() = clearVariableDraftPreferences()
     @After fun isolateVariableDraftAfterTest() = clearVariableDraftPreferences()
+
+    @Test fun navigationAdaptsToNarrowAndWideConstraints() {
+        val controller = WorkspaceController(false) { null }
+        var width by mutableStateOf(360.dp)
+        try {
+            compose.setContent {
+                StatForgeTheme {
+                    Box(Modifier.requiredWidth(width).height(600.dp)) {
+                        StatForgeScreen(WorkspaceState(connection = Connection.Ready), controller, false)
+                    }
+                }
+            }
+            compose.onNodeWithTag("navigation_bar").assertExists()
+            compose.onNodeWithTag("navigation_rail").assertDoesNotExist()
+            compose.runOnIdle { width = 840.dp }
+            compose.onNodeWithTag("navigation_rail").assertExists()
+            compose.onNodeWithTag("navigation_bar").assertDoesNotExist()
+            compose.onNodeWithTag("workspace_Data").assertExists()
+            compose.onNodeWithTag("workspace_Output").assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
 
     @Test fun completedAnalysisTriggersHapticOnlyOncePerNewResult() {
         val controller = WorkspaceController(false) { null }

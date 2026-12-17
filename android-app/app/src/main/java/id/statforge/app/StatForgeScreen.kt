@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -100,7 +101,7 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
             },
             bottomBar = {
                 if (!wide && state.connection == Connection.Ready) {
-                    NavigationBar {
+                    NavigationBar(modifier = Modifier.testTag("navigation_bar")) {
                         Workspace.entries.forEach { destination ->
                             NavigationBarItem(
                                 selected = state.workspace == destination,
@@ -116,7 +117,7 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
         ) { padding ->
             Row(Modifier.fillMaxSize().padding(padding)) {
                 if (wide && state.connection == Connection.Ready) {
-                    NavigationRail {
+                    NavigationRail(modifier = Modifier.testTag("navigation_rail")) {
                         Workspace.entries.forEach { destination ->
                             NavigationRailItem(
                                 selected = state.workspace == destination,
@@ -568,7 +569,7 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                         val headers = state.rows?.columns?.map { it.index to it.name } ?: columnWindow(dataset.columns, state.columnOffset).map { it.index to it.name }
                         headers.forEach { (index, name) ->
                             TextButton(onClick = { controller.inspectColumn(index) }, enabled = !state.busy, modifier = Modifier.width(140.dp).testTag("column_header_$index")) {
-                                Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                                Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -594,7 +595,8 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 }
                 items(rows.rowCount) { index ->
                     Row(Modifier.fillMaxWidth()) {
-                        Text((rows.offset + index + 1).toString(), Modifier.width(64.dp).testTag("data_row_id_${rows.offset + index}"))
+                        Text((rows.offset + index + 1).toString(), Modifier.width(64.dp).testTag("data_row_id_${rows.offset + index}"),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
                         Row(Modifier.weight(1f).horizontalScroll(horizontal).testTag("data_row_values_${rows.offset + index}")) {
                             rows.columns.forEach { column ->
                                 val value = column.values.getOrNull(index)
@@ -612,7 +614,8 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                                 Text(display, Modifier.width(140.dp).heightIn(min = 48.dp)
                                     .clickable(onClickLabel = actionLabel) { cellDetail = DataCellDetail(dataset.datasetId, dataset.revision, column.name,
                                         dataset.columns.firstOrNull { it.index == column.index }?.dtype.orEmpty(), rows.offset + index + 1, raw, missing, unsupported) }
-                                    .semantics { contentDescription = description }.testTag("data_cell_${column.index}_${rows.offset + index}"), maxLines = 1)
+                                    .semantics { contentDescription = description }.testTag("data_cell_${column.index}_${rows.offset + index}"),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -1240,7 +1243,7 @@ private fun ModelResultContent(block: JsonObject, blockId: String) {
         }
         Column(Modifier.fillMaxWidth().testTag("model_row_${blockId}_$index")) {
             Text(label, style = MaterialTheme.typography.labelMedium)
-            Text(value, style = MaterialTheme.typography.bodyMedium)
+            Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
         }
     }
     if (rows.size > 50) {
