@@ -201,4 +201,6 @@
     <string name="method_search_hint">Search by title, method ID, tier or family; up to 256 characters.</string>
     <string name="seed_limit_hint">Up to 20 digits; unsigned 64-bit integer.</string>
     <string name="option_limit_hint">Up to 4,096 characters; numeric input is limited to 128 after trimming.</string>
+    <string name="slot_selected_heading">Selected variables</string>
+    <string name="slot_remove_selected">Remove %1$s from %2$s</string>
 </resources>

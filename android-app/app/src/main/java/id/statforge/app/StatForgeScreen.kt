@@ -848,12 +848,34 @@ private fun SlotColumnPicker(form: AnalysisForm, slot: MethodSlot, busy: Boolean
     val slotLabel = if (indonesian) slot.labelId else slot.labelEn
     var search by rememberSaveable(dataset.datasetId, dataset.revision, form.method.id, slot.key) { mutableStateOf("") }
     var page by rememberSaveable(dataset.datasetId, dataset.revision, form.method.id, slot.key) { mutableIntStateOf(0) }
+    var selectedPage by rememberSaveable(dataset.datasetId, dataset.revision, form.method.id, slot.key) { mutableIntStateOf(0) }
     val matches = remember(dataset.columns, slot.accepts, search) { matchingSlotColumns(dataset.columns, slot, search) }
     val range = slotColumnRange(matches.size, page)
     val currentPage = range?.first?.div(SLOT_COLUMN_PAGE_SIZE) ?: 0
     Text(slotLabel, style = MaterialTheme.typography.titleMedium)
     val selected = form.roles[slot.key].orEmpty()
     Text(stringResource(R.string.slot_selected_count, selected.size, maxOf(slot.min, if (slot.required) 1 else 0), slot.max), style = MaterialTheme.typography.bodySmall)
+    val selectedRange = slotColumnRange(selected.size, selectedPage, pageSize = 20)
+    if (selectedRange != null) {
+        Text(stringResource(R.string.slot_selected_heading), style = MaterialTheme.typography.labelLarge)
+        selectedRange.forEach { index ->
+            val name = selected[index]
+            TextButton(onClick = { onToggle(slot.key, name) }, enabled = !busy,
+                modifier = Modifier.testTag("slot_remove_${slot.key}_$index")) {
+                Text(stringResource(R.string.slot_remove_selected, name, slotLabel))
+            }
+        }
+        if (selected.size > 20) {
+            val selectedCurrentPage = selectedRange.first / 20
+            Text(stringResource(R.string.slot_column_range, selectedRange.first + 1, selectedRange.last + 1, selected.size), style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { selectedPage = selectedCurrentPage - 1 }, enabled = !busy && selectedCurrentPage > 0,
+                    modifier = Modifier.testTag("slot_selected_previous_${slot.key}")) { Text(stringResource(R.string.previous)) }
+                OutlinedButton(onClick = { selectedPage = selectedCurrentPage + 1 }, enabled = !busy && selectedRange.last + 1 < selected.size,
+                    modifier = Modifier.testTag("slot_selected_next_${slot.key}")) { Text(stringResource(R.string.next)) }
+            }
+        }
+    }
     if (selected.size >= slot.max && slot.max > 0) Text(stringResource(R.string.slot_selection_limit), style = MaterialTheme.typography.bodySmall)
     OutlinedTextField(value = search, onValueChange = { if (it.length <= 200) { search = it; page = 0 } },
         label = { Text(stringResource(R.string.search_slot_columns, slotLabel)) }, enabled = !busy, singleLine = true,

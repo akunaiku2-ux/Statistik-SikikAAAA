@@ -201,4 +201,6 @@
     <string name="method_search_hint">Cari berdasarkan judul, ID metode, tingkat atau keluarga; maksimal 256 karakter.</string>
     <string name="seed_limit_hint">Maksimal 20 digit; bilangan bulat 64-bit tanpa tanda.</string>
     <string name="option_limit_hint">Maksimal 4.096 karakter; input numerik dibatasi 128 karakter setelah spasi tepi dihapus.</string>
+    <string name="slot_selected_heading">Variabel terpilih</string>
+    <string name="slot_remove_selected">Hapus %1$s dari %2$s</string>
 </resources>

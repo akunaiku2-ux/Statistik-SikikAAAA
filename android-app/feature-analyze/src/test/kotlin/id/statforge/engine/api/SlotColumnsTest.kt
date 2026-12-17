@@ -21,6 +21,9 @@ class SlotColumnsTest {
         assertEquals(30..59, slotColumnRange(61, 1))
         assertEquals(60..60, slotColumnRange(61, Int.MAX_VALUE))
         assertEquals((Int.MAX_VALUE - 1)..(Int.MAX_VALUE - 1), slotColumnRange(Int.MAX_VALUE, Int.MAX_VALUE, 1))
+        assertEquals(0..19, slotColumnRange(41, 0, 20))
+        assertEquals(20..39, slotColumnRange(41, 1, 20))
+        assertEquals(40..40, slotColumnRange(41, 99, 20))
         assertThrows(IllegalArgumentException::class.java) { slotColumnRange(1, 0, 0) }
     }
     @Test fun toggleRejectsUnknownIncompatibleAndExcessButAllowsRemoval() {
