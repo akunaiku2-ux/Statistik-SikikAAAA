@@ -2,10 +2,10 @@ name: Native Android end-to-end
 on:
   push:
     branches: [main]
-    paths: ['android-app/**', 'rust-core/**', 'qa/e2e/**', 'qa/e2e-tests/**', 'scripts/verify_native_e2e.py', 'scripts/check_native_e2e_apk.py', 'scripts/summarize_android_results.py', '.github/workflows/ci-e2e.yml']
+    paths: ['android-app/**', 'rust-core/**', 'qa/bridge-bindgen/**', 'qa/e2e/**', 'qa/e2e-tests/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'scripts/verify_native_e2e.py', 'scripts/check_native_e2e_apk.py', 'scripts/summarize_android_results.py', 'scripts/summarize_build_error.py', '.github/workflows/ci-e2e.yml']
   pull_request:
     branches: [main]
-    paths: ['android-app/**', 'qa/e2e/**', 'qa/e2e-tests/**', 'scripts/verify_native_e2e.py', 'scripts/check_native_e2e_apk.py', 'scripts/summarize_android_results.py', '.github/workflows/ci-e2e.yml']
+    paths: ['android-app/**', 'rust-core/**', 'qa/bridge-bindgen/**', 'qa/e2e/**', 'qa/e2e-tests/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'scripts/verify_native_e2e.py', 'scripts/check_native_e2e_apk.py', 'scripts/summarize_android_results.py', 'scripts/summarize_build_error.py', '.github/workflows/ci-e2e.yml']
   schedule:
     - cron: '23 3 * * 1'
   workflow_dispatch:

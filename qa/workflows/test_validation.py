@@ -80,6 +80,9 @@ class WorkflowValidationTest(unittest.TestCase):
         data = module.yaml.load((root / '.github/workflows/ci-e2e.yml').read_text(), Loader=module.yaml.BaseLoader)
         self.assertIn('schedule', data['on'])
         self.assertIn('pull_request', data['on'])
+        self.assertEqual(data['on']['push']['paths'], data['on']['pull_request']['paths'])
+        for required in ('rust-core/**', 'qa/bridge-bindgen/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'scripts/summarize_build_error.py'):
+            self.assertIn(required, data['on']['pull_request']['paths'])
         self.assertEqual(data['jobs']['native-engine']['if'], "github.event_name != 'pull_request'")
         self.assertEqual(data['jobs']['compile-test']['if'], "github.event_name == 'pull_request'")
         steps = data['jobs']['native-engine']['steps']
