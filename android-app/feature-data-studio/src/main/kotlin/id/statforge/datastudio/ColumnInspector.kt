@@ -34,6 +34,7 @@ import id.statforge.engine.api.isValidColumnRename
 import id.statforge.engine.api.appendMissingCode
 import id.statforge.engine.api.removeMissingCode
 import id.statforge.engine.api.appendValueLabel
+import id.statforge.engine.api.updateValueLabel
 import id.statforge.feature.data.studio.R
 
 /** Inspector displays engine fields and optionally offers supported measurement-level edits. */
@@ -46,10 +47,12 @@ fun ColumnInspector(
     onDrop: (() -> Unit)? = null, canDrop: Boolean = false,
     onSort: ((String) -> Unit)? = null, canSort: Boolean = false,
     onAddMissingCode: ((String) -> Unit)? = null, onRemoveMissingCode: ((Int) -> Unit)? = null,
-    onAddValueLabel: ((String, String) -> Unit)? = null,
+    onAddValueLabel: ((String, String) -> Unit)? = null, onUpdateValueLabel: ((String, String?) -> Unit)? = null,
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val chartDescription = stringResource(R.string.distribution_description)
+    var editingLabelCode by remember(column) { mutableStateOf<String?>(null) }
+    var editingLabelValue by remember(column) { mutableStateOf("") }
     var showAddLabel by remember(column) { mutableStateOf(false) }
     var labelCode by remember(column) { mutableStateOf("") }
     var labelText by remember(column) { mutableStateOf("") }
@@ -165,8 +168,31 @@ fun ColumnInspector(
                 }
                 if (showLabels) {
                     val end = labelOffset + minOf(25, valueLabels.size - labelOffset)
-                    valueLabels.subList(labelOffset, end).forEach { (code, label) ->
+                    valueLabels.subList(labelOffset, end).forEachIndexed { index, (code, label) ->
+                        val absoluteIndex = labelOffset + index
                         Text(stringResource(R.string.value_label_entry, code, label))
+                        if (onUpdateValueLabel != null) {
+                            val editable = updateValueLabel(column.valueLabels, code, null) != null
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = { editingLabelCode = code; editingLabelValue = label }, enabled = !busy && editable,
+                                    modifier = Modifier.testTag("edit_value_label_$absoluteIndex")) {
+                                    Text(stringResource(R.string.edit_value_label, absoluteIndex + 1))
+                                }
+                                TextButton(onClick = { onUpdateValueLabel(code, null) }, enabled = !busy && editable,
+                                    modifier = Modifier.testTag("remove_value_label_$absoluteIndex")) {
+                                    Text(stringResource(R.string.remove_value_label, absoluteIndex + 1))
+                                }
+                            }
+                            if (editingLabelCode == code && editable) {
+                                Text(stringResource(R.string.editing_value_label_code, code), style = MaterialTheme.typography.bodySmall)
+                                OutlinedTextField(value = editingLabelValue, onValueChange = { if (it.length <= 1024) editingLabelValue = it },
+                                    label = { Text(stringResource(R.string.label_text)) }, enabled = !busy,
+                                    modifier = Modifier.fillMaxWidth().testTag("edit_value_label_input"))
+                                OutlinedButton(onClick = { onUpdateValueLabel(code, editingLabelValue) },
+                                    enabled = !busy && updateValueLabel(column.valueLabels, code, editingLabelValue) != null,
+                                    modifier = Modifier.testTag("review_value_label_change")) { Text(stringResource(R.string.review_value_label_change)) }
+                            }
+                        }
                     }
                     MetadataPageControls(labelOffset, end, valueLabels.size, onPrevious = { labelOffset = (labelOffset - 25).coerceAtLeast(0) }, onNext = { labelOffset = end })
                 }

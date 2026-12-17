@@ -478,6 +478,33 @@ class WorkspaceController(
         }
     }
 
+    fun updateValueLabel(expectedId: String, expectedRevision: Long, columnName: String, code: String, label: String?) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) {
+                throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang label nilai." else "The dataset changed; choose the value label again.")
+            }
+            val dataset = requireNotNull(selected)
+            val column = dataset.columns.firstOrNull { it.name == columnName } ?: throw InputProblem(genericError())
+            val labels = updateValueLabel(column.valueLabels, code, label) ?: throw InputProblem(
+                if (indonesian) "Label nilai tidak tersedia atau tidak valid." else "The value label is unavailable or invalid.")
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("set_value_labels"))
+                put("column", kotlinx.serialization.json.JsonPrimitive(columnName))
+                put("labels", kotlinx.serialization.json.JsonObject(labels.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }))
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                val updatedColumn = info.columns.firstOrNull { it.index == column.index && it.name == columnName }
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision && updatedColumn?.valueLabels == labels) {
+                    "Unexpected value-label update response"
+                }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
     fun closeInspector() { mutable.update { it.copy(inspectedColumn = null) } }
 
     fun showPage(row: Long) = perform {

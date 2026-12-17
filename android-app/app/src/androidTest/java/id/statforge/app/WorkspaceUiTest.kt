@@ -125,6 +125,28 @@ class WorkspaceUiTest {
         } finally { controller.close() }
     }
 
+    @Test fun changingAndRemovingValueLabelsRequireConfirmation() {
+        val controller = WorkspaceController(false) { FakeEngineGateway() }
+        val dataset = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":0,"n_cols":1,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"score","dtype":"f64","measure":"scale","n_missing":0,"value_labels":{"1":"One"}}]}""")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        try {
+            compose.setContent {
+                StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset,
+                    inspectedColumn = InspectedColumn(dataset.columns.first(), parseColumnProfile("{}"))), controller, false) }
+            }
+            compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.show_value_labels, 1)).performScrollTo().performClick()
+            compose.onNodeWithTag("edit_value_label_0").performScrollTo().performClick()
+            compose.onNodeWithTag("edit_value_label_input").performScrollTo().performTextReplacement("First")
+            compose.onNodeWithTag("review_value_label_change").performScrollTo().performClick()
+            compose.onNodeWithTag("confirm_label_change").assertExists()
+            compose.onNodeWithTag("cancel_label_change").performClick()
+            compose.onNodeWithTag("remove_value_label_0").performScrollTo().performClick()
+            compose.onNodeWithTag("confirm_label_change").assertExists()
+            compose.onNodeWithTag("cancel_label_change").performClick()
+            compose.onNodeWithTag("confirm_label_change").assertDoesNotExist()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun removingMissingCodeCanBeCancelled() {
         val controller = WorkspaceController(false) { FakeEngineGateway() }
         val dataset = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":0,"n_cols":1,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"score","dtype":"f64","measure":"scale","n_missing":0,"user_missing":[99,-1]}]}""")

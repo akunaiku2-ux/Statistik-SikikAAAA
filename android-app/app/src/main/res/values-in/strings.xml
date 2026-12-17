@@ -166,4 +166,10 @@
     <string name="confirm_missing_removal_title">Hapus kode missing pengguna?</string>
     <string name="confirm_missing_removal_description">Hapus kode %1$d dari %2$s? Nilai yang cocok tidak lagi dianggap missing pengguna kecuali ada definisi lain. Nilai tersimpan tetap tidak berubah. Form dan output saat ini akan dikosongkan; undo bergantung pada riwayat mesin.</string>
     <string name="confirm_missing_removal_action">Hapus kode</string>
+    <string name="confirm_label_change_title">Ubah label nilai?</string>
+    <string name="confirm_label_change_description">Ubah label kode %1$s di %2$s? Nilai tersimpan dan label lain tidak berubah. Form dan output saat ini akan dikosongkan; undo bergantung pada riwayat mesin.</string>
+    <string name="confirm_label_change_action">Simpan label</string>
+    <string name="confirm_label_remove_title">Hapus label nilai?</string>
+    <string name="confirm_label_remove_description">Hapus label kode %1$s di %2$s? Nilai tersimpan dan label lain tidak berubah. Form dan output saat ini akan dikosongkan; undo bergantung pada riwayat mesin.</string>
+    <string name="confirm_label_remove_action">Hapus label</string>
 </resources>

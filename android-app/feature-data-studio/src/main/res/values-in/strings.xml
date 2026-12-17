@@ -55,4 +55,8 @@
     <string name="label_invalid">Masukkan kode unik dan label yang tidak kosong sesuai batas ukuran.</string>
     <string name="review_value_label">Tinjau label</string>
     <string name="remove_missing_code">Hapus kode missing %1$d</string>
+    <string name="edit_value_label">Edit label nilai %1$d</string>
+    <string name="remove_value_label">Hapus label nilai %1$d</string>
+    <string name="editing_value_label_code">Mengedit kode: %1$s</string>
+    <string name="review_value_label_change">Tinjau perubahan</string>
 </resources>

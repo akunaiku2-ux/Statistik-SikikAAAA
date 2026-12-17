@@ -188,6 +188,7 @@ private data class RowSort(val datasetId: String, val revision: Long, val column
 private data class MissingCodeAddition(val datasetId: String, val revision: Long, val column: String, val input: String)
 private data class MissingCodeRemoval(val datasetId: String, val revision: Long, val column: String, val index: Int)
 private data class ValueLabelAddition(val datasetId: String, val revision: Long, val column: String, val code: String, val label: String)
+private data class ValueLabelChange(val datasetId: String, val revision: Long, val column: String, val code: String, val label: String?)
 
 @Composable
 private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
@@ -266,6 +267,22 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
         )
     }
     var pendingValueLabel by remember { mutableStateOf<ValueLabelAddition?>(null) }
+    var pendingLabelChange by remember { mutableStateOf<ValueLabelChange?>(null) }
+    pendingLabelChange?.let { change ->
+        val removing = change.label == null
+        AlertDialog(
+            onDismissRequest = { pendingLabelChange = null },
+            title = { Text(stringResource(if (removing) R.string.confirm_label_remove_title else R.string.confirm_label_change_title)) },
+            text = { Text(stringResource(if (removing) R.string.confirm_label_remove_description else R.string.confirm_label_change_description, change.code, change.column)) },
+            confirmButton = { TextButton(onClick = {
+                pendingLabelChange = null
+                controller.updateValueLabel(change.datasetId, change.revision, change.column, change.code, change.label)
+            }, enabled = !state.busy, modifier = Modifier.testTag("confirm_label_change")) {
+                Text(stringResource(if (removing) R.string.confirm_label_remove_action else R.string.confirm_label_change_action))
+            } },
+            dismissButton = { TextButton(onClick = { pendingLabelChange = null }, modifier = Modifier.testTag("cancel_label_change")) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     pendingValueLabel?.let { change ->
         AlertDialog(
             onDismissRequest = { pendingValueLabel = null },
@@ -439,6 +456,8 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 dataset?.let { pendingMissingRemoval = MissingCodeRemoval(it.datasetId, it.revision, inspected.column.name, index) }
             }, onAddValueLabel = { code, label ->
                 dataset?.let { pendingValueLabel = ValueLabelAddition(it.datasetId, it.revision, inspected.column.name, code, label) }
+            }, onUpdateValueLabel = { code, label ->
+                dataset?.let { pendingLabelChange = ValueLabelChange(it.datasetId, it.revision, inspected.column.name, code, label) }
             })
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
