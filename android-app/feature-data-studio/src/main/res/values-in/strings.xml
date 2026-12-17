@@ -41,4 +41,17 @@
     <string name="sort_description">Semua kolom bergerak bersama; nilai missing di akhir. Nilai sama mempertahankan urutannya.</string>
     <string name="sort_ascending">Menaik</string>
     <string name="sort_descending">Menurun</string>
+    <string name="add_missing_code">Tambah kode missing pengguna</string>
+    <string name="hide_add_missing">Sembunyikan editor kode missing</string>
+    <string name="add_missing_help">Kode yang ada dipertahankan. Kode harus sesuai tipe kolom; definisi lama yang tidak didukung tidak dapat diedit di sini.</string>
+    <string name="new_missing_code">Kode missing baru</string>
+    <string name="missing_code_invalid">Kode missing tidak valid, duplikat, atau tidak didukung.</string>
+    <string name="review_missing_code">Tinjau kode</string>
+    <string name="add_value_label">Tambah label nilai</string>
+    <string name="hide_add_label">Sembunyikan editor label nilai</string>
+    <string name="add_label_help">Masukkan teks kode persis seperti yang akan dikirim ke mesin. Label yang ada dipertahankan dan tidak diganti.</string>
+    <string name="label_code">Teks kode</string>
+    <string name="label_text">Label</string>
+    <string name="label_invalid">Masukkan kode unik dan label yang tidak kosong sesuai batas ukuran.</string>
+    <string name="review_value_label">Tinjau label</string>
 </resources>

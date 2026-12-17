@@ -1,0 +1,20 @@
+package id.statforge.engine.api
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class ValueLabelEditTest {
+    @Test fun preservesExistingLabelsAndExactCodeText() {
+        assertEquals(mapOf("1" to "One", "01" to "Zero one"), appendValueLabel(mapOf("1" to "One"), "01", "Zero one"))
+        assertEquals(mapOf("A" to "  label  "), appendValueLabel(emptyMap(), "A", "  label  "))
+    }
+    @Test fun rejectsDuplicatesInvalidUnicodeAndOversizedValues() {
+        assertNull(appendValueLabel(mapOf("1" to "One"), "1", "Other"))
+        assertNull(appendValueLabel(emptyMap(), "", "Label"))
+        assertNull(appendValueLabel(emptyMap(), "A", "   "))
+        assertNull(appendValueLabel(emptyMap(), "x".repeat(121), "Label"))
+        assertNull(appendValueLabel(emptyMap(), "A", "x".repeat(1025)))
+        assertNull(appendValueLabel(emptyMap(), "\uD800", "Label"))
+        assertNull(appendValueLabel((0..1023).associate { "$it" to "value" }, "1024", "value"))
+    }
+}

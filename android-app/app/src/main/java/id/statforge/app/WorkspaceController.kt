@@ -399,6 +399,59 @@ class WorkspaceController(
         }
     }
 
+    fun addMissingCode(expectedId: String, expectedRevision: Long, columnName: String, input: String) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) {
+                throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang kode missing." else "The dataset changed; choose the missing code again.")
+            }
+            val dataset = requireNotNull(selected)
+            val column = dataset.columns.firstOrNull { it.name == columnName } ?: throw InputProblem(genericError())
+            val codes = appendMissingCode(column.dtype, column.userMissing, input) ?: throw InputProblem(
+                if (indonesian) "Kode missing tidak valid, duplikat, atau definisi lama belum didukung." else "The missing code is invalid, duplicated, or existing definitions are unsupported.")
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("set_user_missing"))
+                put("column", kotlinx.serialization.json.JsonPrimitive(columnName))
+                put("values", kotlinx.serialization.json.JsonArray(codes))
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                val updatedColumn = info.columns.firstOrNull { it.index == column.index && it.name == columnName && it.dtype == column.dtype }
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision && updatedColumn != null &&
+                    missingCodesMatch(column.dtype, codes, updatedColumn.userMissing)) { "Unexpected missing-code response" }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
+    fun addValueLabel(expectedId: String, expectedRevision: Long, columnName: String, code: String, label: String) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) {
+                throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang label nilai." else "The dataset changed; choose the value label again.")
+            }
+            val dataset = requireNotNull(selected)
+            val column = dataset.columns.firstOrNull { it.name == columnName } ?: throw InputProblem(genericError())
+            val labels = appendValueLabel(column.valueLabels, code, label) ?: throw InputProblem(
+                if (indonesian) "Kode atau label tidak valid, duplikat, atau terlalu banyak." else "The code or label is invalid, duplicated, or there are too many labels.")
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("set_value_labels"))
+                put("column", kotlinx.serialization.json.JsonPrimitive(columnName))
+                put("labels", kotlinx.serialization.json.JsonObject(labels.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }))
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                val updatedColumn = info.columns.firstOrNull { it.index == column.index && it.name == columnName }
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision && updatedColumn?.valueLabels == labels) {
+                    "Unexpected value-label response"
+                }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
     fun closeInspector() { mutable.update { it.copy(inspectedColumn = null) } }
 
     fun showPage(row: Long) = perform {
