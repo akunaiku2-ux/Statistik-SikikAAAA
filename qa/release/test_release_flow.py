@@ -79,9 +79,11 @@ cp "$input" "$out"
         out = self.root / 'temp/statforge-release'
         out.mkdir()
         (out / 'APK_NATIVE_EVIDENCE.json').write_text('stale')
+        (out / 'CARGO_ARCHIVE_EVIDENCE.json').write_text('stale')
         result = self.run_release()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse((out / 'APK_NATIVE_EVIDENCE.json').exists())
+        self.assertFalse((out / 'CARGO_ARCHIVE_EVIDENCE.json').exists())
 
     def test_debug_native_candidate_requires_engine(self):
         (self.root / 'android-app/engine-bridge').mkdir()

@@ -3,10 +3,10 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths: ['android-app/**', 'rust-core/**', 'qa/bridge-bindgen/**', 'scripts/check_bridge_version.py', 'scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/audit_cargo_licenses.sh', 'scripts/collect_cargo_license_evidence.py', 'scripts/render_license_draft.py', 'docs/licenses/**', 'scripts/check_cargo_licenses.py', 'qa/cargo-license-gate/**', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/inventory_apk.py', 'scripts/reconcile_native_evidence.py', 'scripts/finalize_release_evidence.py', 'scripts/verify_elf_alignment.*', '.github/workflows/release.yml']
+    paths: ['android-app/**', 'rust-core/**', 'qa/bridge-bindgen/**', 'scripts/check_bridge_version.py', 'scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/audit_cargo_licenses.sh', 'scripts/collect_cargo_license_evidence.py', 'scripts/verify_cargo_archive_evidence.py', 'scripts/render_license_draft.py', 'docs/licenses/**', 'scripts/check_cargo_licenses.py', 'qa/cargo-license-gate/**', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/inventory_apk.py', 'scripts/reconcile_native_evidence.py', 'scripts/finalize_release_evidence.py', 'scripts/verify_elf_alignment.*', '.github/workflows/release.yml']
   pull_request:
     branches: [main]
-    paths: ['scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/audit_cargo_licenses.sh', 'scripts/collect_cargo_license_evidence.py', 'scripts/render_license_draft.py', 'docs/licenses/**', 'scripts/check_cargo_licenses.py', 'qa/cargo-license-gate/**', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/inventory_apk.py', 'scripts/reconcile_native_evidence.py', 'scripts/finalize_release_evidence.py', 'scripts/verify_elf_alignment.*', 'qa/release/**', '.github/workflows/release.yml']
+    paths: ['scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/audit_cargo_licenses.sh', 'scripts/collect_cargo_license_evidence.py', 'scripts/verify_cargo_archive_evidence.py', 'scripts/render_license_draft.py', 'docs/licenses/**', 'scripts/check_cargo_licenses.py', 'qa/cargo-license-gate/**', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/inventory_apk.py', 'scripts/reconcile_native_evidence.py', 'scripts/finalize_release_evidence.py', 'scripts/verify_elf_alignment.*', 'qa/release/**', '.github/workflows/release.yml']
 permissions:
   contents: read
 concurrency:
@@ -90,6 +90,14 @@ jobs:
       - name: Collect incomplete native Cargo source license evidence
         if: steps.native.outputs.enabled == 'true'
         run: python3 scripts/collect_cargo_license_evidence.py "$RUNNER_TEMP/cargo-license-audit/cargo-metadata.json" "$RUNNER_TEMP/cargo-license-source-evidence"
+      - name: Reconcile native Cargo source evidence with locked cached archives
+        if: steps.native.outputs.enabled == 'true'
+        run: |
+          python3 scripts/verify_cargo_archive_evidence.py \
+            --metadata "$RUNNER_TEMP/cargo-license-audit/cargo-metadata.json" \
+            --lock rust-core/Cargo.lock \
+            --evidence "$RUNNER_TEMP/cargo-license-source-evidence/CARGO_LICENSE_SOURCE_EVIDENCE.json" \
+            --output "$RUNNER_TEMP/cargo-license-source-evidence/CARGO_ARCHIVE_EVIDENCE.json"
       - name: Upload Cargo source license evidence
         if: ${{ always() && !cancelled() && steps.native.outputs.enabled == 'true' }}
         uses: actions/upload-artifact@v6
@@ -130,7 +138,9 @@ jobs:
         run: scripts/release_apk.sh
       - name: Attach incomplete license review draft to candidate
         if: steps.native.outputs.enabled == 'true'
-        run: cp "$RUNNER_TEMP/license-draft/THIRD_PARTY_LICENSES.DRAFT.md" "$RUNNER_TEMP/statforge-release/THIRD_PARTY_LICENSES.DRAFT.md"
+        run: |
+          cp "$RUNNER_TEMP/license-draft/THIRD_PARTY_LICENSES.DRAFT.md" "$RUNNER_TEMP/statforge-release/THIRD_PARTY_LICENSES.DRAFT.md"
+          cp "$RUNNER_TEMP/cargo-license-source-evidence/CARGO_ARCHIVE_EVIDENCE.json" "$RUNNER_TEMP/statforge-release/CARGO_ARCHIVE_EVIDENCE.json"
       - name: Collect candidate native byte evidence
         if: steps.native.outputs.enabled == 'true'
         run: |
@@ -151,7 +161,7 @@ jobs:
           NATIVE_ENABLED: ${{ steps.native.outputs.enabled }}
         run: |
           args=()
-          if [[ "$NATIVE_ENABLED" == true ]]; then args+=(--require-draft --require-native-evidence); fi
+          if [[ "$NATIVE_ENABLED" == true ]]; then args+=(--require-draft --require-native-evidence --require-cargo-archive); fi
           python3 scripts/finalize_release_evidence.py "$RUNNER_TEMP/statforge-release" "${args[@]}"
           (cd "$RUNNER_TEMP/statforge-release" && sha256sum --check SHA256SUMS)
       - name: Upload verified candidate and notes
