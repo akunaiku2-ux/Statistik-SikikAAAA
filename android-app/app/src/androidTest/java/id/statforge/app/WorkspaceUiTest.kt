@@ -77,11 +77,13 @@ class WorkspaceUiTest {
                     StatForgeScreen(WorkspaceState(connection = Connection.Missing), controller, false, enabled) { enabled = it }
                 }
             }
+            var original = Color.Unspecified
+            compose.runOnIdle { original = surface }
             compose.onNodeWithTag("appearance_settings").performClick()
             compose.onNodeWithTag("appearance_pure_black").assertIsOff().performClick().assertIsOn()
             compose.runOnIdle { assertEquals(Color.Black, surface) }
             compose.onNodeWithTag("appearance_pure_black").performClick().assertIsOff()
-            compose.runOnIdle { assertTrue(surface != Color.Black) }
+            compose.runOnIdle { assertEquals(original, surface) }
         } finally { compose.runOnIdle { controller.close() } }
     }
 
