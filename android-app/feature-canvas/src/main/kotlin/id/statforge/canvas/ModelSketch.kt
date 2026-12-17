@@ -97,6 +97,14 @@ fun ModelSketch() {
             OutlinedButton(onClick = { undo.add(model); save(redo.removeAt(redo.lastIndex)); selected = null }, enabled = !recoveryNeeded && redo.isNotEmpty()) { Text(stringResource(R.string.redo)) }
         }
         if (model.nodes.isNotEmpty()) {
+            val summary = remember(model) { summarizeSketch(model) }
+            Text(stringResource(R.string.sketch_structure, model.nodes.size, model.paths.size), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.sketch_summary_notice), style = MaterialTheme.typography.bodySmall)
+            if (summary.duplicateNames.isNotEmpty()) Text(stringResource(R.string.sketch_duplicate_names,
+                summary.duplicateNames.joinToString(", ") { "${it + 1}. ${model.nodes[it]}" }), modifier = Modifier.testTag("sketch_duplicate_names"))
+            if (summary.isolated.isNotEmpty()) Text(stringResource(R.string.sketch_isolated,
+                summary.isolated.joinToString(", ") { "${it + 1}. ${model.nodes[it]}" }), modifier = Modifier.testTag("sketch_isolated"))
+            if (summary.hasDirectedCycle) Text(stringResource(R.string.sketch_cycle), modifier = Modifier.testTag("sketch_cycle"))
             Text(stringResource(R.string.connect_help))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 model.nodes.forEachIndexed { index, label ->

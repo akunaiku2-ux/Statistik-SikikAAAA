@@ -293,6 +293,22 @@ class WorkspaceUiTest {
         } finally { preferences.edit().clear().commit() }
     }
 
+    @Test fun canvasReportsStructuralObservationsWithoutClaimingValidation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        try {
+            compose.setContent { StatForgeTheme { ModelSketch() } }
+            compose.onNodeWithTag("construct_name_input").performTextInput("A")
+            compose.onNodeWithTag("add_construct").performClick()
+            compose.onNodeWithTag("construct_name_input").performTextInput("a")
+            compose.onNodeWithTag("add_construct").performClick()
+            compose.onNodeWithTag("sketch_duplicate_names").performScrollTo().assertExists()
+            compose.onNodeWithTag("sketch_isolated").performScrollTo().assertExists()
+            compose.onNodeWithText(context.getString(id.statforge.canvas.R.string.sketch_summary_notice)).performScrollTo().assertExists()
+        } finally { prefs.edit().clear().commit() }
+    }
+
     @Test fun dataGridDistinguishesUserAndSystemMissing() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val controller = WorkspaceController(indonesian = false) { null }

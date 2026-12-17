@@ -15,4 +15,9 @@
     <string name="rename_construct">Rename construct</string>
     <string name="save_name">Save</string>
     <string name="cancel">Cancel</string>
+    <string name="sketch_structure">Sketch: %1$d constructs, %2$d paths</string>
+    <string name="sketch_summary_notice">Structure only; not statistical model validation.</string>
+    <string name="sketch_duplicate_names">Repeated names: %1$s</string>
+    <string name="sketch_isolated">No connected paths: %1$s</string>
+    <string name="sketch_cycle">This sketch contains a directed cycle.</string>
 </resources>
