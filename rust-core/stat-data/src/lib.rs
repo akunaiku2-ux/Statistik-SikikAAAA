@@ -1401,10 +1401,11 @@ fn validate_split_column_indexes(columns: &[u32], column_count: usize) -> Result
     seen.try_reserve(columns.len())
         .map_err(|_| DataError::AllocationFailed)?;
     for &index in columns {
-        let index_usize = usize::try_from(index).map_err(|_| DataError::InvalidSplitColumnIndex {
-            index,
-            column_count,
-        })?;
+        let index_usize =
+            usize::try_from(index).map_err(|_| DataError::InvalidSplitColumnIndex {
+                index,
+                column_count,
+            })?;
         if index_usize >= column_count {
             return Err(DataError::InvalidSplitColumnIndex {
                 index,
@@ -1547,12 +1548,11 @@ impl Dataset {
             .try_reserve_exact(self.split_columns.len())
             .map_err(|_| DataError::AllocationFailed)?;
         for &split_index in &self.split_columns {
-            let split_index_usize = usize::try_from(split_index).map_err(|_| {
-                DataError::InvalidSplitColumnIndex {
+            let split_index_usize =
+                usize::try_from(split_index).map_err(|_| DataError::InvalidSplitColumnIndex {
                     index: split_index,
                     column_count: self.columns.len(),
-                }
-            })?;
+                })?;
             if split_index_usize < index {
                 split_columns.push(split_index);
             } else if split_index_usize >= end {
@@ -2105,13 +2105,19 @@ impl Dataset {
                 let previous_split_columns = match try_clone_u32s(&self.split_columns) {
                     Ok(columns) => columns,
                     Err(error) => {
-                        return Err((Box::new(HistoryPatch::DropColumnsAt { index, count }), error));
+                        return Err((
+                            Box::new(HistoryPatch::DropColumnsAt { index, count }),
+                            error,
+                        ));
                     }
                 };
                 let next_split_columns = match self.split_columns_after_drop(index, count) {
                     Ok(columns) => columns,
                     Err(error) => {
-                        return Err((Box::new(HistoryPatch::DropColumnsAt { index, count }), error));
+                        return Err((
+                            Box::new(HistoryPatch::DropColumnsAt { index, count }),
+                            error,
+                        ));
                     }
                 };
                 let mut columns = Vec::new();
@@ -2436,14 +2442,8 @@ fn split_values_at_row(columns: &[&Column], row: usize) -> Result<Vec<Option<Val
         }
         let row_count = column.data.len();
         let value = match &column.data {
-            ColumnData::F64(values) => values
-                .get(row)
-                .and_then(|value| *value)
-                .map(Value::F64),
-            ColumnData::I64(values) => values
-                .get(row)
-                .and_then(|value| *value)
-                .map(Value::I64),
+            ColumnData::F64(values) => values.get(row).and_then(|value| *value).map(Value::F64),
+            ColumnData::I64(values) => values.get(row).and_then(|value| *value).map(Value::I64),
             ColumnData::Str(values) => match values.get(row) {
                 Some(Some(value)) => Some(Value::Str(try_clone_string(value)?)),
                 _ => None,
