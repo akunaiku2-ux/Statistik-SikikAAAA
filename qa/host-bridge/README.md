@@ -5,7 +5,7 @@ binding Kotlin, lalu mengompilasi binding bersama `NativeEngineGateway` dan
 antarmuka engine aktual dalam project JVM terpisah. JNA versi jar desktop memuat
 cdylib host; tes memuat sample, menjalankan summary dan membandingkan error JSON
 gateway byte demi byte dengan error binding langsung. XML diverifikasi memuat
-ketiga testcase yang diwajibkan, masing-masing tepat sekali dan lulus.
+keempat testcase yang diwajibkan, masing-masing tepat sekali dan lulus.
 
 Dua testcase lain memuat masing-masing 12 fixture R summary dan 12 OLS sebagai
 CSV sementara; nilai/missing diperiksa kembali setelah diimpor melalui gateway,
@@ -22,5 +22,6 @@ deklarasi dependensi APK dan belum mempunyai verifikasi Gradle lockfile.
 
 Tes keempat menjalankan 12 fixture OLS tiga prediktor dengan data/missing yang
 diperiksa setelah impor CSV, lalu pembanding memeriksa hasil terhadap R pada
-batas absolut 1e-10. Periksa run CI untuk hasil nyata: ini host JNA, bukan
-Android/JNI pada perangkat dan tidak meniadakan masalah polynomial #59.
+batas absolut 1e-10. CI PR `50045404087` dan main `50045905495` lulus keempat tes dan 12/12
+perbandingan multivariat. Ini host JNA, bukan Android/JNI pada perangkat, dan
+tidak meniadakan masalah polynomial #59.
