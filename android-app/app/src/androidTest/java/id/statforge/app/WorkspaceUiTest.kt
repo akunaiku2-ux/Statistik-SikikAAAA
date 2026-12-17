@@ -1022,6 +1022,7 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("run_script").performScrollTo().assertIsNotEnabled()
             restoration.emulateSavedInstanceStateRestore()
             compose.onNodeWithTag("script_edit_too_long").performScrollTo().assertExists()
+            compose.onNodeWithTag("script_language_actions").performScrollTo()
             compose.onNodeWithTag("script_language_spss").performScrollTo().performClick()
             compose.onNodeWithTag("script_edit_too_long").assertDoesNotExist()
             compose.onNodeWithTag("script_language_stata").performScrollTo().performClick()

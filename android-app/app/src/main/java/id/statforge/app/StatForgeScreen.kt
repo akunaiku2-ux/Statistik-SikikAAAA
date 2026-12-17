@@ -1002,7 +1002,7 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
     )
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.script_notice), style = MaterialTheme.typography.bodySmall)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).testTag("script_language_actions"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("stata", "spss", "eviews").forEach { choice ->
                 FilterChip(selected = language == choice, onClick = { language = choice }, label = { Text(choice) }, enabled = !state.busy && !importing, modifier = Modifier.testTag("script_language_$choice"))
             }
