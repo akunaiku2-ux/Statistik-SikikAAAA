@@ -6,15 +6,19 @@ from pathlib import Path
 
 
 def verify(directory):
-    cases = []
+    cases = {}
+    required = {'realHostGatewayRunsSummaryAndForwardsNativeErrors', 'realHostGatewayRunsSummaryOracleFixtures'}
     for path in Path(directory).glob('TEST-*.xml'):
         root = ET.parse(path).getroot()
         for case in root.iter('testcase'):
-            if (case.get('classname'), case.get('name')) == ('id.statforge.hostbridge.HostBridgeTest', 'realHostGatewayRunsSummaryAndForwardsNativeErrors'):
-                cases.append(case)
-    if len(cases) != 1 or any(cases[0].find(tag) is not None for tag in ('failure', 'error', 'skipped')):
-        raise ValueError('expected exactly one passing real host native bridge test')
-    return 1
+            if case.get('classname') == 'id.statforge.hostbridge.HostBridgeTest' and case.get('name') in required:
+                name = case.get('name')
+                if name in cases:
+                    raise ValueError('duplicate required host bridge testcase')
+                cases[name] = case
+    if set(cases) != required or any(case.find(tag) is not None for case in cases.values() for tag in ('failure', 'error', 'skipped')):
+        raise ValueError('expected both passing real host native bridge tests')
+    return len(required)
 
 
 def main():

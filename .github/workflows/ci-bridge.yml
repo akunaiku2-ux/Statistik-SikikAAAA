@@ -2,10 +2,10 @@ name: Native bridge prerequisites
 on:
   pull_request:
     branches: [main]
-    paths: ['rust-core/**', 'qa/bridge-bindgen/**', 'android-app/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'qa/bridge/**', 'qa/host-bridge/**', 'qa/lock-transfer/**', 'scripts/encode_lock_evidence.py', 'scripts/inventory_apk.py', 'scripts/check_apk_abi.py', 'scripts/verify_elf_alignment.*', 'scripts/summarize_build_error.py', 'qa/release/test_apk_abi.py', 'scripts/finalize_release_evidence.py', 'qa/release/test_finalize_evidence.py', 'scripts/reconcile_native_evidence.py', 'qa/release/test_native_evidence.py', 'scripts/check_gradle_licenses.py', 'scripts/audit_cargo_licenses.sh', 'scripts/check_cargo_licenses.py', 'scripts/collect_cargo_license_evidence.py', 'scripts/verify_cargo_archive_evidence.py', 'scripts/render_license_draft.py', 'qa/cargo-license-gate/**', 'docs/licenses/**', 'scripts/render_gradle_inventory.py', 'scripts/audit_gradle_licenses.sh', 'qa/gradle-license/**', '.github/workflows/ci-bridge.yml']
+    paths: ['rust-core/**', 'qa/bridge-bindgen/**', 'android-app/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'qa/bridge/**', 'qa/host-bridge/**', 'qa/engine-probe/check_summary.py', 'tools/oracle_r/fixtures/general.descriptives.summary/**', 'qa/lock-transfer/**', 'scripts/encode_lock_evidence.py', 'scripts/inventory_apk.py', 'scripts/check_apk_abi.py', 'scripts/verify_elf_alignment.*', 'scripts/summarize_build_error.py', 'qa/release/test_apk_abi.py', 'scripts/finalize_release_evidence.py', 'qa/release/test_finalize_evidence.py', 'scripts/reconcile_native_evidence.py', 'qa/release/test_native_evidence.py', 'scripts/check_gradle_licenses.py', 'scripts/audit_cargo_licenses.sh', 'scripts/check_cargo_licenses.py', 'scripts/collect_cargo_license_evidence.py', 'scripts/verify_cargo_archive_evidence.py', 'scripts/render_license_draft.py', 'qa/cargo-license-gate/**', 'docs/licenses/**', 'scripts/render_gradle_inventory.py', 'scripts/audit_gradle_licenses.sh', 'qa/gradle-license/**', '.github/workflows/ci-bridge.yml']
   push:
     branches: [main]
-    paths: ['rust-core/**', 'qa/bridge-bindgen/**', 'android-app/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'qa/bridge/**', 'qa/host-bridge/**', 'qa/lock-transfer/**', 'scripts/encode_lock_evidence.py', 'scripts/inventory_apk.py', 'scripts/check_apk_abi.py', 'scripts/verify_elf_alignment.*', 'scripts/summarize_build_error.py', 'qa/release/test_apk_abi.py', 'scripts/finalize_release_evidence.py', 'qa/release/test_finalize_evidence.py', 'scripts/reconcile_native_evidence.py', 'qa/release/test_native_evidence.py', 'scripts/check_gradle_licenses.py', 'scripts/audit_cargo_licenses.sh', 'scripts/check_cargo_licenses.py', 'scripts/collect_cargo_license_evidence.py', 'scripts/verify_cargo_archive_evidence.py', 'scripts/render_license_draft.py', 'qa/cargo-license-gate/**', 'docs/licenses/**', 'scripts/render_gradle_inventory.py', 'scripts/audit_gradle_licenses.sh', 'qa/gradle-license/**', '.github/workflows/ci-bridge.yml']
+    paths: ['rust-core/**', 'qa/bridge-bindgen/**', 'android-app/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'qa/bridge/**', 'qa/host-bridge/**', 'qa/engine-probe/check_summary.py', 'tools/oracle_r/fixtures/general.descriptives.summary/**', 'qa/lock-transfer/**', 'scripts/encode_lock_evidence.py', 'scripts/inventory_apk.py', 'scripts/check_apk_abi.py', 'scripts/verify_elf_alignment.*', 'scripts/summarize_build_error.py', 'qa/release/test_apk_abi.py', 'scripts/finalize_release_evidence.py', 'qa/release/test_finalize_evidence.py', 'scripts/reconcile_native_evidence.py', 'qa/release/test_native_evidence.py', 'scripts/check_gradle_licenses.py', 'scripts/audit_cargo_licenses.sh', 'scripts/check_cargo_licenses.py', 'scripts/collect_cargo_license_evidence.py', 'scripts/verify_cargo_archive_evidence.py', 'scripts/render_license_draft.py', 'qa/cargo-license-gate/**', 'docs/licenses/**', 'scripts/render_gradle_inventory.py', 'scripts/audit_gradle_licenses.sh', 'qa/gradle-license/**', '.github/workflows/ci-bridge.yml']
   workflow_dispatch:
     inputs:
       transfer_lock:
@@ -96,7 +96,9 @@ jobs:
           cp android-app/engine-bridge/src/native/kotlin/id/statforge/bridge/NativeEngineGateway.kt "$inputs/"
           set +e
           bash android-app/gradlew -p qa/host-bridge --no-daemon --console=plain --rerun-tasks \
-            -PbindingsDir="$inputs" -PnativeLibraryDir="$GITHUB_WORKSPACE/rust-core/target/debug" test > "$RUNNER_TEMP/host-bridge.log" 2>&1
+            -PbindingsDir="$inputs" -PnativeLibraryDir="$GITHUB_WORKSPACE/rust-core/target/debug" \
+            -PfixturesDir="$GITHUB_WORKSPACE/tools/oracle_r/fixtures/general.descriptives.summary" \
+            -PoracleOutput="$RUNNER_TEMP/host-bridge-summary.json" test > "$RUNNER_TEMP/host-bridge.log" 2>&1
           status=$?
           set -e
           cat "$RUNNER_TEMP/host-bridge.log"
@@ -105,6 +107,7 @@ jobs:
             exit "$status"
           fi
           python3 qa/host-bridge/verify_result.py qa/host-bridge/build/test-results/test
+          python3 qa/host-bridge/check_oracle.py tools/oracle_r/fixtures/general.descriptives.summary "$RUNNER_TEMP/host-bridge-summary.json"
           echo 'Host generated Kotlin/JNA/UniFFI execution passed; this is not Android JNI or device evidence.' >> "$GITHUB_STEP_SUMMARY"
       - name: Install cargo-ndk
         if: ${{ !cancelled() && steps.host.outcome == 'success' }}
@@ -209,6 +212,7 @@ jobs:
             ${{ runner.temp }}/bindgen.log
             ${{ runner.temp }}/bridge-gradle.log
             ${{ runner.temp }}/host-bridge.log
+            ${{ runner.temp }}/host-bridge-summary.json
             qa/host-bridge/build/test-results/test/
             ${{ runner.temp }}/native-apk-inventory.json
             ${{ runner.temp }}/native-byte-evidence.json

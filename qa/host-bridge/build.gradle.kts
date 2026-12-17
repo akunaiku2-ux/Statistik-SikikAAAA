@@ -14,5 +14,7 @@ dependencies {
 }
 tasks.test {
     systemProperty("jna.library.path", nativeLibrary)
+    systemProperty("statforge.fixtures", providers.gradleProperty("fixturesDir").get())
+    systemProperty("statforge.oracleOutput", providers.gradleProperty("oracleOutput").get())
     testLogging { events("passed", "failed", "skipped") }
 }

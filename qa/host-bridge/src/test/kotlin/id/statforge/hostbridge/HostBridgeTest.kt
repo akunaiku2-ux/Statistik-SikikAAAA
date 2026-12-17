@@ -8,6 +8,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import java.nio.file.Files
+import java.nio.file.Path
 
 /** Real generated UniFFI -> JNA -> host Rust cdylib, not Android or a fake. */
 class HostBridgeTest {
@@ -69,4 +71,64 @@ class HostBridgeTest {
             }
         }
     }
+    @Test(timeout = 180_000)
+    fun realHostGatewayRunsSummaryOracleFixtures() {
+        val fixtureDir = Path.of(requireNotNull(System.getProperty("statforge.fixtures")))
+        val output = Path.of(requireNotNull(System.getProperty("statforge.oracleOutput")))
+        val files = Files.list(fixtureDir).use { stream ->
+            stream.filter { it.fileName.toString().matches(Regex("summary_[0-9]+\\.json")) }.sorted().toList()
+        }
+        assertEquals("expected exactly twelve independent summary fixtures", 12, files.size)
+        val responses = JSONObject()
+        val gateway = requireNotNull(EngineGatewayLoader.load())
+        for (file in files) {
+            val fixture = JSONObject(Files.readString(file))
+            val data = fixture.getJSONObject("dataset").getJSONObject("columns").getJSONArray("z")
+            val csv = Files.createTempFile("host-bridge-fixture-", ".csv")
+            try {
+                val text = buildString {
+                    append("z,marker\n")
+                    for (i in 0 until data.length()) {
+                        if (!data.isNull(i)) {
+                            val value = data.get(i)
+                            require(value is Number && value.toDouble().isFinite())
+                            append(value.toString())
+                        }
+                        append(",1\n")
+                    }
+                }
+                Files.writeString(csv, text)
+                gateway.newSession().use { session ->
+                    val info = JSONObject(session.datasetOpen(csv.toString(), "csv", "{}"))
+                    val id = info.getString("dataset_id")
+                    val rows = JSONObject(session.datasetRows(id, 0, data.length(), intArrayOf(0)))
+                    val values = rows.getJSONArray("columns").getJSONObject(0).getJSONArray("values")
+                    assertEquals(data.length(), values.length())
+                    for (i in 0 until data.length()) {
+                        if (data.isNull(i)) assertTrue("missing value changed", values.isNull(i))
+                        else assertEquals("fixture value changed", data.getDouble(i), values.getDouble(i), 0.0)
+                    }
+                    val request = fixture.getJSONObject("request").put("dataset_id", id)
+                    assertTrue("fixture request invalid", JSONObject(session.validateRequest(request.toString())).getBoolean("ok"))
+                    session.runMethod(request.toString()).use { job ->
+                        val deadline = System.nanoTime() + 20_000_000_000L
+                        var terminal: JSONObject? = null
+                        while (System.nanoTime() < deadline) {
+                            val poll = JSONObject(job.poll())
+                            when (poll.getString("state")) {
+                                "succeeded", "failed", "cancelled" -> { terminal = poll; break }
+                                "queued", "running" -> Thread.sleep(10)
+                                else -> throw AssertionError("unknown job state: $poll")
+                            }
+                        }
+                        responses.put(file.fileName.toString(), requireNotNull(terminal) { "summary job timed out" })
+                    }
+                }
+            } finally {
+                Files.deleteIfExists(csv)
+            }
+        }
+        Files.writeString(output, responses.toString())
+    }
+
 }

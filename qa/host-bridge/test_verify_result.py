@@ -5,18 +5,23 @@ import verify_result
 
 
 class VerifyHostResultTest(unittest.TestCase):
-    def test_requires_one_pass(self):
+    def test_requires_both_once_and_passed(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             with self.assertRaises(ValueError): verify_result.verify(directory)
             path = directory / 'TEST-host.xml'
-            case = '<testcase classname="id.statforge.hostbridge.HostBridgeTest" name="realHostGatewayRunsSummaryAndForwardsNativeErrors">{}</testcase>'
-            path.write_text('<testsuite>' + case.format('') + '</testsuite>')
-            self.assertEqual(verify_result.verify(directory), 1)
+            def case(name, child=''):
+                return f'<testcase classname="id.statforge.hostbridge.HostBridgeTest" name="{name}">{child}</testcase>'
+            one = case('realHostGatewayRunsSummaryAndForwardsNativeErrors')
+            other = 'realHostGatewayRunsSummaryOracleFixtures'
+            path.write_text('<testsuite>' + one + '</testsuite>')
+            with self.assertRaises(ValueError): verify_result.verify(directory)
+            path.write_text('<testsuite>' + one + case(other) + '</testsuite>')
+            self.assertEqual(verify_result.verify(directory), 2)
             for child in ('<skipped/>', '<failure/>', '<error/>'):
-                path.write_text('<testsuite>' + case.format(child) + '</testsuite>')
+                path.write_text('<testsuite>' + one + case(other, child) + '</testsuite>')
                 with self.assertRaises(ValueError): verify_result.verify(directory)
-            path.write_text('<testsuite>' + case.format('') * 2 + '</testsuite>')
+            path.write_text('<testsuite>' + one + one + case(other) + '</testsuite>')
             with self.assertRaises(ValueError): verify_result.verify(directory)
 
 
