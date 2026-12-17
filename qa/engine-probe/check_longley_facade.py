@@ -23,10 +23,12 @@ def finite(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def compare(certified, poll):
+def compare(certified, poll, terms=None):
     errors, values = [], {}
     try:
-        if set(certified) != {f'B{i}' for i in range(7)}:
+        if terms is None:
+            terms = ['(Intercept)'] + [f'x{i}' for i in range(1, 7)]
+        if set(certified) != {f'B{i}' for i in range(len(terms))}:
             raise ValueError('certified coefficient set mismatch')
         if not isinstance(poll, dict) or poll.get('state') != 'succeeded' or 'error' in poll:
             raise ValueError('job did not succeed cleanly')
@@ -48,7 +50,6 @@ def compare(certified, poll):
             if not isinstance(item['term'], str) or item['term'] in rows:
                 raise ValueError('invalid or duplicate term')
             rows[item['term']] = item
-        terms = ['(Intercept)'] + [f'x{i}' for i in range(1, 7)]
         if set(rows) != set(terms):
             raise ValueError('coefficient terms differ from requested design')
         for i, term in enumerate(terms):

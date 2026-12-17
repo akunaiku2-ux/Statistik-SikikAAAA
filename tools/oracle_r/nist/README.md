@@ -20,3 +20,24 @@ Perbandingan ini tidak memeriksa byte keseluruhan atau statistik lain; hasil
 CI pada SHA terkait harus diperiksa sebelum menyatakan hasilnya lulus.
 
 CI run `49822733604` lulus pengambilan sumber primer dan perbandingan numerik Norris dan NoInt1, selain Longley. Ini bukan perbandingan byte lengkap atau semua statistik bersertifikat.
+
+`Filip.dat` dan `Wampler1.dat` menambahkan dataset polynomial dengan tingkat
+kesulitan tinggi: masing-masing 82 observasi/11 koefisien dan 21 observasi/6
+koefisien. Salinan diperoleh dari `data/NIST/` mathnet-numerics commit
+`572ac3a74b09b227360549b80b2d065fd05cda2a` (GitHub Contents API); SHA-256:
+
+- Filip: `1e8cb9a4644b1c6a8b1038eb46c59543814fa2a8d1ca31cb833040a75bf6a151`
+- Wampler1: `6e86af8620ba02368f0c61ee4065bf00e63e828a1b4914979747195c41e7a976`
+
+`ci-nist.yml` mengambil salinan primer dari NIST dan membandingkan identitas,
+setiap observasi serta estimasi dan standard deviation bersertifikat dengan
+Decimal eksak. Hasil CI pada commit terkait harus diperiksa sebelum menyebut
+verifikasi primer lulus; perbandingan tidak memeriksa seluruh byte/statistik.
+Memiliki dataset bukan bukti bahwa engine lulus regresi polynomial ini.
+
+CI PR `50043004839` lulus perbandingan numerik sumber primer Filip dan
+Wampler1. Diagnostik `ci-nist-polynomial.yml` tersedia via workflow dispatch:
+ia membangun desain pangkat eksplisit dari observasi dan membandingkan job
+OLS host terhadap estimasi dan standard deviation NIST (relatif 1e-10 dengan
+lantai absolut 1e-10). Diagnostik ini tidak setara batas absolut R-vs-Rust,
+JNI, atau verifikasi semua statistik. Periksa hasil run untuk klaim engine.
