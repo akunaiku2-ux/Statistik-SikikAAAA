@@ -4741,7 +4741,10 @@ mod tests {
             r#"{{"op":"recode","column":"group","new_column":"max_rules","target_type":"i64","rules":[{max_rules}],"otherwise":"missing"}}"#
         );
         let accepted = parse_json(&session.dataset_apply("d1", &request).unwrap()).unwrap();
-        assert_eq!(accepted.get("revision").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(
+            accepted.get("revision").and_then(JsonValue::as_u64),
+            Some(1)
+        );
         assert_eq!(accepted.get("n_cols").and_then(JsonValue::as_u64), Some(4));
         assert_eq!(
             accepted
