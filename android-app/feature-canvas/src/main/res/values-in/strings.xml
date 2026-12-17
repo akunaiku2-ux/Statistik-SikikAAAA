@@ -36,4 +36,7 @@
     <string name="sketch_up">Atas</string>
     <string name="sketch_down">Bawah</string>
     <string name="sketch_move_direction">Pindahkan %1$s: %2$s</string>
+    <string name="sketch_zoom">Perbesaran diagram: %1$d%%</string>
+    <string name="sketch_zoom_label">Perbesaran diagram</string>
+    <string name="sketch_zoom_reset">Atur ulang perbesaran</string>
 </resources>

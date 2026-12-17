@@ -36,4 +36,7 @@
     <string name="sketch_up">Up</string>
     <string name="sketch_down">Down</string>
     <string name="sketch_move_direction">Move %1$s: %2$s</string>
+    <string name="sketch_zoom">Diagram zoom: %1$d%%</string>
+    <string name="sketch_zoom_label">Diagram zoom</string>
+    <string name="sketch_zoom_reset">Reset zoom</string>
 </resources>

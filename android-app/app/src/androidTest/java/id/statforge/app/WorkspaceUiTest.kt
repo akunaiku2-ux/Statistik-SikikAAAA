@@ -17,6 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.assertIsEnabled
@@ -686,6 +688,23 @@ class WorkspaceUiTest {
             compose.onNodeWithText("1. Alpha").performScrollTo().assertExists()
             compose.waitUntil(5_000) { preferences.getString("draft", null)?.let { it.contains("QWxwaGE") } == true }
         } finally { preferences.edit().clear().commit() }
+    }
+
+    @Test fun canvasZoomCanBeAdjustedAndResetWithoutChangingDraft() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        try {
+            compose.setContent { StatForgeTheme { ModelSketch() } }
+            compose.onNodeWithTag("construct_name_input").performTextInput("A")
+            compose.onNodeWithTag("add_construct").performClick()
+            val original = prefs.getString("draft", null)
+            compose.onNodeWithTag("sketch_zoom").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(1.5f) }
+            compose.onNodeWithTag("sketch_zoom_value").performScrollTo().assertTextContains("150")
+            compose.onNodeWithTag("sketch_zoom_reset").performScrollTo().performClick()
+            compose.onNodeWithTag("sketch_zoom_value").performScrollTo().assertTextContains("100")
+            check(prefs.getString("draft", null) == original)
+        } finally { prefs.edit().clear().commit() }
     }
 
     @Test fun canvasPositionControlsPersistAndAutoLayoutCanBeUndone() {

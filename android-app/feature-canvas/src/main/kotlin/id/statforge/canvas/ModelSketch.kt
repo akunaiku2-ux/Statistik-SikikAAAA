@@ -56,6 +56,7 @@ fun ModelSketch() {
     var removeIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     var moveIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     var moveBlocked by remember { mutableStateOf(false) }
+    var zoom by rememberSaveable { mutableFloatStateOf(1f) }
     var dragIndex by remember { mutableStateOf<Int?>(null) }
     var dragPreview by remember { mutableStateOf<SketchPoint?>(null) }
     fun save(next: Sketch) {
@@ -160,69 +161,81 @@ fun ModelSketch() {
         }
         if (model.nodes.isNotEmpty()) Text(stringResource(R.string.sketch_move_help), style = MaterialTheme.typography.bodySmall)
         if (moveBlocked) Text(stringResource(R.string.sketch_move_blocked), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("sketch_move_blocked"))
-        Canvas(Modifier.fillMaxWidth().height(240.dp).semantics { contentDescription = description }
-            .testTag("sketch_diagram")
-            .pointerInput(model, recoveryNeeded) {
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { touch ->
-                        if (!recoveryNeeded && size.width > 0 && size.height > 0) {
-                            val radius = minOf(size.width / 14f, size.height / 7f)
-                            dragIndex = model.positions.indices.firstOrNull { index ->
-                                val point = model.positions[index]
-                                val dx = touch.x - point.x * size.width
-                                val dy = touch.y - point.y * size.height
-                                dx * dx + dy * dy <= radius * radius
-                            }
-                            dragPreview = dragIndex?.let { model.positions[it] }
-                            if (dragIndex != null) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (model.nodes.isNotEmpty()) {
+            Text(stringResource(R.string.sketch_zoom, (zoom * 100).roundToInt()), modifier = Modifier.testTag("sketch_zoom_value"), style = MaterialTheme.typography.bodySmall)
+            val zoomLabel = stringResource(R.string.sketch_zoom_label)
+            Slider(value = zoom, onValueChange = { zoom = it }, valueRange = 1f..2f,
+                modifier = Modifier.semantics { contentDescription = zoomLabel }.testTag("sketch_zoom"))
+            TextButton(onClick = { zoom = 1f }, enabled = zoom != 1f, modifier = Modifier.testTag("sketch_zoom_reset")) { Text(stringResource(R.string.sketch_zoom_reset)) }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val canvasWidth = maxWidth * zoom
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                Canvas(Modifier.width(canvasWidth).height(240.dp * zoom).semantics { contentDescription = description }
+                    .testTag("sketch_diagram")
+                    .pointerInput(model, recoveryNeeded) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { touch ->
+                                if (!recoveryNeeded && size.width > 0 && size.height > 0) {
+                                    val radius = minOf(size.width / 14f, size.height / 7f)
+                                    dragIndex = model.positions.indices.firstOrNull { index ->
+                                        val point = model.positions[index]
+                                        val dx = touch.x - point.x * size.width
+                                        val dy = touch.y - point.y * size.height
+                                        dx * dx + dy * dy <= radius * radius
+                                    }
+                                    dragPreview = dragIndex?.let { model.positions[it] }
+                                    if (dragIndex != null) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                            },
+                            onDrag = { change, delta ->
+                                val point = dragPreview
+                                if (dragIndex != null && point != null && size.width > 0 && size.height > 0) {
+                                    change.consume()
+                                    dragPreview = SketchPoint((point.x + delta.x / size.width).coerceIn(0.1f, 0.9f),
+                                        (point.y + delta.y / size.height).coerceIn(0.15f, 0.85f))
+                                }
+                            },
+                            onDragEnd = {
+                                val index = dragIndex
+                                val point = dragPreview
+                                dragIndex = null; dragPreview = null
+                                if (index != null && point != null && point != model.positions[index]) {
+                                    fun snap(value: Float) = (value * 20f).roundToInt() / 20f
+                                    move(index, SketchPoint(snap(point.x).coerceIn(0.1f, 0.9f), snap(point.y).coerceIn(0.15f, 0.85f)))
+                                }
+                            },
+                            onDragCancel = { dragIndex = null; dragPreview = null },
+                        )
+                    }) {
+                    fun position(index: Int): Offset {
+                        val point = if (dragIndex == index) dragPreview ?: model.positions[index] else model.positions[index]
+                        return Offset(size.width * point.x, size.height * point.y)
+                    }
+                    val radius = minOf(size.width / 14f, size.height / 7f)
+                    model.paths.forEach { (from, to) ->
+                        val fromCenter = position(from); val toCenter = position(to)
+                        val geometry = sketchPathGeometry(SketchPoint(fromCenter.x, fromCenter.y), SketchPoint(toCenter.x, toCenter.y),
+                            radius, (to to from) in model.paths) ?: return@forEach
+                        val tip = Offset(geometry.end.x, geometry.end.y)
+                        val angle = atan2(geometry.end.y - geometry.control.y, geometry.end.x - geometry.control.x)
+                        val curve = Path().apply {
+                            moveTo(geometry.start.x, geometry.start.y)
+                            quadraticTo(geometry.control.x, geometry.control.y, geometry.end.x, geometry.end.y)
                         }
-                    },
-                    onDrag = { change, delta ->
-                        val point = dragPreview
-                        if (dragIndex != null && point != null && size.width > 0 && size.height > 0) {
-                            change.consume()
-                            dragPreview = SketchPoint((point.x + delta.x / size.width).coerceIn(0.1f, 0.9f),
-                                (point.y + delta.y / size.height).coerceIn(0.15f, 0.85f))
-                        }
-                    },
-                    onDragEnd = {
-                        val index = dragIndex
-                        val point = dragPreview
-                        dragIndex = null; dragPreview = null
-                        if (index != null && point != null && point != model.positions[index]) {
-                            fun snap(value: Float) = (value * 20f).roundToInt() / 20f
-                            move(index, SketchPoint(snap(point.x).coerceIn(0.1f, 0.9f), snap(point.y).coerceIn(0.15f, 0.85f)))
-                        }
-                    },
-                    onDragCancel = { dragIndex = null; dragPreview = null },
-                )
-            }) {
-            fun position(index: Int): Offset {
-                val point = if (dragIndex == index) dragPreview ?: model.positions[index] else model.positions[index]
-                return Offset(size.width * point.x, size.height * point.y)
-            }
-            val radius = minOf(size.width / 14f, size.height / 7f)
-            model.paths.forEach { (from, to) ->
-                val fromCenter = position(from); val toCenter = position(to)
-                val geometry = sketchPathGeometry(SketchPoint(fromCenter.x, fromCenter.y), SketchPoint(toCenter.x, toCenter.y),
-                    radius, (to to from) in model.paths) ?: return@forEach
-                val tip = Offset(geometry.end.x, geometry.end.y)
-                val angle = atan2(geometry.end.y - geometry.control.y, geometry.end.x - geometry.control.x)
-                val curve = Path().apply {
-                    moveTo(geometry.start.x, geometry.start.y)
-                    quadraticTo(geometry.control.x, geometry.control.y, geometry.end.x, geometry.end.y)
+                        drawPath(curve, primary, style = Stroke(width = 3.dp.toPx()))
+                        val length = 10.dp.toPx()
+                        drawLine(primary, tip, Offset(tip.x - cos(angle - 0.5f) * length, tip.y - sin(angle - 0.5f) * length), strokeWidth = 3.dp.toPx())
+                        drawLine(primary, tip, Offset(tip.x - cos(angle + 0.5f) * length, tip.y - sin(angle + 0.5f) * length), strokeWidth = 3.dp.toPx())
+                    }
+                    model.nodes.forEachIndexed { index, _ ->
+                        val center = position(index)
+                        drawCircle(primary, radius, center)
+                        drawContext.canvas.nativeCanvas.drawText((index + 1).toString(), center.x, center.y + 5.dp.toPx(), Paint().apply {
+                            color = onPrimary.toArgb(); textAlign = Paint.Align.CENTER; textSize = 16.dp.toPx(); isAntiAlias = true
+                        })
+                    }
                 }
-                drawPath(curve, primary, style = Stroke(width = 3.dp.toPx()))
-                val length = 10.dp.toPx()
-                drawLine(primary, tip, Offset(tip.x - cos(angle - 0.5f) * length, tip.y - sin(angle - 0.5f) * length), strokeWidth = 3.dp.toPx())
-                drawLine(primary, tip, Offset(tip.x - cos(angle + 0.5f) * length, tip.y - sin(angle + 0.5f) * length), strokeWidth = 3.dp.toPx())
-            }
-            model.nodes.forEachIndexed { index, _ ->
-                val center = position(index)
-                drawCircle(primary, radius, center)
-                drawContext.canvas.nativeCanvas.drawText((index + 1).toString(), center.x, center.y + 5.dp.toPx(), Paint().apply {
-                    color = onPrimary.toArgb(); textAlign = Paint.Align.CENTER; textSize = 16.dp.toPx(); isAntiAlias = true
-                })
             }
         }
         model.nodes.forEachIndexed { index, label ->
