@@ -7852,7 +7852,10 @@ mod tests {
             &nominal_model,
         )))
         .unwrap();
-        assert_eq!(validation_issue_code(&nominal_response), "E_INVALID_REQUEST");
+        assert_eq!(
+            validation_issue_code(&nominal_response),
+            "E_INVALID_REQUEST"
+        );
         let ordinal_response = parse_json(&session.validate_request(&sem_model_request(
             method_id,
             profile,
