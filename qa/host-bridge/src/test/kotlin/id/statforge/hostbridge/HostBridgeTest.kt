@@ -207,4 +207,76 @@ class HostBridgeTest {
         Files.writeString(output, responses.toString())
     }
 
+    @Test(timeout = 180_000)
+    fun realHostGatewayRunsMultivariateOlsFixtures() {
+        val fixtureDir = Path.of(requireNotNull(System.getProperty("statforge.multiFixtures")))
+        val output = Path.of(requireNotNull(System.getProperty("statforge.multiOutput")))
+        val files = Files.list(fixtureDir).use { stream ->
+            stream.filter { it.fileName.toString().matches(Regex("multi_[0-9]+\\.json")) }.sorted().toList()
+        }
+        assertEquals("expected exactly twelve multivariable OLS fixtures", 12, files.size)
+        val names = listOf("x1", "x2", "x3", "y")
+        val responses = JSONObject()
+        val gateway = requireNotNull(EngineGatewayLoader.load())
+        for (file in files) {
+            val fixture = JSONObject(Files.readString(file))
+            val columns = fixture.getJSONObject("dataset").getJSONObject("columns")
+            val data = names.map { columns.getJSONArray(it) }
+            assertTrue(data.all { it.length() == 20 })
+            val csv = Files.createTempFile("host-bridge-multi-ols-", ".csv")
+            try {
+                val text = buildString {
+                    append(names.joinToString(",")); append('\n')
+                    for (i in 0 until 20) {
+                        for ((j, col) in data.withIndex()) {
+                            if (j > 0) append(',')
+                            if (!col.isNull(i)) {
+                                val value = col.get(i)
+                                require(value is Number && value.toDouble().isFinite())
+                                append(value.toString())
+                            }
+                        }
+                        append('\n')
+                    }
+                }
+                Files.writeString(csv, text)
+                gateway.newSession().use { session ->
+                    val info = JSONObject(session.datasetOpen(csv.toString(), "csv", "{}"))
+                    val id = info.getString("dataset_id")
+                    val rows = JSONObject(session.datasetRows(id, 0, 20, intArrayOf(0, 1, 2, 3)))
+                    val actualColumns = rows.getJSONArray("columns")
+                    assertEquals(names.size, actualColumns.length())
+                    for ((index, expected) in data.withIndex()) {
+                        val actual = actualColumns.getJSONObject(index)
+                        assertEquals(names[index], actual.getString("name"))
+                        val values = actual.getJSONArray("values")
+                        assertEquals(expected.length(), values.length())
+                        for (i in 0 until expected.length()) {
+                            if (expected.isNull(i)) assertTrue("missing value changed", values.isNull(i))
+                            else assertEquals("fixture value changed", expected.getDouble(i), values.getDouble(i), 0.0)
+                        }
+                    }
+                    val request = fixture.getJSONObject("request").put("dataset_id", id)
+                    assertTrue("OLS request invalid", JSONObject(session.validateRequest(request.toString())).getBoolean("ok"))
+                    session.runMethod(request.toString()).use { job ->
+                        val deadline = System.nanoTime() + 20_000_000_000L
+                        var terminal: JSONObject? = null
+                        while (System.nanoTime() < deadline) {
+                            val poll = JSONObject(job.poll())
+                            when (poll.getString("state")) {
+                                "succeeded", "failed", "cancelled" -> { terminal = poll; break }
+                                "queued", "running" -> Thread.sleep(10)
+                                else -> throw AssertionError("unknown job state: $poll")
+                            }
+                        }
+                        responses.put(file.fileName.toString(), requireNotNull(terminal) { "multivariable OLS job timed out" })
+                    }
+                }
+            } finally {
+                Files.deleteIfExists(csv)
+            }
+        }
+        Files.writeString(output, responses.toString())
+    }
+
 }

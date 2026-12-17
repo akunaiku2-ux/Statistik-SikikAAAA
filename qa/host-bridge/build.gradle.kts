@@ -18,5 +18,7 @@ tasks.test {
     systemProperty("statforge.oracleOutput", providers.gradleProperty("oracleOutput").get())
     systemProperty("statforge.olsFixtures", providers.gradleProperty("olsFixturesDir").get())
     systemProperty("statforge.olsOutput", providers.gradleProperty("olsOracleOutput").get())
+    systemProperty("statforge.multiFixtures", providers.gradleProperty("multiFixturesDir").get())
+    systemProperty("statforge.multiOutput", providers.gradleProperty("multiOracleOutput").get())
     testLogging { events("passed", "failed", "skipped") }
 }
