@@ -53,6 +53,7 @@ jobs:
         run: cargo build --manifest-path qa/engine-probe/Cargo.toml
       - name: Run independent Rust fixture harness through engine JSON facade
         run: |
+          python3 qa/oracle-harness/check_lock_consistency.py rust-core/Cargo.lock qa/oracle-harness/Cargo.lock
           cargo test --locked --manifest-path qa/oracle-harness/Cargo.toml
           cargo run --locked --quiet --manifest-path qa/oracle-harness/Cargo.toml -- \
             tools/oracle_r/fixtures "$RUNNER_TEMP/rust-oracle-report.json" "$RUNNER_TEMP/rust-oracle-report.md"
