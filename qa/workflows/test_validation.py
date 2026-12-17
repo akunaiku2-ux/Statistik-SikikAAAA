@@ -115,6 +115,16 @@ class WorkflowValidationTest(unittest.TestCase):
             self.assertIn('steps.oracle-probe.outcome', steps[name]['if'])
             self.assertIn('!cancelled()', steps[name]['if'])
             self.assertIn('exit 1', steps[name]['run'])
+        for name in ('Compare summary job against R fixtures',
+                     'Check direct CORE summary boundary behavior',
+                     'Check direct CORE OLS boundary behavior',
+                     'Require coverage for every implemented CORE method'):
+            self.assertIn("steps.oracle-probe.outcome == 'success'", steps[name]['if'])
+            self.assertIn('!cancelled()', steps[name]['if'])
+        build = steps['Build real-engine oracle probe']['run']
+        self.assertIn('summarize_rust_check.py', build)
+        self.assertIn('Oracle comparisons NOT RUN', build)
+        self.assertIn('exit 1', build)
         self.assertIn('inputs.nist_polynomial', steps['Diagnose polynomial OLS against NIST when requested']['if'])
         self.assertIn('candidate/rust-core/stat-ffi/Cargo.toml', steps['Build real-engine oracle probe']['run'])
         self.assertIn('control/qa/engine-probe', steps['Build real-engine oracle probe']['run'])
