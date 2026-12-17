@@ -34,3 +34,10 @@ setiap observasi serta estimasi dan standard deviation bersertifikat dengan
 Decimal eksak. Hasil CI pada commit terkait harus diperiksa sebelum menyebut
 verifikasi primer lulus; perbandingan tidak memeriksa seluruh byte/statistik.
 Memiliki dataset bukan bukti bahwa engine lulus regresi polynomial ini.
+
+CI PR `50043004839` lulus perbandingan numerik sumber primer Filip dan
+Wampler1. Diagnostik `ci-nist-polynomial.yml` tersedia via workflow dispatch:
+ia membangun desain pangkat eksplisit dari observasi dan membandingkan job
+OLS host terhadap estimasi dan standard deviation NIST (relatif 1e-10 dengan
+lantai absolut 1e-10). Diagnostik ini tidak setara batas absolut R-vs-Rust,
+JNI, atau verifikasi semua statistik. Periksa hasil run untuk klaim engine.

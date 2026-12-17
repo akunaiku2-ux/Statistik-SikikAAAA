@@ -1,0 +1,42 @@
+name: NIST polynomial diagnostic
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  polynomial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust-core
+            qa/engine-probe
+      - name: Test diagnostic checker
+        run: python3 -m unittest discover -s qa/engine-probe -v
+      - name: Build host facade probe
+        run: cargo build --manifest-path qa/engine-probe/Cargo.toml
+      - name: Compare NIST polynomial certified values
+        run: |
+          if python3 qa/engine-probe/check_polynomial_nist.py qa/engine-probe/target/debug/statforge-catalog-probe --output "$RUNNER_TEMP/nist-polynomial.json" > "$RUNNER_TEMP/nist-polynomial.log" 2>&1; then
+            cat "$RUNNER_TEMP/nist-polynomial.log"
+            cat "$RUNNER_TEMP/nist-polynomial.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/nist-polynomial.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/nist-polynomial.log" CORE-nist-polynomial
+            exit 1
+          fi
+      - name: Upload polynomial diagnostic report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: nist-polynomial-report
+          path: ${{ runner.temp }}/nist-polynomial.json
+          retention-days: 14
+          if-no-files-found: error
