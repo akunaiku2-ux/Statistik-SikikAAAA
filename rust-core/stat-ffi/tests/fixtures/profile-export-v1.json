@@ -1,0 +1,68 @@
+{
+  "profile": {
+    "score": {
+      "dataset_id": "profile-v1",
+      "column": "score",
+      "missing_count": 2,
+      "n_unique": 2,
+      "stats": {
+        "n": 2,
+        "missing": 2,
+        "mean": 2.0,
+        "sample_std_dev": 1.4142135623730951,
+        "standard_error_mean": 1.0,
+        "min": 1.0,
+        "q1": 1.5,
+        "median": 2.0,
+        "q3": 2.5,
+        "max": 3.0,
+        "iqr": 1.0
+      },
+      "sparkline_bins": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    "group": {
+      "dataset_id": "profile-v1",
+      "column": "group",
+      "missing_count": 2,
+      "n_unique": 1,
+      "stats": null,
+      "sparkline_bins": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "exports": {
+    "csv": {
+      "format": "csv",
+      "content": "\"Nilai, Δ\",東京\n\"a,b\",café\n<script>,\"x\"\"y\"\n"
+    },
+    "html": {
+      "format": "html",
+      "content": "<table><thead><tr><th>Nilai, Δ</th><th>東京</th></tr></thead><tbody><tr><td>a,b</td><td>café</td></tr><tr><td>&lt;script&gt;</td><td>x&quot;y</td></tr></tbody></table>"
+    },
+    "latex_booktabs": {
+      "format": "latex_booktabs",
+      "content": "\\begin{tabular}{rl}\n\\toprule\nNilai, Δ & 東京 \\\\\n\\midrule\na,b & café \\\\\n<script> & x\"y \\\\\n\\bottomrule\n\\end{tabular}\n"
+    }
+  },
+  "errors": {
+    "unsupported_format": "E_FILE_FORMAT_UNSUPPORTED",
+    "invalid_table": "E_INVALID_REQUEST"
+  }
+}
