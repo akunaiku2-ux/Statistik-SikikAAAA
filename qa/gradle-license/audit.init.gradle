@@ -1,0 +1,79 @@
+// Read-only, injected into the application build; no changes to APP-owned files.
+// Export resolved external runtime components and their published Maven POMs.
+import groovy.json.JsonOutput
+import groovy.xml.XmlSlurper
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
+import org.gradle.maven.MavenModule
+import org.gradle.maven.MavenPomArtifact
+
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.findProject(':app')
+    if (app == null) throw new GradleException('Android app project not found')
+    app.tasks.register('exportRuntimeLicenseMetadata') {
+        doLast {
+            def output = System.getenv('STATFORGE_LICENSE_METADATA')
+            if (!output) throw new GradleException('STATFORGE_LICENSE_METADATA is required')
+            def conf = app.configurations.findByName('releaseRuntimeClasspath')
+            if (conf == null || !conf.canBeResolved) throw new GradleException('releaseRuntimeClasspath not resolvable')
+            def resolved = conf.incoming.resolutionResult
+            def unresolved = resolved.allDependencies.findAll { it instanceof org.gradle.api.artifacts.result.UnresolvedDependencyResult }
+            if (!unresolved.empty) throw new GradleException('Unresolved runtime dependencies: ' + unresolved.collect { it.attempted.displayName }.join(', '))
+            // File dependencies may bypass the component graph; reject them explicitly.
+            // Android project dependencies expose several equally matching artifact
+            // variants. Request the classes-jar view AGP itself registers, rather
+            // than asking Gradle to select an unspecified artifact type.
+            def view = conf.incoming.artifactView {
+                attributes { attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, 'android-classes-jar') }
+            }
+            def artifacts = view.artifacts.artifacts
+            def opaque = artifacts.findAll { !(it.id.componentIdentifier instanceof ModuleComponentIdentifier) && !(it.id.componentIdentifier instanceof ProjectComponentIdentifier) }
+            if (!opaque.empty) throw new GradleException('Unsupported or opaque runtime artifacts: ' + opaque.collect { it.id.displayName }.join(', '))
+            def allIds = resolved.allComponents.collect { it.id }
+            def unexpected = allIds.findAll { !(it instanceof ModuleComponentIdentifier) && !(it instanceof ProjectComponentIdentifier) }
+            if (!unexpected.empty) throw new GradleException('Unsupported component identifiers: ' + unexpected*.displayName)
+            def ids = allIds.findAll { it instanceof ModuleComponentIdentifier }.unique()
+            if (ids.empty) throw new GradleException('No external runtime components resolved')
+            def query = app.dependencies.createArtifactResolutionQuery().forComponents(ids)
+                    .withArtifacts(MavenModule, MavenPomArtifact).execute()
+            def byId = query.resolvedComponents.collectEntries { [(it.id): it] }
+            // POM license metadata may be inherited. Resolve exact declared parent
+            // coordinates, never silently assuming a license for an unknown parent.
+            def parentsOf = { String source ->
+                def parents = []
+                def visited = [] as Set
+                def pom = source
+                for (int depth = 0; depth < 8 && pom; depth++) {
+                    if (pom.size() > 2000000 || pom =~ /(?i)<!\s*(DOCTYPE|ENTITY)/) break
+                    def xml = new XmlSlurper(false, false).parseText(pom)
+                    if (xml.licenses.license.size() > 0) break
+                    def parent = xml.parent
+                    if (parent.size() != 1) break
+                    def group = parent.groupId.text().trim()
+                    def name = parent.artifactId.text().trim()
+                    def version = parent.version.text().trim()
+                    if (![group, name, version].every { it ==~ /[A-Za-z0-9_.+\-]+/ }) break
+                    def key = "$group:$name:$version"
+                    if (!visited.add(key)) break
+                    def result = app.dependencies.createArtifactResolutionQuery().forModule(group, name, version)
+                            .withArtifacts(MavenModule, MavenPomArtifact).execute()
+                    def parentComponents = result.resolvedComponents
+                    def parentPoms = parentComponents.size() == 1 ? parentComponents.first().getArtifacts(MavenPomArtifact)
+                            .findAll { it instanceof org.gradle.api.artifacts.result.ResolvedArtifactResult } : []
+                    pom = parentPoms.size() == 1 ? parentPoms[0].file.getText('UTF-8') : null
+                    parents << [group: group, name: name, version: version, pom: pom]
+                }
+                return parents
+            }
+            def entries = ids.collect { id ->
+                def component = byId[id]
+                def poms = component == null ? [] : component.getArtifacts(MavenPomArtifact).findAll { it instanceof org.gradle.api.artifacts.result.ResolvedArtifactResult }
+                def pom = poms.size() == 1 ? poms[0].file.getText('UTF-8') : null
+                [group: id.group, name: id.module, version: id.version, pom: pom,
+                 parents: pom ? parentsOf(pom) : []]
+            }.sort { a, b -> (a.group + ':' + a.name + ':' + a.version) <=> (b.group + ':' + b.name + ':' + b.version) }
+            new File(output).setText(JsonOutput.prettyPrint(JsonOutput.toJson([configuration: 'releaseRuntimeClasspath', components: entries])) + '\n', 'UTF-8')
+        }
+    }
+}

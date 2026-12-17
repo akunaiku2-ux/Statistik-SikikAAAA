@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Fail if an implemented catalog method lacks real passing oracle coverage."""
+import argparse
+import html
+import json
+import sys
+from pathlib import Path
+
+# Explicit mappings identify actual direct-engine comparators, not synthetic fixtures.
+ADAPTERS = {
+    'general.reg.ols': ('ols_*.json', 'ols-report.json'),
+    'general.descriptives.summary': ('summary_*.json', 'summary-report.json'),
+}
+
+
+def validate(catalog, fixtures, reports):
+    if not isinstance(catalog, dict) or not isinstance(catalog.get('methods'), list):
+        return ['invalid engine catalog']
+    errors, seen, implemented = [], set(), set()
+    for method in catalog['methods']:
+        if not isinstance(method, dict) or not isinstance(method.get('id'), str):
+            errors.append('invalid method entry')
+            continue
+        identity, status = method['id'], method.get('status')
+        if identity in seen:
+            errors.append(f'{identity}: duplicate ID')
+        seen.add(identity)
+        if status not in ('implemented', 'planned'):
+            errors.append(f'{identity}: invalid status')
+        if status == 'implemented':
+            implemented.add(identity)
+    if not implemented:
+        errors.append('no implemented methods found; oracle coverage was not verified')
+    for method in sorted(implemented):
+        if method not in ADAPTERS:
+            errors.append(f'{method}: no real-engine oracle adapter')
+            continue
+        pattern, report_name = ADAPTERS[method]
+        fixture_dir = fixtures / method
+        cases = {p.name for p in fixture_dir.glob(pattern) if p.is_file()}
+        if not cases:
+            errors.append(f'{method}: no matching fixtures')
+            continue
+        try:
+            report = json.loads((reports / report_name).read_text(), parse_constant=lambda v: (_ for _ in ()).throw(ValueError(f'invalid JSON: {v}')))
+        except (OSError, ValueError) as exc:
+            errors.append(f'{method}: report unavailable or invalid: {exc}')
+            continue
+        if not isinstance(report, dict) or set(report) != cases:
+            errors.append(f'{method}: report does not cover exact fixture set')
+            continue
+        failed = [name for name, result in report.items() if not isinstance(result, dict) or result.get('status') != 'pass']
+        if failed:
+            errors.append(f'{method}: non-passing cases: {sorted(failed)}')
+    return errors
+
+
+def summarize(catalog, errors):
+    """Summarize actual adapter-report checks, not every potential numerical case."""
+    methods = {}
+    for item in catalog.get('methods', []):
+        if not isinstance(item, dict) or not isinstance(item.get('id'), str):
+            continue
+        identity = item['id']
+        status = item.get('status')
+        method_errors = [error for error in errors if error.startswith(identity + ':')]
+        if method_errors or status not in ('implemented', 'planned'):
+            state = 'fail'
+        elif status == 'planned':
+            state = 'not_implemented'
+        else:
+            state = 'pass'
+        methods[identity] = {'status': state, 'catalog_status': status, 'errors': method_errors}
+    return {'scope': 'Available real-engine oracle fixtures; planned status is from the catalog, not a numerical pass',
+            'overall': 'fail' if errors else 'pass', 'errors': errors, 'methods': methods}
+
+
+def markdown(summary):
+    lines = ['# Direct engine oracle coverage', '', summary['scope'] + '.', '',
+             'A pass covers available fixtures only, not all profiles or edge cases.', '',
+             '| Method | Catalog | Oracle coverage |', '|---|---|---|']
+    for identity, item in sorted(summary['methods'].items()):
+        safe_id = html.escape(identity).replace('|', r'\|').replace('\n', ' ').replace('\r', ' ')
+        safe_status = html.escape(str(item['catalog_status'])).replace('|', r'\|').replace('\n', ' ').replace('\r', ' ')
+        lines.append(f"| {safe_id} | {safe_status} | {item['status']} |")
+    return '\n'.join(lines) + '\n'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('catalog', type=Path)
+    parser.add_argument('fixtures', type=Path)
+    parser.add_argument('reports', type=Path)
+    parser.add_argument('--output', type=Path)
+    parser.add_argument('--markdown', type=Path)
+    args = parser.parse_args()
+    try:
+        catalog = json.loads(args.catalog.read_text(), parse_constant=lambda v: (_ for _ in ()).throw(ValueError(f'invalid JSON: {v}')))
+        errors = validate(catalog, args.fixtures, args.reports)
+        if isinstance(catalog, dict) and isinstance(catalog.get('methods'), list):
+            summary = summarize(catalog, errors)
+            if args.output:
+                args.output.write_text(json.dumps(summary, indent=2, allow_nan=False) + '\n', encoding='utf-8')
+            if args.markdown:
+                args.markdown.write_text(markdown(summary), encoding='utf-8')
+    except (OSError, ValueError, TypeError) as exc:
+        print(f'Oracle coverage error: {exc}', file=sys.stderr)
+        return 1
+    if errors:
+        print('\n'.join(errors), file=sys.stderr)
+        return 1
+    count = sum(m.get('status') == 'implemented' for m in catalog['methods'])
+    print(f'{count} implemented catalog methods have real passing fixture reports; planned methods are not numerical passes.')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

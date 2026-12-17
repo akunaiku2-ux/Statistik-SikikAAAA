@@ -1,0 +1,183 @@
+name: Native bridge prerequisites
+on:
+  pull_request:
+    branches: [main]
+    paths: ['rust-core/**', 'qa/bridge-bindgen/**', 'android-app/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'qa/bridge/**', 'qa/lock-transfer/**', 'scripts/encode_lock_evidence.py', 'scripts/inventory_apk.py', 'scripts/finalize_release_evidence.py', 'qa/release/test_finalize_evidence.py', 'scripts/reconcile_native_evidence.py', 'qa/release/test_native_evidence.py', 'scripts/check_gradle_licenses.py', 'scripts/audit_cargo_licenses.sh', 'scripts/check_cargo_licenses.py', 'scripts/collect_cargo_license_evidence.py', 'scripts/render_license_draft.py', 'qa/cargo-license-gate/**', 'docs/licenses/**', 'scripts/render_gradle_inventory.py', 'scripts/audit_gradle_licenses.sh', 'qa/gradle-license/**', '.github/workflows/ci-bridge.yml']
+  push:
+    branches: [main]
+    paths: ['rust-core/**', 'qa/bridge-bindgen/**', 'android-app/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'qa/bridge/**', 'qa/lock-transfer/**', 'scripts/encode_lock_evidence.py', 'scripts/inventory_apk.py', 'scripts/finalize_release_evidence.py', 'qa/release/test_finalize_evidence.py', 'scripts/reconcile_native_evidence.py', 'qa/release/test_native_evidence.py', 'scripts/check_gradle_licenses.py', 'scripts/audit_cargo_licenses.sh', 'scripts/check_cargo_licenses.py', 'scripts/collect_cargo_license_evidence.py', 'scripts/render_license_draft.py', 'qa/cargo-license-gate/**', 'docs/licenses/**', 'scripts/render_gradle_inventory.py', 'scripts/audit_gradle_licenses.sh', 'qa/gradle-license/**', '.github/workflows/ci-bridge.yml']
+  workflow_dispatch:
+    inputs:
+      transfer_lock:
+        description: 'Expose temporary Cargo.lock via numbered, checksum-verified check annotations'
+        type: boolean
+        default: false
+      transfer_bindgen_lock:
+        description: 'Expose the generated isolated bindgen Cargo.lock via verified check annotations'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-prerequisites:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust-core
+            qa/bridge-bindgen
+      - name: Use checked-in lockfile or generate temporary diagnostic resolution
+        run: |
+          if [[ -f rust-core/Cargo.lock ]]; then
+            echo 'Using checked-in workspace lockfile.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            cargo generate-lockfile --manifest-path rust-core/Cargo.toml
+            echo 'No checked-in lockfile: generated temporary resolution; not reproducible evidence.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          cp rust-core/Cargo.lock "$RUNNER_TEMP/core-Cargo.lock"
+      - name: Publish workspace lockfile as verifiable annotations
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.transfer_lock }}
+        run: |
+          python3 -m unittest discover -s qa/lock-transfer -v
+          python3 scripts/encode_lock_evidence.py "$RUNNER_TEMP/core-Cargo.lock"
+          echo 'Annotation transfer records the workspace lock used for this run; it does not by itself establish lockfile provenance or distribution approval.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Build host library and binding generator
+        id: host
+        run: |
+          cargo build --locked --manifest-path rust-core/Cargo.toml -p stat-ffi
+          cargo build --locked --manifest-path qa/bridge-bindgen/Cargo.toml
+      - name: Publish bindgen lockfile as verifiable annotations
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.transfer_bindgen_lock && !inputs.transfer_lock }}
+        run: |
+          python3 -m unittest discover -s qa/lock-transfer -v
+          python3 scripts/encode_lock_evidence.py qa/bridge-bindgen/Cargo.lock
+          echo 'Isolated generator lock transfer is diagnostic evidence, not distribution approval.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Generate Kotlin from host library metadata
+        working-directory: rust-core
+        run: |
+          mkdir -p "$RUNNER_TEMP/bridge-bindings"
+          set +e
+          ../qa/bridge-bindgen/target/debug/statforge-uniffi-bindgen generate --library target/debug/libstatforge.so --language kotlin --no-format --out-dir "$RUNNER_TEMP/bridge-bindings" > "$RUNNER_TEMP/bindgen.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/bindgen.log"
+          find "$RUNNER_TEMP/bridge-bindings" -type f -print
+          if [[ "$status" -ne 0 ]]; then
+            python3 ../scripts/annotate_failure.py "$RUNNER_TEMP/bindgen.log" uniffi-bindgen
+            exit "$status"
+          fi
+          find "$RUNNER_TEMP/bridge-bindings" -type f -name '*.kt' | grep -q . || { echo '::error::No Kotlin binding generated'; exit 1; }
+          while IFS= read -r line; do echo "::notice title=Generated error API::$line"; done < <(grep -hE 'class .*Exception|class Json|errorJson|ErrorJson' "$RUNNER_TEMP"/bridge-bindings/**/*.kt "$RUNNER_TEMP"/bridge-bindings/*/*/*/*.kt 2>/dev/null | head -30 || true)
+          echo 'Kotlin generated from host cdylib metadata; this is not JNI runtime validation.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Install cargo-ndk
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
+        id: ndk
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Build arm64 library for Android with 16 KiB alignment
+        if: ${{ !cancelled() && steps.ndk.outcome == 'success' }}
+        working-directory: rust-core
+        env:
+          RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384'
+        run: |
+          cargo ndk -t arm64-v8a -o "$RUNNER_TEMP/android-libs" build --locked -p stat-ffi
+          bash ../scripts/verify_elf_alignment.sh "$RUNNER_TEMP/android-libs/arm64-v8a/libstatforge.so"
+          echo 'ARM64 ELF alignment checked; no APK, Kotlin compilation, or JNI execution claimed.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Compile bridge and run JVM tests with workspace lockfile
+        if: ${{ !cancelled() && steps.ndk.outcome == 'success' }}
+        working-directory: android-app
+        run: |
+          set +e
+          bash ./gradlew --no-daemon --no-watch-fs --console=plain -Pstatforge.arm64Only=true :engine-bridge:testDebugUnitTest :app:assembleDebug > "$RUNNER_TEMP/bridge-gradle.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/bridge-gradle.log"
+          if [[ "$status" -ne 0 ]]; then
+            python3 ../scripts/summarize_build_error.py "$RUNNER_TEMP/bridge-gradle.log" BRIDGE-GRADLE
+            grep -E '^e: |^e: file:|^e:.*\.kt:' "$RUNNER_TEMP/bridge-gradle.log" | head -20 | while IFS= read -r line; do echo "::error::$line"; done || true
+            exit "$status"
+          fi
+          python3 ../scripts/verify_bridge_junit.py engine-bridge/build/test-results/testDebugUnitTest
+          echo 'Bridge and app compiled; selected adapter unit tests ran, but JNI/device not tested.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Audit native-enabled debug APK
+        if: ${{ !cancelled() && success() }}
+        run: |
+          apk=android-app/app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/check_apk_abi.py "$apk" --require-engine
+          bash scripts/verify_elf_alignment.sh "$apk"
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d -print | sort -V | tail -1)"
+          "$build_tools/zipalign" -c -P 16 4 "$apk"
+          "$build_tools/apksigner" verify "$apk"
+          python3 scripts/inventory_apk.py "$apk" "$RUNNER_TEMP/native-apk-inventory.json"
+          echo 'Native-enabled debug APK ABI/ELF/ZIP alignment and signature checked; not a distribution license audit.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Audit native-enabled Gradle runtime POM licenses
+        if: ${{ !cancelled() && steps.ndk.outcome == 'success' }}
+        run: scripts/audit_gradle_licenses.sh "$RUNNER_TEMP/native-gradle-license"
+      - name: Generate incomplete third-party license review draft
+        if: ${{ !cancelled() && success() }}
+        run: |
+          python3 -m pip install 'license-expression==30.4.4'
+          scripts/audit_cargo_licenses.sh "$RUNNER_TEMP/cargo-license-audit"
+          python3 scripts/collect_cargo_license_evidence.py "$RUNNER_TEMP/cargo-license-audit/cargo-metadata.json" "$RUNNER_TEMP/cargo-license-source-evidence"
+          python3 scripts/render_license_draft.py \
+            --gradle-report "$RUNNER_TEMP/native-gradle-license/gradle-license-report.json" \
+            --cargo-evidence "$RUNNER_TEMP/cargo-license-source-evidence" \
+            --supplement docs/licenses/jna-5.18.1-LICENSE.txt \
+            --supplement docs/licenses/jna-5.18.1-APACHE-2.0.txt \
+            --supplement docs/licenses/uniffi-v0.33.0-MPL-2.0.txt \
+            --supplement docs/licenses/r-efi-v7.2.0-AUTHORS.txt \
+            --output "$RUNNER_TEMP/license-draft/THIRD_PARTY_LICENSES.DRAFT.md"
+      - name: Test candidate evidence binding with real debug APK and draft
+        if: ${{ !cancelled() && success() }}
+        run: |
+          python3 -m unittest discover -s qa/release -p 'test_finalize_evidence.py' -v
+          candidate="$RUNNER_TEMP/evidence-binding-test"
+          mkdir -p "$candidate"
+          cp android-app/app/build/outputs/apk/debug/app-debug.apk "$candidate/statforge-arm64-debug-signed.apk"
+          cp "$RUNNER_TEMP/native-apk-inventory.json" "$candidate/APK_CONTENT_INVENTORY.json"
+          cp "$RUNNER_TEMP/license-draft/THIRD_PARTY_LICENSES.DRAFT.md" "$candidate/THIRD_PARTY_LICENSES.DRAFT.md"
+          echo 'DEBUG EVIDENCE TEST ONLY; not a distribution candidate.' > "$candidate/RELEASE_NOTES.md"
+          python3 scripts/finalize_release_evidence.py "$candidate" --require-draft
+          (cd "$candidate" && sha256sum --check SHA256SUMS)
+      - name: Compare native APK bytes with selected source artifacts
+        if: ${{ !cancelled() && success() }}
+        run: |
+          python3 -m unittest discover -s qa/release -p 'test_native_evidence.py' -v
+          gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          python3 scripts/reconcile_native_evidence.py android-app/app/build/outputs/apk/debug/app-debug.apk \
+            --rust-so "$RUNNER_TEMP/android-libs/arm64-v8a/libstatforge.so" \
+            --gradle-cache "$gradle_home/caches/modules-2/files-2.1" \
+            --gradle-license-report "$RUNNER_TEMP/native-gradle-license/gradle-license-report.json" \
+            --output "$RUNNER_TEMP/native-byte-evidence.json"
+      - name: Upload lockfile and binding evidence
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: native-bridge-prerequisites
+          path: |
+            ${{ runner.temp }}/core-Cargo.lock
+            ${{ runner.temp }}/bindgen.log
+            ${{ runner.temp }}/bridge-gradle.log
+            ${{ runner.temp }}/native-apk-inventory.json
+            ${{ runner.temp }}/native-byte-evidence.json
+            ${{ runner.temp }}/license-draft/
+            ${{ runner.temp }}/evidence-binding-test/SHA256SUMS
+            ${{ runner.temp }}/native-gradle-license/
+            ${{ runner.temp }}/bridge-bindings/
+          if-no-files-found: warn
+          retention-days: 7

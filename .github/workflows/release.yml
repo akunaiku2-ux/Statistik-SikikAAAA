@@ -1,0 +1,150 @@
+name: Android release candidate
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['android-app/**', 'rust-core/**', 'qa/bridge-bindgen/**', 'scripts/check_bridge_version.py', 'scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/audit_cargo_licenses.sh', 'scripts/collect_cargo_license_evidence.py', 'scripts/render_license_draft.py', 'docs/licenses/**', 'scripts/check_cargo_licenses.py', 'qa/cargo-license-gate/**', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/inventory_apk.py', 'scripts/finalize_release_evidence.py', 'scripts/verify_elf_alignment.*', '.github/workflows/release.yml']
+  pull_request:
+    branches: [main]
+    paths: ['scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/audit_cargo_licenses.sh', 'scripts/collect_cargo_license_evidence.py', 'scripts/render_license_draft.py', 'docs/licenses/**', 'scripts/check_cargo_licenses.py', 'qa/cargo-license-gate/**', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/inventory_apk.py', 'scripts/finalize_release_evidence.py', 'scripts/verify_elf_alignment.*', 'qa/release/**', '.github/workflows/release.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  validate-release-flow:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Validate shell and release flow with test tools
+        run: |
+          bash -n scripts/release_apk.sh
+          python3 -m unittest discover -s qa/release -v
+          python3 -m unittest discover -s qa/cargo-license-gate -p 'test_draft.py' -v
+  release:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - name: Detect Android project
+        id: project
+        shell: bash
+        run: |
+          if [[ -f android-app/gradlew && ( -f android-app/settings.gradle.kts || -f android-app/settings.gradle ) ]]; then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::No complete Android Gradle project; no APK was built or released.'
+            echo 'No APK built: Android project is incomplete.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Set up JDK 21
+        if: steps.project.outputs.present == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Configure Gradle cache
+        if: steps.project.outputs.present == 'true'
+        uses: gradle/actions/setup-gradle@v5
+      - name: Audit release runtime dependency POM licenses
+        if: steps.project.outputs.present == 'true'
+        run: scripts/audit_gradle_licenses.sh "$RUNNER_TEMP/gradle-license-audit"
+      - name: Upload license audit evidence
+        if: ${{ always() && !cancelled() && steps.project.outputs.present == 'true' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: gradle-license-audit
+          path: ${{ runner.temp }}/gradle-license-audit/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Detect native bridge inputs
+        id: native
+        if: steps.project.outputs.present == 'true'
+        run: |
+          if [[ -f android-app/engine-bridge/build.gradle.kts && -f rust-core/Cargo.lock ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+            echo 'Native bridge disabled: required lockfile or module absent.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          workspaces: |
+            rust-core
+            qa/bridge-bindgen
+      - name: Install SPDX parser for native dependency audit
+        if: steps.native.outputs.enabled == 'true'
+        run: python3 -m pip install 'license-expression==30.4.4'
+      - name: Audit locked native workspace license declarations
+        if: steps.native.outputs.enabled == 'true'
+        run: scripts/audit_cargo_licenses.sh "$RUNNER_TEMP/cargo-license-audit"
+      - name: Collect incomplete native Cargo source license evidence
+        if: steps.native.outputs.enabled == 'true'
+        run: python3 scripts/collect_cargo_license_evidence.py "$RUNNER_TEMP/cargo-license-audit/cargo-metadata.json" "$RUNNER_TEMP/cargo-license-source-evidence"
+      - name: Upload Cargo source license evidence
+        if: ${{ always() && !cancelled() && steps.native.outputs.enabled == 'true' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: cargo-license-source-evidence
+          path: ${{ runner.temp }}/cargo-license-source-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Upload native dependency metadata evidence
+        if: ${{ always() && !cancelled() && steps.native.outputs.enabled == 'true' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: cargo-license-audit
+          path: ${{ runner.temp }}/cargo-license-audit/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Generate incomplete third-party license review draft
+        if: steps.native.outputs.enabled == 'true'
+        run: |
+          python3 scripts/render_license_draft.py \
+            --gradle-report "$RUNNER_TEMP/gradle-license-audit/gradle-license-report.json" \
+            --cargo-evidence "$RUNNER_TEMP/cargo-license-source-evidence" \
+            --supplement docs/licenses/jna-5.18.1-LICENSE.txt \
+            --supplement docs/licenses/jna-5.18.1-APACHE-2.0.txt \
+            --supplement docs/licenses/uniffi-v0.33.0-MPL-2.0.txt \
+            --supplement docs/licenses/r-efi-v7.2.0-AUTHORS.txt \
+            --output "$RUNNER_TEMP/license-draft/THIRD_PARTY_LICENSES.DRAFT.md"
+      - name: Install cargo-ndk for native bridge
+        if: steps.native.outputs.enabled == 'true'
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Build and verify arm64 candidate
+        if: steps.project.outputs.present == 'true'
+        env:
+          STATFORGE_KEYSTORE_BASE64: ${{ secrets.STATFORGE_KEYSTORE_BASE64 }}
+          STATFORGE_KEY_ALIAS: ${{ secrets.STATFORGE_KEY_ALIAS }}
+          STATFORGE_STORE_PASSWORD: ${{ secrets.STATFORGE_STORE_PASSWORD }}
+          STATFORGE_KEY_PASSWORD: ${{ secrets.STATFORGE_KEY_PASSWORD }}
+        run: scripts/release_apk.sh
+      - name: Attach incomplete license review draft to candidate
+        if: steps.native.outputs.enabled == 'true'
+        run: cp "$RUNNER_TEMP/license-draft/THIRD_PARTY_LICENSES.DRAFT.md" "$RUNNER_TEMP/statforge-release/THIRD_PARTY_LICENSES.DRAFT.md"
+      - name: Bind candidate evidence checksums to APK inventory
+        if: steps.project.outputs.present == 'true'
+        env:
+          NATIVE_ENABLED: ${{ steps.native.outputs.enabled }}
+        run: |
+          args=()
+          if [[ "$NATIVE_ENABLED" == true ]]; then args+=(--require-draft); fi
+          python3 scripts/finalize_release_evidence.py "$RUNNER_TEMP/statforge-release" "${args[@]}"
+          (cd "$RUNNER_TEMP/statforge-release" && sha256sum --check SHA256SUMS)
+      - name: Upload verified candidate and notes
+        if: steps.project.outputs.present == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: statforge-android-candidate
+          path: ${{ runner.temp }}/statforge-release/
+          if-no-files-found: error
+          retention-days: 7

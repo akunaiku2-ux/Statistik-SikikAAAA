@@ -1,7 +1,66 @@
-# CI saat ini
+# CI StatForge
 
-- `ci-guard.yml` berjalan pada PR menuju `main` dan push ke `main`, membatalkan run lama, membatasi waktu, menguji aturan kepemilikan dan alignment ELF, memeriksa ukuran berkas serta pola umum kredensial, dan menjalankan actionlint. Pemindai sederhana bukan pengganti secret scanning penuh. Pada PR, guard juga memeriksa selisih jalur terhadap prefix branch agen; cabang lain bebas sesuai Charter.
-- `ci-contract.yml` menjalankan tes definisi dan contoh skema pada perubahan kontrak atau tes terkait. Ia memasang `jsonschema==4.23.0` tanpa cache; belum menjalankan mesin.
-- `ci-oracle.yml` menghasilkan fixture R dan menguji pembanding serta validasi fixture. Fixture tersimpan sebagai artefak selama tujuh hari. Belum ada perbandingan dengan mesin.
+Semua hasil harus dibaca untuk SHA yang benar. Job yang melewati build karena
+komponen belum ada **bukan** bukti build lulus. Lihat `docs/progress/platform.md`
+dan `docs/blockers/platform.md` untuk bukti dan keterbatasan terkini.
 
-Tidak ada cache build Cargo/Gradle karena belum ada manifest/proyek lengkap yang dipakai workflow. Go hanya digunakan sebagai alat instalasi actionlint dan cache setup-go dimatikan. Bila guard gagal, cek jalur yang dilaporkan dan gunakan issue untuk pemilik yang benar. Job ownership memuat peta dan skrip dari commit base, bukan dari checkout head PR. Namun definisi workflow itu sendiri masih dapat diubah oleh PR; gunakan ruleset/workflow wajib yang dikelola dari sumber tepercaya sebelum mengandalkannya sebagai pengendali keamanan.
+- **Guard** (`ci-guard.yml`): validasi YAML/invarian pemicu, actionlint,
+  tes ownership/ELF/diagnostik dan pemindaian sederhana ukuran/kredensial.
+  Job PR mengambil peta dan skrip kepemilikan dari base; definisi workflow PR
+  masih dapat diubah, sehingga bukan batas keamanan penuh tanpa ruleset tepercaya.
+- **Rust** (`ci-rust.yml`): jika workspace ada, toolchain stable, cache
+  `Swatinem/rust-cache@v2`, fmt, clippy, test, NIST, pemeriksa metadata SPDX dan
+  `cargo-deny`; hasil langkah independen tetap dilaporkan meski fmt gagal.
+  Audit metadata bukan audit lisensi Gradle, APK atau penasihat hukum.
+- **Android** (`ci-android.yml`): jika wrapper/settings ada, JDK Temurin 21,
+  cache `gradle/actions/setup-gradle@v5`, testDebugUnitTest, lintDebug dan
+  assembleDebug. Bila tidak ada, dinyatakan tidak dijalankan. Bridge native
+  belum siap dan tidak otomatis dibuktikan oleh build standalone.
+- **Kontrak** (`ci-contract.yml`): tes skema/contoh dan, jika `stat-ffi` ada,
+  probe Rust memanggil katalog mesin nyata lalu memeriksa skema dan ID A.8.
+  API yang belum tersedia tidak dianggap lulus.
+- **Oracle R** (`ci-oracle.yml`): menghasilkan dan memvalidasi fixture R,
+  memeriksa drift snapshot, dan menjalankan probe facade Rust terhadap fixture
+  OLS dan summary beserta sebagian kasus tepi dan cakupan metode implemented.
+  Ini pengujian host, bukan JNI atau validasi seluruh metode planned.
+  `ci-cross-agent.yml` juga memiliki dispatch CORE untuk target SHA terpisah.
+  Lihat `qa/engine-probe/README.md`.
+- **Performa** (`ci-performance.yml`): probe release memproses 100.000 × 30 dan mengukur pembatalan; median tiga sampel kandidat/base dibandingkan pada runner yang sama dan hasil disimpan sebagai artefak. Tanpa baseline, perbandingan tidak dijalankan; bootstrap 5.000× belum tersedia. Regresi >25% pada push main dilaporkan oleh job terpisah yang tidak menjalankan kode kandidat. Lihat `qa/perf/README.md`.
+- **NIST** (`ci-nist.yml`): memeriksa observasi, koefisien dan standard error
+  Longley terhadap sumber primer; koneksi ke situs NIST adalah ketergantungan
+  eksternal. Dataset Norris/NoInt1 juga digunakan oleh tes Rust terpisah.
+- **Native E2E** (`ci-e2e.yml`): push main relevan, jadwal mingguan atau dispatch;
+  gagal jelas bila bridge atau KVM belum tersedia. Tes menggunakan gateway nyata,
+  bukan fake, dan belum pernah dijalankan pada emulator. Lihat `qa/e2e/README.md`.
+- **Rilis** (`release.yml`): tes alur release pada PR menggunakan tool uji;
+  kandidat arm64 hanya pada push dan melewati audit metadata POM, ABI, ELF,
+  ZIP alignment dan signature. Kualitas mesin, kontrak, E2E dan audit distribusi
+  harus diperiksa terpisah; workflow kandidat tidak menegakkan semuanya. Lihat `docs/release/README.md`.
+- **Uji lintas-agen** (`ci-cross-agent.yml`): `workflow_dispatch` menerima
+  target `app`/`core` dan SHA penuh; kandidat di-checkout detached tanpa
+  kredensial, build hanya izin baca. Pada PR, kandidat adalah SHA base yang
+  tercatat pada event, bukan commit lama yang di-hardcode; dispatch menguji
+  SHA penuh yang diberikan. Tidak ada penerbitan check tambahan ke SHA base.
+  APK debug standalone yang diunggah berlabel belum diverifikasi, bukan rilis;
+  job audit terpisah memeriksa ABI/native ELF, ZIP alignment dan signature. `instrumentation=true` secara eksplisit mengaktifkan emulator x86_64; job ini tidak membuktikan JNI bila bridge belum ada.
+
+Push dibatasi ke main dan PR ke main untuk menghindari pemicu ganda, dengan
+concurrency dan timeout. Cache hanya dipasang ketika teknologi dipakai; Go
+untuk instalasi actionlint tidak menggunakan cache. Artefak dan log diagnostik
+berumur pendek. `workflow_dispatch` telah berhasil terhadap branch PLATFORM di
+sesi ini, tetapi ketersediaan workflow/izin GitHub bisa berubah; jangan
+menganggap workflow sudah berada di default branch sebelum PR digabung.
+
+### Snapshot status dari CI oracle
+
+Job oracle mengunggah `engine-status.md` jika katalog dan laporan cakupan tersedia, dengan SHA run yang diberikan CI. Katalog dan laporan diperiksa konsistensinya; angka `pass` pada laporan baru dihitung per **metode**, bukan jumlah fixture. `planned` bukan kelulusan numerik. Snapshot PR menggunakan tree yang diperiksa workflow (dapat berupa merge commit), bukan otomatis main terbaru; asal/sha tetap perlu diverifikasi. Issue tidak diambil di job ini. Tanpa masukan, generator status lokal tetap menyatakan data tidak tersedia.
+
+### Diagnostik native E2E
+
+Dispatch `Native Android end-to-end` dapat mengaktifkan `allow_temporary_lock`
+untuk mencoba E2E meski lock CORE belum diadopsi. Ini menghasilkan lockfile
+sementara di runner, mencatat SHA-256, dan **bukan** bukti reproducibility atau
+persetujuan rilis. Jadwal dan push tidak membuat lockfile sementara. Workflow
+mengompilasi APK dan test APK sebelum memeriksa KVM, lalu hanya menyatakan lulus
+jika XML menunjukkan tepat satu hasil sukses dari smoke test native yang dituju;
+hasil hilang, gagal, dilewati atau duplikat ditolak.

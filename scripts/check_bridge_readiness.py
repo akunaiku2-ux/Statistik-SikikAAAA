@@ -28,6 +28,21 @@ def check(root):
                 values[key.strip()] = value.strip()
     for key in ('statforge.minSdk', 'statforge.compileSdk', 'statforge.targetSdk'):
         checks[key] = bool(values.get(key, '').isdigit())
+    checks['ffi_cdylib'] = False
+    checks['ffi_uniffi_dependency'] = False
+    if ffi.is_file():
+        try:
+            manifest = tomllib.loads(ffi.read_text(encoding='utf-8'))
+            library = manifest.get('lib', {})
+            crate_types = library.get('crate-type', []) if isinstance(library, dict) else []
+            checks['ffi_cdylib'] = isinstance(crate_types, list) and 'cdylib' in crate_types
+            dependencies = manifest.get('dependencies', {})
+            checks['ffi_uniffi_dependency'] = isinstance(dependencies, dict) and any(
+                name == 'uniffi' or (isinstance(value, dict) and value.get('package') == 'uniffi')
+                for name, value in dependencies.items()
+            )
+        except (ValueError, TypeError) as exc:
+            return {'ready': False, 'checks': checks, 'uniffi_versions': [], 'error': f'Invalid stat-ffi Cargo.toml: {exc}'}
     versions = []
     if lock.is_file():
         try:

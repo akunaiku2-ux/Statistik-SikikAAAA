@@ -1,0 +1,238 @@
+//! Probe actual CORE entry points; output is always raw engine JSON.
+use std::{env, error::Error, fs, io::{self, Read}, thread, time::{Duration, Instant}};
+use stat_data::{Column, ColumnData, Dataset};
+use statforge::{new_session, parse_json_value, Job};
+
+fn await_job_for(job: &Job, timeout: Duration) -> Result<String, Box<dyn Error>> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        let raw = job.poll();
+        let parsed = parse_json_value(&raw)?;
+        match parsed.get("state").and_then(|v| v.as_str()) {
+            Some("succeeded" | "failed" | "cancelled") => return Ok(raw),
+            Some("queued" | "running") if Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
+            Some("queued" | "running") => return Err("engine job timed out".into()),
+            _ => return Err("invalid engine job state".into()),
+        }
+    }
+}
+
+fn await_job(job: &Job) -> Result<String, Box<dyn Error>> {
+    await_job_for(job, Duration::from_secs(10))
+}
+
+// Exercise the same sample path as the Android smoke test without JNI. An empty
+// catalog is explicitly NOT RUN; a listed but unusable sample is a failure.
+fn sample_smoke() -> Result<(), Box<dyn Error>> {
+    let catalog = parse_json_value(&statforge::list_sample_datasets())?;
+    let items = catalog.as_array().ok_or("sample catalog is not an array")?;
+    if items.is_empty() {
+        println!(r#"{{"status":"not_run","reason":"sample catalog empty"}}"#);
+        return Ok(());
+    }
+    if !items.iter().any(|item| item.get("id").and_then(|v| v.as_str()) == Some("sample.survey_likert_pls")) {
+        return Err("nonempty sample catalog lacks required survey sample".into());
+    }
+    let session = new_session();
+    let info = parse_json_value(&session.load_sample_dataset("sample.survey_likert_pls")?)?;
+    let id = info.get("dataset_id").and_then(|v| v.as_str()).ok_or("sample dataset id missing")?;
+    let columns = info.get("columns").and_then(|v| v.as_array()).ok_or("sample columns missing")?;
+    let mut validated = None;
+    for column in columns {
+        let dtype = column.get("dtype").and_then(|v| v.as_str()).unwrap_or("");
+        if dtype != "f64" && dtype != "i64" { continue; }
+        let name = column.get("name").and_then(|v| v.as_str()).ok_or("column name missing")?;
+        let request = format!(r#"{{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":{},"profile":"neutral","roles":{{"variables":[{}]}},"options":{{}},"seed":42}}"#,
+            statforge::BridgeJsonValue::string(id).to_json(), statforge::BridgeJsonValue::string(name).to_json());
+        let validation = parse_json_value(&session.validate_request(&request))?;
+        if validation.get("ok").and_then(|v| v.as_bool()) == Some(true) {
+            validated = Some(request);
+            break;
+        }
+    }
+    let request = validated.ok_or("no numeric sample column passed summary validation")?;
+    let job = session.run_method(&request)?;
+    let poll = await_job(job.as_ref())?;
+    let result = parse_json_value(&poll)?;
+    if result.get("state").and_then(|v| v.as_str()) != Some("succeeded") {
+        return Err(format!("sample summary job did not succeed: {poll}").into());
+    }
+    let payload = result.get("result").ok_or("sample summary result missing")?;
+    if payload.get("method_id").and_then(|v| v.as_str()) != Some("general.descriptives.summary") ||
+        payload.get("blocks").and_then(|v| v.as_array()).map_or(true, |v| v.is_empty()) {
+        return Err("sample summary has unexpected method or empty blocks".into());
+    }
+    println!(r#"{{"status":"passed","scope":"host sample summary; not JNI"}}"#);
+    Ok(())
+}
+
+fn contract_smoke() -> Result<(), Box<dyn Error>> {
+    let session = new_session();
+    let column = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), None, Some(4.0)]))?;
+    let dataset = Dataset::new("fixture", "Contract probe", 4, vec![column])?;
+    let info = session.register_dataset(dataset)?;
+    let rows = session.dataset_rows("fixture", 1, 3, &[0])?;
+    let summary = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"fixture","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
+    // Choose an actually planned method from the real catalog, not a fixed ID.
+    let catalog = parse_json_value(&statforge::list_methods())?;
+    let planned_id = catalog.get("methods").and_then(|v| v.as_array())
+        .ok_or("catalog methods missing")?.iter()
+        .find(|method| method.get("status").and_then(|v| v.as_str()) == Some("planned"))
+        .and_then(|method| method.get("id")).and_then(|v| v.as_str())
+        .ok_or("catalog has no planned method to test")?;
+    let planned = format!(r#"{{"contract":"1.0","method_id":{},"dataset_id":"fixture","profile":"neutral","roles":{{}},"options":{{}},"seed":10}}"#,
+        statforge::BridgeJsonValue::string(planned_id).to_json());
+    let validation = session.validate_request(summary);
+    let planned_validation = session.validate_request(&planned);
+    let success_job = session.run_method(summary)?;
+    let repeat_job = session.run_method(summary)?;
+    let planned_job = session.run_method(&planned)?;
+    let success = await_job(success_job.as_ref())?;
+    let success_retained = success_job.poll();
+    let success_repeat = await_job(repeat_job.as_ref())?;
+    let planned_poll = await_job(planned_job.as_ref())?;
+    let missing_error = match session.dataset_rows("missing", 0, 1, &[0]) {
+        Ok(_) => return Err("missing dataset unexpectedly succeeded".into()),
+        Err(err) => err.error_json,
+    };
+    println!(r#"{{"dataset_info":{},"rows":{},"validation":{},"planned_validation":{},"success_poll":{},"success_poll_retained":{},"success_poll_repeat":{},"planned_poll":{},"missing_error":{}}}"#, info, rows, validation, planned_validation, success, success_retained, success_repeat, planned_poll, missing_error);
+    Ok(())
+}
+
+
+fn planned_smoke() -> Result<(), Box<dyn Error>> {
+    let session = new_session();
+    let column = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(4.0)]))?;
+    session.register_dataset(Dataset::new("fixture", "Planned probe", 3, vec![column])?)?;
+    let catalog = parse_json_value(&statforge::list_methods())?;
+    let methods = catalog.get("methods").and_then(|v| v.as_array()).ok_or("catalog methods missing")?;
+    let mut records = Vec::new();
+    for method in methods {
+        if method.get("status").and_then(|v| v.as_str()) != Some("planned") { continue; }
+        let id = method.get("id").and_then(|v| v.as_str()).ok_or("planned method ID missing")?;
+        let encoded = statforge::BridgeJsonValue::string(id).to_json();
+        let request = format!(r#"{{"contract":"1.0","method_id":{encoded},"dataset_id":"fixture","profile":"neutral","roles":{{}},"options":{{}},"seed":10}}"#);
+        let validation = session.validate_request(&request);
+        let job = session.run_method(&request)?;
+        let poll = await_job(job.as_ref())?;
+        records.push(format!(r#"{{"id":{encoded},"validation":{validation},"poll":{poll}}}"#));
+    }
+    println!("[{}]", records.join(","));
+    Ok(())
+}
+
+
+fn script_smoke() -> Result<(), Box<dyn Error>> {
+    let session = new_session();
+    let column = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(4.0)]))?;
+    session.register_dataset(Dataset::new("fixture", "Script probe", 3, vec![column])?)?;
+    let job = session.run_script("stata", "summarize x", "fixture")?;
+    println!("{}", await_job(job.as_ref())?);
+    Ok(())
+}
+
+// Exercise the documented read-only, fail-fast batch semantics through the public facade.
+fn script_semantics() -> Result<(), Box<dyn Error>> {
+    let session = new_session();
+    let x = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0)]))?;
+    let y = Column::new("y", ColumnData::F64(vec![Some(3.0), Some(5.0), Some(6.0), Some(9.0)]))?;
+    session.register_dataset(Dataset::new("fixture", "Script semantics", 4, vec![x, y])?)?;
+    let before = session.dataset_rows("fixture", 0, 4, &[0, 1])?;
+    let success_job = session.run_script("stata", "summarize x\n\nregress y x", "fixture")?;
+    let success = await_job(success_job.as_ref())?;
+    let after_success = session.dataset_rows("fixture", 0, 4, &[0, 1])?;
+    let failure_job = session.run_script("stata", "summarize x\nregress y missing_predictor", "fixture")?;
+    let failure = await_job(failure_job.as_ref())?;
+    let after_failure = session.dataset_rows("fixture", 0, 4, &[0, 1])?;
+    let parse_error = match session.run_script("stata", "not_a_supported_command x", "fixture") {
+        Ok(_) => return Err("unsupported script unexpectedly accepted".into()),
+        Err(err) => err.error_json,
+    };
+    println!(r#"{{"before":{before},"success":{success},"after_success":{after_success},"failure":{failure},"after_failure":{after_failure},"parse_error":{parse_error}}}"#);
+    Ok(())
+}
+
+fn performance_probe() -> Result<(), Box<dyn Error>> {
+    const ROWS: usize = 100_000;
+    const COLS: usize = 30;
+    let mut columns = Vec::with_capacity(COLS);
+    let mut names = Vec::with_capacity(COLS);
+    for index in 0..COLS {
+        let name = format!("x{index}");
+        let values = (0..ROWS).map(|row| Some((row % 997) as f64 + index as f64)).collect();
+        columns.push(Column::new(name.clone(), ColumnData::F64(values))?);
+        names.push(statforge::BridgeJsonValue::string(name).to_json());
+    }
+    let session = new_session();
+    session.register_dataset(Dataset::new("perf", "Performance", ROWS, columns)?)?;
+    let request = format!(r#"{{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"perf","profile":"neutral","roles":{{"variables":[{}]}},"options":{{}},"seed":42}}"#, names.join(","));
+    let start = Instant::now();
+    let job = session.run_method(&request)?;
+    let poll = await_job_for(job.as_ref(), Duration::from_secs(120))?;
+    let duration_ms = start.elapsed().as_secs_f64() * 1000.0;
+    let result = parse_json_value(&poll)?;
+    if result.get("state").and_then(|v| v.as_str()) != Some("succeeded") {
+        return Err(format!("benchmark job failed: {poll}").into());
+    }
+    let cancel_job = session.run_method(&request)?;
+    let cancel_start = Instant::now();
+    cancel_job.cancel();
+    let cancel_poll = await_job(cancel_job.as_ref())?;
+    let cancel_ms = cancel_start.elapsed().as_secs_f64() * 1000.0;
+    let cancelled = parse_json_value(&cancel_poll)?;
+    if cancelled.get("state").and_then(|v| v.as_str()) != Some("cancelled") {
+        return Err(format!("benchmark cancellation did not cancel: {cancel_poll}").into());
+    }
+    if cancelled.get("error").and_then(|v| v.get("code")).and_then(|v| v.as_str()) != Some("E_CANCELLED") {
+        return Err("cancelled job did not return E_CANCELLED".into());
+    }
+    if cancel_ms > 1000.0 { return Err(format!("cancellation took {cancel_ms:.3}ms (>1000ms)").into()); }
+    let status = fs::read_to_string("/proc/self/status")?;
+    let peak_rss_kib: u64 = status.lines().find_map(|line| line.strip_prefix("VmHWM:"))
+        .and_then(|tail| tail.split_whitespace().next()).ok_or("VmHWM unavailable")?.parse()?;
+    println!(r#"{{"rows":{ROWS},"columns":{COLS},"duration_ms":{duration_ms:.3},"cancel_ms":{cancel_ms:.3},"peak_rss_kib":{peak_rss_kib}}}"#);
+    Ok(())
+}
+
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let args: Vec<String> = env::args().collect();
+    if args.len() == 1 {
+        println!("{}", statforge::list_methods());
+        return Ok(());
+    }
+    if args.len() == 2 && args[1] == "sample-smoke" { return sample_smoke(); }
+    if args.len() == 2 && args[1] == "contract-smoke" { return contract_smoke(); }
+    if args.len() == 2 && args[1] == "script-smoke" { return script_smoke(); }
+    if args.len() == 2 && args[1] == "script-semantics" { return script_semantics(); }
+    if args.len() == 2 && args[1] == "planned-smoke" { return planned_smoke(); }
+    if args.len() == 2 && args[1] == "performance" { return performance_probe(); }
+    if args.len() != 3 || args[1] != "run-fixture" {
+        return Err("usage: statforge-catalog-probe [run-fixture FIXTURE]".into());
+    }
+    let fixture = parse_json_value(&fs::read_to_string(&args[2])?)?;
+    let columns = fixture.get("dataset").and_then(|v| v.get("columns"))
+        .and_then(|v| v.as_object()).ok_or("missing dataset columns")?;
+    let mut built = Vec::new();
+    let mut row_count = None;
+    for (name, values) in columns {
+        let values = values.as_array().ok_or("column must be an array")?;
+        if let Some(expected) = row_count {
+            if expected != values.len() { return Err("inconsistent row count".into()); }
+        } else { row_count = Some(values.len()); }
+        let mut numeric = Vec::with_capacity(values.len());
+        for value in values {
+            if matches!(value, statforge::BridgeJsonValue::Null) { numeric.push(None); }
+            else { numeric.push(Some(value.as_f64().ok_or("non-numeric data")?)); }
+        }
+        built.push(Column::new(name, ColumnData::F64(numeric))?);
+    }
+    let dataset = Dataset::new("fixture", "Oracle fixture", row_count.ok_or("empty dataset")?, built)?;
+    let session = new_session();
+    session.register_dataset(dataset)?;
+    let mut request = String::new();
+    io::stdin().read_to_string(&mut request)?;
+    let job = session.run_method(&request)?;
+    println!("{}", await_job(&job)?);
+    Ok(())
+}

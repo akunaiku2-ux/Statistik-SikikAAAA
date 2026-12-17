@@ -1,0 +1,106 @@
+name: Rust checks
+on:
+  push:
+    branches: [main]
+    paths: ['rust-core/**', 'qa/**', 'tools/oracle_r/nist/**', 'scripts/check_cargo_licenses.py', 'scripts/audit_cargo_licenses.sh', 'scripts/collect_cargo_license_evidence.py', 'scripts/render_license_draft.py', 'scripts/render_gradle_inventory.py', 'scripts/check_gradle_licenses.py', 'scripts/annotate_failure.py', 'scripts/summarize_rustfmt.py', 'scripts/summarize_cargo_deny.py', 'deny.toml', '.github/workflows/ci-rust.yml']
+  pull_request:
+    branches: [main]
+    paths: ['rust-core/**', 'qa/**', 'tools/oracle_r/nist/**', 'scripts/check_cargo_licenses.py', 'scripts/audit_cargo_licenses.sh', 'scripts/collect_cargo_license_evidence.py', 'scripts/render_license_draft.py', 'scripts/render_gradle_inventory.py', 'scripts/check_gradle_licenses.py', 'scripts/annotate_failure.py', 'scripts/summarize_rustfmt.py', 'scripts/summarize_cargo_deny.py', 'deny.toml', '.github/workflows/ci-rust.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install SPDX parser for license checks
+        run: python3 -m pip install 'license-expression==30.4.4'
+      - name: Test dependency license policy
+        run: |
+          python3 -m unittest discover -s qa/licenses -v
+          python3 -m unittest discover -s qa/cargo-license-gate -v
+      - name: Detect workspace
+        id: workspace
+        shell: bash
+        run: |
+          if [[ -f rust-core/Cargo.toml ]]; then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::Rust workspace not present; no Rust checks were run.'
+            echo 'Rust workspace absent: format, clippy, tests and dependency audit not run.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        id: toolchain
+        if: steps.workspace.outputs.present == 'true'
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        if: steps.workspace.outputs.present == 'true'
+        with:
+          workspaces: rust-core
+      - name: Check formatting
+        if: steps.workspace.outputs.present == 'true'
+        working-directory: rust-core
+        run: |
+          set +e
+          cargo fmt --all -- --check > "$RUNNER_TEMP/rustfmt-output.txt" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/rustfmt-output.txt"
+          if [[ "$status" -ne 0 ]]; then
+            python3 ../scripts/summarize_rustfmt.py "$RUNNER_TEMP/rustfmt-output.txt"
+          fi
+          exit "$status"
+      - name: Run clippy
+        if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.toolchain.outcome == 'success' }}
+        working-directory: rust-core
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test workspace
+        if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.toolchain.outcome == 'success' }}
+        working-directory: rust-core
+        run: cargo test --workspace
+      - name: Compare linear algebra to NIST datasets
+        if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.toolchain.outcome == 'success' && hashFiles('rust-core/stat-linalg/Cargo.toml') != '' }}
+        run: cargo test --manifest-path qa/nist-check/Cargo.toml
+      - name: Check Cargo metadata license expressions
+        id: cargo_license
+        if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.toolchain.outcome == 'success' }}
+        run: |
+          scripts/audit_cargo_licenses.sh "$RUNNER_TEMP/cargo-license-audit"
+          echo 'Metadata SPDX check ran; license-text, Gradle and APK audits remain required.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Collect incomplete Cargo source license evidence
+        if: ${{ !cancelled() && steps.cargo_license.outcome == 'success' }}
+        run: python3 scripts/collect_cargo_license_evidence.py "$RUNNER_TEMP/cargo-license-audit/cargo-metadata.json" "$RUNNER_TEMP/cargo-license-source-evidence"
+      - name: Upload Cargo source license evidence
+        if: ${{ always() && !cancelled() && steps.cargo_license.outcome == 'success' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: cargo-license-source-evidence
+          path: ${{ runner.temp }}/cargo-license-source-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Install cargo-deny
+        if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.toolchain.outcome == 'success' }}
+        id: deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.22.3
+          fallback: none
+      - name: Audit advisories and licenses with cargo-deny
+        if: ${{ !cancelled() && steps.workspace.outputs.present == 'true' && steps.deny.outcome == 'success' }}
+        run: |
+          set +e
+          cargo deny --color never --log-level info --manifest-path rust-core/Cargo.toml --all-features check > "$RUNNER_TEMP/cargo-deny-output.txt" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/cargo-deny-output.txt"
+          if [[ "$status" -ne 0 ]]; then
+            echo "::error::cargo-deny exited with status $status"
+            python3 scripts/summarize_cargo_deny.py "$RUNNER_TEMP/cargo-deny-output.txt"
+          fi
+          exit "$status"

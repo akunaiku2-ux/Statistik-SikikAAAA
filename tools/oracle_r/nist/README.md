@@ -1,0 +1,22 @@
+# NIST StRD Longley
+
+`Longley.dat` adalah salinan dataset dan nilai bersertifikat NIST/ITL StRD, digunakan sebagai data uji, bukan library APK. URL primer NIST tercantum sebagai <https://www.itl.nist.gov/div898/strd/lls/data/LINKS/DATA/Longley.dat> (juga dirujuk dokumentasi publik sktime). Sandbox tidak dapat mengakses domain tersebut. Salinan diambil dari arsip statsmodels pada commit `3867293c498f3cc93265dd48f6762363ea0a7420`: <https://github.com/statsmodels/statsmodels/blob/3867293c498f3cc93265dd48f6762363ea0a7420/archive/regression/data/Longley.dat>. Belum dibandingkan byte-per-byte terhadap server primer.
+
+`fetch_longley.sh OUTPUT` dapat mengunduh sumber primer pada lingkungan berjaringan NIST, tanpa menimpa salinan repo secara otomatis. Verifikasi asal dan hash sebelum mengganti salinan.
+
+SHA-256 salinan saat ini: `228bbb8fe11aef555fdbfbe220231cd5e9928a248bc1c23464562dc2575aea19`.
+
+`Norris.dat` dan `NoInt1.dat` berasal dari salinan NIST pada arsip mathnet-numerics, commit `572ac3a74b09b227360549b80b2d065fd05cda2a`, di `data/NIST/`. Kedua file belum diverifikasi byte-per-byte terhadap server NIST primer; angka terpilih telah dibandingkan dalam CI seperti dijelaskan di bawah. Keduanya digunakan untuk regresi dengan dan tanpa intersep; aturan toleransi sama dengan Longley.
+
+CI run `49792877324` berhasil mengunduh sumber primer NIST dan membandingkan 16 observasi serta tujuh koefisien/standard error secara numerik dengan salinan repo; semuanya cocok. Perbandingan ini tidak memeriksa kesamaan byte atau statistik lain dalam file.
+
+Verifikasi primer untuk Norris dan NoInt1 sekarang dijalankan juga oleh
+`ci-nist.yml`: `fetch_simple.sh` hanya menerima dua nama tersebut dan tidak
+menimpa file, sementara `compare_simple.py` memeriksa identitas, semua
+observasi dan estimasi/standard deviation bersertifikat dengan Decimal eksak.
+URL primer dataset: <https://www.itl.nist.gov/div898/strd/lls/data/LINKS/DATA/Norris.dat>
+dan <https://www.itl.nist.gov/div898/strd/lls/data/LINKS/DATA/NoInt1.dat>.
+Perbandingan ini tidak memeriksa byte keseluruhan atau statistik lain; hasil
+CI pada SHA terkait harus diperiksa sebelum menyatakan hasilnya lulus.
+
+CI run `49822733604` lulus pengambilan sumber primer dan perbandingan numerik Norris dan NoInt1, selain Longley. Ini bukan perbandingan byte lengkap atau semua statistik bersertifikat.

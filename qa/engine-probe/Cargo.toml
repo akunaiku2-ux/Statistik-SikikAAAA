@@ -1,0 +1,12 @@
+[package]
+name = "statforge-catalog-probe"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Isolated from the engine workspace; the engine is not modified by this probe.
+[workspace]
+
+[dependencies]
+stat-ffi = { path = "../../rust-core/stat-ffi" }
+stat-data = { path = "../../rust-core/stat-data" }

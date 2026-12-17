@@ -17,6 +17,9 @@ def check(path, label):
         alignment = int(fields[-1], 0)
         if alignment < 0x4000 or alignment & (alignment - 1):
             raise ValueError(f'{label}: alignment LOAD {alignment:#x} kurang dari 0x4000 atau bukan pangkat dua')
+        offset, address = int(fields[1], 0), int(fields[2], 0)
+        if offset % 0x4000 != address % 0x4000:
+            raise ValueError(f'{label}: offset {offset:#x} dan virtual address {address:#x} tidak kongruen modulo 0x4000')
     print(f'{label}: {len(loads)} segmen LOAD memenuhi alignment 16 KB')
 
 

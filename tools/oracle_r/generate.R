@@ -49,6 +49,20 @@ write_case <- function(id, case, data, roles, options, expected) {
 }
 # All input data are explicit deterministic arithmetic sequences, not random samples.
 for (i in seq_len(12L)) {
+  # Numeric summary: type-7 quartiles, sample SD and explicit system missings.
+  summary_values <- c(-7, -2, -2, 0, 1, 3, 6, 10, 15)[seq_len(5L + (i %% 5L))] + i / 8
+  if (i %% 2L == 0L) summary_values <- append(summary_values, NA_real_, after = 2L)
+  present <- summary_values[!is.na(summary_values)]
+  quartiles <- unname(quantile(present, probs = c(.25, .5, .75), type = 7))
+  summary_json <- lapply(summary_values, function(v) if (is.na(v)) NULL else v)
+  write_case('general.descriptives.summary', sprintf('summary_%02d', i), list(z = summary_json),
+             list(variables = I('z')), structure(list(), names = character()),
+             list(n = length(present), missing = sum(is.na(summary_values)),
+                  mean = mean(present), sample_std_dev = sd(present),
+                  standard_error_mean = sd(present) / sqrt(length(present)),
+                  min = min(present), q1 = quartiles[1], median = quartiles[2],
+                  q3 = quartiles[3], max = max(present), iqr = quartiles[3] - quartiles[1]))
+
   x <- seq_len(12L) - 6.5
   y <- 3 + i / 7 + (1.25 + i / 20) * x + rep(c(-1, 0.5, 0.25, 0.25), 3)
   fit <- lm(y ~ x)
@@ -67,6 +81,57 @@ for (i in seq_len(12L)) {
                   df = unname(t$parameter), p_value = t$p.value,
                   ci_lower = unname(t$conf.int[1]), ci_upper = unname(t$conf.int[2])))
 
+  a <- c(4, 5, 6, 8, 10, 11, 13, 14) + i / 10
+  b <- c(2, 3, 5, 6, 6, 7, 9, 11) + i / 20
+  welch <- t.test(a, b, var.equal = FALSE, alternative = 'two.sided')
+  write_case('general.ttest.independent', sprintf('welch_%02d', i), list(a = a, b = b),
+             list(group_a = I('a'), group_b = I('b')),
+             list(var_equal = FALSE, alternative = 'two.sided'),
+             list(mean_a = unname(welch$estimate[1]), mean_b = unname(welch$estimate[2]),
+                  statistic = unname(welch$statistic), df = unname(welch$parameter),
+                  p_value = welch$p.value, ci_lower = unname(welch$conf.int[1]),
+                  ci_upper = unname(welch$conf.int[2])))
+
+  paired <- t.test(a, b, paired = TRUE, alternative = 'two.sided')
+  write_case('general.ttest.paired', sprintf('paired_%02d', i), list(a = a, b = b),
+             list(first = I('a'), second = I('b')), list(alternative = 'two.sided'),
+             list(mean_difference = unname(paired$estimate), statistic = unname(paired$statistic),
+                  df = unname(paired$parameter), p_value = paired$p.value,
+                  ci_lower = unname(paired$conf.int[1]), ci_upper = unname(paired$conf.int[2])))
+
+  u <- seq_len(12L) - 6.5
+  v <- 0.7 * u + rep(c(-2, 1, 2, -1), 3) + i / 20
+  correlation <- cor.test(u, v, method = 'pearson', alternative = 'two.sided')
+  write_case('general.corr.pearson', sprintf('pearson_%02d', i), list(u = u, v = v),
+             list(variables = c('u', 'v')), list(alternative = 'two.sided'),
+             list(correlation = unname(correlation$estimate), statistic = unname(correlation$statistic),
+                  df = unname(correlation$parameter), p_value = correlation$p.value,
+                  ci_lower = unname(correlation$conf.int[1]), ci_upper = unname(correlation$conf.int[2])))
+
+  rank_x <- c(1, 2, 2, 4, 5, 6, 7, 7, 9, 10, 11, 12)
+  rank_y <- c(2, 1, 3, 5, 4, 7, 6, 8, 10, 9, 12, 11) +
+    (i %% 4) * c(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.4)
+  spearman <- suppressWarnings(cor.test(rank_x, rank_y, method = 'spearman', exact = FALSE,
+                                        continuity = FALSE, alternative = 'two.sided'))
+  write_case('general.corr.spearman', sprintf('spearman_%02d', i),
+             list(x = rank_x, y = rank_y), list(variables = c('x', 'y')),
+             list(exact = FALSE, continuity = FALSE, alternative = 'two.sided'),
+             list(correlation = unname(spearman$estimate), statistic = unname(spearman$statistic),
+                  p_value = spearman$p.value))
+  kendall <- suppressWarnings(cor.test(rank_x, rank_y, method = 'kendall', exact = FALSE,
+                                       continuity = FALSE, alternative = 'two.sided'))
+  write_case('general.corr.kendall_tau_b', sprintf('kendall_%02d', i),
+             list(x = rank_x, y = rank_y), list(variables = c('x', 'y')),
+             list(exact = FALSE, continuity = FALSE, alternative = 'two.sided'),
+             list(correlation = unname(kendall$estimate), statistic = unname(kendall$statistic),
+                  p_value = kendall$p.value))
+  normality_values <- c(-2.4, -1.7, -1.1, -0.6, -0.3, 0.0, 0.2, 0.4, 0.7, 1.0, 1.5, 2.5) +
+    i / 50 * c(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)
+  shapiro <- shapiro.test(normality_values)
+  write_case('general.assumptions.shapiro_wilk', sprintf('shapiro_%02d', i),
+             list(x = normality_values), list(variables = I('x')), list(na_action = 'fail'),
+             list(statistic = unname(shapiro$statistic), p_value = shapiro$p.value))
+
   group <- rep(c('a', 'b', 'c'), each = 5L)
   value <- rep(c(2, 4, 5, 6, 8), 3L) + rep(c(0, i / 5, i / 3), each = 5L)
   fit_aov <- aov(value ~ factor(group))
@@ -77,4 +142,4 @@ for (i in seq_len(12L)) {
                           df_between = unname(an[['Df']][1]), df_within = unname(an[['Df']][2]),
                           p_value = unname(an[['Pr(>F)']][1])))
 }
-cat('Generated 36 base-R fixtures in', out, '\n')
+cat('Generated 120 base-R fixtures in', out, '\n')
