@@ -463,7 +463,9 @@ fn declaration_attribute(declaration: &str, key: &str) -> Result<Option<String>,
         .next()
         .filter(|quote| matches!(*quote, '\'' | '"'))
     else {
-        return Err(unsupported_splsm_error("XML declaration values must be quoted"));
+        return Err(unsupported_splsm_error(
+            "XML declaration values must be quoted",
+        ));
     };
     let value = &rest[quote.len_utf8()..];
     let end = value
@@ -542,7 +544,9 @@ impl<'a> SplsmXmlParser<'a> {
             .find("-->")
             .ok_or_else(|| unsupported_splsm_error("XML comment is not terminated"))?;
         if rest[..end].contains("--") {
-            return Err(unsupported_splsm_error("XML comment contains an invalid '--'"));
+            return Err(unsupported_splsm_error(
+                "XML comment contains an invalid '--'",
+            ));
         }
         self.position = content_start + end + "-->".len();
         Ok(())
@@ -551,9 +555,9 @@ impl<'a> SplsmXmlParser<'a> {
     fn skip_processing_instruction(&mut self) -> Result<(), BridgeError> {
         let content_start = self.position + "<?".len();
         let rest = &self.xml[content_start..];
-        let end = rest
-            .find("?>")
-            .ok_or_else(|| unsupported_splsm_error("XML processing instruction is not terminated"))?;
+        let end = rest.find("?>").ok_or_else(|| {
+            unsupported_splsm_error("XML processing instruction is not terminated")
+        })?;
         self.position = content_start + end + "?>".len();
         Ok(())
     }
@@ -613,7 +617,9 @@ impl<'a> SplsmXmlParser<'a> {
             .pop()
             .ok_or_else(|| unsupported_splsm_error("unexpected XML end tag"))?;
         if open != name {
-            return Err(unsupported_splsm_error("XML elements are not properly nested"));
+            return Err(unsupported_splsm_error(
+                "XML elements are not properly nested",
+            ));
         }
         if name == "model" {
             self.root_closed = true;
@@ -654,9 +660,7 @@ impl<'a> SplsmXmlParser<'a> {
                     let quote = self
                         .peek_byte()
                         .filter(|byte| matches!(*byte, b'\'' | b'"'))
-                        .ok_or_else(|| {
-                            unsupported_splsm_error("XML attributes must use quotes")
-                        })?;
+                        .ok_or_else(|| unsupported_splsm_error("XML attributes must use quotes"))?;
                     self.position += 1;
                     let value_start = self.position;
                     while let Some(byte) = self.peek_byte() {
@@ -702,7 +706,9 @@ impl<'a> SplsmXmlParser<'a> {
             }
         }
         if self.position == start {
-            return Err(unsupported_splsm_error("XML element or attribute name is invalid"));
+            return Err(unsupported_splsm_error(
+                "XML element or attribute name is invalid",
+            ));
         }
         Ok(self.xml[start..self.position].to_owned())
     }
@@ -710,7 +716,16 @@ impl<'a> SplsmXmlParser<'a> {
     fn add_manifest(&mut self, attributes: &BTreeMap<String, String>) -> Result<(), BridgeError> {
         reject_unknown_attributes(
             attributes,
-            &["datacolumn", "visible", "name", "x", "y", "id", "width", "height"],
+            &[
+                "datacolumn",
+                "visible",
+                "name",
+                "x",
+                "y",
+                "id",
+                "width",
+                "height",
+            ],
             "manifest",
         )?;
         self.manifest_count += 1;
