@@ -1,6 +1,6 @@
 # CORE-0003: Atomic dataset mutation subset and reversible history
 
-- **Status:** accepted for the bounded dataset-operation subset; stable single-key sort and reversible-history tests passed exact-target host run [`49989028329`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/49989028329) on CORE SHA `b133c1b412d46e3d3d04957ac9f5dd543c141ee7`. This does not complete C1/C2 or establish Android, JNI, or device support.
+- **Status:** accepted for the bounded dataset-operation subset; stable single-key sort and reversible-history tests passed exact-target host run [`49998998559`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/49998998559) on CORE SHA `6626268c5cb557f024b0b14c6d118629d408fe49`. This does not complete C1/C2 or establish Android, JNI, or device support.
 - **Date:** 2026-12-16 UTC.
 - **Scope:** Rust-owned `stat-data::DatasetHistory` and `stat-ffi::Session::{dataset_info,dataset_apply,dataset_undo,dataset_redo}`. The narrow sort operation is the first row-order transform; this does not complete C1 or the broader C2 transformation engine.
 
@@ -25,6 +25,7 @@ The following operations are implemented by this first subset:
 {"op":"rename","column":"group","new_name":"cohort"}
 {"op":"drop_column","column":"cohort"}
 {"op":"sort","column":"score","direction":"asc"}
+{"op":"compute","new_column":"log_income","expression":"ln(income)"}
 ```
 
 - `set_measure.measure` is exactly `nominal`, `ordinal`, or `scale`.
@@ -33,7 +34,7 @@ The following operations are implemented by this first subset:
 - `edit_cell.value` must match the column storage type. `null` means system missing. There is no implicit conversion. `f64` accepts only finite JSON numbers; `i64`, `date` (integer days from Unix epoch), and `datetime` (integer milliseconds from Unix epoch) require integer JSON numbers with range checks; `str` and `bool` require JSON strings and booleans, respectively.
 - `rename.new_name` must not be blank and must not duplicate another column name. `drop_column` preserves the removed column in history so undo restores its prior index and metadata.
 - `sort.direction` is exactly `asc` or `desc`. Sorting is by one existing column; `f64`, `i64`, text, bool, date, and datetime values use their storage-type order without coercion. System-missing and user-missing rows sort last in either direction. Equal keys (including missing rows) retain their prior row order, and every column remains row-aligned. The inverse row permutation is stored in bounded history for undo/redo.
-- Unknown fields in a supported operation are `E_INVALID_REQUEST`. A recognized but not-yet-implemented operation (`compute`, `recode`, `filter`, `split`, `weight`, or `make_dummies`) returns `E_METHOD_NOT_IMPLEMENTED`; an unknown operation name is `E_INVALID_REQUEST`.
+- Unknown fields in a supported operation are `E_INVALID_REQUEST`. The bounded numeric `compute` subset is specified in CORE-0006. The five other recognized but not-yet-implemented operations (`recode`, `filter`, `split`, `weight`, and `make_dummies`) return `E_METHOD_NOT_IMPLEMENTED`; an unknown operation name is `E_INVALID_REQUEST`.
 
 ## Revision, undo, and redo
 
@@ -46,12 +47,12 @@ The following operations are implemented by this first subset:
 
 ## Rationale and limits
 
-A small reversible history allows the v1 session API to support metadata, cell-edit, rename, drop, and stable row-sort actions without pretending that the full transform language exists. Patch-based history avoids cloning every dataset for ordinary edits; dropping a column retains only that removed column for undo, while sort retains a row permutation rather than cloning column data. The history bound limits retained deltas. Filtering, row creation/deletion, and expression evaluation need separate semantics and tests before they are enabled.
+A small reversible history allows the v1 session API to support metadata, cell-edit, rename, drop, and stable row-sort actions without pretending that the full transform language exists. Patch-based history avoids cloning every dataset for ordinary edits; dropping a column retains only that removed column for undo, while sort retains a row permutation rather than cloning column data. The history bound limits retained deltas. Filtering, row creation/deletion, and broader/vectorized expression evaluation need separate semantics and tests; the bounded scalar arithmetic subset is specified separately in CORE-0006.
 
-This ADR deliberately does **not** claim support for compute/recode/filter/split/weight/dummy generation, Parquet/SAV/DTA, sample data, or project persistence. Six recognized transform names return `E_METHOD_NOT_IMPLEMENTED` without changing state; the JSON fixture records this boundary. The new single-key sort does not imply multi-key ordering, filtering, transformation expressions, or full C2 support.
+This ADR deliberately does **not** claim full support for compute/recode/filter/split/weight/dummy generation, Parquet/SAV/DTA, sample data, or project persistence. Five recognized transform names (`recode`, `filter`, `split`, `weight`, and `make_dummies`) return `E_METHOD_NOT_IMPLEMENTED` without changing state. A later, bounded numeric-expression `compute` operation is defined separately in `docs/adr/CORE-0006-safe-numeric-compute.md`; it does not imply `lag`/`diff`/`zscore`/`dummy`, filtering, or full C2 support.
 
 The current `validate_request` fix allowlist is empty: every emitted `ValidationIssue.fix` is `null`, and `error_json.suggested_actions` is an empty array. Charter A.7.5 examples are not currently enabled action IDs. No arbitrary fix payload is accepted or executed. A future non-null fix must name an explicitly allowlisted action, define an exact payload schema, and state whether it maps to an undoable `datasetApply` operation or a request-only option change.
 
 ## Validation
 
-Exact-target host run [`49989028329`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/49989028329) against CORE code SHA `b133c1b412d46e3d3d04957ac9f5dd543c141ee7` passed `core-integration` (rustfmt, Clippy, all workspace tests), `core-contract`, and `core-oracle-ols`. New tests cover stable asc/desc order, missing-last behavior, stable tie order, all storage types, row alignment, invalid-permutation atomicity, sort undo/redo, and the updated fixture-backed facade contract. Existing tests continue to cover the 32-operation history cap, monotonic revisions, state stability, script snapshot provenance, read-only success/failure/cancellation, and the empty fix allowlist. APP jobs were skipped for target `core`; no Kotlin, JNI, Android, or device result is inferred.
+Exact-target host run [`49998998559`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/49998998559) against CORE code SHA `6626268c5cb557f024b0b14c6d118629d408fe49` passed `core-integration` (rustfmt, Clippy, all workspace tests), `core-contract`, and `core-oracle-ols`. New tests cover stable asc/desc order, missing-last behavior, stable tie order, all storage types, row alignment, invalid-permutation atomicity, sort undo/redo, and the updated fixture-backed facade contract. Existing tests continue to cover the 32-operation history cap, monotonic revisions, state stability, script snapshot provenance, read-only success/failure/cancellation, and the empty fix allowlist. APP jobs were skipped for target `core`; no Kotlin, JNI, Android, or device result is inferred.

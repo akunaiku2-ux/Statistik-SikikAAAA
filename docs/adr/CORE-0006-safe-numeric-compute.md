@@ -1,0 +1,35 @@
+# CORE-0006: Safe numeric `compute` expressions
+
+- **Status:** implemented in the working tree; exact-target host validation is pending.
+- **Date:** 2026-12-16 UTC.
+- **Scope:** the `dataset_apply` operation `compute` only. This is one narrow C2 increment, not completion of C1/C2 or the full expression, transformation, or data-I/O surface.
+- **Related contract:** `docs/requests/from-core/20261216-to-app-dataset-operation-contract.md`; fixture `rust-core/stat-ffi/tests/fixtures/dataset-operation-fix-contract.json`.
+
+## Decision
+
+Add a new computed column rather than allowing in-place overwrite. The operation has the strict JSON form:
+
+```json
+{"op":"compute","new_column":"log_income","expression":"ln(income)"}
+```
+
+`new_column` must be non-empty and unique within the dataset. The output storage type is `f64`, its measurement is `Scale`, and no source labels, measure, or user-missing codes are copied. It is evaluated against the current dataset while the session mutation lock is held; the resulting `Column` is then appended as one `DatasetHistory` operation. Apply/undo/redo use monotonic revisions; undo removes exactly the appended column and redo restores it. Invalid requests and allocation/type/name/history errors do not partially append a column.
+
+## Expression language and semantics
+
+The deliberately small parser accepts finite decimal or scientific numeric literals, `f64`/`i64` column references, backtick-quoted column names (a doubled backtick escapes a backtick), parentheses, unary `+`/`-`, binary `+`, `-`, `*`, `/`, and one-argument `abs`, `exp`, `ln`, `log10`, and `sqrt` functions. Function names are case-insensitive. Arithmetic precedence is conventional; operators at each level are left-associative. Expressions are parsed as data, never evaluated as Rust, a shell, or a script language. Unknown identifiers/functions, non-numeric columns, malformed syntax, extra fields, or output-name collisions reject the whole request.
+
+System missing and user-missing inputs propagate as system missing. A zero divisor, `ln(x)`/`log10(x)` for `x <= 0`, `sqrt(x)` for `x < 0`, overflow, or any other non-finite intermediate/final value yields a system-missing output cell (`null` at the facade). The returned column has no user-missing flags. `i64` input values are converted to `f64` only when each non-user-missing integer is within ±9,007,199,254,740,992, the exactly representable integer range; otherwise parsing fails with `E_TYPE_MISMATCH` instead of silently rounding the input. The output is always `f64`.
+
+To bound parser recursion and per-row evaluation, expressions are limited to 4,096 UTF-8 bytes, 64 nested levels, and 256 syntax nodes. The unsupported expression features include power, comparisons/conditions, assignments, multi-argument functions, `lag`, `diff`, `zscore`, `dummy`, and all other unlisted functions. These limitations are explicit; the operation is not an interpreter or a replacement for the planned broader C2 transform engine.
+
+## Alternatives considered
+
+- **Execute an existing language/parser:** rejected; `stat-lang` is a separate read-only analysis-script subset and arbitrary source evaluation would expand the security and compatibility boundary.
+- **Overwrite an existing column:** rejected for this first unit because it complicates metadata ownership and reversible history. Users can create a distinct result and use the existing rename/drop operations.
+- **Treat domain errors as whole-request failures:** rejected for row-level arithmetic. A missing result for the affected row preserves the remaining valid row results and matches the dataset's existing explicit missing-value model; malformed syntax and type errors still fail atomically before mutation.
+- **Implement every transform function in one step:** rejected in favor of a small, testable arithmetic core. `lag`, `diff`, `zscore`, `dummy`, recode, filter, split, weight, and make-dummies remain follow-up work.
+
+## Validation
+
+Host validation is pending for this working-tree change. The regression suite covers precedence, arithmetic/functions, quoted names, integer input, system/user missing propagation, domain/overflow-to-missing behavior, strict/rejected syntax, no partial mutation, and add/undo/redo. Exact-target run and SHA will be recorded here after the hosted CORE gates finish. This does not establish Android, JNI, device, native-ABI, license, or Cargo-deny evidence.

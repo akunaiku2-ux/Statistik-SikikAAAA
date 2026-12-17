@@ -2307,6 +2307,462 @@ fn parse_dataset_open_options(options_json: &str) -> Result<bool, BridgeError> {
     Ok(has_header)
 }
 
+const MAX_COMPUTE_EXPRESSION_BYTES: usize = 4_096;
+const MAX_COMPUTE_EXPRESSION_DEPTH: usize = 64;
+const MAX_COMPUTE_EXPRESSION_NODES: usize = 256;
+const MAX_EXACT_COMPUTE_INTEGER: i64 = 9_007_199_254_740_992;
+
+#[derive(Debug)]
+enum NumericExpression {
+    Literal(f64),
+    Column(usize),
+    Unary {
+        operator: UnaryNumericOperator,
+        expression: Box<NumericExpression>,
+    },
+    Binary {
+        operator: BinaryNumericOperator,
+        left: Box<NumericExpression>,
+        right: Box<NumericExpression>,
+    },
+    Function {
+        function: NumericFunction,
+        argument: Box<NumericExpression>,
+    },
+}
+
+#[derive(Debug, Clone, Copy)]
+enum UnaryNumericOperator {
+    Positive,
+    Negative,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum BinaryNumericOperator {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum NumericFunction {
+    Abs,
+    Exp,
+    Ln,
+    Log10,
+    Sqrt,
+}
+
+impl NumericExpression {
+    fn evaluate(&self, dataset: &Dataset, row: usize) -> Option<f64> {
+        match self {
+            Self::Literal(value) => Some(*value),
+            Self::Column(index) => numeric_column_value(dataset, *index, row),
+            Self::Unary {
+                operator,
+                expression,
+            } => {
+                let value = expression.evaluate(dataset, row)?;
+                finite_compute_result(match operator {
+                    UnaryNumericOperator::Positive => value,
+                    UnaryNumericOperator::Negative => -value,
+                })
+            }
+            Self::Binary {
+                operator,
+                left,
+                right,
+            } => {
+                let left = left.evaluate(dataset, row)?;
+                let right = right.evaluate(dataset, row)?;
+                let result = match operator {
+                    BinaryNumericOperator::Add => left + right,
+                    BinaryNumericOperator::Subtract => left - right,
+                    BinaryNumericOperator::Multiply => left * right,
+                    BinaryNumericOperator::Divide if right != 0.0 => left / right,
+                    BinaryNumericOperator::Divide => return None,
+                };
+                finite_compute_result(result)
+            }
+            Self::Function { function, argument } => {
+                let value = argument.evaluate(dataset, row)?;
+                let result = match function {
+                    NumericFunction::Abs => value.abs(),
+                    NumericFunction::Exp => value.exp(),
+                    NumericFunction::Ln if value > 0.0 => value.ln(),
+                    NumericFunction::Log10 if value > 0.0 => value.log10(),
+                    NumericFunction::Sqrt if value >= 0.0 => value.sqrt(),
+                    NumericFunction::Ln | NumericFunction::Log10 | NumericFunction::Sqrt => {
+                        return None;
+                    }
+                };
+                finite_compute_result(result)
+            }
+        }
+    }
+}
+
+fn numeric_column_value(dataset: &Dataset, index: usize, row: usize) -> Option<f64> {
+    let column = dataset.columns().get(index)?;
+    match column.data() {
+        ColumnData::F64(values) => {
+            let value = values.get(row).copied().flatten()?;
+            (!column.user_missing().contains(&Value::F64(value))).then_some(value)
+        }
+        ColumnData::I64(values) => {
+            let value = values.get(row).copied().flatten()?;
+            (!column.user_missing().contains(&Value::I64(value))).then_some(value as f64)
+        }
+        ColumnData::Str(_) | ColumnData::Bool(_) | ColumnData::Date(_) | ColumnData::DateTime(_) => {
+            None
+        }
+    }
+}
+
+fn finite_compute_result(value: f64) -> Option<f64> {
+    value.is_finite().then_some(value)
+}
+
+fn parse_compute_operation(
+    fields: &BTreeMap<String, JsonValue>,
+    dataset: &Dataset,
+) -> Result<DatasetOperation, BridgeError> {
+    validate_operation_fields(fields, &["op", "new_column", "expression"])?;
+    let new_column = required_operation_string(fields, "new_column")?.to_owned();
+    if dataset.column(&new_column).is_some() {
+        return Err(invalid_dataset_operation_error(&format!(
+            "computed column already exists: {new_column}"
+        )));
+    }
+    let source = required_operation_string(fields, "expression")?;
+    let expression = NumericExpressionParser::new(source, dataset).parse()?;
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(dataset.row_count())
+        .map_err(|_| allocation_error())?;
+    for row in 0..dataset.row_count() {
+        values.push(expression.evaluate(dataset, row));
+    }
+    let column = Column::new(new_column, ColumnData::F64(values)).map_err(BridgeError::from)?;
+    Ok(DatasetOperation::AddColumn { column })
+}
+
+struct NumericExpressionParser<'a> {
+    source: &'a str,
+    dataset: &'a Dataset,
+    offset: usize,
+    node_count: usize,
+}
+
+impl<'a> NumericExpressionParser<'a> {
+    fn new(source: &'a str, dataset: &'a Dataset) -> Self {
+        Self {
+            source,
+            dataset,
+            offset: 0,
+            node_count: 0,
+        }
+    }
+
+    fn parse(mut self) -> Result<NumericExpression, BridgeError> {
+        if self.source.len() > MAX_COMPUTE_EXPRESSION_BYTES {
+            return Err(self.syntax_error("expression exceeds the 4096-byte limit"));
+        }
+        let expression = self.parse_sum(0)?;
+        self.skip_whitespace();
+        if self.peek_character().is_some() {
+            return Err(self.syntax_error("unexpected trailing input"));
+        }
+        Ok(expression)
+    }
+
+    fn parse_sum(&mut self, depth: usize) -> Result<NumericExpression, BridgeError> {
+        let mut expression = self.parse_product(depth)?;
+        loop {
+            self.skip_whitespace();
+            let operator = match self.peek_character() {
+                Some('+') => BinaryNumericOperator::Add,
+                Some('-') => BinaryNumericOperator::Subtract,
+                _ => break,
+            };
+            self.consume_character();
+            let right = self.parse_product(depth)?;
+            self.record_node()?;
+            expression = NumericExpression::Binary {
+                operator,
+                left: Box::new(expression),
+                right: Box::new(right),
+            };
+        }
+        Ok(expression)
+    }
+
+    fn parse_product(&mut self, depth: usize) -> Result<NumericExpression, BridgeError> {
+        let mut expression = self.parse_unary(depth)?;
+        loop {
+            self.skip_whitespace();
+            let operator = match self.peek_character() {
+                Some('*') => BinaryNumericOperator::Multiply,
+                Some('/') => BinaryNumericOperator::Divide,
+                _ => break,
+            };
+            self.consume_character();
+            let right = self.parse_unary(depth)?;
+            self.record_node()?;
+            expression = NumericExpression::Binary {
+                operator,
+                left: Box::new(expression),
+                right: Box::new(right),
+            };
+        }
+        Ok(expression)
+    }
+
+    fn parse_unary(&mut self, depth: usize) -> Result<NumericExpression, BridgeError> {
+        self.skip_whitespace();
+        let operator = match self.peek_character() {
+            Some('+') => Some(UnaryNumericOperator::Positive),
+            Some('-') => Some(UnaryNumericOperator::Negative),
+            _ => None,
+        };
+        if let Some(operator) = operator {
+            self.consume_character();
+            let nested_depth = self.next_depth(depth)?;
+            let expression = self.parse_unary(nested_depth)?;
+            self.record_node()?;
+            return Ok(NumericExpression::Unary {
+                operator,
+                expression: Box::new(expression),
+            });
+        }
+        self.parse_primary(depth)
+    }
+
+    fn parse_primary(&mut self, depth: usize) -> Result<NumericExpression, BridgeError> {
+        self.skip_whitespace();
+        match self.peek_character() {
+            Some('(') => {
+                self.consume_character();
+                let nested_depth = self.next_depth(depth)?;
+                let expression = self.parse_sum(nested_depth)?;
+                self.skip_whitespace();
+                if self.take_character() != Some(')') {
+                    return Err(self.syntax_error("expected ')'"));
+                }
+                Ok(expression)
+            }
+            Some('`') => {
+                let name = self.parse_quoted_identifier()?;
+                self.parse_column(&name)
+            }
+            Some(character) if character.is_ascii_digit() || character == '.' => {
+                self.parse_number()
+            }
+            Some(character) if character.is_ascii_alphabetic() || character == '_' => {
+                let name = self.parse_identifier();
+                self.skip_whitespace();
+                if self.peek_character() == Some('(') {
+                    self.parse_function(&name, depth)
+                } else {
+                    self.parse_column(&name)
+                }
+            }
+            _ => Err(self.syntax_error("expected a number, numeric column, or parenthesized expression")),
+        }
+    }
+
+    fn parse_number(&mut self) -> Result<NumericExpression, BridgeError> {
+        let start = self.offset;
+        let mut has_digit = false;
+        while self.peek_character().is_some_and(|character| character.is_ascii_digit()) {
+            self.consume_character();
+            has_digit = true;
+        }
+        if self.peek_character() == Some('.') {
+            self.consume_character();
+            while self.peek_character().is_some_and(|character| character.is_ascii_digit()) {
+                self.consume_character();
+                has_digit = true;
+            }
+        }
+        if !has_digit {
+            return Err(self.syntax_error("a decimal point must be part of a number"));
+        }
+        if matches!(self.peek_character(), Some('e' | 'E')) {
+            self.consume_character();
+            if matches!(self.peek_character(), Some('+' | '-')) {
+                self.consume_character();
+            }
+            let exponent_start = self.offset;
+            while self.peek_character().is_some_and(|character| character.is_ascii_digit()) {
+                self.consume_character();
+            }
+            if self.offset == exponent_start {
+                return Err(self.syntax_error("scientific notation requires exponent digits"));
+            }
+        }
+        let value = self.source[start..self.offset]
+            .parse::<f64>()
+            .map_err(|_| self.syntax_error("invalid numeric literal"))?;
+        if !value.is_finite() {
+            return Err(self.syntax_error("numeric literals must be finite"));
+        }
+        self.record_node()?;
+        Ok(NumericExpression::Literal(value))
+    }
+
+    fn parse_identifier(&mut self) -> String {
+        let start = self.offset;
+        while self.peek_character().is_some_and(|character| {
+            character.is_ascii_alphanumeric() || character == '_'
+        }) {
+            self.consume_character();
+        }
+        self.source[start..self.offset].to_owned()
+    }
+
+    fn parse_quoted_identifier(&mut self) -> Result<String, BridgeError> {
+        self.consume_character();
+        let mut name = String::new();
+        loop {
+            let character = self
+                .take_character()
+                .ok_or_else(|| self.syntax_error("unterminated backtick-quoted column name"))?;
+            if character == '`' {
+                if self.peek_character() == Some('`') {
+                    self.consume_character();
+                    name.push('`');
+                } else {
+                    break;
+                }
+            } else {
+                name.push(character);
+            }
+        }
+        if name.trim().is_empty() {
+            return Err(self.syntax_error("quoted column name must not be empty"));
+        }
+        Ok(name)
+    }
+
+    fn parse_column(&mut self, name: &str) -> Result<NumericExpression, BridgeError> {
+        let column_index = self.dataset.column_index(name).ok_or_else(|| {
+            BridgeError::from(DataError::UnknownColumnName(name.to_owned()))
+        })?;
+        let index = usize::try_from(column_index).map_err(|_| allocation_error())?;
+        let column = self
+            .dataset
+            .columns()
+            .get(index)
+            .ok_or_else(|| BridgeError::from(DataError::UnknownColumnName(name.to_owned())))?;
+        if !matches!(column.data_type(), DataType::F64 | DataType::I64) {
+            return Err(BridgeError::new(
+                "E_TYPE_MISMATCH",
+                "Ekspresi compute hanya menerima kolom numerik.",
+                "Compute expressions accept numeric columns only.",
+                &format!("column {name} has type {}", column.data_type()),
+            ));
+        }
+        if let ColumnData::I64(values) = column.data() {
+            let has_unrepresentable_integer = values
+                .iter()
+                .flatten()
+                .any(|value| {
+                    !column.user_missing().contains(&Value::I64(*value))
+                        && (*value < -MAX_EXACT_COMPUTE_INTEGER
+                            || *value > MAX_EXACT_COMPUTE_INTEGER)
+                });
+            if has_unrepresentable_integer {
+                return Err(BridgeError::new(
+                    "E_TYPE_MISMATCH",
+                    "Nilai integer di luar rentang presisi compute.",
+                    "The integer column exceeds compute's exact f64 input range.",
+                    &format!(
+                        "column {name} has a non-missing value outside ±{MAX_EXACT_COMPUTE_INTEGER}"
+                    ),
+                ));
+            }
+        }
+        self.record_node()?;
+        Ok(NumericExpression::Column(index))
+    }
+
+    fn parse_function(
+        &mut self,
+        name: &str,
+        depth: usize,
+    ) -> Result<NumericExpression, BridgeError> {
+        let function = match name.to_ascii_lowercase().as_str() {
+            "abs" => NumericFunction::Abs,
+            "exp" => NumericFunction::Exp,
+            "ln" => NumericFunction::Ln,
+            "log10" => NumericFunction::Log10,
+            "sqrt" => NumericFunction::Sqrt,
+            _ => {
+                return Err(self.syntax_error(&format!("unsupported function: {name}")));
+            }
+        };
+        self.consume_character();
+        let nested_depth = self.next_depth(depth)?;
+        let argument = self.parse_sum(nested_depth)?;
+        self.skip_whitespace();
+        if self.take_character() != Some(')') {
+            return Err(self.syntax_error("expected ')' after function argument"));
+        }
+        self.record_node()?;
+        Ok(NumericExpression::Function {
+            function,
+            argument: Box::new(argument),
+        })
+    }
+
+    fn next_depth(&self, depth: usize) -> Result<usize, BridgeError> {
+        if depth >= MAX_COMPUTE_EXPRESSION_DEPTH {
+            Err(self.syntax_error("expression nesting exceeds the 64-level limit"))
+        } else {
+            Ok(depth + 1)
+        }
+    }
+
+    fn record_node(&mut self) -> Result<(), BridgeError> {
+        self.node_count += 1;
+        if self.node_count > MAX_COMPUTE_EXPRESSION_NODES {
+            return Err(self.syntax_error("expression exceeds the 256-node limit"));
+        }
+        Ok(())
+    }
+
+    fn skip_whitespace(&mut self) {
+        while self
+            .peek_character()
+            .is_some_and(|character| character.is_whitespace())
+        {
+            self.consume_character();
+        }
+    }
+
+    fn peek_character(&self) -> Option<char> {
+        self.source.get(self.offset..)?.chars().next()
+    }
+
+    fn consume_character(&mut self) {
+        if let Some(character) = self.peek_character() {
+            self.offset += character.len_utf8();
+        }
+    }
+
+    fn take_character(&mut self) -> Option<char> {
+        let character = self.peek_character()?;
+        self.offset += character.len_utf8();
+        Some(character)
+    }
+
+    fn syntax_error(&self, detail: &str) -> BridgeError {
+        invalid_dataset_operation_error(&format!("invalid compute expression: {detail}"))
+    }
+}
+
 fn parse_dataset_operation(
     input: &str,
     dataset: &Dataset,
@@ -2317,6 +2773,7 @@ fn parse_dataset_operation(
         .ok_or_else(|| invalid_dataset_operation_error("the operation must be a JSON object"))?;
     let operation = required_operation_string(fields, "op")?;
     match operation {
+        "compute" => parse_compute_operation(fields, dataset),
         "set_measure" => {
             validate_operation_fields(fields, &["op", "column", "measure"])?;
             let column = required_operation_string(fields, "column")?.to_owned();
@@ -2418,7 +2875,7 @@ fn parse_dataset_operation(
             };
             Ok(DatasetOperation::SortRows { column, descending })
         }
-        "compute" | "recode" | "filter" | "split" | "weight" | "make_dummies" => {
+        "recode" | "filter" | "split" | "weight" | "make_dummies" => {
             Err(unsupported_dataset_operation(operation))
         }
         other => Err(invalid_dataset_operation_error(&format!(
@@ -3830,6 +4287,268 @@ mod tests {
     }
 
     #[test]
+    fn compute_uses_safe_numeric_expressions_missing_rules_and_reversible_history() {
+        let session = new_session();
+        let x = Column::new(
+            "x",
+            ColumnData::F64(vec![Some(1.0), Some(2.0), None, Some(4.0)]),
+        )
+        .unwrap()
+        .with_user_missing(vec![Value::F64(4.0)])
+        .unwrap();
+        let count = Column::new(
+            "count",
+            ColumnData::I64(vec![Some(10), Some(20), Some(30), Some(40)]),
+        )
+        .unwrap();
+        let income = Column::new(
+            "income total",
+            ColumnData::F64(vec![Some(0.5), Some(1.0), Some(1.5), Some(2.0)]),
+        )
+        .unwrap();
+        let dataset = Dataset::new("compute", "Compute test", 4, vec![x, count, income]).unwrap();
+        session.register_dataset(dataset).unwrap();
+
+        let info = parse_json(
+            &session
+                .dataset_apply(
+                    "compute",
+                    r#"{"op":"compute","new_column":"derived","expression":"ln(x) + `income total` * 2 + count / 10"}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(info.get("revision").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(info.get("n_cols").and_then(JsonValue::as_u64), Some(4));
+        let rows = parse_json(&session.dataset_rows("compute", 0, 4, &[3]).unwrap()).unwrap();
+        let values = rows
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0]
+            .get("values")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        assert_eq!(values[0].as_f64(), Some(2.0));
+        assert!((values[1].as_f64().unwrap() - (2.0 + 2.0 + 2.0_f64.ln())).abs() < 1.0e-12);
+        assert_eq!(values[2], JsonValue::Null);
+        assert_eq!(values[3], JsonValue::Null);
+        assert_eq!(
+            rows.get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .get("user_missing_flags")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_bool)
+                .collect::<Vec<_>>(),
+            vec![Some(false); 4]
+        );
+
+        let undone = parse_json(&session.dataset_undo("compute").unwrap()).unwrap();
+        assert_eq!(undone.get("revision").and_then(JsonValue::as_u64), Some(2));
+        assert_eq!(undone.get("n_cols").and_then(JsonValue::as_u64), Some(3));
+        let redone = parse_json(&session.dataset_redo("compute").unwrap()).unwrap();
+        assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(redone.get("n_cols").and_then(JsonValue::as_u64), Some(4));
+        let redone_rows = parse_json(&session.dataset_rows("compute", 0, 4, &[3]).unwrap()).unwrap();
+        assert_eq!(redone_rows.get("columns"), rows.get("columns"));
+    }
+
+    #[test]
+    fn compute_supports_escaped_backticks_and_case_insensitive_functions() {
+        let session = new_session();
+        let column = Column::new("tax`rate", ColumnData::F64(vec![Some(4.0)])).unwrap();
+        let dataset = Dataset::new("quoted", "Quoted identifier", 1, vec![column]).unwrap();
+        session.register_dataset(dataset).unwrap();
+        session
+            .dataset_apply(
+                "quoted",
+                r#"{"op":"compute","new_column":"logged","expression":"LN(ABS(`tax``rate`))"}"#,
+            )
+            .unwrap();
+        let rows = parse_json(&session.dataset_rows("quoted", 0, 1, &[1]).unwrap()).unwrap();
+        let value = rows
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0]
+            .get("values")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0]
+            .as_f64()
+            .unwrap();
+        assert!((value - 4.0_f64.ln()).abs() < 1.0e-12);
+    }
+
+    #[test]
+    fn compute_maps_undefined_row_arithmetic_to_system_missing() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let quotient = parse_json(
+            &session
+                .dataset_apply(
+                    "d1",
+                    r#"{"op":"compute","new_column":"quotient","expression":"1 / (x - 2)"}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(quotient.get("revision").and_then(JsonValue::as_u64), Some(1));
+        let quotient_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[3]).unwrap()).unwrap();
+        let quotient_values = quotient_rows
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0]
+            .get("values")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        assert_eq!(
+            quotient_values.iter().map(JsonValue::as_f64).collect::<Vec<_>>(),
+            vec![Some(-1.0), None, Some(1.0), Some(0.5)]
+        );
+
+        let undefined = parse_json(
+            &session
+                .dataset_apply(
+                    "d1",
+                    r#"{"op":"compute","new_column":"undefined","expression":"sqrt(-1)"}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(undefined.get("revision").and_then(JsonValue::as_u64), Some(2));
+        let undefined_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[4]).unwrap()).unwrap();
+        assert_eq!(
+            undefined_rows
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_f64)
+                .collect::<Vec<_>>(),
+            vec![None; 4]
+        );
+
+        let overflow = parse_json(
+            &session
+                .dataset_apply(
+                    "d1",
+                    r#"{"op":"compute","new_column":"overflow","expression":"exp(x * 1000)"}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(overflow.get("revision").and_then(JsonValue::as_u64), Some(3));
+        let overflow_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[5]).unwrap()).unwrap();
+        assert_eq!(
+            overflow_rows
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_f64)
+                .collect::<Vec<_>>(),
+            vec![None; 4]
+        );
+    }
+
+    #[test]
+    fn compute_rejects_expression_resource_limits_and_inexact_large_integers() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let too_deep = format!("{}1{}", "(".repeat(65), ")".repeat(65));
+        let too_many_nodes = (0..130).map(|_| "1").collect::<Vec<_>>().join("+");
+        let too_long = "1".repeat(super::MAX_COMPUTE_EXPRESSION_BYTES + 1);
+        for (new_column, expression) in [
+            ("deep", too_deep),
+            ("nodes", too_many_nodes),
+            ("long", too_long),
+        ] {
+            let request = format!(
+                r#"{{"op":"compute","new_column":"{new_column}","expression":"{expression}"}}"#
+            );
+            let error = session.dataset_apply("d1", &request).unwrap_err();
+            assert_eq!(
+                parse_json(&error.error_json)
+                    .unwrap()
+                    .get("code")
+                    .and_then(JsonValue::as_str),
+                Some("E_INVALID_REQUEST")
+            );
+        }
+
+        let large_integer = Column::new(
+            "wide",
+            ColumnData::I64(vec![Some(9_007_199_254_740_993)]),
+        )
+        .unwrap();
+        session
+            .register_dataset(Dataset::new("wide", "Wide integer", 1, vec![large_integer]).unwrap())
+            .unwrap();
+        let error = session
+            .dataset_apply(
+                "wide",
+                r#"{"op":"compute","new_column":"rounded","expression":"wide + 0"}"#,
+            )
+            .unwrap_err();
+        assert_eq!(
+            parse_json(&error.error_json)
+                .unwrap()
+                .get("code")
+                .and_then(JsonValue::as_str),
+            Some("E_TYPE_MISMATCH")
+        );
+        assert_eq!(
+            parse_json(&session.dataset_info("wide").unwrap())
+                .unwrap()
+                .get("n_cols")
+                .and_then(JsonValue::as_u64),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn invalid_compute_expressions_are_rejected_without_dataset_mutation() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let before_info = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
+        let before_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[]).unwrap()).unwrap();
+        let requests = [
+            (r#"{"op":"compute","new_column":"broken","expression":"x +"}"#, "E_INVALID_REQUEST"),
+            (r#"{"op":"compute","new_column":"unknown","expression":"missing + 1"}"#, "E_INVALID_REQUEST"),
+            (r#"{"op":"compute","new_column":"nonnumeric","expression":"group + 1"}"#, "E_TYPE_MISMATCH"),
+            (r#"{"op":"compute","new_column":"unsupported","expression":"lag(x)"}"#, "E_INVALID_REQUEST"),
+            (r#"{"op":"compute","new_column":"duplicate","expression":"x","extra":true}"#, "E_INVALID_REQUEST"),
+            (r#"{"op":"compute","new_column":"x","expression":"x + 1"}"#, "E_INVALID_REQUEST"),
+            (r#"{"op":"compute","new_column":"malicious","expression":"x); panic!()"}"#, "E_INVALID_REQUEST"),
+        ];
+        for (request, expected_code) in requests {
+            let error = session.dataset_apply("d1", request).unwrap_err();
+            assert_eq!(
+                parse_json(&error.error_json)
+                    .unwrap()
+                    .get("code")
+                    .and_then(JsonValue::as_str),
+                Some(expected_code)
+            );
+            assert_eq!(
+                parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+                before_info
+            );
+            assert_eq!(
+                parse_json(&session.dataset_rows("d1", 0, 4, &[]).unwrap()).unwrap(),
+                before_rows
+            );
+        }
+    }
+
+    #[test]
     fn dataset_operation_and_fix_contract_fixture_is_enforced() {
         let fixture = parse_json(include_str!(
             "../tests/fixtures/dataset-operation-fix-contract.json"
@@ -3862,11 +4581,15 @@ mod tests {
             .and_then(JsonValue::as_array)
             .unwrap();
         assert_eq!(
+            info_after_supported.get("n_cols").and_then(JsonValue::as_u64),
+            Some(3)
+        );
+        assert_eq!(
             info_columns[0].get("n_missing").and_then(JsonValue::as_u64),
             Some(2)
         );
         let rows_after_supported =
-            parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1]).unwrap()).unwrap();
+            parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1, 2]).unwrap()).unwrap();
         let x_window = &rows_after_supported
             .get("columns")
             .and_then(JsonValue::as_array)
@@ -3878,6 +4601,30 @@ mod tests {
         assert_eq!(
             sorted_x.iter().map(JsonValue::as_f64).collect::<Vec<_>>(),
             vec![Some(3.0), Some(5.0), None, Some(4.0)]
+        );
+        let computed = &rows_after_supported
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[2];
+        assert_eq!(
+            computed
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_f64)
+                .collect::<Vec<_>>(),
+            vec![Some(10.0), Some(11.5), None, None]
+        );
+        assert_eq!(
+            computed
+                .get("user_missing_flags")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_bool)
+                .collect::<Vec<_>>(),
+            vec![Some(false); 4]
         );
         assert_eq!(
             x_window
@@ -3932,6 +4679,22 @@ mod tests {
             if first_error_value.is_none() {
                 first_error_value = Some(error_value);
             }
+        }
+        for case in fixture
+            .get("invalid_operations")
+            .and_then(JsonValue::as_array)
+            .unwrap()
+        {
+            let request = case.get("request").unwrap();
+            let expected_code = case.get("error_code").and_then(JsonValue::as_str).unwrap();
+            let error = session.dataset_apply("d1", &request.to_json()).unwrap_err();
+            assert_eq!(
+                parse_json(&error.error_json)
+                    .unwrap()
+                    .get("code")
+                    .and_then(JsonValue::as_str),
+                Some(expected_code)
+            );
         }
         for case in fixture
             .get("unknown_operations")

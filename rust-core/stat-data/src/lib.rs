@@ -500,6 +500,9 @@ pub struct Dataset {
 /// Supported atomic operations for the JSON dataset-mutation facade.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DatasetOperation {
+    AddColumn {
+        column: Column,
+    },
     SetMeasure {
         column: String,
         measure: Measure,
@@ -1012,6 +1015,31 @@ impl Dataset {
 
     fn apply_operation(&mut self, operation: DatasetOperation) -> Result<HistoryPatch, DataError> {
         match operation {
+            DatasetOperation::AddColumn { column } => {
+                if column.data.len() != self.row_count {
+                    return Err(DataError::InconsistentRowCount {
+                        column: column.name.clone(),
+                        expected: self.row_count,
+                        actual: column.data.len(),
+                    });
+                }
+                if self
+                    .columns
+                    .iter()
+                    .any(|existing| existing.name == column.name)
+                {
+                    return Err(DataError::DuplicateColumnName(column.name));
+                }
+                if self.columns.len() >= u32::MAX as usize {
+                    return Err(DataError::TooManyColumns);
+                }
+                self.columns
+                    .try_reserve(1)
+                    .map_err(|_| DataError::AllocationFailed)?;
+                let index = self.columns.len();
+                self.columns.push(column);
+                Ok(HistoryPatch::DropColumnAt { index })
+            }
             DatasetOperation::SetMeasure { column, measure } => {
                 let index = self.named_column_index(&column)?;
                 let previous = std::mem::replace(&mut self.columns[index].measure, measure);
@@ -2069,6 +2097,60 @@ mod tests {
             Dataset::from_delimited_text("d", "D", "a", ';', true),
             Err(DataError::InvalidDelimitedDelimiter(';'))
         ));
+    }
+
+    #[test]
+    fn add_column_is_atomic_and_round_trips_through_undo_redo() {
+        let mut history = DatasetHistory::new(sample_dataset());
+        let added_column = Column::new(
+            "computed",
+            ColumnData::F64(vec![Some(2.0), None, Some(198.0), Some(8.0)]),
+        )
+        .unwrap();
+        let added = history
+            .apply(DatasetOperation::AddColumn {
+                column: added_column.clone(),
+            })
+            .unwrap();
+        assert_eq!(added.revision, 1);
+        assert_eq!(added.n_rows, 4);
+        assert_eq!(added.n_cols, 3);
+        assert!(added.can_undo);
+        assert_eq!(
+            history.current_dataset().column("computed").unwrap().data(),
+            added_column.data()
+        );
+
+        let undone = history.undo().unwrap();
+        assert_eq!(undone.revision, 2);
+        assert_eq!(undone.n_cols, 2);
+        assert!(undone.can_redo);
+        assert!(history.current_dataset().column("computed").is_none());
+
+        let redone = history.redo().unwrap();
+        assert_eq!(redone.revision, 3);
+        assert_eq!(redone.n_cols, 3);
+        assert_eq!(
+            history.current_dataset().column("computed").unwrap().data(),
+            added_column.data()
+        );
+
+        let before_invalid = history.info();
+        assert!(matches!(
+            history.apply(DatasetOperation::AddColumn {
+                column: Column::new("score", ColumnData::F64(vec![Some(1.0); 4])).unwrap(),
+            }),
+            Err(DataError::DuplicateColumnName(_))
+        ));
+        assert_eq!(history.info(), before_invalid);
+        assert!(matches!(
+            history.apply(DatasetOperation::AddColumn {
+                column: Column::new("short", ColumnData::F64(vec![Some(1.0); 3])).unwrap(),
+            }),
+            Err(DataError::InconsistentRowCount { .. })
+        ));
+        assert_eq!(history.info(), before_invalid);
+        assert!(history.current_dataset().column("short").is_none());
     }
 
     #[test]

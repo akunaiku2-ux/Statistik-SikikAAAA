@@ -58,27 +58,29 @@
     },
     {
       "request": {
+        "op": "compute",
+        "new_column": "combined",
+        "expression": "x + y"
+      },
+      "revision": 7
+    },
+    {
+      "request": {
         "op": "rename",
         "column": "group",
         "new_name": "cohort"
       },
-      "revision": 7
+      "revision": 8
     },
     {
       "request": {
         "op": "drop_column",
         "column": "cohort"
       },
-      "revision": 8
+      "revision": 9
     }
   ],
   "recognized_not_implemented": [
-    {
-      "request": {
-        "op": "compute"
-      },
-      "error_code": "E_METHOD_NOT_IMPLEMENTED"
-    },
     {
       "request": {
         "op": "recode"
@@ -136,5 +138,13 @@
       },
       "error_code": "E_INVALID_REQUEST"
     }
-  }
+  },
+  "invalid_operations": [
+    {
+      "request": {
+        "op": "compute"
+      },
+      "error_code": "E_INVALID_REQUEST"
+    }
+  ]
 }
