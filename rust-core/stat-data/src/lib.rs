@@ -473,7 +473,7 @@ static NEXT_DATASET_SNAPSHOT_ID: AtomicU64 = AtomicU64::new(1);
 
 fn next_dataset_snapshot_id() -> Result<u64, DataError> {
     NEXT_DATASET_SNAPSHOT_ID
-        .fetch_update(
+        .try_update(
             AtomicOrdering::Relaxed,
             AtomicOrdering::Relaxed,
             |current| current.checked_add(1),
@@ -2454,7 +2454,7 @@ fn split_values_at_row(columns: &[&Column], row: usize) -> Result<Vec<Option<Val
         }
         .ok_or(DataError::UnknownRow { row, row_count })?;
         values.push(Some(match value {
-            Value::F64(number) if number == 0.0 => Value::F64(0.0),
+            Value::F64(number) if number.to_bits() == (-0.0_f64).to_bits() => Value::F64(0.0),
             value => value,
         }));
     }

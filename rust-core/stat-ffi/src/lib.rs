@@ -3740,6 +3740,15 @@ mod tests {
             .to_owned()
     }
 
+    fn bridge_error_code(error: &BridgeError) -> String {
+        parse_json(&error.error_json)
+            .unwrap()
+            .get("code")
+            .and_then(JsonValue::as_str)
+            .unwrap()
+            .to_owned()
+    }
+
     fn temp_file_path(extension: &str) -> std::path::PathBuf {
         static NEXT_TEMP_FILE: std::sync::atomic::AtomicUsize =
             std::sync::atomic::AtomicUsize::new(0);
@@ -6571,7 +6580,7 @@ mod tests {
         ];
         for request in invalid_requests {
             let error = session.dataset_apply("d1", request).unwrap_err();
-            assert_eq!(ffi_error_code(&error), "E_INVALID_REQUEST", "{request}");
+            assert_eq!(bridge_error_code(&error), "E_INVALID_REQUEST", "{request}");
             assert_eq!(
                 parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
                 initial,
@@ -6586,7 +6595,7 @@ mod tests {
                 .join(",")
         );
         let error = session.dataset_apply("d1", &too_many).unwrap_err();
-        assert_eq!(ffi_error_code(&error), "E_INVALID_REQUEST");
+        assert_eq!(bridge_error_code(&error), "E_INVALID_REQUEST");
         assert_eq!(
             parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
             initial
