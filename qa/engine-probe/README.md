@@ -68,3 +68,7 @@ fixture R atau bukti JNI; laporan terpisah diunggah bila probe dapat dijalankan.
 `check_ols_edges.py` memeriksa empat perilaku job OLS langsung: listwise deletion
 beserta warning, matriks singular, observasi terlalu sedikit dan semua missing.
 Ini pengujian contoh batas/error, bukan cakupan menyeluruh atau JNI.
+
+CI `50036258255` lulus Longley NIST melalui facade host OLS multivariat:
+tujuh estimasi dan tujuh standard error, dengan toleransi relatif 1e-10 dan
+lantai absolut 1e-10. Ini bukan batas absolut Rust-vs-R Charter atau JNI.

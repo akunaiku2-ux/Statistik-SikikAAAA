@@ -21,3 +21,16 @@ Selain pembandingan R, run `50000566320` memeriksa estimasi dan standard error
 koefisien Norris dan NoInt1 melalui facade Rust host terhadap nilai bersertifikat
 NIST dengan toleransi absolut 1e-10. Ini bukan JNI, bukan uji seluruh statistik
 NIST, dan tidak membuktikan metode lain atau profil kompatibilitas.
+
+Perluasan berikut menambah 84 referensi (total 204 fixture, 17 metode):
+korelasi parsial Pearson satu kontrol (residualisasi OLS dan df n-3), alpha
+Cronbach mentah, Mann–Whitney dan Wilcoxon berpasangan asimtotik tanpa
+koreksi kontinuitas, Kruskal–Wallis, Bartlett, serta nilai eigen dan proporsi
+PCA terpusat/terskala (tanpa membandingkan tanda komponen). Dua belas kasus
+per metode. Nilai baru dibuat menggunakan R 4.6.0 via webR 0.6.1 wasm;
+`r_session_info` fixture mempertahankan platform tersebut. CI native R wajib
+meregenerasi dan memeriksa nilai terhadap fixture, bukan mengasumsikan hasil
+wasm setara. Referensi planned ini belum membuktikan implementasi engine,
+validitas roles/options kontrak final, p-value melalui checker Python, cakupan
+profil, atau perilaku JNI. Alpha dan PCA juga bukan pengganti pengujian semua
+varian dan kasus tepi.

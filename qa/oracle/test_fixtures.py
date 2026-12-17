@@ -8,8 +8,8 @@ from pathlib import Path
 
 def validate(root):
     files = sorted(Path(root).glob('*/*.json'))
-    if len(files) != 120:
-        raise ValueError(f'expected 120 fixtures, got {len(files)}')
+    if len(files) != 204:
+        raise ValueError(f'expected 204 fixtures, got {len(files)}')
     counts = {}
     for path in files:
         fixture = json.loads(path.read_text(), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
@@ -116,6 +116,62 @@ def validate(root):
             assert math.isclose(expected['f_statistic'], f, abs_tol=1e-10, rel_tol=1e-10)
             assert expected['df_between'] == df_between and expected['df_within'] == df_within
             assert 0 <= expected['p_value'] <= 1
+        elif mid == 'general.corr.partial':
+            x, y, z = (columns[k] for k in ('x', 'y', 'control'))
+            def residuals(v):
+                mz, mv = sum(z)/len(z), sum(v)/len(v)
+                slope = sum((a-mz)*(b-mv) for a,b in zip(z,v)) / sum((a-mz)**2 for a in z)
+                return [b - mv - slope*(a-mz) for a,b in zip(z,v)]
+            rx, ry = residuals(x), residuals(y)
+            r = sum(a*b for a,b in zip(rx,ry)) / math.sqrt(sum(a*a for a in rx)*sum(b*b for b in ry))
+            df = len(x)-3
+            assert math.isclose(expected['correlation'], r, abs_tol=1e-10, rel_tol=0)
+            assert math.isclose(expected['statistic'], r*math.sqrt(df/(1-r*r)), abs_tol=1e-10, rel_tol=0)
+            assert expected['df'] == df and 0 <= expected['p_value'] <= 1
+        elif mid == 'general.reliability.cronbach_alpha':
+            items = [columns[k] for k in ('item1', 'item2', 'item3')]
+            def variance(v):
+                mean = sum(v)/len(v)
+                return sum((x-mean)**2 for x in v)/(len(v)-1)
+            alpha = 1.5 * (1 - sum(variance(v) for v in items)/variance([sum(row) for row in zip(*items)]))
+            assert math.isclose(expected['alpha'], alpha, abs_tol=1e-10, rel_tol=0)
+            assert expected['n'] == len(items[0]) and expected['n_items'] == len(items)
+        elif mid in ('general.nonpar.mann_whitney', 'general.nonpar.wilcoxon'):
+            a, b = columns['a'], columns['b']
+            if mid.endswith('mann_whitney'):
+                combined = a+b
+                ranks = [1 + sum(v < x for v in combined) + (sum(v == x for v in combined)-1)/2 for x in combined]
+                statistic = sum(ranks[:len(a)]) - len(a)*(len(a)+1)/2
+            else:
+                differences = [x-y for x,y in zip(a,b) if x != y]
+                absolute = list(map(abs, differences))
+                ranks = [1 + sum(v < x for v in absolute) + (sum(v == x for v in absolute)-1)/2 for x in absolute]
+                statistic = sum(rank for rank, diff in zip(ranks,differences) if diff > 0)
+            assert math.isclose(expected['statistic'], statistic, abs_tol=1e-10, rel_tol=0)
+            assert 0 <= expected['p_value'] <= 1
+        elif mid in ('general.nonpar.kruskal_wallis', 'general.assumptions.bartlett'):
+            labels, data = columns['group'], columns['value']
+            groups = [[v for label, v in zip(labels, data) if label == g] for g in sorted(set(labels))]
+            n, k = len(data), len(groups)
+            if mid.endswith('kruskal_wallis'):
+                ranks = [1 + sum(v < x for v in data) + (sum(v == x for v in data)-1)/2 for x in data]
+                ties = sum(data.count(x)**3-data.count(x) for x in set(data))
+                correction = 1 - ties/(n**3-n)
+                statistic = (12/(n*(n+1))*sum(sum(rank for rank, label in zip(ranks,labels) if label == g)**2/len(group) for g,group in zip(sorted(set(labels)),groups)) - 3*(n+1))/correction
+            else:
+                variances = [sum((v-sum(group)/len(group))**2 for v in group)/(len(group)-1) for group in groups]
+                pooled = sum((len(group)-1)*var for group,var in zip(groups,variances))/(n-k)
+                numerator = (n-k)*math.log(pooled) - sum((len(group)-1)*math.log(var) for group,var in zip(groups,variances))
+                correction = 1 + (sum(1/(len(group)-1) for group in groups) - 1/(n-k))/(3*(k-1))
+                statistic = numerator/correction
+            assert math.isclose(expected['statistic'], statistic, abs_tol=1e-10, rel_tol=0)
+            assert expected['df'] == k-1 and 0 <= expected['p_value'] <= 1
+        elif mid == 'general.dimred.pca':
+            eigen = [expected[f'eigen{i}'] for i in range(1,4)]
+            proportions = [expected[f'proportion{i}'] for i in range(1,4)]
+            assert all(v > 0 for v in eigen) and eigen == sorted(eigen, reverse=True)
+            assert math.isclose(sum(eigen), 3, abs_tol=1e-10, rel_tol=0)
+            assert all(math.isclose(p, e/sum(eigen), abs_tol=1e-10, rel_tol=0) for p,e in zip(proportions,eigen))
         else:
             raise ValueError(f'unexpected method {mid}')
         counts[mid] = counts.get(mid, 0) + 1

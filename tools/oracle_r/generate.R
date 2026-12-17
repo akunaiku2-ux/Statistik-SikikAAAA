@@ -141,5 +141,69 @@ for (i in seq_len(12L)) {
              list(na_action = 'fail'), list(f_statistic = unname(an[['F value']][1]),
                           df_between = unname(an[['Df']][1]), df_within = unname(an[['Df']][2]),
                           p_value = unname(an[['Pr(>F)']][1])))
+
+  # Pearson partial correlation with one control and residual degrees of freedom.
+  control <- c(1, 3, 2, 5, 4, 6, 5, 8, 7, 10, 9, 11)
+  partial_x <- seq_len(12L) + rep(c(-1, 0.5, 0, 0.5), 3) + i / 20
+  partial_y <- 0.3 * partial_x + 0.8 * control + rep(c(1, -1, 0.25, -0.25), 3) + (i - 6) / 40 * c(0, 1, -1, 0, 2, -2, 1, 0, -1, 2, -2, 1)
+  rx <- residuals(lm(partial_x ~ control))
+  ry <- residuals(lm(partial_y ~ control))
+  partial_r <- unname(cor(rx, ry, method = 'pearson'))
+  partial_df <- length(rx) - 3L
+  partial_t <- partial_r * sqrt(partial_df / (1 - partial_r^2))
+  write_case('general.corr.partial', sprintf('partial_%02d', i),
+             list(x = partial_x, y = partial_y, control = control),
+             list(variables = c('x', 'y'), controls = I('control')),
+             list(alternative = 'two.sided', method = 'pearson'),
+             list(correlation = partial_r, statistic = partial_t, df = partial_df,
+                  p_value = 2 * pt(-abs(partial_t), df = partial_df)))
+
+  # Cronbach raw alpha from the sample covariance matrix; no standardization.
+  item1 <- c(1, 2, 3, 2, 4, 3, 5, 4, 2, 5, 3, 4) + i / 100
+  item2 <- c(2, 1, 3, 3, 5, 4, 4, 5, 2, 4, 3, 5) + (i - 6) / 30 * c(0, 1, -1, 0, 2, -2, 1, 0, -1, 2, -2, 1)
+  item3 <- c(1, 3, 2, 4, 3, 5, 4, 5, 1, 4, 2, 3) + (i - 6) / 45 * c(1, 0, 1, -1, 0, -1, 2, -2, 1, 0, -1, 1)
+  items <- cbind(item1, item2, item3)
+  cov_items <- cov(items)
+  alpha <- ncol(items) / (ncol(items) - 1) * (1 - sum(diag(cov_items)) / sum(cov_items))
+  write_case('general.reliability.cronbach_alpha', sprintf('alpha_%02d', i),
+             list(item1 = item1, item2 = item2, item3 = item3),
+             list(items = c('item1', 'item2', 'item3')), list(standardized = FALSE),
+             list(alpha = unname(alpha), n = nrow(items), n_items = ncol(items)))
+
+  # Asymptotic rank tests; exact=FALSE and no continuity correction are explicit.
+  mann <- suppressWarnings(wilcox.test(a, b, paired = FALSE, exact = FALSE, correct = FALSE))
+  write_case('general.nonpar.mann_whitney', sprintf('mann_%02d', i), list(a = a, b = b),
+             list(group_a = I('a'), group_b = I('b')),
+             list(exact = FALSE, continuity = FALSE, alternative = 'two.sided'),
+             list(statistic = unname(mann$statistic), p_value = mann$p.value))
+  signed <- suppressWarnings(wilcox.test(a, b, paired = TRUE, exact = FALSE, correct = FALSE))
+  write_case('general.nonpar.wilcoxon', sprintf('wilcoxon_%02d', i), list(a = a, b = b),
+             list(first = I('a'), second = I('b')),
+             list(exact = FALSE, continuity = FALSE, alternative = 'two.sided'),
+             list(statistic = unname(signed$statistic), p_value = signed$p.value))
+
+  kw <- kruskal.test(value ~ factor(group))
+  write_case('general.nonpar.kruskal_wallis', sprintf('kruskal_%02d', i),
+             list(group = group, value = value), list(dependent = I('value'), group = I('group')),
+             list(na_action = 'fail'), list(statistic = unname(kw$statistic),
+                  df = unname(kw$parameter), p_value = kw$p.value))
+  bartlett_values <- rep(c(2, 4, 5, 6, 8), 3L) * rep(c(1, 1 + i / 30, 1 + i / 15), each = 5L)
+  bartlett <- bartlett.test(bartlett_values ~ factor(group))
+  write_case('general.assumptions.bartlett', sprintf('bartlett_%02d', i),
+             list(group = group, value = bartlett_values), list(dependent = I('value'), group = I('group')),
+             list(na_action = 'fail'), list(statistic = unname(bartlett$statistic),
+                  df = unname(bartlett$parameter), p_value = bartlett$p.value))
+
+  # PCA eigenvalues from standardized columns; component signs are not compared.
+  pca <- prcomp(items, center = TRUE, scale. = TRUE)
+  eigen <- pca$sdev^2
+  write_case('general.dimred.pca', sprintf('pca_%02d', i),
+             list(item1 = item1, item2 = item2, item3 = item3),
+             list(variables = c('item1', 'item2', 'item3')),
+             list(center = TRUE, scale = TRUE),
+             list(eigen1 = unname(eigen[1]), eigen2 = unname(eigen[2]), eigen3 = unname(eigen[3]),
+                  proportion1 = unname(eigen[1] / sum(eigen)),
+                  proportion2 = unname(eigen[2] / sum(eigen)),
+                  proportion3 = unname(eigen[3] / sum(eigen))))
 }
-cat('Generated 120 base-R fixtures in', out, '\n')
+cat('Generated 204 base-R fixtures in', out, '\n')
