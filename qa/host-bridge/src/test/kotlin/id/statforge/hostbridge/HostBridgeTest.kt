@@ -131,4 +131,80 @@ class HostBridgeTest {
         Files.writeString(output, responses.toString())
     }
 
+    @Test(timeout = 180_000)
+    fun realHostGatewayRunsOlsOracleFixtures() {
+        val fixtureDir = Path.of(requireNotNull(System.getProperty("statforge.olsFixtures")))
+        val output = Path.of(requireNotNull(System.getProperty("statforge.olsOutput")))
+        val files = Files.list(fixtureDir).use { stream ->
+            stream.filter { it.fileName.toString().matches(Regex("ols_[0-9]+\\.json")) }.sorted().toList()
+        }
+        assertEquals("expected exactly twelve OLS fixtures", 12, files.size)
+        val responses = JSONObject()
+        val gateway = requireNotNull(EngineGatewayLoader.load())
+        for (file in files) {
+            val fixture = JSONObject(Files.readString(file))
+            val columns = fixture.getJSONObject("dataset").getJSONObject("columns")
+            val xs = columns.getJSONArray("x")
+            val ys = columns.getJSONArray("y")
+            assertEquals(xs.length(), ys.length())
+            val csv = Files.createTempFile("host-bridge-ols-", ".csv")
+            try {
+                val text = buildString {
+                    append("x,y\n")
+                    for (i in 0 until xs.length()) {
+                        for ((j, data) in listOf(xs, ys).withIndex()) {
+                            if (j > 0) append(',')
+                            if (!data.isNull(i)) {
+                                val value = data.get(i)
+                                require(value is Number && value.toDouble().isFinite())
+                                append(value.toString())
+                            }
+                        }
+                        append('\n')
+                    }
+                }
+                Files.writeString(csv, text)
+                gateway.newSession().use { session ->
+                    val info = JSONObject(session.datasetOpen(csv.toString(), "csv", "{}"))
+                    val id = info.getString("dataset_id")
+                    val rows = JSONObject(session.datasetRows(id, 0, xs.length(), intArrayOf(0, 1)))
+                    val actualColumns = rows.getJSONArray("columns")
+                    for ((index, expected) in listOf(xs, ys).withIndex()) {
+                        val actual = actualColumns.getJSONObject(index)
+                        assertEquals(if (index == 0) "x" else "y", actual.getString("name"))
+                        val values = actual.getJSONArray("values")
+                        assertEquals(expected.length(), values.length())
+                        for (i in 0 until expected.length()) {
+                            if (expected.isNull(i)) assertTrue("missing value changed", values.isNull(i))
+                            else assertEquals("fixture value changed", expected.getDouble(i), values.getDouble(i), 0.0)
+                        }
+                    }
+                    val request = fixture.getJSONObject("request")
+                    val roles = request.getJSONObject("roles")
+                    val options = request.getJSONObject("options")
+                    request.put("dataset_id", id)
+                        .put("roles", JSONObject().put("dependent", roles.getJSONArray("y")).put("predictors", roles.getJSONArray("x")))
+                        .put("options", JSONObject().put("include_intercept", options.getBoolean("intercept")))
+                    assertTrue("OLS request invalid", JSONObject(session.validateRequest(request.toString())).getBoolean("ok"))
+                    session.runMethod(request.toString()).use { job ->
+                        val deadline = System.nanoTime() + 20_000_000_000L
+                        var terminal: JSONObject? = null
+                        while (System.nanoTime() < deadline) {
+                            val poll = JSONObject(job.poll())
+                            when (poll.getString("state")) {
+                                "succeeded", "failed", "cancelled" -> { terminal = poll; break }
+                                "queued", "running" -> Thread.sleep(10)
+                                else -> throw AssertionError("unknown job state: $poll")
+                            }
+                        }
+                        responses.put(file.fileName.toString(), requireNotNull(terminal) { "OLS job timed out" })
+                    }
+                }
+            } finally {
+                Files.deleteIfExists(csv)
+            }
+        }
+        Files.writeString(output, responses.toString())
+    }
+
 }
