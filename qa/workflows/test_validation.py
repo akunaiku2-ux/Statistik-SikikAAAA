@@ -178,6 +178,23 @@ class WorkflowValidationTest(unittest.TestCase):
             self.assertIn('rm -rf candidate/qa/engine-probe', build['run'])
             self.assertLess(build['run'].index('rm -rf candidate/qa/engine-probe'), build['run'].index('cp -R control/qa/engine-probe'))
 
+    def test_perf_manual_baseline_is_immutable_and_event_isolated(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-performance.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        option = data['on']['workflow_dispatch']['inputs']['baseline_sha']
+        self.assertEqual(option['type'], 'string')
+        self.assertEqual(option['required'], 'false')
+        self.assertIn('github.event_name', data['concurrency']['group'])
+        job = data['jobs']['performance']
+        self.assertIn('inputs.baseline_sha', job['env']['BASE_SHA'])
+        steps = {step.get('name'): step for step in job['steps']}
+        self.assertIn('^[0-9a-f]{40}$', steps['Validate and identify performance revisions']['run'])
+        self.assertIn('exit 1', steps['Validate and identify performance revisions']['run'])
+        self.assertEqual(steps['Checkout comparison baseline']['with']['ref'], '${{ env.BASE_SHA }}')
+        self.assertEqual(steps['Checkout comparison baseline']['with']['persist-credentials'], 'false')
+        self.assertIn('--baseline', steps['Measure and compare median on the same runner']['run'])
+        self.assertIn("github.event_name == 'push'", data['jobs']['report-regression']['if'])
+
     def test_oracle_can_be_dispatched_without_cancelling_push(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-oracle.yml'
         data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
