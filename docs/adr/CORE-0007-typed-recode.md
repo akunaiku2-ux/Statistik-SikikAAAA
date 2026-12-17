@@ -31,7 +31,7 @@ The output is built and validated before mutation, then appended as one `Dataset
 - **Overwrite the source column:** rejected; an append-only result preserves the original and reuses the existing reversible `AddColumn` patch.
 - **Coerce strings/numbers/dates implicitly:** rejected; ambiguous parsing would undermine exact, portable recodes. Callers must supply values in the declared storage types.
 - **Use source-missing metadata as implicit `otherwise` behavior:** rejected; callers must choose `missing` or `keep`. A system-missing source cell remains missing regardless of fallback.
-- **Implement arbitrary recode expressions, interval rules, filtering, splitting, weighting, and dummy generation together:** rejected in favor of a bounded, typed rule table. The case filter is now specified as a separate bounded operation in `docs/adr/CORE-0008-typed-case-filter.md`; split, weight, dummy generation, and broader recode semantics remain separate work.
+- **Implement arbitrary recode expressions, interval rules, filtering, splitting, weighting, and dummy generation together:** rejected in favor of a bounded, typed rule table. Case filtering, Split Group, and dummy generation are now separate bounded operations in `docs/adr/CORE-0008-typed-case-filter.md`, `docs/adr/CORE-0010-split-group.md`, and `docs/adr/CORE-0009-typed-dummy-columns.md`; Weight Cases and broader recode semantics remain follow-up work.
 
 ## Regression coverage
 
