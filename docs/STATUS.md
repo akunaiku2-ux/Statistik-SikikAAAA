@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- APP `c79857eae3004ca6a4217a08c1bb881357cd9d85` lulus JNI emulator `50135163507` namun UI `50135157594` gagal dengan 63 passed/2 failed XML records; detail #69/#43. Penyebab belum pasti; uji ulang exact SHA telah didispatch, hasil belum diketahui. Bukan bukti rilis.
-- P7 kinerja: menambah input baseline SHA immutable opsional pada dispatch performance supaya komparasi 100k×30 dapat diulang antar-commit pada runner sama tanpa mengganggu push/PR. Input keliru ditolak, SHA dicatat, tanpa baseline tetap NOT RUN, bootstrap tetap terpisah planned. 16 tes workflow dan 10 tes perf lokal lulus; CI nyata belum diverifikasi.
-- PR #86 merge `e5d4203`; dispatch performance `50138050205` baseline `3350ae1` vs kandidat `5df6d3c` lulus >25% (sumber engine sama), push `50139294567` juga lulus; input baseline sengaja invalid gagal sebelum checkout `50139352909`. Bootstrap 5000× tetap NOT RUN. Detail angka di traceability.
 - APP `c79857e` UI gagal 2 record di `50135157594` tetapi lulus retry exact SHA `50136485341` (65 record); akar sebab belum diketahui. APP `6d42afa` lulus UI `50139322595` (66 records) dan JNI `50139328060`, head berubah. Issue #69 tetap terbuka. Hambatan final atribusi/lisensi APK, GPL proyek dan signing produksi kini dicatat sebagai issue #87; tidak ada persetujuan distribusi.
+- Memperkuat pemeriksaan APK ABI untuk menolak nama runtime R kanonis `libR.so` sesuai larangan R di APK. Deteksi nama saja tidak membuktikan absennya runtime yang diubah nama/ditaut statis atau semua paket R; audit #87 tetap terbuka. Hasil lokal/CI dicatat setelah verifikasi.
+- PR #89 merge `4ee0ef7`: deteksi terbatas `libR.so` lulus tes dan APK kandidat `50142878505`. Main release candidate `50143825209` lulus gate & bukti, tetapi tujuh peringatan sumber lisensi, atribusi dan signing produksi belum disetujui (#87). Dedicated main E2E `50141949648` gagal KVM sebelum test; #12 diperbarui.
+- UI APP `e4bc1e2` gagal `50143870252` dan retry exact SHA `50145350092`; `32adc33` `50145334421` gagal sama, 68 passed/1 failed XML records (`Hitam murni` tidak displayed pada font-scale 2), diinformasikan #69. Penyebab belum diketahui; head APP berubah dan tes selanjutnya berjalan.
 
 ## Katalog
 
