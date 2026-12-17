@@ -61,7 +61,7 @@ jobs:
         working-directory: rust-core
         run: |
           set +e
-          cargo clippy --workspace --all-targets --message-format=short -- -D warnings > "$RUNNER_TEMP/rust-clippy.log" 2>&1
+          cargo clippy --workspace --all-targets --message-format=short --color=never -- -D warnings > "$RUNNER_TEMP/rust-clippy.log" 2>&1
           status=$?
           set -e
           cat "$RUNNER_TEMP/rust-clippy.log"
@@ -74,7 +74,7 @@ jobs:
         working-directory: rust-core
         run: |
           set +e
-          cargo test --workspace > "$RUNNER_TEMP/rust-test.log" 2>&1
+          cargo test --workspace --message-format=short --color=never > "$RUNNER_TEMP/rust-test.log" 2>&1
           status=$?
           set -e
           cat "$RUNNER_TEMP/rust-test.log"

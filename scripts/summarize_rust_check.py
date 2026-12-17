@@ -6,7 +6,8 @@ from pathlib import Path
 
 
 def extract(text):
-    lines = text.splitlines()
+    # Strip terminal escapes before matching, not only while printing.
+    lines = re.sub(r'\x1b\[[0-9;]*[A-Za-z]', '', text).splitlines()
     # Match compiler diagnostic positions, never occurrences of `error:` in
     # source snippets such as `fn foo(error: &E)`. Cargo's short format
     # prefixes diagnostics with file:line:column, while long format starts

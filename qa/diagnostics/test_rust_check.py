@@ -31,6 +31,11 @@ class RustCheckSummaryTest(unittest.TestCase):
         self.assertIn('stat-data/src/lib.rs:476:10: error:', result)
         self.assertIn('panicked at', result)
 
+    def test_ansi_escaped_diagnostics_are_detected(self):
+        result = rustcheck.extract('\x1b[1;31merror[E0308]:\x1b[0m mismatched types\n --> src/lib.rs:3:2\n')
+        self.assertIn('error[E0308]: mismatched types', result)
+        self.assertIn('src/lib.rs:3:2', result)
+
     def test_three_annotation_limit(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             rustcheck.annotations('error: ' + 'x%' * 3000, 'clippy')
