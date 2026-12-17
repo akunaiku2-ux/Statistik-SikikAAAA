@@ -27,6 +27,10 @@ jobs:
         run: python3 -m unittest discover -s qa/engine-probe -v
       - name: Test build diagnostics
         run: python3 -m unittest discover -s qa/diagnostics -v
+      - name: Test instrumentation evidence and emulator selection
+        run: |
+          python3 -m unittest discover -s qa/android-results -v
+          python3 -m unittest discover -s qa/emulator -v
       - name: Test ownership rules
         run: python3 -m unittest discover -s qa/guard -p 'test_*.py' -v
       - name: Test bridge readiness checks
