@@ -797,7 +797,7 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
                 }
                 val current = when (target) { "stata" -> stataSource; "spss" -> spssSource; else -> eviewsSource }
                 if (text == null) importError = true
-                else if (scriptTextDigest(current) != expectedDigest) importStale = true
+                else if (!scriptSnapshotMatches(expectedDigest, current)) importStale = true
                 else when (target) {
                     "stata" -> stataSource = text
                     "spss" -> spssSource = text
@@ -1179,10 +1179,3 @@ private fun blockDigest(block: JsonObject): String = textDigest(block.toString()
 
 private fun textDigest(text: String): String = MessageDigest.getInstance("SHA-256")
     .digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
-
-/** Hash raw UTF-16 code units so even malformed surrogate input cannot alias another draft. */
-private fun scriptTextDigest(text: String): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    text.forEach { ch -> digest.update((ch.code ushr 8).toByte()); digest.update(ch.code.toByte()) }
-    return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-}

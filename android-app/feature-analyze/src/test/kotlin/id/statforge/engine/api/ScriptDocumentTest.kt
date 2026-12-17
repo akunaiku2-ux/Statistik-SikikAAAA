@@ -5,6 +5,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ScriptDocumentTest {
+    @Test fun snapshotRejectsChangedOrMissingDraftIncludingUnpairedSurrogates() {
+        val text = "describe α 家庭"
+        val digest = scriptTextDigest(text)
+        assertTrue(scriptSnapshotMatches(digest, text))
+        assertFalse(scriptSnapshotMatches(digest, "$text "))
+        assertFalse(scriptSnapshotMatches(null, text))
+        assertNotEquals(scriptTextDigest("\uD800"), scriptTextDigest("\uD801"))
+        assertNotEquals(scriptTextDigest("?"), scriptTextDigest("\uD800"))
+    }
+
     @Test fun snippetInsertionHonorsTheEditorLimit() {
         assertEquals("describe", appendScriptSnippet("", "describe"))
         assertEquals("first\ndescribe", appendScriptSnippet("first", "describe"))

@@ -38,3 +38,13 @@ fun appendScriptSnippet(source: String, snippet: String): String? {
     if (source.length.toLong() + separator.length + snippet.length > MAX_SCRIPT_CHARS) return null
     return source + separator + snippet
 }
+
+/** Hash raw UTF-16 code units, preserving even unpaired surrogates in editor state. */
+fun scriptTextDigest(text: String): String {
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    text.forEach { ch -> digest.update((ch.code ushr 8).toByte()); digest.update(ch.code.toByte()) }
+    return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+}
+
+fun scriptSnapshotMatches(expectedDigest: String?, current: String): Boolean =
+    expectedDigest != null && expectedDigest == scriptTextDigest(current)
