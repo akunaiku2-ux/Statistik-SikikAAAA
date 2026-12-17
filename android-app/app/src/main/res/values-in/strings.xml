@@ -127,4 +127,5 @@
     <string name="switch_sample_confirm">Muat sampel</string>
     <string name="replace_dataset_title">Ganti dataset saat ini?</string>
     <string name="replace_dataset_description">Mengimpor file akan mengganti dataset, form analisis, dan output saat ini. Simpan pekerjaan terlebih dahulu.</string>
+    <string name="sample_template_action">%1$s · isi awal untuk ditinjau</string>
 </resources>
