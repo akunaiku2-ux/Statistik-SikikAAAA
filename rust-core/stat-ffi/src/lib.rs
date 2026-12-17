@@ -6934,10 +6934,7 @@ mod tests {
         );
         assert!(poll.get("result").is_none());
         let info = parse_json(&session.dataset_info("split.empty_filter").unwrap()).unwrap();
-        assert_eq!(
-            info.get("revision").and_then(JsonValue::as_u64),
-            Some(2)
-        );
+        assert_eq!(info.get("revision").and_then(JsonValue::as_u64), Some(2));
         assert_eq!(
             info.get("filter_active").and_then(JsonValue::as_bool),
             Some(true)
