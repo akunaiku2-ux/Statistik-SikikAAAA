@@ -660,6 +660,8 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
             if (key == "latest" || key == null) savedVariables = readVariableDraft()
         }
         variablePrefs.registerOnSharedPreferenceChangeListener(listener)
+        // Close the gap between the initial read and listener registration.
+        savedVariables = readVariableDraft()
         onDispose { variablePrefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     var variableSaveFailed by remember { mutableStateOf(false) }
