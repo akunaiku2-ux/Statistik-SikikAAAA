@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ $# != 2 || ( "$1" != Norris && "$1" != NoInt1 ) || -e "$2" ]]; then
-  echo "Usage: $0 Norris|NoInt1 NEW_OUTPUT_PATH (must not exist)" >&2
+if [[ $# != 2 || ( "$1" != Norris && "$1" != NoInt1 && "$1" != Filip && "$1" != Wampler1 ) || -e "$2" ]]; then
+  echo "Usage: $0 Norris|NoInt1|Filip|Wampler1 NEW_OUTPUT_PATH (must not exist)" >&2
   exit 2
 fi
 name="$1"

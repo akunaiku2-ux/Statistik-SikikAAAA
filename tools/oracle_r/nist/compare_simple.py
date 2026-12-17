@@ -5,7 +5,9 @@ import sys
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-SPECS = {'Norris': ({'B0', 'B1'}, 36), 'NoInt1': ({'B1'}, 11)}
+SPECS = {'Norris': ({'B0', 'B1'}, 36), 'NoInt1': ({'B1'}, 11),
+         'Filip': ({f'B{i}' for i in range(11)}, 82),
+         'Wampler1': ({f'B{i}' for i in range(6)}, 21)}
 
 
 def parse(path, name):
@@ -48,7 +50,7 @@ def parse(path, name):
 def main():
     try:
         if len(sys.argv) != 4:
-            raise ValueError('usage: compare_simple.py Norris|NoInt1 COMMITTED OFFICIAL')
+            raise ValueError('usage: compare_simple.py Norris|NoInt1|Filip|Wampler1 COMMITTED OFFICIAL')
         name, committed, official = sys.argv[1:]
         if parse(Path(committed), name) != parse(Path(official), name):
             raise ValueError('official and committed numerical values differ')
