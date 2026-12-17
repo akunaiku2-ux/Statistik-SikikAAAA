@@ -157,4 +157,7 @@
     <string name="confirm_sort_action">Urutkan baris</string>
     <string name="sort_ascending">menaik</string>
     <string name="sort_descending">menurun</string>
+    <string name="confirm_missing_code_title">Tambah kode missing pengguna?</string>
+    <string name="confirm_missing_code_description">Nilai yang cocok di %1$s akan diperlakukan sebagai missing pengguna; nilai tersimpan tidak dihapus. Form analisis dan output saat ini akan dikosongkan; undo bergantung pada riwayat mesin.</string>
+    <string name="confirm_missing_code_action">Tambah kode</string>
 </resources>

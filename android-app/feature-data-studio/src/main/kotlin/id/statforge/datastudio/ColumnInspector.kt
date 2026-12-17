@@ -31,6 +31,7 @@ import id.statforge.engine.api.DatasetColumn
 import id.statforge.engine.api.missingDefinitionText
 import id.statforge.engine.api.canDrawProfileDistribution
 import id.statforge.engine.api.isValidColumnRename
+import id.statforge.engine.api.appendMissingCode
 import id.statforge.feature.data.studio.R
 
 /** Inspector displays engine fields and optionally offers supported measurement-level edits. */
@@ -42,9 +43,12 @@ fun ColumnInspector(
     existingNames: Collection<String> = emptyList(), onRename: ((String) -> Unit)? = null,
     onDrop: (() -> Unit)? = null, canDrop: Boolean = false,
     onSort: ((String) -> Unit)? = null, canSort: Boolean = false,
+    onAddMissingCode: ((String) -> Unit)? = null,
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val chartDescription = stringResource(R.string.distribution_description)
+    var showAddMissing by remember(column) { mutableStateOf(false) }
+    var missingInput by remember(column) { mutableStateOf("") }
     var showSort by remember(column) { mutableStateOf(false) }
     var showRename by remember(column) { mutableStateOf(false) }
     var newName by remember(column) { mutableStateOf(column.name) }
@@ -60,6 +64,29 @@ fun ColumnInspector(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(column.label?.takeIf { it.isNotBlank() } ?: column.name, style = MaterialTheme.typography.headlineSmall)
             Text("${column.name} · ${column.dtype} · ${column.measure}", style = MaterialTheme.typography.bodyMedium)
+            if (onAddMissingCode != null) {
+                TextButton(onClick = { showAddMissing = !showAddMissing }, enabled = !busy, modifier = Modifier.testTag("add_missing_options")) {
+                    Text(stringResource(if (showAddMissing) R.string.hide_add_missing else R.string.add_missing_code))
+                }
+                if (showAddMissing) {
+                    Text(stringResource(R.string.add_missing_help), style = MaterialTheme.typography.bodySmall)
+                    val valid = appendMissingCode(column.dtype, column.userMissing, missingInput) != null
+                    if (column.dtype == "bool") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("true", "false").forEach { choice ->
+                                FilterChip(selected = missingInput == choice, onClick = { missingInput = choice }, label = { Text(choice) })
+                            }
+                        }
+                    } else {
+                        OutlinedTextField(value = missingInput, onValueChange = { if (it.length <= 4096) missingInput = it },
+                            label = { Text(stringResource(R.string.new_missing_code)) }, singleLine = true, enabled = !busy,
+                            isError = missingInput.isNotEmpty() && !valid, modifier = Modifier.fillMaxWidth().testTag("missing_code_input"))
+                    }
+                    if (!valid) Text(stringResource(R.string.missing_code_invalid), style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = { onAddMissingCode(missingInput) }, enabled = !busy && valid,
+                        modifier = Modifier.testTag("review_missing_code")) { Text(stringResource(R.string.review_missing_code)) }
+                }
+            }
             if (onSort != null) {
                 TextButton(onClick = { showSort = !showSort }, enabled = !busy && canSort, modifier = Modifier.testTag("sort_options")) {
                     Text(stringResource(if (showSort) R.string.hide_sort else R.string.sort_rows))

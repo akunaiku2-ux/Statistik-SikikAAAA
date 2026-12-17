@@ -41,4 +41,10 @@
     <string name="sort_description">All columns move together; missing values go last. Ties retain their order.</string>
     <string name="sort_ascending">Ascending</string>
     <string name="sort_descending">Descending</string>
+    <string name="add_missing_code">Add user-missing code</string>
+    <string name="hide_add_missing">Hide missing-code editor</string>
+    <string name="add_missing_help">Existing codes are retained. The code must match the column type; unsupported existing definitions cannot be edited here.</string>
+    <string name="new_missing_code">New missing code</string>
+    <string name="missing_code_invalid">Invalid, duplicate, or unsupported missing code.</string>
+    <string name="review_missing_code">Review code</string>
 </resources>

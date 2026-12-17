@@ -185,6 +185,7 @@ private data class MeasureChange(val datasetId: String, val revision: Long, val 
 private data class ColumnRename(val datasetId: String, val revision: Long, val oldName: String, val newName: String)
 private data class ColumnDrop(val datasetId: String, val revision: Long, val column: String)
 private data class RowSort(val datasetId: String, val revision: Long, val column: String, val direction: String)
+private data class MissingCodeAddition(val datasetId: String, val revision: Long, val column: String, val input: String)
 
 @Composable
 private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
@@ -248,6 +249,19 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     var pendingRename by remember { mutableStateOf<ColumnRename?>(null) }
     var pendingDrop by remember { mutableStateOf<ColumnDrop?>(null) }
     var pendingSort by remember { mutableStateOf<RowSort?>(null) }
+    var pendingMissingCode by remember { mutableStateOf<MissingCodeAddition?>(null) }
+    pendingMissingCode?.let { change ->
+        AlertDialog(
+            onDismissRequest = { pendingMissingCode = null },
+            title = { Text(stringResource(R.string.confirm_missing_code_title)) },
+            text = { Text(stringResource(R.string.confirm_missing_code_description, change.column)) },
+            confirmButton = { TextButton(onClick = {
+                pendingMissingCode = null
+                controller.addMissingCode(change.datasetId, change.revision, change.column, change.input)
+            }, enabled = !state.busy, modifier = Modifier.testTag("confirm_missing_code")) { Text(stringResource(R.string.confirm_missing_code_action)) } },
+            dismissButton = { TextButton(onClick = { pendingMissingCode = null }, modifier = Modifier.testTag("cancel_missing_code")) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     pendingSort?.let { change ->
         val direction = stringResource(if (change.direction == "asc") R.string.sort_ascending else R.string.sort_descending)
         AlertDialog(
@@ -391,7 +405,9 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 dataset?.let { pendingDrop = ColumnDrop(it.datasetId, it.revision, inspected.column.name) }
             }, canDrop = (dataset?.columns?.size ?: 0) > 1, onSort = { direction ->
                 dataset?.let { pendingSort = RowSort(it.datasetId, it.revision, inspected.column.name, direction) }
-            }, canSort = dataset?.filterActive == false)
+            }, canSort = dataset?.filterActive == false, onAddMissingCode = { input ->
+                dataset?.let { pendingMissingCode = MissingCodeAddition(it.datasetId, it.revision, inspected.column.name, input) }
+            })
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.data), style = MaterialTheme.typography.headlineSmall) }

@@ -157,4 +157,7 @@
     <string name="confirm_sort_action">Sort rows</string>
     <string name="sort_ascending">ascending</string>
     <string name="sort_descending">descending</string>
+    <string name="confirm_missing_code_title">Add user-missing code?</string>
+    <string name="confirm_missing_code_description">Matching values in %1$s will be treated as user-missing; stored values are not deleted. The analysis form and displayed output will be cleared; undo depends on engine history.</string>
+    <string name="confirm_missing_code_action">Add code</string>
 </resources>

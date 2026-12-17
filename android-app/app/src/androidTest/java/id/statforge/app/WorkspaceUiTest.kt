@@ -125,6 +125,30 @@ class WorkspaceUiTest {
         } finally { controller.close() }
     }
 
+    @Test fun addingMissingCodeCanBeCancelledBeforeMutation() {
+        val fake = FakeEngineGateway()
+        val controller = WorkspaceController(false) { fake }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.onNodeWithTag("sample_sample.test").performClick()
+            compose.waitUntil(10_000) { controller.state.value.rows != null && !controller.state.value.busy }
+            compose.onNodeWithTag("column_header_0").performScrollTo().performClick()
+            compose.waitUntil(10_000) { controller.state.value.inspectedColumn != null && !controller.state.value.busy }
+            compose.onNodeWithTag("add_missing_options").performScrollTo().performClick()
+            compose.onNodeWithTag("missing_code_input").performScrollTo().performTextInput("99")
+            compose.onNodeWithTag("review_missing_code").performScrollTo().performClick()
+            compose.onNodeWithTag("confirm_missing_code").assertExists()
+            compose.onNodeWithTag("cancel_missing_code").performClick()
+            compose.onNodeWithTag("confirm_missing_code").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(emptyList<kotlinx.serialization.json.JsonElement>(), controller.state.value.dataset?.columns?.single()?.userMissing) }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun sortCanBeCancelledBeforeChangingTheDataset() {
         val fake = FakeEngineGateway()
         val controller = WorkspaceController(false) { fake }
