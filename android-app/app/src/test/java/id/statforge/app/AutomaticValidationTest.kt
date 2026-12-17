@@ -266,4 +266,38 @@ class AutomaticValidationTest {
         }
     }
 
+    @Test fun retryAfterRuntimeLinkageFailureClosesOldSessionAndInvalidatesDataset() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val first = FakeEngineGateway()
+        val second = FakeEngineGateway()
+        val failingSession = object : EngineSession by first.session {
+            override fun datasetColumnProfile(datasetId: String, col: Int): String = throw LinkageError("broken native")
+        }
+        val failingGateway = object : EngineGateway by first {
+            override fun newSession() = failingSession
+        }
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val controller = WorkspaceController(false, dispatcher) { if (calls.incrementAndGet() == 1) failingGateway else second }
+        try {
+            withContext(dispatcher) { controller.start() }
+            withTimeout(5000) { controller.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { controller.loadSample("sample.test") }
+            withTimeout(5000) { controller.state.first { it.dataset != null && !it.busy } }
+            withContext(dispatcher) { controller.inspectColumn(0) }
+            withTimeout(5000) { controller.state.first { it.connection == Connection.Failed && !it.busy } }
+            withContext(dispatcher) { controller.start() }
+            val recovered = withTimeout(5000) { controller.state.first { it.connection == Connection.Ready && !it.busy } }
+            assertTrue(first.session.closed)
+            assertFalse(second.session.closed)
+            assertNull(recovered.dataset)
+            assertNull(recovered.rows)
+            assertNull(recovered.result)
+            assertEquals(Workspace.Data, recovered.workspace)
+        } finally {
+            withContext(dispatcher) { controller.close() }
+            withTimeout(5000) { while (!second.session.closed) delay(10) }
+            dispatcher.close()
+        }
+    }
+
 }

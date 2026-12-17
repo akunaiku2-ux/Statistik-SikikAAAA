@@ -52,8 +52,17 @@ class WorkspaceController(
 
     fun start() {
         if (closing || mutable.value.busy || mutable.value.connection == Connection.Ready) return
-        mutable.update { it.copy(connection = Connection.Loading) }
+        // A linkage failure can occur after a session is already open. Invalidate
+        // all session-bound metadata before reconnecting, never retain stale results.
+        mutable.update { WorkspaceState(connection = Connection.Loading) }
         perform {
+            val previous = session
+            session = null
+            try { previous?.close() } catch (_: Exception) { /* an already broken session must not block retry */
+            } catch (_: LinkageError) { /* native library may already be unavailable */ }
+            paging.clear()
+            temporaryFiles.forEach { it.delete() }
+            temporaryFiles.clear()
             val gateway = gatewayLoader()
             if (gateway == null) {
                 mutable.update { it.copy(connection = Connection.Missing) }
