@@ -31,13 +31,14 @@ fun chartToSvg(block: JsonObject): String? {
     fun num(value: Double) = String.format(Locale.ROOT, "%.2f", value)
     fun x(value: Double) = num(left + (value - bounds.minX) / (bounds.maxX - bounds.minX) * width)
     fun y(value: Double) = num(top + (1.0 - (value - bounds.minY) / (bounds.maxY - bounds.minY)) * height)
+    val title = (block["title"] as? JsonPrimitive)?.content.orEmpty()
     val colors = listOf("#315fa8", "#875298", "#8b5b32", "#246c61", "#ae453c")
     val legendRows = (chart.series.size + 2) / 3
     val svgHeight = 570 + legendRows * 24
     fun tick(value: Double) = String.format(Locale.ROOT, "%.5g", value)
     return buildString {
         append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"960\" height=\"").append(svgHeight).append("\" viewBox=\"0 0 960 ").append(svgHeight).append("\" role=\"img\">")
-        append("<title>").append(svgText((block["title"] as? JsonPrimitive)?.content.orEmpty().ifBlank { "Chart" })).append("</title>")
+        append("<title>").append(svgText(title.ifBlank { "Chart" })).append("</title>")
         append("<rect width=\"960\" height=\"").append(svgHeight).append("\" fill=\"white\"/>")
         append("<path d=\"M 80 50 V 480 H 880\" fill=\"none\" stroke=\"#4a4a4a\" stroke-width=\"2\"/>")
         chart.series.forEachIndexed { index, series ->
@@ -81,12 +82,23 @@ fun chartToSvg(block: JsonObject): String? {
             append("<text x=\"").append(num(left + fraction * width)).append("\" y=\"500\" text-anchor=\"middle\">").append(tick(xv)).append("</text>")
             append("<text x=\"72\" y=\"").append(num(top + (1.0 - fraction) * height + 5)).append("\" text-anchor=\"end\">").append(tick(yv)).append("</text>")
         }
-        append("<text x=\"480\" y=\"525\" text-anchor=\"middle\">").append(svgText(chart.xLabel)).append("</text>")
-        append("<text x=\"12\" y=\"30\">").append(svgText(chart.yLabel)).append("</text>")
+        if (title.isNotBlank()) {
+            append("<text x=\"480\" y=\"19\" text-anchor=\"middle\"")
+            if (title.length > 60) append(" textLength=\"850\" lengthAdjust=\"spacingAndGlyphs\"")
+            append(">").append(svgText(title)).append("</text>")
+        }
+        append("<text x=\"480\" y=\"525\" text-anchor=\"middle\"")
+        if (chart.xLabel.length > 55) append(" textLength=\"780\" lengthAdjust=\"spacingAndGlyphs\"")
+        append(">").append(svgText(chart.xLabel)).append("</text>")
+        append("<text x=\"80\" y=\"39\"")
+        if (chart.yLabel.length > 55) append(" textLength=\"800\" lengthAdjust=\"spacingAndGlyphs\"")
+        append(">").append(svgText(chart.yLabel)).append("</text>")
         chart.series.forEachIndexed { index, series ->
             if (series.name.isNotBlank()) {
                 append("<text x=\"").append(80 + (index % 3) * 280).append("\" y=\"").append(555 + (index / 3) * 24)
-                    .append("\" fill=\"").append(colors[index % colors.size]).append("\">").append(svgText(series.name)).append("</text>")
+                    .append("\" fill=\"").append(colors[index % colors.size]).append("\"")
+                if (series.name.length > 24) append(" textLength=\"260\" lengthAdjust=\"spacingAndGlyphs\"")
+                append(">").append(svgText(series.name)).append("</text>")
             }
         }
         append("</g></svg>")

@@ -19,6 +19,31 @@ class ChartSvgTest {
         assertEquals(2, document.getElementsByTagName("line").length) // band and bar
         assertTrue(svg.contains("A &amp; B"))
     }
+    @Test fun makesSuppliedTitleVisibleAndBoundsLongLabelsWithoutDroppingText() {
+        val name = "Series " + "x".repeat(70)
+        val title = "Title " + "y".repeat(70)
+        val block = kotlinx.serialization.json.buildJsonObject {
+            put("title", kotlinx.serialization.json.JsonPrimitive(title))
+            put("series", kotlinx.serialization.json.buildJsonArray {
+                add(kotlinx.serialization.json.buildJsonObject {
+                    put("name", kotlinx.serialization.json.JsonPrimitive(name))
+                    put("kind", kotlinx.serialization.json.JsonPrimitive("points"))
+                    put("x", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(1)) })
+                    put("y", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(2)) })
+                })
+            })
+        }
+        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(InputSource(StringReader(requireNotNull(chartToSvg(block)))))
+        assertEquals(title, document.getElementsByTagName("title").item(0).textContent)
+        val texts = document.getElementsByTagName("text")
+        val elements = (0 until texts.length).map { texts.item(it) as org.w3c.dom.Element }
+        val visibleTitle = elements.single { it.textContent == title }
+        val legend = elements.single { it.textContent == name }
+        assertEquals("850", visibleTitle.getAttribute("textLength"))
+        assertEquals("260", legend.getAttribute("textLength"))
+        assertEquals("spacingAndGlyphs", legend.getAttribute("lengthAdjust"))
+    }
+
     @Test fun rejectsUnscalableAndEmptyCharts() {
         assertNull(chartToSvg(Json.parseToJsonElement("""{"series":[]}""").jsonObject))
         assertNull(chartToSvg(Json.parseToJsonElement("""{"series":[{"x":[-1e308,1e308],"y":[0,1]}]}""").jsonObject))
