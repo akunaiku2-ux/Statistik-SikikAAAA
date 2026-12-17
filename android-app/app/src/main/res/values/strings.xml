@@ -163,4 +163,7 @@
     <string name="confirm_value_label_title">Add value label?</string>
     <string name="confirm_value_label_description">Add this code and label to %1$s? Existing labels and stored values are retained. The analysis form and displayed output will be cleared; undo depends on engine history.</string>
     <string name="confirm_value_label_action">Add label</string>
+    <string name="confirm_missing_removal_title">Remove user-missing code?</string>
+    <string name="confirm_missing_removal_description">Remove code %1$d from %2$s? Matching values will no longer be treated as user-missing unless another definition applies. Stored values remain unchanged. The form and displayed output will be cleared; undo depends on engine history.</string>
+    <string name="confirm_missing_removal_action">Remove code</string>
 </resources>

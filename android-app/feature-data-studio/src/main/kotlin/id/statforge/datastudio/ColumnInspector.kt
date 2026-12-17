@@ -32,6 +32,7 @@ import id.statforge.engine.api.missingDefinitionText
 import id.statforge.engine.api.canDrawProfileDistribution
 import id.statforge.engine.api.isValidColumnRename
 import id.statforge.engine.api.appendMissingCode
+import id.statforge.engine.api.removeMissingCode
 import id.statforge.engine.api.appendValueLabel
 import id.statforge.feature.data.studio.R
 
@@ -44,7 +45,7 @@ fun ColumnInspector(
     existingNames: Collection<String> = emptyList(), onRename: ((String) -> Unit)? = null,
     onDrop: (() -> Unit)? = null, canDrop: Boolean = false,
     onSort: ((String) -> Unit)? = null, canSort: Boolean = false,
-    onAddMissingCode: ((String) -> Unit)? = null,
+    onAddMissingCode: ((String) -> Unit)? = null, onRemoveMissingCode: ((Int) -> Unit)? = null,
     onAddValueLabel: ((String, String) -> Unit)? = null,
 ) {
     val primary = MaterialTheme.colorScheme.primary
@@ -176,8 +177,16 @@ fun ColumnInspector(
                 }
                 if (showMissing) {
                     val end = missingOffset + minOf(25, column.userMissing.size - missingOffset)
-                    column.userMissing.subList(missingOffset, end).forEach { value ->
+                    column.userMissing.subList(missingOffset, end).forEachIndexed { index, value ->
+                        val absoluteIndex = missingOffset + index
                         Text(missingDefinitionText(value) ?: stringResource(R.string.missing_definition_unsupported))
+                        if (onRemoveMissingCode != null) {
+                            TextButton(onClick = { onRemoveMissingCode(absoluteIndex) },
+                                enabled = !busy && removeMissingCode(column.dtype, column.userMissing, absoluteIndex) != null,
+                                modifier = Modifier.testTag("remove_missing_$absoluteIndex")) {
+                                Text(stringResource(R.string.remove_missing_code, absoluteIndex + 1))
+                            }
+                        }
                     }
                     MetadataPageControls(missingOffset, end, column.userMissing.size, onPrevious = { missingOffset = (missingOffset - 25).coerceAtLeast(0) }, onNext = { missingOffset = end })
                 }

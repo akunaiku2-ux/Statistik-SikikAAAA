@@ -186,6 +186,7 @@ private data class ColumnRename(val datasetId: String, val revision: Long, val o
 private data class ColumnDrop(val datasetId: String, val revision: Long, val column: String)
 private data class RowSort(val datasetId: String, val revision: Long, val column: String, val direction: String)
 private data class MissingCodeAddition(val datasetId: String, val revision: Long, val column: String, val input: String)
+private data class MissingCodeRemoval(val datasetId: String, val revision: Long, val column: String, val index: Int)
 private data class ValueLabelAddition(val datasetId: String, val revision: Long, val column: String, val code: String, val label: String)
 
 @Composable
@@ -251,6 +252,19 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     var pendingDrop by remember { mutableStateOf<ColumnDrop?>(null) }
     var pendingSort by remember { mutableStateOf<RowSort?>(null) }
     var pendingMissingCode by remember { mutableStateOf<MissingCodeAddition?>(null) }
+    var pendingMissingRemoval by remember { mutableStateOf<MissingCodeRemoval?>(null) }
+    pendingMissingRemoval?.let { change ->
+        AlertDialog(
+            onDismissRequest = { pendingMissingRemoval = null },
+            title = { Text(stringResource(R.string.confirm_missing_removal_title)) },
+            text = { Text(stringResource(R.string.confirm_missing_removal_description, change.index + 1, change.column)) },
+            confirmButton = { TextButton(onClick = {
+                pendingMissingRemoval = null
+                controller.removeMissingCode(change.datasetId, change.revision, change.column, change.index)
+            }, enabled = !state.busy, modifier = Modifier.testTag("confirm_missing_removal")) { Text(stringResource(R.string.confirm_missing_removal_action)) } },
+            dismissButton = { TextButton(onClick = { pendingMissingRemoval = null }, modifier = Modifier.testTag("cancel_missing_removal")) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     var pendingValueLabel by remember { mutableStateOf<ValueLabelAddition?>(null) }
     pendingValueLabel?.let { change ->
         AlertDialog(
@@ -421,6 +435,8 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 dataset?.let { pendingSort = RowSort(it.datasetId, it.revision, inspected.column.name, direction) }
             }, canSort = dataset?.filterActive == false, onAddMissingCode = { input ->
                 dataset?.let { pendingMissingCode = MissingCodeAddition(it.datasetId, it.revision, inspected.column.name, input) }
+            }, onRemoveMissingCode = { index ->
+                dataset?.let { pendingMissingRemoval = MissingCodeRemoval(it.datasetId, it.revision, inspected.column.name, index) }
             }, onAddValueLabel = { code, label ->
                 dataset?.let { pendingValueLabel = ValueLabelAddition(it.datasetId, it.revision, inspected.column.name, code, label) }
             })

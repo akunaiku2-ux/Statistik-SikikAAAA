@@ -54,4 +54,5 @@
     <string name="label_text">Label</string>
     <string name="label_invalid">Enter a unique non-empty code and label within the size limits.</string>
     <string name="review_value_label">Review label</string>
+    <string name="remove_missing_code">Remove missing code %1$d</string>
 </resources>

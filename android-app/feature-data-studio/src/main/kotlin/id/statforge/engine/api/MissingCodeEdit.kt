@@ -41,3 +41,10 @@ fun appendMissingCode(dtype: String, existing: List<JsonElement>, input: String)
     if (existing.any { equivalentCode(dtype, it, candidate) }) return null
     return existing + candidate
 }
+
+/** Remove exactly one known code; unsupported definitions must never be rewritten. */
+fun removeMissingCode(dtype: String, existing: List<JsonElement>, index: Int): List<JsonElement>? {
+    if (dtype !in setOf("str", "bool", "i64", "f64") || existing.size > MAX_MISSING_CODES || index !in existing.indices) return null
+    if (!existing.all { validMissingCode(dtype, it) }) return null
+    return existing.filterIndexed { i, _ -> i != index }
+}

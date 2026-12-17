@@ -54,4 +54,5 @@
     <string name="label_text">Label</string>
     <string name="label_invalid">Masukkan kode unik dan label yang tidak kosong sesuai batas ukuran.</string>
     <string name="review_value_label">Tinjau label</string>
+    <string name="remove_missing_code">Hapus kode missing %1$d</string>
 </resources>

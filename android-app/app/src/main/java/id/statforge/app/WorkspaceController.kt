@@ -452,6 +452,32 @@ class WorkspaceController(
         }
     }
 
+    fun removeMissingCode(expectedId: String, expectedRevision: Long, columnName: String, index: Int) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) {
+                throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang kode missing." else "The dataset changed; choose the missing code again.")
+            }
+            val dataset = requireNotNull(selected)
+            val column = dataset.columns.firstOrNull { it.name == columnName } ?: throw InputProblem(genericError())
+            val codes = removeMissingCode(column.dtype, column.userMissing, index) ?: throw InputProblem(
+                if (indonesian) "Kode missing tidak tersedia atau definisinya belum didukung." else "The missing code is unavailable or its definition is unsupported.")
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("set_user_missing"))
+                put("column", kotlinx.serialization.json.JsonPrimitive(columnName))
+                put("values", kotlinx.serialization.json.JsonArray(codes))
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                val updatedColumn = info.columns.firstOrNull { it.index == column.index && it.name == columnName && it.dtype == column.dtype }
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision && updatedColumn != null &&
+                    missingCodesMatch(column.dtype, codes, updatedColumn.userMissing)) { "Unexpected missing-code removal response" }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
     fun closeInspector() { mutable.update { it.copy(inspectedColumn = null) } }
 
     fun showPage(row: Long) = perform {
