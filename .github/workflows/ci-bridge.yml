@@ -142,18 +142,6 @@ jobs:
             --supplement docs/licenses/uniffi-v0.33.0-MPL-2.0.txt \
             --supplement docs/licenses/r-efi-v7.2.0-AUTHORS.txt \
             --output "$RUNNER_TEMP/license-draft/THIRD_PARTY_LICENSES.DRAFT.md"
-      - name: Test candidate evidence binding with real debug APK and draft
-        if: ${{ !cancelled() && success() }}
-        run: |
-          python3 -m unittest discover -s qa/release -p 'test_finalize_evidence.py' -v
-          candidate="$RUNNER_TEMP/evidence-binding-test"
-          mkdir -p "$candidate"
-          cp android-app/app/build/outputs/apk/debug/app-debug.apk "$candidate/statforge-arm64-debug-signed.apk"
-          cp "$RUNNER_TEMP/native-apk-inventory.json" "$candidate/APK_CONTENT_INVENTORY.json"
-          cp "$RUNNER_TEMP/license-draft/THIRD_PARTY_LICENSES.DRAFT.md" "$candidate/THIRD_PARTY_LICENSES.DRAFT.md"
-          echo 'DEBUG EVIDENCE TEST ONLY; not a distribution candidate.' > "$candidate/RELEASE_NOTES.md"
-          python3 scripts/finalize_release_evidence.py "$candidate" --require-draft
-          (cd "$candidate" && sha256sum --check SHA256SUMS)
       - name: Compare native APK bytes with selected source artifacts
         if: ${{ !cancelled() && success() }}
         run: |
@@ -164,6 +152,19 @@ jobs:
             --gradle-cache "$gradle_home/caches/modules-2/files-2.1" \
             --gradle-license-report "$RUNNER_TEMP/native-gradle-license/gradle-license-report.json" \
             --output "$RUNNER_TEMP/native-byte-evidence.json"
+      - name: Test candidate evidence binding with real debug APK and draft
+        if: ${{ !cancelled() && success() }}
+        run: |
+          python3 -m unittest discover -s qa/release -p 'test_finalize_evidence.py' -v
+          candidate="$RUNNER_TEMP/evidence-binding-test"
+          mkdir -p "$candidate"
+          cp android-app/app/build/outputs/apk/debug/app-debug.apk "$candidate/statforge-arm64-debug-signed.apk"
+          cp "$RUNNER_TEMP/native-apk-inventory.json" "$candidate/APK_CONTENT_INVENTORY.json"
+          cp "$RUNNER_TEMP/license-draft/THIRD_PARTY_LICENSES.DRAFT.md" "$candidate/THIRD_PARTY_LICENSES.DRAFT.md"
+          cp "$RUNNER_TEMP/native-byte-evidence.json" "$candidate/APK_NATIVE_EVIDENCE.json"
+          echo 'DEBUG EVIDENCE TEST ONLY; not a distribution candidate.' > "$candidate/RELEASE_NOTES.md"
+          python3 scripts/finalize_release_evidence.py "$candidate" --require-draft --require-native-evidence
+          (cd "$candidate" && sha256sum --check SHA256SUMS)
       - name: Upload lockfile and binding evidence
         if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@v6

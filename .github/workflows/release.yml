@@ -3,10 +3,10 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths: ['android-app/**', 'rust-core/**', 'qa/bridge-bindgen/**', 'scripts/check_bridge_version.py', 'scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/audit_cargo_licenses.sh', 'scripts/collect_cargo_license_evidence.py', 'scripts/render_license_draft.py', 'docs/licenses/**', 'scripts/check_cargo_licenses.py', 'qa/cargo-license-gate/**', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/inventory_apk.py', 'scripts/finalize_release_evidence.py', 'scripts/verify_elf_alignment.*', '.github/workflows/release.yml']
+    paths: ['android-app/**', 'rust-core/**', 'qa/bridge-bindgen/**', 'scripts/check_bridge_version.py', 'scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/audit_cargo_licenses.sh', 'scripts/collect_cargo_license_evidence.py', 'scripts/render_license_draft.py', 'docs/licenses/**', 'scripts/check_cargo_licenses.py', 'qa/cargo-license-gate/**', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/inventory_apk.py', 'scripts/reconcile_native_evidence.py', 'scripts/finalize_release_evidence.py', 'scripts/verify_elf_alignment.*', '.github/workflows/release.yml']
   pull_request:
     branches: [main]
-    paths: ['scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/audit_cargo_licenses.sh', 'scripts/collect_cargo_license_evidence.py', 'scripts/render_license_draft.py', 'docs/licenses/**', 'scripts/check_cargo_licenses.py', 'qa/cargo-license-gate/**', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/inventory_apk.py', 'scripts/finalize_release_evidence.py', 'scripts/verify_elf_alignment.*', 'qa/release/**', '.github/workflows/release.yml']
+    paths: ['scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/audit_cargo_licenses.sh', 'scripts/collect_cargo_license_evidence.py', 'scripts/render_license_draft.py', 'docs/licenses/**', 'scripts/check_cargo_licenses.py', 'qa/cargo-license-gate/**', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/inventory_apk.py', 'scripts/reconcile_native_evidence.py', 'scripts/finalize_release_evidence.py', 'scripts/verify_elf_alignment.*', 'qa/release/**', '.github/workflows/release.yml']
 permissions:
   contents: read
 concurrency:
@@ -131,13 +131,27 @@ jobs:
       - name: Attach incomplete license review draft to candidate
         if: steps.native.outputs.enabled == 'true'
         run: cp "$RUNNER_TEMP/license-draft/THIRD_PARTY_LICENSES.DRAFT.md" "$RUNNER_TEMP/statforge-release/THIRD_PARTY_LICENSES.DRAFT.md"
+      - name: Collect candidate native byte evidence
+        if: steps.native.outputs.enabled == 'true'
+        run: |
+          candidate="$RUNNER_TEMP/statforge-release"
+          mapfile -d '' apks < <(find "$candidate" -maxdepth 1 -type f -name '*.apk' -print0)
+          [[ ${#apks[@]} == 1 ]] || { echo '::error::Expected exactly one candidate APK'; exit 1; }
+          rust_so=android-app/engine-bridge/build/generated/jniLibs/arm64-v8a/libstatforge.so
+          [[ -s "$rust_so" ]] || { echo '::error::Native build reference is missing'; exit 1; }
+          gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          python3 scripts/reconcile_native_evidence.py "${apks[0]}" \
+            --rust-so "$rust_so" \
+            --gradle-cache "$gradle_home/caches/modules-2/files-2.1" \
+            --gradle-license-report "$RUNNER_TEMP/gradle-license-audit/gradle-license-report.json" \
+            --output "$candidate/APK_NATIVE_EVIDENCE.json"
       - name: Bind candidate evidence checksums to APK inventory
         if: steps.project.outputs.present == 'true'
         env:
           NATIVE_ENABLED: ${{ steps.native.outputs.enabled }}
         run: |
           args=()
-          if [[ "$NATIVE_ENABLED" == true ]]; then args+=(--require-draft); fi
+          if [[ "$NATIVE_ENABLED" == true ]]; then args+=(--require-draft --require-native-evidence); fi
           python3 scripts/finalize_release_evidence.py "$RUNNER_TEMP/statforge-release" "${args[@]}"
           (cd "$RUNNER_TEMP/statforge-release" && sha256sum --check SHA256SUMS)
       - name: Upload verified candidate and notes

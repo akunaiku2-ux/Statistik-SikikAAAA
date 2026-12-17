@@ -20,7 +20,7 @@ if [[ "$secret_count" != 0 && "$secret_count" != 4 ]]; then
 fi
 out="$RUNNER_TEMP/statforge-release"
 mkdir -p "$out"
-rm -f "$out"/*.apk "$out"/SHA256SUMS "$out"/RELEASE_NOTES.md "$out"/APK_CONTENT_INVENTORY.json "$out"/THIRD_PARTY_LICENSES.DRAFT.md
+rm -f "$out"/*.apk "$out"/SHA256SUMS "$out"/RELEASE_NOTES.md "$out"/APK_CONTENT_INVENTORY.json "$out"/APK_NATIVE_EVIDENCE.json "$out"/THIRD_PARTY_LICENSES.DRAFT.md
 cd "$root/android-app"
 if [[ "$secret_count" == 4 ]]; then
   [[ -f "$root/android-app/engine-bridge/build.gradle.kts" && -f "$root/rust-core/Cargo.lock" ]] || {

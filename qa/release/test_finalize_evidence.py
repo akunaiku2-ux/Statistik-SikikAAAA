@@ -40,6 +40,26 @@ class FinalizeEvidenceTest(unittest.TestCase):
         (self.root / 'other.apk').write_bytes(b'other')
         with self.assertRaises(ValueError): finalizer.finalize(self.root)
 
+    def test_native_report_is_required_bound_and_checksummed(self):
+        report = self.root / 'APK_NATIVE_EVIDENCE.json'
+        with self.assertRaises(ValueError):
+            finalizer.finalize(self.root, True, True)
+        native = {'schema': 'statforge.apk-native-evidence.v1',
+                  'apk_sha256': hashlib.sha256(self.apk.read_bytes()).hexdigest(),
+                  'complete_distribution_audit': False}
+        report.write_text(json.dumps(native))
+        hashes = finalizer.finalize(self.root, True, True)
+        self.assertEqual(hashes[report.name], hashlib.sha256(report.read_bytes()).hexdigest())
+        for key, value in [('apk_sha256', 'wrong'), ('schema', 'other'), ('complete_distribution_audit', True)]:
+            with self.subTest(key=key):
+                report.write_text(json.dumps({**native, key: value}))
+                with self.assertRaises(ValueError):
+                    finalizer.finalize(self.root, True, True)
+        report.unlink()
+        report.symlink_to(self.apk)
+        with self.assertRaises(ValueError):
+            finalizer.finalize(self.root, True, True)
+
     def test_warning_and_symlink_rejected(self):
         self.draft.write_text('approved')
         with self.assertRaises(ValueError): finalizer.finalize(self.root, True)

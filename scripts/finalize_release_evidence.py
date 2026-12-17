@@ -25,7 +25,7 @@ def sha256(path, maximum):
     return h.hexdigest()
 
 
-def finalize(directory, require_draft=False):
+def finalize(directory, require_draft=False, require_native_evidence=False):
     root = Path(directory)
     if root.is_symlink() or not root.is_dir():
         raise ValueError('candidate directory missing or unsafe')
@@ -49,6 +49,17 @@ def finalize(directory, require_draft=False):
             raise ValueError('license draft lacks incomplete-distribution warning')
     elif require_draft:
         raise ValueError('required incomplete license review draft missing')
+    native = root / 'APK_NATIVE_EVIDENCE.json'
+    if native.exists() or native.is_symlink():
+        hashes[native.name] = sha256(native, MAX_METADATA)
+        native_data = json.loads(native.read_text(encoding='utf-8'))
+        if (not isinstance(native_data, dict) or
+                native_data.get('schema') != 'statforge.apk-native-evidence.v1' or
+                native_data.get('complete_distribution_audit') is not False or
+                native_data.get('apk_sha256') != hashes[apk.name]):
+            raise ValueError('native evidence does not match candidate APK or has invalid scope')
+    elif require_native_evidence:
+        raise ValueError('required native byte evidence missing')
     output = root / 'SHA256SUMS'
     if output.is_symlink():
         raise ValueError('checksum path must not be a symlink')
@@ -69,9 +80,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
     parser.add_argument('--require-draft', action='store_true')
+    parser.add_argument('--require-native-evidence', action='store_true')
     args = parser.parse_args()
     try:
-        result = finalize(args.directory, args.require_draft)
+        result = finalize(args.directory, args.require_draft, args.require_native_evidence)
     except (OSError, ValueError, TypeError) as exc:
         print(f'Candidate evidence finalization failed: {exc}', file=sys.stderr)
         return 1

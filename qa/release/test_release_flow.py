@@ -75,6 +75,14 @@ cp "$input" "$out"
         self.assertTrue((out / 'SHA256SUMS').exists())
         self.assertTrue((out / 'APK_CONTENT_INVENTORY.json').exists())
 
+    def test_rebuild_removes_stale_native_evidence(self):
+        out = self.root / 'temp/statforge-release'
+        out.mkdir()
+        (out / 'APK_NATIVE_EVIDENCE.json').write_text('stale')
+        result = self.run_release()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((out / 'APK_NATIVE_EVIDENCE.json').exists())
+
     def test_partial_secrets_fail_closed(self):
         self.env['STATFORGE_KEY_ALIAS'] = 'alias'
         result = self.run_release()
