@@ -123,16 +123,25 @@
         "columns": ["group_code"]
       },
       "revision": 13
-    }
-  ],
-  "recognized_not_implemented": [
+    },
     {
       "request": {
-        "op": "weight"
+        "op": "weight",
+        "column": "x"
       },
-      "error_code": "E_METHOD_NOT_IMPLEMENTED"
+      "revision": 14,
+      "weight_col": 0
+    },
+    {
+      "request": {
+        "op": "weight",
+        "column": null
+      },
+      "revision": 15,
+      "weight_col": null
     }
   ],
+  "recognized_not_implemented": [],
   "unknown_operations": [
     {
       "request": {
@@ -170,6 +179,19 @@
     {
       "request": {
         "op": "split"
+      },
+      "error_code": "E_INVALID_REQUEST"
+    },
+    {
+      "request": {
+        "op": "weight"
+      },
+      "error_code": "E_INVALID_REQUEST"
+    },
+    {
+      "request": {
+        "op": "weight",
+        "column": 3
       },
       "error_code": "E_INVALID_REQUEST"
     }

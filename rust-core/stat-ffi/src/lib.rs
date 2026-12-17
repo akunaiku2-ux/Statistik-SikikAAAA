@@ -176,7 +176,9 @@ impl From<DataError> for BridgeError {
     fn from(error: DataError) -> Self {
         let technical = error.to_string();
         let (code, message_id, message_en) = match &error {
-            DataError::UserMissingTypeMismatch { .. } | DataError::ValueTypeMismatch { .. } => (
+            DataError::UserMissingTypeMismatch { .. }
+            | DataError::ValueTypeMismatch { .. }
+            | DataError::InvalidWeightColumnType { .. } => (
                 "E_TYPE_MISMATCH",
                 "Nilai tidak sesuai dengan tipe kolom.",
                 "The value does not match the column type.",
@@ -2873,6 +2875,32 @@ fn parse_split_operation(
     Ok(DatasetOperation::SetSplitColumns { columns })
 }
 
+fn parse_weight_operation(
+    fields: &BTreeMap<String, JsonValue>,
+) -> Result<DatasetOperation, BridgeError> {
+    validate_operation_fields(fields, &["op", "column"])?;
+    let column = match fields.get("column") {
+        Some(JsonValue::Null) => None,
+        Some(JsonValue::String(name)) if !name.trim().is_empty() => Some(name.clone()),
+        Some(JsonValue::String(_)) => {
+            return Err(invalid_dataset_operation_error(
+                "weight column name must not be blank",
+            ));
+        }
+        Some(_) => {
+            return Err(invalid_dataset_operation_error(
+                "column must be an existing numeric name or null",
+            ));
+        }
+        None => {
+            return Err(invalid_dataset_operation_error(
+                "column is a required field; use null to clear weights",
+            ));
+        }
+    };
+    Ok(DatasetOperation::SetWeightColumn { column })
+}
+
 fn compare_dummy_values(left: &Value, right: &Value) -> std::cmp::Ordering {
     use std::cmp::Ordering;
 
@@ -3564,7 +3592,7 @@ fn parse_dataset_operation(
         "filter" => parse_filter_operation(fields, dataset),
         "make_dummies" => parse_make_dummies_operation(fields, dataset),
         "split" => parse_split_operation(fields, dataset),
-        "weight" => Err(unsupported_dataset_operation(operation)),
+        "weight" => parse_weight_operation(fields),
         other => Err(invalid_dataset_operation_error(&format!(
             "unknown dataset operation: {other}"
         ))),
@@ -3636,15 +3664,6 @@ fn invalid_dataset_operation_error(technical: &str) -> BridgeError {
         "Operasi dataset tidak valid.",
         "The dataset operation is invalid.",
         technical,
-    )
-}
-
-fn unsupported_dataset_operation(operation: &str) -> BridgeError {
-    BridgeError::new(
-        "E_METHOD_NOT_IMPLEMENTED",
-        "Operasi dataset ini belum tersedia.",
-        "This dataset operation is not implemented yet.",
-        operation,
     )
 }
 
@@ -6265,6 +6284,9 @@ mod tests {
                 info.get("revision").and_then(JsonValue::as_u64),
                 Some(expected_revision)
             );
+            if let Some(expected_weight_col) = case.get("weight_col") {
+                assert_eq!(info.get("weight_col"), Some(expected_weight_col));
+            }
         }
         let info_after_supported = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
         let info_columns = info_after_supported
@@ -6469,28 +6491,11 @@ mod tests {
             .unwrap()
             .is_empty());
         let expected_suggested_actions = fix_contract.get("error_suggested_actions").unwrap();
-        let mut first_error_value = None;
-        for case in fixture
+        assert!(fixture
             .get("recognized_not_implemented")
             .and_then(JsonValue::as_array)
             .unwrap()
-        {
-            let request = case.get("request").unwrap();
-            let expected_code = case.get("error_code").and_then(JsonValue::as_str).unwrap();
-            let error = session.dataset_apply("d1", &request.to_json()).unwrap_err();
-            let error_value = parse_json(&error.error_json).unwrap();
-            assert_eq!(
-                error_value.get("code").and_then(JsonValue::as_str),
-                Some(expected_code)
-            );
-            assert_eq!(
-                error_value.get("suggested_actions"),
-                Some(expected_suggested_actions)
-            );
-            if first_error_value.is_none() {
-                first_error_value = Some(error_value);
-            }
-        }
+            .is_empty());
         for case in fixture
             .get("invalid_operations")
             .and_then(JsonValue::as_array)
@@ -6556,12 +6561,6 @@ mod tests {
             .and_then(JsonValue::as_array)
             .unwrap()[0];
         assert_eq!(issue.get("fix"), fix_contract.get("issue_fix"));
-        assert_eq!(
-            first_error_value
-                .as_ref()
-                .and_then(|error| error.get("suggested_actions")),
-            Some(expected_suggested_actions)
-        );
     }
 
     #[test]
@@ -8003,15 +8002,15 @@ mod tests {
                 .and_then(JsonValue::as_str),
             Some("E_INVALID_REQUEST")
         );
-        let unsupported_weight = session
+        let missing_weight_column = session
             .dataset_apply("d1", r#"{"op":"weight"}"#)
             .unwrap_err();
         assert_eq!(
-            parse_json(&unsupported_weight.error_json)
+            parse_json(&missing_weight_column.error_json)
                 .unwrap()
                 .get("code")
                 .and_then(JsonValue::as_str),
-            Some("E_METHOD_NOT_IMPLEMENTED")
+            Some("E_INVALID_REQUEST")
         );
         assert_eq!(
             parse_json(
@@ -8026,4 +8025,294 @@ mod tests {
             Some("E_INVALID_REQUEST")
         );
     }
+
+    #[test]
+    fn weight_operation_is_strict_reversible_and_does_not_change_raw_cases() {
+        let dataset = Dataset::new(
+            "weights.ffi",
+            "Weight operation",
+            3,
+            vec![
+                Column::new("score", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0)]))
+                    .unwrap(),
+                Column::new(
+                    "group",
+                    ColumnData::Str(vec![
+                        Some("A".to_owned()),
+                        Some("B".to_owned()),
+                        Some("A".to_owned()),
+                    ]),
+                )
+                .unwrap(),
+                Column::new("freq", ColumnData::I64(vec![Some(2), Some(0), Some(3)]))
+                    .unwrap(),
+            ],
+        )
+        .unwrap();
+        let session = new_session();
+        session.register_dataset(dataset).unwrap();
+        let initial_info = parse_json(&session.dataset_info("weights.ffi").unwrap()).unwrap();
+        let initial_rows = parse_json(&session.dataset_rows("weights.ffi", 0, 3, &[]).unwrap()).unwrap();
+        let invalid_requests = [
+            r#"{"op":"weight"}"#,
+            r#"{"op":"weight","column":" "}"#,
+            r#"{"op":"weight","column":2}"#,
+            r#"{"op":"weight","column":"missing"}"#,
+            r#"{"op":"weight","column":"freq","extra":true}"#,
+            r#"{"op":"weight","column":null,"clear":true}"#,
+        ];
+        for request in invalid_requests {
+            let error = session.dataset_apply("weights.ffi", request).unwrap_err();
+            assert_eq!(bridge_error_code(&error), "E_INVALID_REQUEST", "{request}");
+            assert_eq!(
+                parse_json(&session.dataset_info("weights.ffi").unwrap()).unwrap(),
+                initial_info
+            );
+        }
+        let nonnumeric = session
+            .dataset_apply("weights.ffi", r#"{"op":"weight","column":"group"}"#)
+            .unwrap_err();
+        assert_eq!(bridge_error_code(&nonnumeric), "E_TYPE_MISMATCH");
+        assert_eq!(
+            parse_json(&session.dataset_info("weights.ffi").unwrap()).unwrap(),
+            initial_info
+        );
+
+        let selected = parse_json(
+            &session
+                .dataset_apply("weights.ffi", r#"{"op":"weight","column":"freq"}"#)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(selected.get("revision").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(selected.get("weight_col").and_then(JsonValue::as_u64), Some(2));
+        let selected_rows = parse_json(&session.dataset_rows("weights.ffi", 0, 3, &[]).unwrap()).unwrap();
+        assert_eq!(selected_rows.get("columns"), initial_rows.get("columns"));
+        assert_eq!(selected_rows.get("row_count"), initial_rows.get("row_count"));
+        assert_eq!(selected_rows.get("revision").and_then(JsonValue::as_u64), Some(1));
+        let before_invalid_edit = parse_json(&session.dataset_info("weights.ffi").unwrap()).unwrap();
+        let invalid_edit = session
+            .dataset_apply(
+                "weights.ffi",
+                r#"{"op":"edit_cell","column":"freq","row":0,"value":-1}"#,
+            )
+            .unwrap_err();
+        assert_eq!(bridge_error_code(&invalid_edit), "E_INVALID_REQUEST");
+        assert_eq!(
+            parse_json(&session.dataset_info("weights.ffi").unwrap()).unwrap(),
+            before_invalid_edit
+        );
+        assert_eq!(
+            parse_json(&session.dataset_rows("weights.ffi", 0, 3, &[]).unwrap()).unwrap(),
+            selected_rows
+        );
+
+        let cleared = parse_json(
+            &session
+                .dataset_apply("weights.ffi", r#"{"op":"weight","column":null}"#)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(cleared.get("revision").and_then(JsonValue::as_u64), Some(2));
+        assert_eq!(cleared.get("weight_col"), Some(&JsonValue::Null));
+        let undone = parse_json(&session.dataset_undo("weights.ffi").unwrap()).unwrap();
+        assert_eq!(undone.get("revision").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(undone.get("weight_col").and_then(JsonValue::as_u64), Some(2));
+        let redone = parse_json(&session.dataset_redo("weights.ffi").unwrap()).unwrap();
+        assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(4));
+        assert_eq!(redone.get("weight_col"), Some(&JsonValue::Null));
+    }
+
+
+    #[test]
+    fn weighted_summary_ols_and_scripts_match_filtered_case_replication() {
+        let raw = Dataset::new(
+            "weighted.analysis",
+            "Weighted analysis",
+            5,
+            vec![
+                Column::new("x", ColumnData::F64(vec![
+                    Some(1.0), Some(2.0), Some(3.0), Some(4.0), Some(5.0),
+                ]))
+                .unwrap(),
+                Column::new("y", ColumnData::F64(vec![
+                    Some(1.0), Some(4.0), Some(3.0), Some(9.0), Some(7.0),
+                ]))
+                .unwrap(),
+                Column::new("freq", ColumnData::I64(vec![
+                    Some(1), Some(2), Some(1), Some(3), Some(0),
+                ]))
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let session = new_session();
+        session.register_dataset(raw).unwrap();
+        let active = parse_json(
+            &session
+                .dataset_apply(
+                    "weighted.analysis",
+                    r#"{"op":"weight","column":"freq"}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(active.get("weight_col").and_then(JsonValue::as_u64), Some(2));
+        let filtered = parse_json(
+            &session
+                .dataset_apply(
+                    "weighted.analysis",
+                    r#"{"op":"filter","column":"x","comparison":"gt","value":1.0}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(filtered.get("n_rows").and_then(JsonValue::as_u64), Some(5));
+        assert_eq!(filtered.get("filter_active").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(filtered.get("weight_col").and_then(JsonValue::as_u64), Some(2));
+
+        let mut expanded_x = Vec::new();
+        let mut expanded_y = Vec::new();
+        for (x, y, weight) in [
+            (2.0, 4.0, 2_usize),
+            (3.0, 3.0, 1),
+            (4.0, 9.0, 3),
+            (5.0, 7.0, 0),
+        ] {
+            for _ in 0..weight {
+                expanded_x.push(Some(x));
+                expanded_y.push(Some(y));
+            }
+        }
+        let expanded = Dataset::new(
+            "weighted.expanded",
+            "Expanded filtered cases",
+            expanded_x.len(),
+            vec![
+                Column::new("x", ColumnData::F64(expanded_x)).unwrap(),
+                Column::new("y", ColumnData::F64(expanded_y)).unwrap(),
+            ],
+        )
+        .unwrap();
+        let expanded_session = new_session();
+        expanded_session.register_dataset(expanded).unwrap();
+
+        let weighted_summary_request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"weighted.analysis","profile":"neutral","roles":{"variables":["y"]},"options":{},"seed":1}"#;
+        let expanded_summary_request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"weighted.expanded","profile":"neutral","roles":{"variables":["y"]},"options":{},"seed":1}"#;
+        let weighted_summary = await_job(session.run_method(weighted_summary_request).unwrap().as_ref());
+        let expanded_summary = await_job(
+            expanded_session
+                .run_method(expanded_summary_request)
+                .unwrap()
+                .as_ref(),
+        );
+        assert_eq!(weighted_summary.get("state").and_then(JsonValue::as_str), Some("succeeded"));
+        assert_eq!(expanded_summary.get("state").and_then(JsonValue::as_str), Some("succeeded"));
+        let weighted_summary_row = weighted_summary
+            .get("result")
+            .and_then(|result| result.get("blocks"))
+            .and_then(JsonValue::as_array)
+            .unwrap()[0]
+            .get("rows")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0]
+            .as_array()
+            .unwrap();
+        let expanded_summary_row = expanded_summary
+            .get("result")
+            .and_then(|result| result.get("blocks"))
+            .and_then(JsonValue::as_array)
+            .unwrap()[0]
+            .get("rows")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0]
+            .as_array()
+            .unwrap();
+        assert_eq!(weighted_summary_row[1].as_u64(), Some(6));
+        assert_eq!(weighted_summary_row[1], expanded_summary_row[1]);
+        for index in 2..weighted_summary_row.len() {
+            match (weighted_summary_row[index].as_f64(), expanded_summary_row[index].as_f64()) {
+                (Some(actual), Some(expected)) => assert!((actual - expected).abs() < 1.0e-10),
+                (None, None) => {}
+                (actual, expected) => panic!("summary cell differs: {actual:?} vs {expected:?}"),
+            }
+        }
+
+        let weighted_ols_request = r#"{"contract":"1.0","method_id":"general.reg.ols","dataset_id":"weighted.analysis","profile":"neutral","roles":{"dependent":["y"],"predictors":["x"]},"options":{"include_intercept":true},"seed":1}"#;
+        let expanded_ols_request = r#"{"contract":"1.0","method_id":"general.reg.ols","dataset_id":"weighted.expanded","profile":"neutral","roles":{"dependent":["y"],"predictors":["x"]},"options":{"include_intercept":true},"seed":1}"#;
+        let weighted_ols = await_job(session.run_method(weighted_ols_request).unwrap().as_ref());
+        let expanded_ols = await_job(
+            expanded_session
+                .run_method(expanded_ols_request)
+                .unwrap()
+                .as_ref(),
+        );
+        assert_eq!(weighted_ols.get("state").and_then(JsonValue::as_str), Some("succeeded"));
+        assert_eq!(expanded_ols.get("state").and_then(JsonValue::as_str), Some("succeeded"));
+        let weighted_blocks = weighted_ols
+            .get("result")
+            .and_then(|result| result.get("blocks"))
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        let expanded_blocks = expanded_ols
+            .get("result")
+            .and_then(|result| result.get("blocks"))
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        for (weighted_row, expanded_row) in weighted_blocks[0]
+            .get("rows")
+            .and_then(JsonValue::as_array)
+            .unwrap()
+            .iter()
+            .zip(
+                expanded_blocks[0]
+                    .get("rows")
+                    .and_then(JsonValue::as_array)
+                    .unwrap(),
+            )
+        {
+            for column in 1..=2 {
+                let actual = weighted_row.as_array().unwrap()[column].as_f64().unwrap();
+                let expected = expanded_row.as_array().unwrap()[column].as_f64().unwrap();
+                assert!((actual - expected).abs() < 1.0e-10);
+            }
+        }
+        let weighted_fit_rows = weighted_blocks[1]
+            .get("rows")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        let expanded_fit_rows = expanded_blocks[1]
+            .get("rows")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        assert_eq!(weighted_fit_rows[0].as_array().unwrap()[1].as_u64(), Some(6));
+        assert_eq!(weighted_fit_rows[0], expanded_fit_rows[0]);
+        assert_eq!(weighted_fit_rows[1], expanded_fit_rows[1]);
+        for row in 2..weighted_fit_rows.len() {
+            let actual = weighted_fit_rows[row].as_array().unwrap()[1].as_f64().unwrap();
+            let expected = expanded_fit_rows[row].as_array().unwrap()[1].as_f64().unwrap();
+            assert!((actual - expected).abs() < 1.0e-10);
+        }
+
+        let script_poll = await_job(
+            session
+                .run_script("stata", "summarize y", "weighted.analysis")
+                .unwrap()
+                .as_ref(),
+        );
+        assert_eq!(script_poll.get("state").and_then(JsonValue::as_str), Some("succeeded"));
+        let script_n = script_poll
+            .get("result")
+            .and_then(|result| result.get("blocks"))
+            .and_then(JsonValue::as_array)
+            .unwrap()[0]
+            .get("rows")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0]
+            .as_array()
+            .unwrap()[1]
+            .as_u64();
+        assert_eq!(script_n, Some(6));
+    }
+
 }

@@ -10,7 +10,8 @@
 //! typed case filter stores a reversible selection mask; statistical jobs use
 //! a selected-row analysis view without deleting or renumbering stored cases.
 //! Split Group stores a reversible typed column selection and materializes one
-//! deterministic group snapshot at a time for analysis.
+//! deterministic group snapshot at a time for analysis. Frequency weights are
+//! a reversible session setting and never expand or mutate stored cases.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -666,6 +667,8 @@ impl Column {
 pub const MAX_SPLIT_COLUMNS: usize = 8;
 /// Maximum number of distinct groups emitted by one analysis snapshot.
 pub const MAX_SPLIT_GROUPS: usize = 1_024;
+/// Frequency-weight totals stay within the exact integer range of `f64`.
+pub const MAX_FREQUENCY_WEIGHT_TOTAL: u64 = 9_007_199_254_740_992;
 
 /// A dataset held entirely in memory. Revisions start at zero; `DatasetHistory`
 /// advances them monotonically for each committed mutation, undo, or redo.
@@ -677,6 +680,7 @@ pub struct Dataset {
     revision: u64,
     columns: Vec<Column>,
     filter_mask: Option<Vec<bool>>,
+    weight_column: Option<u32>,
     split_columns: Vec<u32>,
     /// Internal identity regenerated on each successful history transition.
     snapshot_id: u64,
@@ -690,6 +694,7 @@ impl PartialEq for Dataset {
             && self.revision == other.revision
             && self.columns == other.columns
             && self.filter_mask == other.filter_mask
+            && self.weight_column == other.weight_column
             && self.split_columns == other.split_columns
     }
 }
@@ -741,6 +746,86 @@ pub enum DatasetOperation {
     SetSplitColumns {
         columns: Vec<String>,
     },
+    SetWeightColumn {
+        column: Option<String>,
+    },
+}
+
+fn validate_weight_column_type(column: &Column) -> Result<(), DataError> {
+    if matches!(column.data_type(), DataType::F64 | DataType::I64) {
+        Ok(())
+    } else {
+        Err(DataError::InvalidWeightColumnType {
+            column: column.name.clone(),
+            actual: column.data_type(),
+        })
+    }
+}
+
+fn frequency_weight_at(column: &Column, row: usize) -> Result<Option<u64>, DataError> {
+    if column.is_missing(row) {
+        return Ok(None);
+    }
+    let invalid = |reason| DataError::InvalidFrequencyWeight {
+        column: column.name.clone(),
+        row,
+        reason,
+    };
+    let weight = match &column.data {
+        ColumnData::F64(values) => {
+            let value = values
+                .get(row)
+                .and_then(Option::as_ref)
+                .ok_or(DataError::UnknownRow {
+                    row,
+                    row_count: column.data.len(),
+                })?;
+            if *value < 0.0 || value.fract() != 0.0 {
+                return Err(invalid("weight must be a nonnegative integer"));
+            }
+            if *value > MAX_FREQUENCY_WEIGHT_TOTAL as f64 {
+                return Err(invalid("weight exceeds the supported exact-integer limit"));
+            }
+            *value as u64
+        }
+        ColumnData::I64(values) => {
+            let value = values
+                .get(row)
+                .and_then(Option::as_ref)
+                .ok_or(DataError::UnknownRow {
+                    row,
+                    row_count: column.data.len(),
+                })?;
+            if *value < 0 {
+                return Err(invalid("weight must be nonnegative"));
+            }
+            u64::try_from(*value)
+                .map_err(|_| invalid("weight exceeds the supported exact-integer limit"))?
+        }
+        _ => {
+            return Err(DataError::InvalidWeightColumnType {
+                column: column.name.clone(),
+                actual: column.data_type(),
+            });
+        }
+    };
+    Ok(Some(weight))
+}
+
+fn validate_frequency_weight_column(column: &Column) -> Result<(), DataError> {
+    validate_weight_column_type(column)?;
+    let mut total = 0_u64;
+    for row in 0..column.data.len() {
+        if let Some(weight) = frequency_weight_at(column, row)? {
+            total = total
+                .checked_add(weight)
+                .filter(|total| *total <= MAX_FREQUENCY_WEIGHT_TOTAL)
+                .ok_or(DataError::FrequencyWeightTotalExceeded {
+                    limit: MAX_FREQUENCY_WEIGHT_TOTAL,
+                })?;
+        }
+    }
+    Ok(())
 }
 
 impl Dataset {
@@ -783,6 +868,7 @@ impl Dataset {
             revision: 0,
             columns,
             filter_mask: None,
+            weight_column: None,
             split_columns: Vec::new(),
             snapshot_id: next_dataset_snapshot_id()?,
         })
@@ -837,7 +923,7 @@ impl Dataset {
             can_undo: false,
             can_redo: false,
             filter_active: self.filter_mask.is_some(),
-            weight_col: None,
+            weight_col: self.weight_column,
             split_cols: self.split_columns.clone(),
             columns,
         }
@@ -852,6 +938,58 @@ impl Dataset {
             .iter()
             .position(|column| column.name == name)
             .and_then(|index| u32::try_from(index).ok())
+    }
+
+    /// Returns one optional integer frequency per row when case weighting is
+    /// active. Missing weight values remain `None`; zero means exclude the row.
+    pub fn frequency_weights(&self) -> Result<Option<Vec<Option<u64>>>, DataError> {
+        self.frequency_weights_cancellable(&AtomicBool::new(false))
+    }
+
+    /// Cancellable frequency-weight extraction used by asynchronous analyses.
+    pub fn frequency_weights_cancellable(
+        &self,
+        cancelled: &AtomicBool,
+    ) -> Result<Option<Vec<Option<u64>>>, DataError> {
+        check_data_cancellation(cancelled)?;
+        let Some(index) = self.weight_column else {
+            return Ok(None);
+        };
+        let column_index =
+            usize::try_from(index).map_err(|_| DataError::InvalidWeightColumnIndex {
+                index,
+                column_count: self.columns.len(),
+            })?;
+        let column = self
+            .columns
+            .get(column_index)
+            .ok_or(DataError::InvalidWeightColumnIndex {
+                index,
+                column_count: self.columns.len(),
+            })?;
+        validate_weight_column_type(column)?;
+        let mut weights = Vec::new();
+        weights
+            .try_reserve_exact(self.row_count)
+            .map_err(|_| DataError::AllocationFailed)?;
+        let mut total = 0_u64;
+        for row in 0..self.row_count {
+            if row & 1023 == 0 {
+                check_data_cancellation(cancelled)?;
+            }
+            let weight = frequency_weight_at(column, row)?;
+            if let Some(weight) = weight {
+                total = total
+                    .checked_add(weight)
+                    .filter(|total| *total <= MAX_FREQUENCY_WEIGHT_TOTAL)
+                    .ok_or(DataError::FrequencyWeightTotalExceeded {
+                        limit: MAX_FREQUENCY_WEIGHT_TOTAL,
+                    })?;
+            }
+            weights.push(weight);
+        }
+        check_data_cancellation(cancelled)?;
+        Ok(Some(weights))
     }
 
     /// Returns an analysis snapshot containing only cases selected by the
@@ -898,6 +1036,7 @@ impl Dataset {
             columns,
         )?;
         view.revision = self.revision;
+        view.weight_column = self.weight_column;
         view.split_columns = self.split_columns.clone();
         Ok(view)
     }
@@ -1103,6 +1242,7 @@ impl Dataset {
             columns,
         )?;
         dataset.revision = self.revision;
+        dataset.weight_column = self.weight_column;
         Ok(dataset)
     }
 
@@ -1497,11 +1637,13 @@ enum HistoryPatch {
         index: usize,
         column: Column,
         split_columns: Vec<u32>,
+        weight_column: Option<u32>,
     },
     RestoreColumns {
         index: usize,
         columns: Vec<Column>,
         split_columns: Vec<u32>,
+        weight_column: Option<u32>,
     },
     DropColumnAt {
         index: usize,
@@ -1518,6 +1660,9 @@ enum HistoryPatch {
     },
     SetSplitColumns {
         columns: Vec<u32>,
+    },
+    SetWeightColumn {
+        column: Option<u32>,
     },
 }
 
@@ -1561,6 +1706,44 @@ impl Dataset {
             }
         }
         Ok(split_columns)
+    }
+
+    fn weight_column_after_drop(
+        &self,
+        index: usize,
+        count: usize,
+    ) -> Result<Option<u32>, DataError> {
+        let end = index.checked_add(count).ok_or(DataError::TooManyColumns)?;
+        if count == 0 || end > self.columns.len() {
+            return Err(DataError::InvalidColumnPosition {
+                index: end,
+                column_count: self.columns.len(),
+            });
+        }
+        let Some(weight_column) = self.weight_column else {
+            return Ok(None);
+        };
+        let weight_index =
+            usize::try_from(weight_column).map_err(|_| DataError::InvalidWeightColumnIndex {
+                index: weight_column,
+                column_count: self.columns.len(),
+            })?;
+        if weight_index >= self.columns.len() {
+            return Err(DataError::InvalidWeightColumnIndex {
+                index: weight_column,
+                column_count: self.columns.len(),
+            });
+        }
+        if weight_index < index {
+            Ok(Some(weight_column))
+        } else if weight_index >= end {
+            let adjusted = weight_index - count;
+            Ok(Some(
+                u32::try_from(adjusted).map_err(|_| DataError::TooManyColumns)?,
+            ))
+        } else {
+            Ok(None)
+        }
     }
 
     fn apply_operation(&mut self, operation: DatasetOperation) -> Result<HistoryPatch, DataError> {
@@ -1650,6 +1833,12 @@ impl Dataset {
             DatasetOperation::SetUserMissing { column, values } => {
                 let index = self.named_column_index(&column)?;
                 let previous = self.columns[index].replace_user_missing(values)?;
+                if self.weight_column == u32::try_from(index).ok() {
+                    if let Err(error) = validate_frequency_weight_column(&self.columns[index]) {
+                        self.columns[index].user_missing = previous;
+                        return Err(error);
+                    }
+                }
                 Ok(HistoryPatch::SetUserMissing {
                     column,
                     values: previous,
@@ -1658,6 +1847,12 @@ impl Dataset {
             DatasetOperation::EditCell { column, row, value } => {
                 let index = self.named_column_index(&column)?;
                 let previous = self.columns[index].replace_value(row, &value)?;
+                if self.weight_column == u32::try_from(index).ok() {
+                    if let Err(error) = validate_frequency_weight_column(&self.columns[index]) {
+                        self.columns[index].replace_value(row, &previous)?;
+                        return Err(error);
+                    }
+                }
                 Ok(HistoryPatch::EditCell {
                     column,
                     row,
@@ -1688,12 +1883,16 @@ impl Dataset {
                 let index = self.named_column_index(&column)?;
                 let previous_split_columns = try_clone_u32s(&self.split_columns)?;
                 let next_split_columns = self.split_columns_after_drop(index, 1)?;
+                let previous_weight_column = self.weight_column;
+                let next_weight_column = self.weight_column_after_drop(index, 1)?;
                 let removed = self.columns.remove(index);
                 self.split_columns = next_split_columns;
+                self.weight_column = next_weight_column;
                 Ok(HistoryPatch::RestoreColumn {
                     index,
                     column: removed,
                     split_columns: previous_split_columns,
+                    weight_column: previous_weight_column,
                 })
             }
             DatasetOperation::SortRows { column, descending } => {
@@ -1774,6 +1973,21 @@ impl Dataset {
                 let previous = std::mem::replace(&mut self.split_columns, indexes);
                 Ok(HistoryPatch::SetSplitColumns { columns: previous })
             }
+            DatasetOperation::SetWeightColumn { column } => {
+                let index = match column {
+                    Some(name) => {
+                        if name.trim().is_empty() {
+                            return Err(DataError::EmptyColumnName);
+                        }
+                        let index = self.named_column_index(&name)?;
+                        validate_frequency_weight_column(&self.columns[index])?;
+                        Some(u32::try_from(index).map_err(|_| DataError::TooManyColumns)?)
+                    }
+                    None => None,
+                };
+                let previous = std::mem::replace(&mut self.weight_column, index);
+                Ok(HistoryPatch::SetWeightColumn { column: previous })
+            }
         }
     }
 
@@ -1834,6 +2048,21 @@ impl Dataset {
                     ));
                 }
                 let previous = std::mem::replace(&mut self.columns[index].user_missing, values);
+                if self.weight_column == u32::try_from(index).ok() {
+                    if let Err(error) = validate_frequency_weight_column(&self.columns[index]) {
+                        let rejected_values = std::mem::replace(
+                            &mut self.columns[index].user_missing,
+                            previous,
+                        );
+                        return Err((
+                            Box::new(HistoryPatch::SetUserMissing {
+                                column,
+                                values: rejected_values,
+                            }),
+                            error,
+                        ));
+                    }
+                }
                 Ok(HistoryPatch::SetUserMissing {
                     column,
                     values: previous,
@@ -1859,6 +2088,21 @@ impl Dataset {
                         ))
                     }
                 };
+                if self.weight_column == u32::try_from(index).ok() {
+                    if let Err(error) = validate_frequency_weight_column(&self.columns[index]) {
+                        let rejected_value = self.columns[index]
+                            .replace_value(row, &previous)
+                            .expect("restoring a valid prior cell must succeed");
+                        return Err((
+                            Box::new(HistoryPatch::EditCell {
+                                column,
+                                row,
+                                value: rejected_value,
+                            }),
+                            error,
+                        ));
+                    }
+                }
                 Ok(HistoryPatch::EditCell {
                     column,
                     row,
@@ -1905,6 +2149,7 @@ impl Dataset {
                 index,
                 column,
                 split_columns,
+                weight_column,
             } => {
                 if index > self.columns.len() {
                     let error = DataError::InvalidColumnPosition {
@@ -1916,6 +2161,7 @@ impl Dataset {
                             index,
                             column,
                             split_columns,
+                            weight_column,
                         }),
                         error,
                     ));
@@ -1931,6 +2177,7 @@ impl Dataset {
                             index,
                             column,
                             split_columns,
+                            weight_column,
                         }),
                         error,
                     ));
@@ -1943,6 +2190,7 @@ impl Dataset {
                                 index,
                                 column,
                                 split_columns,
+                            weight_column,
                             }),
                             DataError::TooManyColumns,
                         ));
@@ -1954,6 +2202,7 @@ impl Dataset {
                             index,
                             column,
                             split_columns,
+                            weight_column,
                         }),
                         error,
                     ));
@@ -1969,6 +2218,7 @@ impl Dataset {
                             index,
                             column,
                             split_columns,
+                            weight_column,
                         }),
                         error,
                     ));
@@ -1979,12 +2229,14 @@ impl Dataset {
                             index,
                             column,
                             split_columns,
+                            weight_column,
                         }),
                         DataError::AllocationFailed,
                     ));
                 }
                 self.columns.insert(index, column);
                 self.split_columns = split_columns;
+                self.weight_column = weight_column;
                 Ok(HistoryPatch::DropColumnAt { index })
             }
             HistoryPatch::RestoreColumns {
@@ -2155,12 +2407,21 @@ impl Dataset {
                         return Err((Box::new(HistoryPatch::DropColumnAt { index }), error));
                     }
                 };
+                let next_weight_column = match self.weight_column_after_drop(index, 1) {
+                    Ok(column) => column,
+                    Err(error) => {
+                        return Err((Box::new(HistoryPatch::DropColumnAt { index }), error));
+                    }
+                };
+                let previous_weight_column = self.weight_column;
                 let column = self.columns.remove(index);
                 self.split_columns = next_split_columns;
+                self.weight_column = next_weight_column;
                 Ok(HistoryPatch::RestoreColumn {
                     index,
                     column,
                     split_columns: previous_split_columns,
+                    weight_column: previous_weight_column,
                 })
             }
             HistoryPatch::ReorderRows { permutation } => {
@@ -2200,6 +2461,30 @@ impl Dataset {
                 }
                 let previous = std::mem::replace(&mut self.split_columns, columns);
                 Ok(HistoryPatch::SetSplitColumns { columns: previous })
+            }
+            HistoryPatch::SetWeightColumn { column } => {
+                if let Some(index) = column {
+                    let index_usize = match usize::try_from(index) {
+                        Ok(index) if index < self.columns.len() => index,
+                        _ => {
+                            return Err((
+                                Box::new(HistoryPatch::SetWeightColumn { column }),
+                                DataError::InvalidWeightColumnIndex {
+                                    index,
+                                    column_count: self.columns.len(),
+                                },
+                            ));
+                        }
+                    };
+                    if let Err(error) = validate_frequency_weight_column(&self.columns[index_usize]) {
+                        return Err((
+                            Box::new(HistoryPatch::SetWeightColumn { column }),
+                            error,
+                        ));
+                    }
+                }
+                let previous = std::mem::replace(&mut self.weight_column, column);
+                Ok(HistoryPatch::SetWeightColumn { column: previous })
             }
         }
     }
@@ -2579,6 +2864,22 @@ pub enum DataError {
         group_count: usize,
     },
     SplitGroupSnapshotMismatch,
+    InvalidWeightColumnIndex {
+        index: u32,
+        column_count: usize,
+    },
+    InvalidWeightColumnType {
+        column: String,
+        actual: DataType,
+    },
+    InvalidFrequencyWeight {
+        column: String,
+        row: usize,
+        reason: &'static str,
+    },
+    FrequencyWeightTotalExceeded {
+        limit: u64,
+    },
     Cancelled,
     InvalidFilterValue {
         column: String,
@@ -2696,6 +2997,29 @@ impl Display for DataError {
             Self::SplitGroupSnapshotMismatch => {
                 f.write_str("split groups do not belong to this dataset snapshot")
             }
+            Self::InvalidWeightColumnIndex {
+                index,
+                column_count,
+            } => write!(
+                f,
+                "weight column index {index} is outside the {column_count} available columns"
+            ),
+            Self::InvalidWeightColumnType { column, actual } => write!(
+                f,
+                "frequency weight column {column} is {actual}; expected f64 or i64"
+            ),
+            Self::InvalidFrequencyWeight {
+                column,
+                row,
+                reason,
+            } => write!(
+                f,
+                "invalid frequency weight in column {column} at row {row}: {reason}"
+            ),
+            Self::FrequencyWeightTotalExceeded { limit } => write!(
+                f,
+                "frequency weight total exceeds the supported exact-integer limit {limit}"
+            ),
             Self::Cancelled => f.write_str("dataset operation was cancelled"),
             Self::InvalidFilterValue { column, reason } => {
                 write!(f, "invalid filter for column {column}: {reason}")
@@ -4545,4 +4869,174 @@ mod tests {
         assert!(matches!(history.redo(), Err(DataError::NoRedoAvailable)));
         assert_eq!(history.info(), newest_state);
     }
+
+    #[test]
+    fn frequency_weights_validate_atomically_and_follow_history_and_analysis_views() {
+        let dataset = Dataset::new(
+            "weights.history",
+            "Frequency weight history",
+            4,
+            vec![
+                Column::new("score", ColumnData::F64(vec![
+                    Some(4.0), Some(1.0), Some(3.0), Some(2.0),
+                ]))
+                .unwrap(),
+                Column::new(
+                    "group",
+                    ColumnData::Str(vec![
+                        Some("A".to_owned()),
+                        Some("A".to_owned()),
+                        Some("B".to_owned()),
+                        Some("B".to_owned()),
+                    ]),
+                )
+                .unwrap(),
+                Column::new("freq", ColumnData::I64(vec![Some(4), Some(1), Some(3), Some(2)]))
+                    .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(dataset);
+        let selected = history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".to_owned()),
+            })
+            .unwrap();
+        assert_eq!(selected.weight_col, Some(2));
+        assert_eq!(
+            history.current_dataset().frequency_weights().unwrap(),
+            Some(vec![Some(4), Some(1), Some(3), Some(2)])
+        );
+
+        let before_invalid_edit = history.info();
+        assert!(matches!(
+            history.apply(DatasetOperation::EditCell {
+                column: "freq".to_owned(),
+                row: 0,
+                value: Some(Value::I64(-1)),
+            }),
+            Err(DataError::InvalidFrequencyWeight { .. })
+        ));
+        assert_eq!(history.info(), before_invalid_edit);
+        assert_eq!(
+            history.current_dataset().value("freq", 0),
+            Some(Value::I64(4))
+        );
+
+        history
+            .apply(DatasetOperation::SortRows {
+                column: "score".to_owned(),
+                descending: false,
+            })
+            .unwrap();
+        assert_eq!(
+            history.current_dataset().frequency_weights().unwrap(),
+            Some(vec![Some(1), Some(2), Some(3), Some(4)])
+        );
+        history
+            .apply(DatasetOperation::SetFilter {
+                column: "score".to_owned(),
+                comparison: FilterComparison::Greater,
+                value: Some(Value::F64(2.0)),
+            })
+            .unwrap();
+        history
+            .apply(DatasetOperation::SetSplitColumns {
+                columns: vec!["group".to_owned()],
+            })
+            .unwrap();
+        let analysis_view = history.current_dataset().analysis_view().unwrap();
+        assert_eq!(analysis_view.row_count(), 2);
+        assert_eq!(
+            analysis_view.frequency_weights().unwrap(),
+            Some(vec![Some(3), Some(4)])
+        );
+        let groups = analysis_view.split_groups().unwrap();
+        assert_eq!(groups.groups.len(), 2);
+        let group_a = analysis_view
+            .materialize_split_group(&groups, 0, &AtomicBool::new(false))
+            .unwrap();
+        let group_b = analysis_view
+            .materialize_split_group(&groups, 1, &AtomicBool::new(false))
+            .unwrap();
+        assert_eq!(group_a.frequency_weights().unwrap(), Some(vec![Some(4)]));
+        assert_eq!(group_b.frequency_weights().unwrap(), Some(vec![Some(3)]));
+
+        let dropped_preceding = history
+            .apply(DatasetOperation::DropColumn {
+                column: "score".to_owned(),
+            })
+            .unwrap();
+        assert_eq!(dropped_preceding.weight_col, Some(1));
+        assert_eq!(dropped_preceding.split_cols, vec![0]);
+        let restored_preceding = history.undo().unwrap();
+        assert_eq!(restored_preceding.weight_col, Some(2));
+        assert_eq!(restored_preceding.split_cols, vec![1]);
+        let redropped_preceding = history.redo().unwrap();
+        assert_eq!(redropped_preceding.weight_col, Some(1));
+
+        let dropped_weight = history
+            .apply(DatasetOperation::DropColumn {
+                column: "freq".to_owned(),
+            })
+            .unwrap();
+        assert_eq!(dropped_weight.weight_col, None);
+        assert_eq!(history.undo().unwrap().weight_col, Some(1));
+        assert_eq!(history.redo().unwrap().weight_col, None);
+    }
+
+    #[test]
+    fn invalid_frequency_weight_columns_do_not_change_dataset_history() {
+        let cases = [
+            (
+                "fractional",
+                Column::new("freq", ColumnData::F64(vec![Some(1.5)])).unwrap(),
+                "value",
+            ),
+            (
+                "negative",
+                Column::new("freq", ColumnData::I64(vec![Some(-1)])).unwrap(),
+                "value",
+            ),
+            (
+                "too_large",
+                Column::new(
+                    "freq",
+                    ColumnData::I64(vec![Some((MAX_FREQUENCY_WEIGHT_TOTAL + 1) as i64)]),
+                )
+                .unwrap(),
+                "total",
+            ),
+            (
+                "text",
+                Column::new("freq", ColumnData::Str(vec![Some("2".to_owned())])).unwrap(),
+                "type",
+            ),
+        ];
+        for (dataset_id, frequency, kind) in cases {
+            let dataset = Dataset::new(
+                dataset_id,
+                "Invalid frequency weight",
+                1,
+                vec![frequency],
+            )
+            .unwrap();
+            let mut history = DatasetHistory::new(dataset);
+            let before = history.info();
+            let result = history.apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".to_owned()),
+            });
+            match (kind, result) {
+                ("type", Err(DataError::InvalidWeightColumnType { .. }))
+                | ("value", Err(DataError::InvalidFrequencyWeight { .. }))
+                | ("total", Err(DataError::FrequencyWeightTotalExceeded { .. })) => {}
+                (expected, unexpected) => {
+                    panic!("unexpected {expected} weight validation result: {unexpected:?}")
+                }
+            }
+            assert_eq!(history.info(), before);
+            assert!(history.current_dataset().frequency_weights().unwrap().is_none());
+        }
+    }
+
 }
