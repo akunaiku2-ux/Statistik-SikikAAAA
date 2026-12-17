@@ -1090,13 +1090,13 @@ fn fit_frequency_weighted_ols_inner(
         weighted_response.push(scale_by_sqrt_weight(*value, *sqrt_weight, row)?);
     }
     let (coefficients, standard_error_factors) = match cancelled {
-        Some(flag) => weighted_design
-            .solve_least_squares_with_standard_error_factors_cancellable(
-                &weighted_response,
-                flag,
-            )?,
-        None => weighted_design
-            .solve_least_squares_with_standard_error_factors(&weighted_response)?,
+        Some(flag) => weighted_design.solve_least_squares_with_standard_error_factors_cancellable(
+            &weighted_response,
+            flag,
+        )?,
+        None => {
+            weighted_design.solve_least_squares_with_standard_error_factors(&weighted_response)?
+        }
     };
     let (fitted_values, residuals) =
         fitted_and_residuals(&raw_design, &coefficients, &response_values, cancelled)?;
@@ -1181,7 +1181,12 @@ fn frequency_weighted_ols_diagnostics(
     })?;
     let sse = frequency_weighted_sum_squares(&residuals, sqrt_weights, 0.0, cancelled)?;
     let weighted_mean = if include_intercept {
-        Some(weighted_online_mean(response, weights, effective_n, cancelled)?)
+        Some(weighted_online_mean(
+            response,
+            weights,
+            effective_n,
+            cancelled,
+        )?)
     } else {
         None
     };
@@ -1955,9 +1960,7 @@ fn run_summary(
             .column(name)
             .ok_or_else(|| EngineError::ColumnNotFound(name.clone()))?;
         let summary = match frequency_weights.as_deref() {
-            Some(weights) => {
-                summarize_column_frequency_weighted_inner(column, weights, cancelled)?
-            }
+            Some(weights) => summarize_column_frequency_weighted_inner(column, weights, cancelled)?,
             None => summarize_column_inner(column, cancelled)?,
         };
         rows.push(vec![
@@ -1999,7 +2002,8 @@ fn run_summary(
             ]
         } else {
             vec![
-                "Standard deviation uses denominator n-1; quartiles use Hyndman-Fan type 7.".to_owned(),
+                "Standard deviation uses denominator n-1; quartiles use Hyndman-Fan type 7."
+                    .to_owned(),
             ]
         },
     })])
@@ -2433,8 +2437,7 @@ mod tests {
         for value in &polynomial_x {
             raw_polynomial_design.extend_from_slice(&[*value, value * value]);
         }
-        let polynomial_matrix =
-            Matrix::new(polynomial_x.len(), 2, raw_polynomial_design).unwrap();
+        let polynomial_matrix = Matrix::new(polynomial_x.len(), 2, raw_polynomial_design).unwrap();
         let weighted_polynomial = fit_frequency_weighted_ols(
             &polynomial_matrix,
             &polynomial_y,
@@ -2451,12 +2454,8 @@ mod tests {
                 expanded_polynomial_y.push(polynomial_y[row]);
             }
         }
-        let expanded_polynomial_matrix = Matrix::new(
-            expanded_polynomial_y.len(),
-            2,
-            expanded_polynomial_design,
-        )
-        .unwrap();
+        let expanded_polynomial_matrix =
+            Matrix::new(expanded_polynomial_y.len(), 2, expanded_polynomial_design).unwrap();
         let expanded_polynomial =
             fit_ols(&expanded_polynomial_matrix, &expanded_polynomial_y, true).unwrap();
         assert_eq!(weighted_polynomial.nobs, expanded_polynomial_y.len());
