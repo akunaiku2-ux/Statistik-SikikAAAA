@@ -253,6 +253,18 @@ class WorkflowValidationTest(unittest.TestCase):
             self.assertIn(required, data['on']['pull_request']['paths'])
         self.assertEqual(data['jobs']['native-engine']['if'], "github.event_name != 'pull_request'")
         self.assertEqual(data['jobs']['compile-test']['if'], "github.event_name == 'pull_request'")
+        option = data['on']['workflow_dispatch']['inputs']['software_emulation']
+        self.assertEqual(option['type'], 'boolean')
+        self.assertEqual(option['default'], 'false')
+        self.assertIn('github.event_name', data['concurrency']['group'])
+        self.assertIn('inputs.software_emulation', data['concurrency']['group'])
+        named = {step.get('name'): step for step in data['jobs']['native-engine']['steps']}
+        select = named['Configure KVM or explicitly requested diagnostic software emulation']
+        self.assertIn("github.event_name == 'workflow_dispatch'", select['env']['ALLOW_SOFTWARE'])
+        self.assertIn('select_emulator_acceleration.sh', select['run'])
+        self.assertIn('exit 1', select['run'])
+        self.assertIn('steps.acceleration.outputs.options', named['Run real native bridge test on Android emulator']['with']['emulator-options'])
+        self.assertIn('verify_native_e2e.py', named['Require real passing smoke-test result']['run'])
         steps = data['jobs']['native-engine']['steps']
         self.assertTrue(any('engine-bridge' in step.get('run', '') for step in steps))
         self.assertTrue(any('KVM' in step.get('name', '') for step in steps))
