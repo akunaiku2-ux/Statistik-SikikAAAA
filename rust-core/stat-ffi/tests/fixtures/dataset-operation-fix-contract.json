@@ -24,7 +24,9 @@
       "request": {
         "op": "set_user_missing",
         "column": "x",
-        "values": [4.0]
+        "values": [
+          4.0
+        ]
       },
       "revision": 3
     },
@@ -48,18 +50,26 @@
     },
     {
       "request": {
+        "op": "sort",
+        "column": "x",
+        "direction": "asc"
+      },
+      "revision": 6
+    },
+    {
+      "request": {
         "op": "rename",
         "column": "group",
         "new_name": "cohort"
       },
-      "revision": 6
+      "revision": 7
     },
     {
       "request": {
         "op": "drop_column",
         "column": "cohort"
       },
-      "revision": 7
+      "revision": 8
     }
   ],
   "recognized_not_implemented": [
@@ -90,12 +100,6 @@
     {
       "request": {
         "op": "weight"
-      },
-      "error_code": "E_METHOD_NOT_IMPLEMENTED"
-    },
-    {
-      "request": {
-        "op": "sort"
       },
       "error_code": "E_METHOD_NOT_IMPLEMENTED"
     },

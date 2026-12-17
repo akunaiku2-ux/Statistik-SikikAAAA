@@ -5,8 +5,10 @@
 //! CSV and TSV import/export are dependency-free. `DatasetHistory` applies
 //! typed mutations atomically and provides bounded undo/redo with monotonic
 //! revisions; richer codecs and the remaining transformation operators are
-//! separate follow-on work.
+//! separate follow-on work. The implemented single-key row sort keeps system
+//! and user-missing rows last and records a reversible row permutation.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
@@ -161,6 +163,83 @@ impl ColumnData {
             Self::Bool(values) => !matches!(values.get(row), Some(Some(_))),
             Self::Date(values) => !matches!(values.get(row), Some(Some(_))),
             Self::DateTime(values) => !matches!(values.get(row), Some(Some(_))),
+        }
+    }
+
+    fn matches_value(&self, row: usize, expected: &Value) -> bool {
+        match (self, expected) {
+            (Self::F64(values), Value::F64(expected)) => values
+                .get(row)
+                .and_then(Option::as_ref)
+                .is_some_and(|actual| actual == expected),
+            (Self::I64(values), Value::I64(expected)) => values
+                .get(row)
+                .and_then(Option::as_ref)
+                .is_some_and(|actual| actual == expected),
+            (Self::Str(values), Value::Str(expected)) => values
+                .get(row)
+                .and_then(Option::as_ref)
+                .is_some_and(|actual| actual == expected),
+            (Self::Bool(values), Value::Bool(expected)) => values
+                .get(row)
+                .and_then(Option::as_ref)
+                .is_some_and(|actual| actual == expected),
+            (Self::Date(values), Value::Date(expected)) => values
+                .get(row)
+                .and_then(Option::as_ref)
+                .is_some_and(|actual| actual == expected),
+            (Self::DateTime(values), Value::DateTime(expected)) => values
+                .get(row)
+                .and_then(Option::as_ref)
+                .is_some_and(|actual| actual == expected),
+            _ => false,
+        }
+    }
+
+    fn compare_observed_rows(&self, left: usize, right: usize) -> Ordering {
+        match self {
+            Self::F64(values) => match (
+                values.get(left).and_then(Option::as_ref),
+                values.get(right).and_then(Option::as_ref),
+            ) {
+                (Some(left), Some(right)) => left.partial_cmp(right).unwrap_or(Ordering::Equal),
+                _ => Ordering::Equal,
+            },
+            Self::I64(values) => match (
+                values.get(left).and_then(Option::as_ref),
+                values.get(right).and_then(Option::as_ref),
+            ) {
+                (Some(left), Some(right)) => left.cmp(right),
+                _ => Ordering::Equal,
+            },
+            Self::Str(values) => match (
+                values.get(left).and_then(Option::as_ref),
+                values.get(right).and_then(Option::as_ref),
+            ) {
+                (Some(left), Some(right)) => left.cmp(right),
+                _ => Ordering::Equal,
+            },
+            Self::Bool(values) => match (
+                values.get(left).and_then(Option::as_ref),
+                values.get(right).and_then(Option::as_ref),
+            ) {
+                (Some(left), Some(right)) => left.cmp(right),
+                _ => Ordering::Equal,
+            },
+            Self::Date(values) => match (
+                values.get(left).and_then(Option::as_ref),
+                values.get(right).and_then(Option::as_ref),
+            ) {
+                (Some(left), Some(right)) => left.cmp(right),
+                _ => Ordering::Equal,
+            },
+            Self::DateTime(values) => match (
+                values.get(left).and_then(Option::as_ref),
+                values.get(right).and_then(Option::as_ref),
+            ) {
+                (Some(left), Some(right)) => left.cmp(right),
+                _ => Ordering::Equal,
+            },
         }
     }
 
@@ -385,9 +464,25 @@ impl Column {
     fn is_missing(&self, row: usize) -> bool {
         self.data.is_system_missing(row)
             || self
-                .data
-                .value_at(row)
-                .is_some_and(|value| self.user_missing.contains(&value))
+                .user_missing
+                .iter()
+                .any(|value| self.data.matches_value(row, value))
+    }
+
+    fn compare_rows_for_sort(&self, left: usize, right: usize, descending: bool) -> Ordering {
+        match (self.is_missing(left), self.is_missing(right)) {
+            (true, true) => Ordering::Equal,
+            (true, false) => Ordering::Greater,
+            (false, true) => Ordering::Less,
+            (false, false) => {
+                let ordering = self.data.compare_observed_rows(left, right);
+                if descending {
+                    ordering.reverse()
+                } else {
+                    ordering
+                }
+            }
+        }
     }
 }
 
@@ -428,6 +523,10 @@ pub enum DatasetOperation {
     },
     DropColumn {
         column: String,
+    },
+    SortRows {
+        column: String,
+        descending: bool,
     },
 }
 
@@ -537,6 +636,69 @@ impl Dataset {
             .iter()
             .position(|column| column.name == name)
             .and_then(|index| u32::try_from(index).ok())
+    }
+
+    fn sorted_row_permutation(
+        &self,
+        column_name: &str,
+        descending: bool,
+    ) -> Result<Vec<usize>, DataError> {
+        let column = self
+            .column(column_name)
+            .ok_or_else(|| DataError::UnknownColumnName(column_name.to_owned()))?;
+        let mut permutation = Vec::new();
+        permutation
+            .try_reserve_exact(self.row_count)
+            .map_err(|_| DataError::AllocationFailed)?;
+        permutation.extend(0..self.row_count);
+        permutation.sort_unstable_by(|left, right| {
+            column
+                .compare_rows_for_sort(*left, *right, descending)
+                .then_with(|| left.cmp(right))
+        });
+        Ok(permutation)
+    }
+
+    fn apply_row_permutation(&mut self, permutation: &[usize]) -> Result<(), DataError> {
+        if permutation.len() != self.row_count {
+            return Err(DataError::InvalidRowPermutation {
+                row_count: self.row_count,
+                reason: "length does not match row count",
+            });
+        }
+        let mut visited = Vec::new();
+        visited
+            .try_reserve_exact(self.row_count)
+            .map_err(|_| DataError::AllocationFailed)?;
+        visited.resize(self.row_count, false);
+        for &source_row in permutation {
+            if source_row >= self.row_count {
+                return Err(DataError::InvalidRowPermutation {
+                    row_count: self.row_count,
+                    reason: "row index is out of range",
+                });
+            }
+            if visited[source_row] {
+                return Err(DataError::InvalidRowPermutation {
+                    row_count: self.row_count,
+                    reason: "row index is duplicated",
+                });
+            }
+            visited[source_row] = true;
+        }
+
+        for column in &mut self.columns {
+            visited.fill(false);
+            match &mut column.data {
+                ColumnData::F64(values) => apply_permutation_to_slice(values, permutation, &mut visited),
+                ColumnData::I64(values) => apply_permutation_to_slice(values, permutation, &mut visited),
+                ColumnData::Str(values) => apply_permutation_to_slice(values, permutation, &mut visited),
+                ColumnData::Bool(values) => apply_permutation_to_slice(values, permutation, &mut visited),
+                ColumnData::Date(values) => apply_permutation_to_slice(values, permutation, &mut visited),
+                ColumnData::DateTime(values) => apply_permutation_to_slice(values, permutation, &mut visited),
+            }
+        }
+        Ok(())
     }
 
     pub fn value(&self, column: &str, row: usize) -> Option<Value> {
@@ -736,6 +898,54 @@ impl Dataset {
     }
 }
 
+fn apply_permutation_to_slice<T>(values: &mut [T], permutation: &[usize], visited: &mut [bool]) {
+    for start in 0..permutation.len() {
+        if visited[start] {
+            continue;
+        }
+        let mut current = start;
+        loop {
+            visited[current] = true;
+            let next = permutation[current];
+            if next == start {
+                break;
+            }
+            values.swap(current, next);
+            current = next;
+        }
+    }
+}
+
+fn invert_row_permutation(permutation: &[usize], row_count: usize) -> Result<Vec<usize>, DataError> {
+    if permutation.len() != row_count {
+        return Err(DataError::InvalidRowPermutation {
+            row_count,
+            reason: "length does not match row count",
+        });
+    }
+    let mut inverse = Vec::new();
+    inverse
+        .try_reserve_exact(row_count)
+        .map_err(|_| DataError::AllocationFailed)?;
+    inverse.resize(row_count, usize::MAX);
+    for (new_row, &old_row) in permutation.iter().enumerate() {
+        if old_row >= row_count {
+            return Err(DataError::InvalidRowPermutation {
+                row_count,
+                reason: "row index is out of range",
+            });
+        }
+        if inverse[old_row] != usize::MAX {
+            return Err(DataError::InvalidRowPermutation {
+                row_count,
+                reason: "row index is duplicated",
+            });
+        }
+        inverse[old_row] = new_row;
+    }
+    Ok(inverse)
+}
+
 #[derive(Debug)]
 enum HistoryPatch {
     SetMeasure {
@@ -765,6 +975,9 @@ enum HistoryPatch {
     },
     DropColumnAt {
         index: usize,
+    },
+    ReorderRows {
+        permutation: Vec<usize>,
     },
 }
 
@@ -843,6 +1056,17 @@ impl Dataset {
                 Ok(HistoryPatch::RestoreColumn {
                     index,
                     column: removed,
+                })
+            }
+            DatasetOperation::SortRows {
+                column,
+                descending,
+            } => {
+                let permutation = self.sorted_row_permutation(&column, descending)?;
+                let inverse = invert_row_permutation(&permutation, self.row_count)?;
+                self.apply_row_permutation(&permutation)?;
+                Ok(HistoryPatch::ReorderRows {
+                    permutation: inverse,
                 })
             }
         }
@@ -1013,6 +1237,26 @@ impl Dataset {
                 }
                 let column = self.columns.remove(index);
                 Ok(HistoryPatch::RestoreColumn { index, column })
+            }
+            HistoryPatch::ReorderRows { permutation } => {
+                let inverse = match invert_row_permutation(&permutation, self.row_count) {
+                    Ok(inverse) => inverse,
+                    Err(error) => {
+                        return Err((
+                            Box::new(HistoryPatch::ReorderRows { permutation }),
+                            error,
+                        ));
+                    }
+                };
+                if let Err(error) = self.apply_row_permutation(&permutation) {
+                    return Err((
+                        Box::new(HistoryPatch::ReorderRows { permutation }),
+                        error,
+                    ));
+                }
+                Ok(HistoryPatch::ReorderRows {
+                    permutation: inverse,
+                })
             }
         }
     }
@@ -1201,6 +1445,10 @@ pub enum DataError {
     NoRedoAvailable,
     RevisionOverflow,
     DuplicateColumnSelection(u32),
+    InvalidRowPermutation {
+        row_count: usize,
+        reason: &'static str,
+    },
     TooManyColumns,
     OffsetTooLarge,
     LimitTooLarge,
@@ -1278,6 +1526,9 @@ impl Display for DataError {
             Self::RevisionOverflow => f.write_str("dataset revision counter is exhausted"),
             Self::DuplicateColumnSelection(index) => {
                 write!(f, "column index {index} was selected more than once")
+            }
+            Self::InvalidRowPermutation { row_count, reason } => {
+                write!(f, "invalid row permutation for {row_count} rows: {reason}")
             }
             Self::TooManyColumns => f.write_str("column count exceeds the v1 index range"),
             Self::OffsetTooLarge => f.write_str("row-window offset exceeds platform range"),
@@ -1921,6 +2172,156 @@ mod tests {
             })
             .unwrap();
         assert!(!history.info().can_redo);
+    }
+
+    #[test]
+    fn row_sort_is_stable_missing_last_and_reversible_with_column_alignment() {
+        let score = Column::new(
+            "score",
+            ColumnData::F64(vec![Some(2.0), Some(99.0), Some(1.0), None, Some(2.0)]),
+        )
+        .unwrap()
+        .with_label("Survey score")
+        .with_measure(Measure::Scale)
+        .with_user_missing(vec![Value::F64(99.0)])
+        .unwrap();
+        let marker = Column::new(
+            "marker",
+            ColumnData::Str(vec![
+                Some("first-two".to_owned()),
+                Some("user-missing".to_owned()),
+                Some("one".to_owned()),
+                Some("system-missing".to_owned()),
+                Some("last-two".to_owned()),
+            ]),
+        )
+        .unwrap();
+        let dataset = Dataset::new("sort.test", "Sort test", 5, vec![score, marker]).unwrap();
+        let original_columns = dataset.columns().to_vec();
+        let mut history = DatasetHistory::new(dataset);
+
+        let ascending = history
+            .apply(DatasetOperation::SortRows {
+                column: "score".to_owned(),
+                descending: false,
+            })
+            .unwrap();
+        assert_eq!(ascending.revision, 1);
+        assert_eq!(ascending.columns[0].n_missing, 2);
+        assert_eq!(
+            history.current_dataset().columns()[0].data(),
+            &ColumnData::F64(vec![Some(1.0), Some(2.0), Some(2.0), Some(99.0), None])
+        );
+        assert_eq!(
+            history.current_dataset().columns()[1].data(),
+            &ColumnData::Str(vec![
+                Some("one".to_owned()),
+                Some("first-two".to_owned()),
+                Some("last-two".to_owned()),
+                Some("user-missing".to_owned()),
+                Some("system-missing".to_owned()),
+            ])
+        );
+        assert_eq!(history.current_dataset().columns()[0].label(), Some("Survey score"));
+        assert_eq!(
+            history.current_dataset().columns()[0].user_missing(),
+            &[Value::F64(99.0)]
+        );
+
+        let undone = history.undo().unwrap();
+        assert_eq!(undone.revision, 2);
+        assert_eq!(history.current_dataset().columns(), original_columns.as_slice());
+
+        let redone = history.redo().unwrap();
+        assert_eq!(redone.revision, 3);
+        assert_eq!(
+            history.current_dataset().columns()[0].data(),
+            &ColumnData::F64(vec![Some(1.0), Some(2.0), Some(2.0), Some(99.0), None])
+        );
+
+        let descending = history
+            .apply(DatasetOperation::SortRows {
+                column: "score".to_owned(),
+                descending: true,
+            })
+            .unwrap();
+        assert_eq!(descending.revision, 4);
+        assert_eq!(
+            history.current_dataset().columns()[0].data(),
+            &ColumnData::F64(vec![Some(2.0), Some(2.0), Some(1.0), Some(99.0), None])
+        );
+        assert_eq!(
+            history.current_dataset().columns()[1].data(),
+            &ColumnData::Str(vec![
+                Some("first-two".to_owned()),
+                Some("last-two".to_owned()),
+                Some("one".to_owned()),
+                Some("user-missing".to_owned()),
+                Some("system-missing".to_owned()),
+            ])
+        );
+    }
+
+    #[test]
+    fn row_sort_orders_every_storage_type_without_coercion() {
+        let cases = vec![
+            (
+                ColumnData::I64(vec![Some(2), Some(-1), Some(1)]),
+                ColumnData::I64(vec![Some(-1), Some(1), Some(2)]),
+            ),
+            (
+                ColumnData::Str(vec![
+                    Some("z".to_owned()),
+                    Some("a".to_owned()),
+                    Some("m".to_owned()),
+                ]),
+                ColumnData::Str(vec![
+                    Some("a".to_owned()),
+                    Some("m".to_owned()),
+                    Some("z".to_owned()),
+                ]),
+            ),
+            (
+                ColumnData::Bool(vec![Some(true), Some(false), Some(true)]),
+                ColumnData::Bool(vec![Some(false), Some(true), Some(true)]),
+            ),
+            (
+                ColumnData::Date(vec![Some(2), Some(-1), Some(1)]),
+                ColumnData::Date(vec![Some(-1), Some(1), Some(2)]),
+            ),
+            (
+                ColumnData::DateTime(vec![Some(2), Some(-1), Some(1)]),
+                ColumnData::DateTime(vec![Some(-1), Some(1), Some(2)]),
+            ),
+        ];
+        for (index, (data, expected)) in cases.into_iter().enumerate() {
+            let row_count = data.len();
+            let key = Column::new("key", data).unwrap();
+            let mut dataset = Dataset::new(
+                format!("sort.type.{index}"),
+                "Sort type test",
+                row_count,
+                vec![key],
+            )
+            .unwrap();
+            let permutation = dataset.sorted_row_permutation("key", false).unwrap();
+            dataset.apply_row_permutation(&permutation).unwrap();
+            assert_eq!(dataset.columns()[0].data(), &expected);
+        }
+    }
+
+    #[test]
+    fn invalid_row_permutations_are_rejected_before_any_column_changes() {
+        let mut dataset = sample_dataset();
+        let original_columns = dataset.columns().to_vec();
+        assert!(matches!(
+            dataset.apply_row_permutation(&[0, 0, 2, 3]),
+            Err(DataError::InvalidRowPermutation {
+                reason: "row index is duplicated",
+                ..
+            })
+        ));
+        assert_eq!(dataset.columns(), original_columns.as_slice());
     }
 
     #[test]
