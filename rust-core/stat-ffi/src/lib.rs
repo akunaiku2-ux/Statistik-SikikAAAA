@@ -6104,7 +6104,14 @@ mod tests {
         let session = new_session();
         let x = Column::new(
             "x",
-            ColumnData::F64(vec![Some(1.0), Some(2.0), None, Some(4.0), Some(99.0), Some(6.0)]),
+            ColumnData::F64(vec![
+                Some(1.0),
+                Some(2.0),
+                None,
+                Some(4.0),
+                Some(99.0),
+                Some(6.0),
+            ]),
         )
         .unwrap()
         .with_user_missing(vec![Value::F64(99.0)])
@@ -6135,7 +6142,10 @@ mod tests {
         let columns = rows.get("columns").and_then(JsonValue::as_array).unwrap();
         for (column_index, expected) in [
             (0, vec![None, Some(1.0), Some(2.0), None, Some(4.0), None]),
-            (1, vec![None, Some(11.0), Some(12.0), None, Some(14.0), None]),
+            (
+                1,
+                vec![None, Some(11.0), Some(12.0), None, Some(14.0), None],
+            ),
         ] {
             let values = columns[column_index]
                 .get("values")
@@ -6160,7 +6170,10 @@ mod tests {
         let info = parse_json(&session.dataset_info("lag").unwrap()).unwrap();
         assert_eq!(info.get("revision").and_then(JsonValue::as_u64), Some(3));
         assert_eq!(info.get("n_cols").and_then(JsonValue::as_u64), Some(3));
-        assert_eq!(info.get("filter_active").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            info.get("filter_active").and_then(JsonValue::as_bool),
+            Some(true)
+        );
     }
 
     #[test]
@@ -7042,7 +7055,10 @@ mod tests {
             .get("columns")
             .and_then(JsonValue::as_array)
             .unwrap()[0];
-        assert_eq!(lag_column.get("name").and_then(JsonValue::as_str), Some("lag_x"));
+        assert_eq!(
+            lag_column.get("name").and_then(JsonValue::as_str),
+            Some("lag_x")
+        );
         assert_eq!(
             lag_column
                 .get("values")

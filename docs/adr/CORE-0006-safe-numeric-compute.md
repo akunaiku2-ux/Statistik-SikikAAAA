@@ -1,6 +1,6 @@
 # CORE-0006: Safe numeric `compute` expressions
 
-- **Status:** the base safe-`compute` grammar passed exact-target host run [`50024244117`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50024244117) on CORE SHA `b6c9373a8fd02fdb6bb86269f61e857448aec661`; the one-row `lag(expr)` extension is implemented with fixture-backed tests in the current candidate and awaits hosted Rust validation.
+- **Status:** the base safe-`compute` grammar passed exact-target host run [`50024244117`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50024244117) on CORE SHA `b6c9373a8fd02fdb6bb86269f61e857448aec661`; the one-row `lag(expr)` extension is implemented with fixture-backed tests. PR Rust run [`50120601642`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50120601642) reported rustfmt layout diffs in the new tests, now corrected; because that run failed, it is not compile/workspace pass evidence for this increment.
 - **Date:** 2026-12-16 UTC.
 - **Scope:** the `dataset_apply` operation `compute` only. This is one narrow C2 increment, not completion of C1/C2 or the full expression, transformation, or data-I/O surface.
 - **Related contract:** `docs/requests/from-core/20261216-to-app-dataset-operation-contract.md`; fixture `rust-core/stat-ffi/tests/fixtures/dataset-operation-fix-contract.json`.
