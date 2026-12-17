@@ -69,8 +69,9 @@ pub(super) fn read_project(path: &str) -> Result<ProjectDocument, BridgeError> {
     let payload = decode_archive(&bytes)?;
     let payload = std::str::from_utf8(payload)
         .map_err(|_| unsupported_archive_error("project.json is not valid UTF-8"))?;
-    let envelope = parse_json(payload)
-        .map_err(|error| unsupported_archive_error(&format!("invalid archive manifest: {error}")))?;
+    let envelope = parse_json(payload).map_err(|error| {
+        unsupported_archive_error(&format!("invalid archive manifest: {error}"))
+    })?;
     if envelope.get("format").and_then(JsonValue::as_str) != Some("sforge")
         || envelope.get("format_version").and_then(JsonValue::as_str) != Some(FORMAT_VERSION)
     {
@@ -283,6 +284,7 @@ fn optional_text(value: &JsonValue, key: &str) -> Result<Option<String>, BridgeE
         Some(value) => value
             .as_str()
             .map(str::to_owned)
+            .map(Some)
             .ok_or_else(|| invalid_project_error(&format!("project.dataset.{key} must be text"))),
     }
 }
@@ -783,7 +785,7 @@ fn write_archive_atomically(path: &str, bytes: &[u8]) -> Result<(), BridgeError>
     let mut temporary = None::<(PathBuf, File)>;
     for _ in 0..32 {
         let sequence = NEXT_TEMP_SEQUENCE
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
                 value.checked_add(1)
             })
             .map_err(|_| allocation_error())?;

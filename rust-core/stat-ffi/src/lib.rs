@@ -380,15 +380,9 @@ fn model_project_capabilities_value() -> JsonValue {
                     "dataset_binding",
                     JsonValue::string("session_id_revision_fingerprint"),
                 ),
-                (
-                    "fingerprint_algorithm",
-                    JsonValue::string("fnv1a64-v1"),
-                ),
+                ("fingerprint_algorithm", JsonValue::string("fnv1a64-v1")),
                 ("fingerprint_cryptographic", JsonValue::Boolean(false)),
-                (
-                    "dataset_bytes_embedded",
-                    JsonValue::Boolean(false),
-                ),
+                ("dataset_bytes_embedded", JsonValue::Boolean(false)),
                 (
                     "max_archive_bytes",
                     JsonValue::number_u64(sforge::MAX_ARCHIVE_BYTES),
@@ -8126,10 +8120,8 @@ mod tests {
             bridge_error_code(&unknown_format_error),
             "E_FILE_FORMAT_UNSUPPORTED"
         );
-        let project_fixture: JsonValue = parse_json(include_str!(
-            "../tests/fixtures/sforge-project-v1.json"
-        ))
-        .unwrap();
+        let project_fixture: JsonValue =
+            parse_json(include_str!("../tests/fixtures/sforge-project-v1.json")).unwrap();
         let project_request = project_fixture.get("project_request").unwrap();
         let expected_open = project_fixture.get("project_open_result").unwrap();
         let sforge_fixture_path = concat!(
@@ -8150,13 +8142,20 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(save_result.get("status").and_then(JsonValue::as_str), Some("saved"));
+        assert_eq!(
+            save_result.get("status").and_then(JsonValue::as_str),
+            Some("saved")
+        );
         assert_eq!(
             save_result.get("dataset_binding"),
             expected_open.get("dataset_binding")
         );
-        let round_trip = parse_json(&session.project_open(project_path.to_str().unwrap()).unwrap())
-            .unwrap();
+        let round_trip = parse_json(
+            &session
+                .project_open(project_path.to_str().unwrap())
+                .unwrap(),
+        )
+        .unwrap();
         assert_eq!(
             Some(&round_trip),
             Some(expected_open),
@@ -8172,10 +8171,8 @@ mod tests {
 
     #[test]
     fn sforge_project_v1_rejects_stale_malformed_and_failed_io_without_mutation() {
-        let project_fixture: JsonValue = parse_json(include_str!(
-            "../tests/fixtures/sforge-project-v1.json"
-        ))
-        .unwrap();
+        let project_fixture: JsonValue =
+            parse_json(include_str!("../tests/fixtures/sforge-project-v1.json")).unwrap();
         let project_request = project_fixture.get("project_request").unwrap().to_json();
         let fixture_path = concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -8315,7 +8312,10 @@ mod tests {
         assert!(!std::fs::read_dir(destination_directory.parent().unwrap())
             .unwrap()
             .filter_map(Result::ok)
-            .any(|entry| entry.file_name().to_string_lossy().starts_with(&temporary_prefix)));
+            .any(|entry| entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(&temporary_prefix)));
         assert_eq!(
             parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
             initial_info,
