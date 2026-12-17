@@ -47,8 +47,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust-core
-      - name: Test summary comparator
-        run: python3 -m unittest discover -s qa/engine-probe -p 'test_summary.py' -v
+      - name: Test independent comparators, boundaries, and coverage
+        run: python3 -m unittest discover -s qa/engine-probe -v
       - name: Build direct engine probe
         run: cargo build --manifest-path qa/engine-probe/Cargo.toml
       - name: Compare real OLS jobs to R references

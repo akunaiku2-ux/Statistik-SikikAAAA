@@ -57,6 +57,20 @@ class EvidenceTest(unittest.TestCase):
         self.assertTrue(component['warnings'])
         self.assertEqual(report['components_with_warnings'], 1)
 
+    def test_oversized_and_absolute_license_files_are_not_collected(self):
+        large = self.crate / 'LICENSE-large'
+        with large.open('wb') as stream:
+            stream.truncate(evidence.MAX_FILE + 1)
+        outside = self.root / 'secret.txt'
+        outside.write_text('private')
+        self.data['packages'][1]['license_file'] = str(outside)
+        report = evidence.collect(self.data, self.output, self.home)
+        component = report['components'][0]
+        self.assertFalse(component['files'])
+        self.assertTrue(any('exceeds size' in warning for warning in component['warnings']))
+        self.assertTrue(any('escapes package root' in warning for warning in component['warnings']))
+        self.assertEqual(list((self.output / 'files').iterdir()), [])
+
     def test_policy_and_untrusted_roots_fail_closed(self):
         self.data['packages'][1]['license'] = 'GPL-3.0-only'
         with self.assertRaises(ValueError):

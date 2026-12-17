@@ -50,6 +50,25 @@ class DraftTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             draft.build(self.gradle, self.cargo, self.root, [])
 
+    def test_symlink_escape_is_rejected(self):
+        file = self.root / 'files' / f'{self.sha}.txt'
+        outside = self.root.parent / (self.root.name + '-outside')
+        outside.write_bytes(self.source)
+        self.addCleanup(outside.unlink, missing_ok=True)
+        file.unlink()
+        file.symlink_to(outside)
+        with self.assertRaises(ValueError):
+            draft.build(self.gradle, self.cargo, self.root, [])
+
+    def test_non_text_bytes_are_not_rendered_as_license_text(self):
+        source = b'\xff\x00binary'
+        sha = hashlib.sha256(source).hexdigest()
+        (self.root / 'files' / f'{sha}.txt').write_bytes(source)
+        self.cargo['components'][0]['files'] = [{'sha256': sha, 'size': len(source), 'evidence_file': f'files/{sha}.txt'}]
+        text = draft.build(self.gradle, self.cargo, self.root, [])
+        self.assertIn('Non-text source omitted', text)
+        self.assertIn(sha, text)
+
     def test_unapproved_report_and_duplicate_component_fail(self):
         self.gradle['findings'] = [{'reason': 'unknown'}]
         with self.assertRaises(ValueError):

@@ -30,3 +30,4 @@
 - Dispatch `49944305274` menggunakan lock sementara dengan SHA-256 `edf918e39fb9ac4752afd318001f887fbed2b6cc549d444b54db160132d3a6dd`: APK native/test dikompilasi dan engine x86_64 terdeteksi, namun KVM tidak tersedia; tidak ada hasil JNI/perangkat. Pada main `eafa8cd` sample smoke belum diimplementasikan (issue CORE #22).
 
 - CORE #33 masuk main `066e3b4` dengan Cargo.lock teradopsi. Probe survey+summary host `49946404378` untuk `912e087` lulus. Dispatch `49946547537` dengan lock teradopsi mengompilasi APK native/test dan menemukan engine x86_64, tetapi gagal pada gate KVM; JNI belum dieksekusi.
+- CI `49992721573` membuat `THIRD_PARTY_LICENSES.DRAFT.md` dari audit POM dan bukti sumber Cargo nyata; draft secara eksplisit belum lengkap dan bukan persetujuan distribusi. Pada APK debug yang sama, byte graphics-path/JNA cocok dengan kandidat cache Gradle yang dilaporkan, dan engine cocok hasil build ARM64; varian release dan atribusi lisensi belum terbukti.
