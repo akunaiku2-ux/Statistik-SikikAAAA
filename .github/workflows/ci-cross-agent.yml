@@ -444,6 +444,7 @@ jobs:
       - name: Check listed survey sample through real engine (not JNI)
         run: |
           cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- sample-smoke | tee "$RUNNER_TEMP/sample-smoke.json"
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("::notice::Host sample smoke: " + r["status"] + " (not JNI)")' "$RUNNER_TEMP/sample-smoke.json"
           cat "$RUNNER_TEMP/sample-smoke.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Check every planned method on the real CORE
         run: |
