@@ -18,3 +18,5 @@ Ini matriks awal, bukan audit penyelesaian; pemetaan lengkap setiap persyaratan 
 Bukti instrumentasi run 49943958106 pada `f004816`: APK tes terkompilasi, tetapi KVM tidak tersedia dan emulator timeout sebelum skrip dimulai; tidak ada kasus tes yang dijalankan. Run 49947222315 untuk `2b632ad` masih berada di tahap emulator pada pemeriksaan terakhir. Pemeriksaan lokal 118 tes langsung menggunakan JVM dan stub Android, bukan Gradle atau perangkat.
 
 PR #40 (`3552489`, merge `773fdb0`) menambah sort satu kolom; verifikasi lokal langsung 14 tes controller/parser memakai runner ringan dan stub Android, bukan Gradle/device. CI Android exact-head belum didispatch karena rate limit GitHub.
+
+Pada kode `76ff3fb`, 135 tes lintas modul/controller lulus melalui `kotlinc` dan `org.junit.runner.JUnitCore`, dengan runtime serialisasi dari sumber dan stub Android. Ini tidak menggantikan perintah Gradle lokal atau pengujian perangkat. PR #42 masih memerlukan Android CI exact-head.
