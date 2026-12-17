@@ -15,6 +15,11 @@ on:
         type: boolean
         required: false
         default: false
+      nist_polynomial:
+        description: 'Run additional NIST polynomial accuracy diagnostic (CORE only; currently fails on main)'
+        type: boolean
+        required: false
+        default: false
       commit_sha:
         description: 'Full 40-character commit SHA in this repository'
         type: string
@@ -22,7 +27,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.target || 'pr' }}-${{ inputs.commit_sha || 'head' }}-${{ inputs.instrumentation && 'instrumented' || 'normal' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.target || 'pr' }}-${{ inputs.commit_sha || 'head' }}-${{ inputs.instrumentation && 'instrumented' || 'normal' }}-${{ inputs.nist_polynomial && 'nist-polynomial' || 'standard' }}
   cancel-in-progress: true
 jobs:
   app-integration:
@@ -483,6 +488,7 @@ jobs:
       - name: Configure isolated probe output
         run: echo "CARGO_TARGET_DIR=$RUNNER_TEMP/core-probe-target" >> "$GITHUB_ENV"
       - name: Build real-engine oracle probe
+        id: oracle-probe
         run: |
           test -f candidate/rust-core/stat-ffi/Cargo.toml || { echo '::error::stat-ffi absent; engine oracle was not run'; exit 1; }
           mkdir -p candidate/qa
@@ -500,6 +506,50 @@ jobs:
             python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/ols-summary.log" OLS-oracle
           fi
           exit "$status"
+      - name: Compare multivariable OLS job against R fixtures
+        if: ${{ !cancelled() && steps.oracle-probe.outcome == 'success' }}
+        run: |
+          if python3 control/qa/engine-probe/check_multi_ols.py "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" control/tools/oracle_r/multivariate/general.reg.ols --output "$RUNNER_TEMP/multivariate-ols-report.json" > "$RUNNER_TEMP/multivariate-ols.log" 2>&1; then
+            cat "$RUNNER_TEMP/multivariate-ols.log"
+            cat "$RUNNER_TEMP/multivariate-ols.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/multivariate-ols.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/multivariate-ols.log" CORE-multivariate-oracle
+            exit 1
+          fi
+      - name: Compare OLS facade to selected NIST values
+        if: ${{ !cancelled() && steps.oracle-probe.outcome == 'success' }}
+        run: |
+          if python3 control/qa/engine-probe/check_nist_facade.py "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" --output "$RUNNER_TEMP/nist-facade-report.json" > "$RUNNER_TEMP/nist-facade.log" 2>&1; then
+            cat "$RUNNER_TEMP/nist-facade.log"
+            cat "$RUNNER_TEMP/nist-facade.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/nist-facade.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/nist-facade.log" CORE-nist
+            exit 1
+          fi
+      - name: Compare Longley OLS facade to NIST
+        if: ${{ !cancelled() && steps.oracle-probe.outcome == 'success' }}
+        run: |
+          if python3 control/qa/engine-probe/check_longley_facade.py "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" --output "$RUNNER_TEMP/longley-facade-report.json" > "$RUNNER_TEMP/longley-facade.log" 2>&1; then
+            cat "$RUNNER_TEMP/longley-facade.log"
+            cat "$RUNNER_TEMP/longley-facade.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/longley-facade.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/longley-facade.log" CORE-longley
+            exit 1
+          fi
+      - name: Diagnose polynomial OLS against NIST when requested
+        if: ${{ !cancelled() && steps.oracle-probe.outcome == 'success' && inputs.nist_polynomial }}
+        run: |
+          if python3 control/qa/engine-probe/check_polynomial_nist.py "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" --output "$RUNNER_TEMP/nist-polynomial.json" > "$RUNNER_TEMP/nist-polynomial.log" 2>&1; then
+            cat "$RUNNER_TEMP/nist-polynomial.log"
+            cat "$RUNNER_TEMP/nist-polynomial.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/nist-polynomial.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/nist-polynomial.log" CORE-nist-polynomial
+            exit 1
+          fi
       - name: Compare summary job against R fixtures
         if: ${{ !cancelled() }}
         run: |
@@ -552,5 +602,9 @@ jobs:
             ${{ runner.temp }}/summary-edges-report.json
             ${{ runner.temp }}/ols-edges-report.json
             ${{ runner.temp }}/summary-report.json
+            ${{ runner.temp }}/multivariate-ols-report.json
+            ${{ runner.temp }}/nist-facade-report.json
+            ${{ runner.temp }}/longley-facade-report.json
+            ${{ runner.temp }}/nist-polynomial.json
           if-no-files-found: warn
           retention-days: 7
