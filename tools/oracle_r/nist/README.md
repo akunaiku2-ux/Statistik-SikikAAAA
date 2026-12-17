@@ -41,3 +41,9 @@ ia membangun desain pangkat eksplisit dari observasi dan membandingkan job
 OLS host terhadap estimasi dan standard deviation NIST (relatif 1e-10 dengan
 lantai absolut 1e-10). Diagnostik ini tidak setara batas absolut R-vs-Rust,
 JNI, atau verifikasi semua statistik. Periksa hasil run untuk klaim engine.
+
+Diagnostik `50043905889` **gagal** untuk Filip dan Wampler1; bukti contoh dan
+reproduksi di [issue #59](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/59).
+Kegagalan ini tidak disamarkan sebagai toleransi yang lebih longgar, dan
+penyebabnya belum dipastikan. Hanya workflow diagnostik manual yang menjalankan
+kedua perbandingan polynomial saat ini; NIST source CI tidak menguji engine.

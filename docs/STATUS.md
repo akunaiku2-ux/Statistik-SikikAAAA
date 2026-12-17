@@ -2,6 +2,8 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
+SHA sumber yang diberikan pemanggil: `ad19179e177ab4da0352d5c18c54f115d18952e1`; verifikasi asal input dan konteks run CI.
+
 ## CORE
 
 [Progres lengkap](progress/core.md)
@@ -24,10 +26,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- PR #47 merge `bd1aeeb`; release main `50026943347` lulus pembuatan kandidat nyata, rekonsiliasi arsip Cargo dan pengikatan laporan ke SHA256SUMS kandidat. Mode signing tidak dikonfirmasi; laporan bukan audit distribusi.
-- PR #48 run `50027702204`: `NativeEngineGateway` dan binding Kotlin UniFFI ter-generate memanggil cdylib Rust host melalui JNA, memuat sample, menjalankan summary dan menerima error; XML tes dinyatakan lulus. Ini bukan JNI Android/perangkat. Request APP #12 ditanggapi: API daftar self-hosted runner menolak integrasi HTTP 403, runner KVM tepercaya/perangkat dan akses administrasi masih diperlukan.
-- PR #48 merge `59e516a`; CI main `50028926406` lulus host bridge/JNA nyata. PR #49 merge `1a616ff` memperluas pembandingan 12 fixture summary R lewat gateway Kotlin host; main `50029670014` lulus. PR #50 merge `e4c9445`: PR run `50029874909` lulus masing-masing 12/12 summary dan OLS lewat Kotlin/JNA, pemeriksaan data impor serta koefisien/SE/fit OLS. Ini bukan JNI Android/perangkat, seluruh metode atau profil; runner KVM tetap blocker.
-- Harness Rust terpisah `qa/oracle-harness` kini menjalankan `run_method`/`poll` facade terhadap fixture nyata dan menghasilkan JSON/Markdown; `50034379597` lulus 24 pass numerik (12 summary + 12 OLS), 96 planned diuji dengan request minimal dan benar-benar gagal `E_METHOD_NOT_IMPLEMENTED`. Lock harness SHA-256 `22a4ad3c6d61539e6781858dcc17f3e8f48b9a6a8fca5e68e89a216b9e6aa5e6`, 45 paket registry cocok dengan lock CORE; bukan JNI/perangkat atau cakupan seluruh profil. Penyiapan issue otomatis untuk selisih numerik hanya pada push main dibuat dan diuji unit; uji integrasi dengan mutasi fixture sementara masih menunggu hasil CI, dan belum membuat issue nyata.
+- PR #54 merge `a67b1bf`: 84 fixture base-R baru bagi tujuh metode planned. Run main `50037459290` lulus regenerasi native R, validasi fixture dan harness Rust; 204 fixture/17 metode menghasilkan 24 pass numerik dan 180 respons planned, bukan 204 pass numerik. Perangkat JNI dan audit distribusi tetap terblokir seperti tercatat.
+- Menambah sumber polynomial NIST Filip dan Wampler1 dari salinan mathnet commit `572ac3a`; masing-masing 82/21 observasi. Pengujian parser lokal 5 lulus, termasuk mutasi koefisien, observasi dan pemotongan. CI mengunduh sumber primer untuk perbandingan numerik; belum mengklaim lulus sampai run diperiksa. Ini belum pengujian engine polynomial.
+- PR `50043004839` lulus verifikasi primer numerik Filip/Wampler1 (identitas, observasi, koefisien/standard deviation; bukan seluruh byte/statistik). Menambah diagnostik host polynomial terpisah via workflow manual untuk menilai engine terhadap NIST, tanpa melaporkan lulus sebelum run; unit desain dan comparator lulus lokal.
+- Diagnostik NIST polynomial host manual `50043487926`, diulang `50043905889`, **gagal** untuk Filip dan Wampler1 pada toleransi relatif 1e-10 dengan lantai absolut 1e-10. Contoh Filip B0: Rust `-1467.48963851025` vs NIST `-1467.4896142298001`; Wampler1 B0: Rust `0.99999999912205095` vs 1. Isu [#59](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/59) memuat reproduksi, toleransi dan bukti; penyebab belum diketahui. Ini bukan hasil JNI maupun perbandingan absolut Rust-vs-R; diagnostik dispatch tetap gagal sampai masalah terselesaikan.
 
 ## Katalog
 
@@ -39,7 +41,9 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 ## Issue terbuka
 
-- for:core: 1 (maksimum 100 issue terbaru diperiksa)
+- for:core: 3 (maksimum 100 issue terbaru diperiksa)
+  - [\[CORE\] NIST polynomial OLS facade exceeds certified-value tolerance](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/59)
+  - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
 - for:app: 0 (maksimum 100 issue terbaru diperiksa)
 - for:platform: 1 (maksimum 100 issue terbaru diperiksa)
