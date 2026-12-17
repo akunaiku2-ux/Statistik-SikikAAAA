@@ -5,6 +5,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ScriptDocumentTest {
+    @Test fun snippetInsertionHonorsTheEditorLimit() {
+        assertEquals("describe", appendScriptSnippet("", "describe"))
+        assertEquals("first\ndescribe", appendScriptSnippet("first", "describe"))
+        assertEquals(MAX_SCRIPT_CHARS, appendScriptSnippet("x".repeat(MAX_SCRIPT_CHARS - 2), "z")!!.length)
+        assertNull(appendScriptSnippet("x".repeat(MAX_SCRIPT_CHARS - 1), "z"))
+    }
+
     @Test fun readsUtf8AndStripsOptionalBom() {
         val bytes = "\uFEFF* komentar: α 家庭\n".toByteArray(Charsets.UTF_8)
         assertEquals("* komentar: α 家庭\n", readScriptDocument(ByteArrayInputStream(bytes)))

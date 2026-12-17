@@ -625,7 +625,7 @@ private fun AnalyzeScreen(state: WorkspaceState, controller: WorkspaceController
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !console, onClick = { console = false }, label = { Text(stringResource(R.string.procedures)) })
-            FilterChip(selected = console, onClick = { console = true }, label = { Text(stringResource(R.string.script_console)) })
+            FilterChip(selected = console, onClick = { console = true }, label = { Text(stringResource(R.string.script_console)) }, modifier = Modifier.testTag("open_script_console"))
         }
         tabState.SaveableStateProvider(if (console) "console" else "procedures") {
             if (console) ScriptConsole(state, controller) else ProcedureScreen(state, controller, indonesian)
@@ -775,21 +775,30 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
     var spssSource by rememberSaveable { mutableStateOf("") }
     var eviewsSource by rememberSaveable { mutableStateOf("") }
     var importLanguage by rememberSaveable { mutableStateOf<String?>(null) }
+    var importDigest by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmImport by rememberSaveable { mutableStateOf(false) }
+    var importStale by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var importError by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val target = importLanguage
+        val expectedDigest = importDigest
         importLanguage = null
-        if (uri != null && target != null) {
+        importDigest = null
+        if (uri != null && target != null && expectedDigest != null) {
             importing = true
             importError = false
+            importStale = false
             scope.launch {
                 val text = withContext(Dispatchers.IO) {
                     runCatching { context.contentResolver.openInputStream(uri)?.use(::readScriptDocument) }.getOrNull()
                 }
-                if (text == null) importError = true else when (target) {
+                val current = when (target) { "stata" -> stataSource; "spss" -> spssSource; else -> eviewsSource }
+                if (text == null) importError = true
+                else if (scriptTextDigest(current) != expectedDigest) importStale = true
+                else when (target) {
                     "stata" -> stataSource = text
                     "spss" -> spssSource = text
                     "eviews" -> eviewsSource = text
@@ -807,6 +816,19 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
         }
     }
     val available = state.methods.any { it.id == "script.run.$language" && it.status == "implemented" }
+    fun beginImport() {
+        importLanguage = language
+        importDigest = scriptTextDigest(source)
+        importStale = false
+        importer.launch(arrayOf("*/*"))
+    }
+    if (confirmImport) AlertDialog(
+        onDismissRequest = { confirmImport = false },
+        title = { Text(stringResource(R.string.script_replace_title)) },
+        text = { Text(stringResource(R.string.script_replace_description)) },
+        confirmButton = { TextButton(onClick = { confirmImport = false; beginImport() }, modifier = Modifier.testTag("confirm_script_import")) { Text(stringResource(R.string.import_script)) } },
+        dismissButton = { TextButton(onClick = { confirmImport = false }, modifier = Modifier.testTag("cancel_script_import")) { Text(stringResource(R.string.cancel)) } },
+    )
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.script_notice), style = MaterialTheme.typography.bodySmall)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -815,16 +837,20 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
             }
         }
         if (!available) Text(stringResource(R.string.script_unavailable))
-        OutlinedButton(onClick = { importLanguage = language; importer.launch(arrayOf("*/*")) },
-            enabled = !state.busy && !importing) { Text(stringResource(R.string.import_script)) }
+        OutlinedButton(onClick = { if (source.isNotEmpty()) confirmImport = true else beginImport() },
+            enabled = !state.busy && !importing, modifier = Modifier.testTag("import_script")) { Text(stringResource(R.string.import_script)) }
         if (importing) Text(stringResource(R.string.importing_script))
         if (importError) Text(stringResource(R.string.script_import_failed), color = MaterialTheme.colorScheme.error)
+        if (importStale) Text(stringResource(R.string.script_import_stale), color = MaterialTheme.colorScheme.error)
         val snippet = when (language) { "stata" -> "describe"; "spss" -> "DISPLAY DICTIONARY."; else -> "' EViews" }
-        OutlinedButton(onClick = { updateSource(source + (if (source.isBlank()) "" else "\n") + snippet) }, enabled = !state.busy && !importing) {
+        val withSnippet = remember(source, snippet) { appendScriptSnippet(source, snippet) }
+        OutlinedButton(onClick = { withSnippet?.let(::updateSource) }, enabled = !state.busy && !importing && withSnippet != null,
+            modifier = Modifier.testTag("insert_script_snippet")) {
             Text(stringResource(R.string.insert_snippet, snippet))
         }
+        if (withSnippet == null) Text(stringResource(R.string.script_snippet_limit), style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(value = source, onValueChange = ::updateSource,
-            label = { Text(stringResource(R.string.script_source)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp), enabled = !state.busy && !importing)
+            label = { Text(stringResource(R.string.script_source)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp).testTag("script_source"), enabled = !state.busy && !importing)
         Button(onClick = { controller.runScript(language, source) }, enabled = !state.busy && !importing && available && source.isNotBlank()) {
             Text(stringResource(R.string.run))
         }
@@ -1149,5 +1175,14 @@ private fun cellText(value: kotlinx.serialization.json.JsonElement?): String = w
     else -> "—"
 }
 
-private fun blockDigest(block: JsonObject): String = MessageDigest.getInstance("SHA-256")
-    .digest(block.toString().toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+private fun blockDigest(block: JsonObject): String = textDigest(block.toString())
+
+private fun textDigest(text: String): String = MessageDigest.getInstance("SHA-256")
+    .digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
+/** Hash raw UTF-16 code units so even malformed surrogate input cannot alias another draft. */
+private fun scriptTextDigest(text: String): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    text.forEach { ch -> digest.update((ch.code ushr 8).toByte()); digest.update(ch.code.toByte()) }
+    return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+}

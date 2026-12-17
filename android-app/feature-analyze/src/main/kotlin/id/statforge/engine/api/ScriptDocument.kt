@@ -31,3 +31,10 @@ fun readScriptDocument(input: InputStream): String {
     require(text.length <= MAX_SCRIPT_CHARS) { "Script too large" }
     return text
 }
+
+/** Refuse an insertion that would exceed the editor limit instead of dropping it silently. */
+fun appendScriptSnippet(source: String, snippet: String): String? {
+    val separator = if (source.isBlank()) "" else "\n"
+    if (source.length.toLong() + separator.length + snippet.length > MAX_SCRIPT_CHARS) return null
+    return source + separator + snippet
+}

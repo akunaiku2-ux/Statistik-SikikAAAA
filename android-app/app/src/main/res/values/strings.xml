@@ -177,4 +177,8 @@
     <string name="appearance_title">Appearance</string>
     <string name="appearance_pure_black">Pure black</string>
     <string name="appearance_pure_black_help">Use black backgrounds when the system is in dark mode. Raised surfaces remain distinct.</string>
+    <string name="script_replace_title">Replace the current script?</string>
+    <string name="script_replace_description">Importing a file replaces the current script for this language. Cancel to keep your text.</string>
+    <string name="script_import_stale">The script changed while the file was being selected or read. Import it again.</string>
+    <string name="script_snippet_limit">This snippet would exceed the script size limit.</string>
 </resources>

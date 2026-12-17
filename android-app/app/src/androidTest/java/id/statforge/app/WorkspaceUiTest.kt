@@ -690,6 +690,19 @@ class WorkspaceUiTest {
         } finally { preferences.edit().clear().commit() }
     }
 
+    @Test fun importingOverScriptRequiresConfirmationAndCancelKeepsText() {
+        val controller = WorkspaceController(false) { null }
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Analyze), controller, false) } }
+            compose.onNodeWithTag("open_script_console").performClick()
+            compose.onNodeWithTag("script_source").performScrollTo().performTextInput("describe")
+            compose.onNodeWithTag("import_script").performScrollTo().performClick()
+            compose.onNodeWithTag("confirm_script_import").assertExists()
+            compose.onNodeWithTag("cancel_script_import").performClick()
+            compose.onNodeWithTag("script_source").performScrollTo().assertTextContains("describe")
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun canvasPathStatusDescribesOnlyIncomingConnections() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)

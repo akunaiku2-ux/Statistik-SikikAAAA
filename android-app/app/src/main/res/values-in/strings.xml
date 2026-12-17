@@ -177,4 +177,8 @@
     <string name="appearance_title">Tampilan</string>
     <string name="appearance_pure_black">Hitam murni</string>
     <string name="appearance_pure_black_help">Gunakan latar hitam saat sistem dalam mode gelap. Permukaan yang ditinggikan tetap dibedakan.</string>
+    <string name="script_replace_title">Ganti skrip saat ini?</string>
+    <string name="script_replace_description">Impor file mengganti skrip saat ini untuk bahasa ini. Batalkan untuk mempertahankan teks.</string>
+    <string name="script_import_stale">Skrip berubah saat file dipilih atau dibaca. Ulangi impor.</string>
+    <string name="script_snippet_limit">Cuplikan ini akan melebihi batas ukuran skrip.</string>
 </resources>
