@@ -46,6 +46,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.espresso.Espresso.pressBack
 import androidx.test.platform.app.InstrumentationRegistry
 import id.statforge.canvas.ModelSketch
 import id.statforge.output.ResultChart
@@ -110,6 +111,30 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("navigation_bar").assertDoesNotExist()
             compose.onNodeWithTag("workspace_Data").assertExists()
             compose.onNodeWithTag("workspace_Output").assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
+    @Test fun backDismissesDialogBeforeReturningToDataAndKeepsScriptDraft() {
+        val controller = WorkspaceController(false) { FakeEngineGateway() }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.onNodeWithTag("workspace_Analyze").performClick()
+            compose.onNodeWithTag("open_script_console").performClick()
+            compose.onNodeWithTag("script_source").performScrollTo().performTextInput("describe")
+            compose.onNodeWithTag("import_script").performScrollTo().performClick()
+            compose.onNodeWithTag("confirm_script_import").assertExists()
+            pressBack()
+            compose.onNodeWithTag("confirm_script_import").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(Workspace.Analyze, controller.state.value.workspace) }
+            pressBack()
+            compose.waitUntil(5_000) { controller.state.value.workspace == Workspace.Data }
+            compose.onNodeWithTag("workspace_Analyze").performClick()
+            compose.onNodeWithTag("script_source").performScrollTo().assertTextContains("describe")
         } finally { compose.runOnIdle { controller.close() } }
     }
 

@@ -2,6 +2,7 @@ package id.statforge.app
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -61,6 +62,16 @@ import kotlinx.serialization.json.intOrNull
 fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean,
                     pureBlack: Boolean = false, onPureBlackChange: ((Boolean) -> Unit)? = null) {
     val haptic = LocalHapticFeedback.current
+    // Dialogs and sheets register their own back handlers in their own windows.
+    // A completed gesture from a non-Data workspace returns to Data; cancelling
+    // the gesture does not navigate. Preserve workspace-local saveable state.
+    val backWorkspace = state.workspace
+    PredictiveBackHandler(enabled = state.connection == Connection.Ready && backWorkspace != Workspace.Data) { progress ->
+        progress.collect { /* No preview animation yet. */ }
+        if (controller.state.value.connection == Connection.Ready && controller.state.value.workspace == backWorkspace) {
+            controller.navigate(Workspace.Data)
+        }
+    }
     var acknowledgedRuns by remember(controller) { mutableLongStateOf(state.completedRuns) }
     LaunchedEffect(state.completedRuns) {
         if (state.completedRuns != acknowledgedRuns) {
