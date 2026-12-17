@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -174,7 +175,7 @@ class WorkspaceUiTest {
             compose.setContent {
                 val density = LocalDensity.current
                 CompositionLocalProvider(LocalContext provides localized, LocalConfiguration provides config,
-                    LocalDensity provides Density(density.density, fontScale = 2f)) {
+                    LocalResources provides localized.resources, LocalDensity provides Density(density.density, fontScale = 2f)) {
                     StatForgeTheme(pureBlack = pureBlack, dark = true) {
                         StatForgeScreen(WorkspaceState(connection = Connection.Missing), controller, true, pureBlack) { pureBlack = it }
                     }
