@@ -600,13 +600,7 @@ impl Matrix {
                         return Err(LinalgError::NonFiniteIntermediate { row, col });
                     }
                     compensated_add(&mut fitted, &mut compensation, product, row, col)?;
-                    compensated_add(
-                        &mut fitted,
-                        &mut compensation,
-                        product_error,
-                        row,
-                        col,
-                    )?;
+                    compensated_add(&mut fitted, &mut compensation, product_error, row, col)?;
                 }
                 let fitted = fitted + compensation;
                 if !fitted.is_finite() {
@@ -628,7 +622,10 @@ impl Matrix {
                 }
                 *coefficient += correction;
                 if !coefficient.is_finite() {
-                    return Err(LinalgError::NonFiniteIntermediate { row: column, col: 0 });
+                    return Err(LinalgError::NonFiniteIntermediate {
+                        row: column,
+                        col: 0,
+                    });
                 }
             }
         }

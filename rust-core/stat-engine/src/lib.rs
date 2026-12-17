@@ -892,12 +892,7 @@ fn fitted_and_residuals_with_product_compensation(
                 return Err(EngineError::NonFiniteIntermediate { index: row });
             }
             add_neumaier_component(&mut fitted, &mut compensation, product, row)?;
-            add_neumaier_component(
-                &mut fitted,
-                &mut compensation,
-                product_error,
-                row,
-            )?;
+            add_neumaier_component(&mut fitted, &mut compensation, product_error, row)?;
         }
         let fitted = fitted + compensation;
         let residual = *response_value - fitted;

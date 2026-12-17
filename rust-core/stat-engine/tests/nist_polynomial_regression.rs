@@ -133,9 +133,8 @@ fn check_polynomial_case(case: &NistPolynomialCase) {
     }
     for (index, values) in generated_columns.into_iter().enumerate() {
         let name = format!("x{}", index + 1);
-        columns.push(
-            Column::new(name, ColumnData::F64(values)).expect("NIST power column is valid"),
-        );
+        columns
+            .push(Column::new(name, ColumnData::F64(values)).expect("NIST power column is valid"));
     }
 
     let predictors = Matrix::new(case.rows, case.degree, predictor_values)
@@ -146,7 +145,12 @@ fn check_polynomial_case(case: &NistPolynomialCase) {
     assert_eq!(fit.coefficients.len(), certified.len());
     assert_eq!(fit.coefficient_standard_errors.len(), certified.len());
     for (index, (expected_estimate, expected_standard_error)) in certified.iter().enumerate() {
-        assert_certified(case, fit.coefficients[index], *expected_estimate, "estimate");
+        assert_certified(
+            case,
+            fit.coefficients[index],
+            *expected_estimate,
+            "estimate",
+        );
         assert_certified(
             case,
             fit.coefficient_standard_errors[index],
