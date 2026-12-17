@@ -33,6 +33,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
@@ -154,13 +156,15 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                     }
                     state.notice?.let { message ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(message, Modifier.weight(1f).heightIn(max = 120.dp).verticalScroll(rememberScrollState()).testTag("notice_content"))
+                            Text(message, Modifier.weight(1f).heightIn(max = 120.dp).verticalScroll(rememberScrollState())
+                                .semantics { liveRegion = LiveRegionMode.Polite }.testTag("notice_content"))
                             TextButton(onClick = controller::dismissError) { Text(stringResource(R.string.dismiss)) }
                         }
                     }
                     state.error?.let { message ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column(Modifier.weight(1f).heightIn(max = 120.dp).verticalScroll(rememberScrollState()).testTag("error_content")) {
+                            Column(Modifier.weight(1f).heightIn(max = 120.dp).verticalScroll(rememberScrollState())
+                                .semantics { liveRegion = LiveRegionMode.Polite }.testTag("error_content")) {
                                 Text(message, color = MaterialTheme.colorScheme.error)
                                 if (state.errorActions.isNotEmpty()) Text(stringResource(R.string.suggested_actions), style = MaterialTheme.typography.labelMedium)
                                 state.errorActions.forEach { label -> Text("• $label", style = MaterialTheme.typography.bodySmall) }

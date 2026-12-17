@@ -35,6 +35,9 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.assertIsEnabled
@@ -319,6 +322,7 @@ class WorkspaceUiTest {
                 }
             }
             compose.onNodeWithTag("dismiss_error").assertIsDisplayed().assertIsEnabled()
+            compose.onNodeWithTag("error_content").assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
             compose.onNodeWithTag("data_list").assertIsDisplayed()
             compose.onNodeWithText("• Suggested action 9").performScrollTo().assertIsDisplayed()
         } finally { compose.runOnIdle { controller.close() } }
