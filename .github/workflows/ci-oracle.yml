@@ -54,6 +54,10 @@ jobs:
         run: python3 -m unittest discover -s qa/engine-probe -v
       - name: Build direct engine probe
         run: cargo build --manifest-path qa/engine-probe/Cargo.toml
+      - name: Transfer rustfmt output for harness review
+        run: |
+          rustfmt --edition 2021 --emit stdout qa/oracle-harness/src/main.rs > "$RUNNER_TEMP/rust-oracle-formatted.rs"
+          python3 scripts/encode_lock_evidence.py "$RUNNER_TEMP/rust-oracle-formatted.rs"
       - name: Run independent Rust fixture harness through engine JSON facade
         run: |
           python3 qa/oracle-harness/check_lock_consistency.py rust-core/Cargo.lock qa/oracle-harness/Cargo.lock
