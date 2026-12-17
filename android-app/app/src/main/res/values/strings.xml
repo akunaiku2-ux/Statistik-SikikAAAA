@@ -149,4 +149,7 @@
     <string name="confirm_cell_edit_description">Change %1$s, row %2$d? The analysis form and displayed output will be cleared. The change can be undone if the engine permits.</string>
     <string name="cell_edit_filtered">Cell editing is unavailable while a filter is active.</string>
     <string name="cell_edit_unsupported">Editing this cell type is not supported.</string>
+    <string name="confirm_drop_title">Remove column and its data?</string>
+    <string name="confirm_drop_description">Remove %1$s and all its values from this dataset? The analysis form and displayed output will be cleared. Undo depends on the engine history; save a copy first.</string>
+    <string name="confirm_drop_action">Remove column</string>
 </resources>

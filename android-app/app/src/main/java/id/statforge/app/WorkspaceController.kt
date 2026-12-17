@@ -334,6 +334,33 @@ class WorkspaceController(
         }
     }
 
+    fun dropColumn(expectedId: String, expectedRevision: Long, columnName: String) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) {
+                throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang kolom untuk dihapus." else "The dataset changed; choose the column again.")
+            }
+            val dataset = requireNotNull(selected)
+            if (dataset.columns.size <= 1 || dataset.columns.none { it.name == columnName }) throw InputProblem(
+                if (indonesian) "Setidaknya satu kolom harus tetap ada." else "At least one column must remain.")
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("drop_column"))
+                put("column", kotlinx.serialization.json.JsonPrimitive(columnName))
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && info.columnCount == dataset.columnCount - 1 &&
+                    info.columns.none { it.name == columnName } &&
+                    info.columns.map { it.name }.toSet() == dataset.columns.map { it.name }.toSet() - columnName) {
+                    "Unexpected column removal response"
+                }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
     fun closeInspector() { mutable.update { it.copy(inspectedColumn = null) } }
 
     fun showPage(row: Long) = perform {

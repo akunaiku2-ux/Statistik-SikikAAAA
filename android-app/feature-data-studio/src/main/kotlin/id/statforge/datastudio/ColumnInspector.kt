@@ -40,6 +40,7 @@ fun ColumnInspector(
     column: DatasetColumn, profile: ColumnProfile, onDismiss: () -> Unit,
     onChangeMeasure: ((String) -> Unit)? = null, busy: Boolean = false,
     existingNames: Collection<String> = emptyList(), onRename: ((String) -> Unit)? = null,
+    onDrop: (() -> Unit)? = null, canDrop: Boolean = false,
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val chartDescription = stringResource(R.string.distribution_description)
@@ -57,6 +58,12 @@ fun ColumnInspector(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(column.label?.takeIf { it.isNotBlank() } ?: column.name, style = MaterialTheme.typography.headlineSmall)
             Text("${column.name} · ${column.dtype} · ${column.measure}", style = MaterialTheme.typography.bodyMedium)
+            if (onDrop != null) {
+                TextButton(onClick = onDrop, enabled = !busy && canDrop, modifier = Modifier.testTag("drop_column")) {
+                    Text(stringResource(R.string.drop_column), color = if (canDrop) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (!canDrop) Text(stringResource(R.string.keep_last_column), style = MaterialTheme.typography.bodySmall)
+            }
             if (onRename != null) {
                 TextButton(onClick = { showRename = !showRename }, enabled = !busy, modifier = Modifier.testTag("rename_options")) {
                     Text(stringResource(if (showRename) R.string.hide_rename else R.string.rename_column))

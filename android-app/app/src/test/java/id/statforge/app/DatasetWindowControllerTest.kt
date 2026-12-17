@@ -291,4 +291,53 @@ class DatasetWindowControllerTest {
         }
     }
 
+    @Test fun dropColumnChecksSnapshotKeepsOneColumnAndRefreshes() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        var calls = 0
+        var dropped = false
+        fun metadata(): String = buildJsonObject {
+            put("dataset_id", "d"); put("name", "D"); put("n_rows", 1); put("n_cols", if (dropped) 1 else 2)
+            put("revision", if (dropped) 2 else 1); put("can_undo", dropped); put("can_redo", false); put("filter_active", false)
+            put("split_cols", buildJsonArray {}); put("columns", buildJsonArray {
+                listOf("a", "b").filter { !dropped || it != "a" }.forEachIndexed { index, name -> add(buildJsonObject {
+                    put("index", index); put("name", name); put("dtype", "i64"); put("measure", "scale"); put("n_missing", 0)
+                }) }
+            })
+        }.toString()
+        val session = object : EngineSession by fake.session {
+            override fun loadSampleDataset(sampleId: String) = metadata()
+            override fun datasetApply(datasetId: String, opJson: String): String {
+                calls++; val op = Json.parseToJsonElement(opJson).jsonObject
+                assertEquals("drop_column", op.getValue("op").jsonPrimitive.content)
+                assertEquals("a", op.getValue("column").jsonPrimitive.content)
+                dropped = true; return metadata()
+            }
+            override fun datasetRows(datasetId: String, offset: Long, limit: Int, cols: IntArray): String = buildJsonObject {
+                put("dataset_id", "d"); put("revision", if (dropped) 2 else 1); put("offset", offset); put("row_count", 1)
+                put("columns", buildJsonArray { cols.forEach { index -> add(buildJsonObject {
+                    put("index", index); put("name", if (dropped || index == 1) "b" else "a")
+                    put("values", buildJsonArray { add(JsonPrimitive(1)) }); put("user_missing_flags", buildJsonArray { add(JsonPrimitive(false)) })
+                }) } })
+            }.toString()
+        }
+        val gateway = object : EngineGateway by fake { override fun newSession() = session }
+        val c = WorkspaceController(false, dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { c.start() }; withTimeout(5000) { c.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { c.loadSample("x") }; withTimeout(5000) { c.state.first { it.rows != null && !it.busy } }
+            withContext(dispatcher) { c.dropColumn("d", 0, "a") }
+            withTimeout(5000) { c.state.first { it.error != null && !it.busy } }; assertEquals(0, calls)
+            withContext(dispatcher) { c.dropColumn("d", 1, "a") }
+            val changed = withTimeout(5000) { c.state.first { it.dataset?.revision == 2L && !it.busy } }
+            assertEquals(1, calls); assertEquals(listOf("b"), changed.dataset?.columns?.map { it.name })
+            assertEquals("b", changed.rows?.columns?.single()?.name); assertTrue(changed.dataset!!.canUndo)
+            withContext(dispatcher) { c.dropColumn("d", 2, "b") }
+            withTimeout(5000) { c.state.first { it.error != null && !it.busy } }; assertEquals(1, calls)
+            assertEquals(listOf("b"), c.state.value.dataset?.columns?.map { it.name })
+        } finally {
+            withContext(dispatcher) { c.close() }; withTimeout(5000) { while (!fake.session.closed) delay(10) }; dispatcher.close()
+        }
+    }
+
 }
