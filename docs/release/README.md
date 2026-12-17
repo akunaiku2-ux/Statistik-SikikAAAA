@@ -72,3 +72,9 @@ menghasilkan `SHA256SUMS` untuk APK, inventaris, catatan, serta draft (jika
 bridge native aktif, draft wajib ada). Pemeriksaan ini hanya integritas berkas
 antar-artifact, bukan tanda tangan tambahan, provenance, atau persetujuan
 lisensi/distribusi.
+
+Untuk kandidat native, workflow juga mengikat `APK_NATIVE_EVIDENCE.json` ke
+hash APK dan `SHA256SUMS`. Laporan membandingkan isi native kandidat yang sama
+dengan library hasil build dan kandidat AAR dari cache berdasarkan graf POM
+release. Hilang, ambigu atau berbeda dicatat sebagai perlu tinjauan; byte yang
+sama tidak membuktikan pemilihan varian, kewajiban notice, atau izin distribusi.

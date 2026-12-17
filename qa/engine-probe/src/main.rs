@@ -100,6 +100,33 @@ fn contract_smoke() -> Result<(), Box<dyn Error>> {
 }
 
 
+// Independent host contract probe: stable sort with both missing classes,
+// aligned columns, rejected request and reversible history; not JNI.
+fn dataset_sort_smoke() -> Result<(), Box<dyn Error>> {
+    let session = new_session();
+    let x = Column::new("x", ColumnData::F64(vec![Some(2.0), None, Some(99.0), Some(1.0), Some(2.0)]))?;
+    let marker = Column::new("marker", ColumnData::F64(vec![Some(10.0), Some(11.0), Some(12.0), Some(13.0), Some(14.0)]))?;
+    session.register_dataset(Dataset::new("fixture", "Sort probe", 5, vec![x, marker])?)?;
+    let initialized = session.dataset_apply("fixture", r#"{"op":"set_user_missing","column":"x","values":[99.0]}"#)?;
+    let before = session.dataset_rows("fixture", 0, 5, &[0, 1])?;
+    let invalid = match session.dataset_apply("fixture", r#"{"op":"sort","column":"x","direction":"down"}"#) {
+        Ok(_) => return Err("invalid sort direction was accepted".into()),
+        Err(error) => error.error_json,
+    };
+    let after_invalid = session.dataset_rows("fixture", 0, 5, &[0, 1])?;
+    let sorted_info = session.dataset_apply("fixture", r#"{"op":"sort","column":"x","direction":"desc"}"#)?;
+    let sorted = session.dataset_rows("fixture", 0, 5, &[0, 1])?;
+    let undo_info = session.dataset_undo("fixture")?;
+    let undone = session.dataset_rows("fixture", 0, 5, &[0, 1])?;
+    let redo_info = session.dataset_redo("fixture")?;
+    let redone = session.dataset_rows("fixture", 0, 5, &[0, 1])?;
+    let ascending_info = session.dataset_apply("fixture", r#"{"op":"sort","column":"x","direction":"asc"}"#)?;
+    let ascending = session.dataset_rows("fixture", 0, 5, &[0, 1])?;
+    println!(r#"{{"initialized":{initialized},"before":{before},"invalid":{invalid},"after_invalid":{after_invalid},"sorted_info":{sorted_info},"sorted":{sorted},"undo_info":{undo_info},"undone":{undone},"redo_info":{redo_info},"redone":{redone},"ascending_info":{ascending_info},"ascending":{ascending}}}"#);
+    Ok(())
+}
+
+
 fn planned_smoke() -> Result<(), Box<dyn Error>> {
     let session = new_session();
     let column = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(4.0)]))?;
@@ -206,6 +233,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     if args.len() == 2 && args[1] == "script-smoke" { return script_smoke(); }
     if args.len() == 2 && args[1] == "script-semantics" { return script_semantics(); }
     if args.len() == 2 && args[1] == "planned-smoke" { return planned_smoke(); }
+    if args.len() == 2 && args[1] == "dataset-sort-smoke" { return dataset_sort_smoke(); }
     if args.len() == 2 && args[1] == "performance" { return performance_probe(); }
     if args.len() != 3 || args[1] != "run-fixture" {
         return Err("usage: statforge-catalog-probe [run-fixture FIXTURE]".into());

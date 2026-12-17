@@ -81,7 +81,7 @@ class NativeEvidenceTest(unittest.TestCase):
         result = module.reconcile(self.apk, self.rust, self.cache, report)
         candidates = result['gradle_cache_candidates']['candidates']['lib/arm64-v8a/libother.so']
         self.assertEqual([(c['coordinate'], c['comparison']) for c in candidates], [(coord, 'byte-identical')])
-        self.assertIn('debug APK may use different variants', result['gradle_cache_candidates']['scope'])
+        self.assertIn('actual APK variant selection is not proven', result['gradle_cache_candidates']['scope'])
         self.assertEqual(result['gradle_cache_candidates']['candidates'][module.APK_JNA], [])
         for unsafe in ('../outside:bad:1', '..:bad:1', 'ok:..:1', 'ok:good:..'):
             report['components'] = [{'component': unsafe}]

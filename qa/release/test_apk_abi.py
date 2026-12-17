@@ -1,6 +1,7 @@
 import importlib.util
 import tempfile
 import unittest
+import warnings
 import zipfile
 from pathlib import Path
 
@@ -27,6 +28,26 @@ class ApkAbiTest(unittest.TestCase):
             for names in ([], ['lib/x86_64/lib.so'], ['lib/arm64-v8a/a.so', 'lib/x86_64/b.so']):
                 with self.assertRaises(ValueError):
                     module.check(self.create(root, names))
+
+    def test_reject_empty_duplicate_and_malformed_native_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            apk = root / 'test.apk'
+            for name, data in [('lib/arm64-v8a/libstatforge.so', b''),
+                               ('lib/arm64-v8a/extra/hidden.so', b'x'),
+                               ('lib/../libbad.so', b'x'),
+                               ('lib/arm64-v8a/evil\\name.so', b'x')]:
+                with self.subTest(name=name), zipfile.ZipFile(apk, 'w') as archive:
+                    archive.writestr(name, data)
+                with self.assertRaises(ValueError):
+                    module.check(apk, require_engine=True)
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore', UserWarning)
+                with zipfile.ZipFile(apk, 'w') as archive:
+                    archive.writestr('lib/arm64-v8a/libstatforge.so', b'x')
+                    archive.writestr('lib/arm64-v8a/libstatforge.so', b'y')
+            with self.assertRaises(ValueError):
+                module.check(apk, require_engine=True)
 
     def test_native_engine_can_be_required(self):
         with tempfile.TemporaryDirectory() as tmp:
