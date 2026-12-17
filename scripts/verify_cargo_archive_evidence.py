@@ -149,8 +149,16 @@ def main():
     parser.add_argument('--cargo-home', type=Path, default=Path(os.environ.get('CARGO_HOME', str(Path.home() / '.cargo'))))
     args = parser.parse_args()
     try:
-        result = reconcile(json.loads(args.metadata.read_text()), tomllib.loads(args.lock.read_text()),
-                           json.loads(args.evidence.read_text()), args.cargo_home)
+        # Never leave a previous report looking like the result of a failed run.
+        if args.output.is_symlink() or args.output.resolve() in {path.resolve() for path in (args.metadata, args.lock, args.evidence)}:
+            raise ValueError('output must not be a symlink or input file')
+        args.output.unlink(missing_ok=True)
+        metadata_bytes, lock_bytes, evidence_bytes = (path.read_bytes() for path in (args.metadata, args.lock, args.evidence))
+        if any(len(data) > 64_000_000 for data in (metadata_bytes, lock_bytes, evidence_bytes)):
+            raise ValueError('input exceeds size limit')
+        result = reconcile(json.loads(metadata_bytes), tomllib.loads(lock_bytes.decode('utf-8')),
+                           json.loads(evidence_bytes), args.cargo_home)
+        result['inputs_sha256'] = {'metadata': digest(metadata_bytes), 'lock': digest(lock_bytes), 'source_evidence': digest(evidence_bytes)}
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(result, indent=2, ensure_ascii=True) + '\n', encoding='utf-8')
     except (OSError, ValueError, KeyError, TypeError, UnicodeError, tarfile.TarError) as exc:

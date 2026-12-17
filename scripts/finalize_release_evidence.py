@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -25,7 +26,7 @@ def sha256(path, maximum):
     return h.hexdigest()
 
 
-def finalize(directory, require_draft=False, require_native_evidence=False):
+def finalize(directory, require_draft=False, require_native_evidence=False, require_cargo_archive=False):
     root = Path(directory)
     if root.is_symlink() or not root.is_dir():
         raise ValueError('candidate directory missing or unsafe')
@@ -60,6 +61,18 @@ def finalize(directory, require_draft=False, require_native_evidence=False):
             raise ValueError('native evidence does not match candidate APK or has invalid scope')
     elif require_native_evidence:
         raise ValueError('required native byte evidence missing')
+    cargo = root / 'CARGO_ARCHIVE_EVIDENCE.json'
+    if cargo.exists() or cargo.is_symlink():
+        hashes[cargo.name] = sha256(cargo, MAX_METADATA)
+        report = json.loads(cargo.read_text(encoding='utf-8'))
+        inputs = report.get('inputs_sha256') if isinstance(report, dict) else None
+        if (not isinstance(report, dict) or report.get('schema') != 'statforge.cargo-archive-evidence.v1'
+                or report.get('complete_distribution_audit') is not False or not isinstance(inputs, dict)
+                or any(not isinstance(inputs.get(key), str) or not re.fullmatch(r'[0-9a-f]{64}', inputs[key])
+                       for key in ('lock', 'metadata', 'source_evidence'))):
+            raise ValueError('invalid Cargo archive report scope or input hashes')
+    elif require_cargo_archive:
+        raise ValueError('required Cargo archive evidence missing')
     output = root / 'SHA256SUMS'
     if output.is_symlink():
         raise ValueError('checksum path must not be a symlink')
@@ -81,9 +94,10 @@ def main():
     parser.add_argument('directory', type=Path)
     parser.add_argument('--require-draft', action='store_true')
     parser.add_argument('--require-native-evidence', action='store_true')
+    parser.add_argument('--require-cargo-archive', action='store_true')
     args = parser.parse_args()
     try:
-        result = finalize(args.directory, args.require_draft, args.require_native_evidence)
+        result = finalize(args.directory, args.require_draft, args.require_native_evidence, args.require_cargo_archive)
     except (OSError, ValueError, TypeError) as exc:
         print(f'Candidate evidence finalization failed: {exc}', file=sys.stderr)
         return 1

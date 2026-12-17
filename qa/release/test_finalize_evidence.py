@@ -60,6 +60,21 @@ class FinalizeEvidenceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             finalizer.finalize(self.root, True, True)
 
+    def test_archive_evidence_scope_and_input_hashes(self):
+        path = self.root / 'CARGO_ARCHIVE_EVIDENCE.json'
+        with self.assertRaises(ValueError): finalizer.finalize(self.root, require_cargo_archive=True)
+        report = {'schema': 'statforge.cargo-archive-evidence.v1', 'complete_distribution_audit': False,
+                  'inputs_sha256': {'metadata': 'a' * 64, 'lock': 'b' * 64, 'source_evidence': 'c' * 64}}
+        path.write_text(json.dumps(report))
+        result = finalizer.finalize(self.root, require_cargo_archive=True)
+        self.assertEqual(result[path.name], hashlib.sha256(path.read_bytes()).hexdigest())
+        for update in ({'schema': 'other'}, {'complete_distribution_audit': True}, {'inputs_sha256': {'lock': 'b' * 64}}):
+            path.write_text(json.dumps({**report, **update}))
+            with self.assertRaises(ValueError): finalizer.finalize(self.root, require_cargo_archive=True)
+        path.unlink()
+        path.symlink_to(self.apk)
+        with self.assertRaises(ValueError): finalizer.finalize(self.root, require_cargo_archive=True)
+
     def test_warning_and_symlink_rejected(self):
         self.draft.write_text('approved')
         with self.assertRaises(ValueError): finalizer.finalize(self.root, True)

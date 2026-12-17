@@ -33,3 +33,16 @@ upstream yang di-resolve ke commit tetap:
 Bukti upstream ini belum membandingkan isi arsip crates.io yang ter-resolve,
 belum mengidentifikasi dependensi yang benar-benar ditautkan, dan bukan
 kesimpulan kepatuhan MPL/MIT/Apache, daftar notice lengkap atau izin distribusi.
+
+## Konsistensi arsip Cargo dan kandidat
+
+`verify_cargo_archive_evidence.py` membandingkan manifest normalisasi dan setiap
+berkas sumber yang terkumpul dengan arsip cache crates.io, setelah SHA-256 arsip
+sesuai `Cargo.lock`. Arsip yang tidak tersedia ditandai **unverified**, bukan
+berhasil. Laporan mencatat hash input metadata, lock, dan laporan sumber; kandidat
+native menyertakan laporan dan checksum-nya bersama APK. Run PR `50026015925`
+mencocokkan 55 manifest arsip dan berkas lisensi yang berhasil dikumpulkan, 0
+arsip tidak tersedia. Tujuh paket tetap tidak memiliki berkas license-like yang
+terkumpul: kecocokan manifest **tidak** membuktikan salinan upstream identik
+dengan arsip, kecukupan teks lisensi, paket yang tertaut atau izin distribusi.
+Checksum lock juga bukan autentikasi asal atau integritas independen lockfile.
