@@ -52,8 +52,17 @@ class WorkspaceController(
 
     fun start() {
         if (closing || mutable.value.busy || mutable.value.connection == Connection.Ready) return
-        mutable.update { it.copy(connection = Connection.Loading) }
+        // A linkage failure can occur after a session is already open. Invalidate
+        // all session-bound metadata before reconnecting, never retain stale results.
+        mutable.update { WorkspaceState(connection = Connection.Loading) }
         perform {
+            val previous = session
+            session = null
+            try { previous?.close() } catch (_: Exception) { /* an already broken session must not block retry */
+            } catch (_: LinkageError) { /* native library may already be unavailable */ }
+            paging.clear()
+            temporaryFiles.forEach { it.delete() }
+            temporaryFiles.clear()
             val gateway = gatewayLoader()
             if (gateway == null) {
                 mutable.update { it.copy(connection = Connection.Missing) }
@@ -181,7 +190,7 @@ class WorkspaceController(
     fun undo() = perform {
         val dataset = requireNotNull(mutable.value.dataset)
         if (dataset.canUndo) {
-            val updated = ContractJson.dataset(requireNotNull(session).datasetUndo(dataset.datasetId))
+            val updated = mutationResult { requireNotNull(session).datasetUndo(dataset.datasetId) }
             showDataset(updated, mutable.value.sampleId.takeIf { updated.datasetId == dataset.datasetId })
         }
     }
@@ -189,9 +198,28 @@ class WorkspaceController(
     fun redo() = perform {
         val dataset = requireNotNull(mutable.value.dataset)
         if (dataset.canRedo) {
-            val updated = ContractJson.dataset(requireNotNull(session).datasetRedo(dataset.datasetId))
+            val updated = mutationResult { requireNotNull(session).datasetRedo(dataset.datasetId) }
             showDataset(updated, mutable.value.sampleId.takeIf { updated.datasetId == dataset.datasetId })
         }
+    }
+
+    /** A failed mutation may have committed before the response was lost or malformed. */
+    private fun mutationResult(call: () -> String): DatasetInfo = try {
+        ContractJson.dataset(call())
+    } catch (failure: Exception) {
+        invalidateUncertainDataset()
+        throw failure
+    } catch (failure: LinkageError) {
+        invalidateUncertainDataset()
+        throw failure
+    }
+
+    private fun invalidateUncertainDataset() {
+        paging.clear()
+        mutable.update { it.copy(dataset = null, sampleId = null, rows = null, columnOffset = 0, inspectedColumn = null,
+            form = null, validation = null, result = null, optionDrafts = emptyMap(), invalidOptions = emptySet(),
+            seedDraft = "0", seedInvalid = false, workspace = Workspace.Data,
+            notice = if (indonesian) "Status dataset tidak pasti; buka ulang dataset." else "The dataset state is uncertain; reopen the dataset.") }
     }
 
     fun inspectColumn(index: Int) = perform {

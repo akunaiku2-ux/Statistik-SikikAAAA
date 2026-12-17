@@ -58,4 +58,18 @@ class ContractJsonTest {
         assertNull(withoutMetadata.warnings.single().commandIndex)
     }
 
+    @Test fun `rejects inconsistent dataset metadata before it reaches the UI`() {
+        val column = """{"index":0,"name":"x","dtype":"f64","measure":"scale","n_missing":0}"""
+        fun dataset(id: String = "d", rows: Int = 1, count: Int = 1, revision: Int = 1, columns: String = column) =
+            """{"dataset_id":"$id","name":"Data","n_rows":$rows,"n_cols":$count,"revision":$revision,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[$columns]}"""
+        assertEquals("d", ContractJson.dataset(dataset()).datasetId)
+        listOf(dataset(id = ""), dataset(rows = -1), dataset(count = 2), dataset(revision = -1),
+            dataset(columns = column.replace("\"index\":0", "\"index\":-1")),
+            dataset(columns = column.replace("\"name\":\"x\"", "\"name\":\"\"")),
+            dataset(columns = column.replace("\"n_missing\":0", "\"n_missing\":-1")),
+            dataset(count = 2, columns = "$column,$column")).forEach { input ->
+            assertThrows(IllegalArgumentException::class.java) { ContractJson.dataset(input) }
+        }
+    }
+
 }

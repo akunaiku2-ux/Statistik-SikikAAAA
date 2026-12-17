@@ -1,6 +1,8 @@
 package id.statforge.output
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
@@ -139,7 +141,7 @@ fun ResultChart(block: JsonObject) {
                 Text(listOfNotNull(selection.series.takeIf(String::isNotBlank), "x=${point.xText}",
                     point.yText?.let { "y=$it" }, point.lowText?.let { "lo=$it" }, point.highText?.let { "hi=$it" }).joinToString(" · "))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { valuePage-- }, enabled = valuePage > 0) { Text(stringResource(R.string.chart_previous)) }
                 OutlinedButton(onClick = { valuePage++ }, enabled = end < values.size) { Text(stringResource(R.string.chart_next)) }
             }

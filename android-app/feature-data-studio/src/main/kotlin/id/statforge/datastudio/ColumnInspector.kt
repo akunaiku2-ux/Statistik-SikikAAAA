@@ -1,6 +1,7 @@
 package id.statforge.datastudio
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -96,7 +97,7 @@ fun ColumnInspector(column: DatasetColumn, profile: ColumnProfile, onDismiss: ()
                     }
                     if (profile.sparkline.size > 25) {
                         Text(stringResource(R.string.distribution_bin_range, binOffset + 1, end, profile.sparkline.size))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { binOffset = (binOffset - 25).coerceAtLeast(0) }, enabled = binOffset > 0) { Text(stringResource(R.string.previous_bins)) }
                             OutlinedButton(onClick = { binOffset = end }, enabled = end < profile.sparkline.size) { Text(stringResource(R.string.next_bins)) }
                         }
@@ -116,7 +117,7 @@ fun ColumnInspector(column: DatasetColumn, profile: ColumnProfile, onDismiss: ()
 private fun MetadataPageControls(start: Int, end: Int, total: Int, onPrevious: () -> Unit, onNext: () -> Unit) {
     if (total <= 25) return
     Text(stringResource(R.string.metadata_range, start + 1, end, total), style = MaterialTheme.typography.bodySmall)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = onPrevious, enabled = start > 0) { Text(stringResource(R.string.previous_metadata)) }
         OutlinedButton(onClick = onNext, enabled = end < total) { Text(stringResource(R.string.next_metadata)) }
     }

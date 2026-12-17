@@ -124,6 +124,31 @@ class WorkspaceUiTest {
         } finally { controller.close() }
     }
 
+    @Test fun sampleCanBeChangedOnlyAfterConfirmation() {
+        val gateway = FakeEngineGateway()
+        val controller = WorkspaceController(false) { gateway }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.onNodeWithTag("sample_sample.test").performClick()
+            compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
+            compose.onNodeWithTag("toggle_samples").performScrollTo().performClick()
+            compose.onNodeWithTag("sample_sample.test").performScrollTo().performClick()
+            compose.onNodeWithTag("confirm_switch_sample").assertExists()
+            compose.onNodeWithText(context.getString(R.string.cancel)).performClick()
+            compose.runOnIdle { check(controller.state.value.dataset?.datasetId == "test-dataset") }
+            compose.onNodeWithTag("sample_sample.test").performScrollTo().performClick()
+            compose.onNodeWithTag("confirm_switch_sample").performClick()
+            compose.waitUntil(10_000) { controller.state.value.dataset?.datasetId == "test-dataset" && !controller.state.value.busy }
+            compose.onNodeWithTag("sample_sample.test").assertDoesNotExist()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun sampleToResultAndAllWorkspaces() {
         val gateway = FakeEngineGateway()
         val controller = WorkspaceController(indonesian = false) { gateway }
@@ -269,8 +294,11 @@ class WorkspaceUiTest {
             compose.setContent {
                 StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Output, result = result), controller, indonesian = false) }
             }
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            compose.onNodeWithContentDescription(context.getString(R.string.result_table_cell, 1, "Value", "1")).performScrollTo().assertExists()
             compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("50")
             compose.onNodeWithTag("result_next_many").performScrollTo().performClick()
+            compose.onNodeWithContentDescription(context.getString(R.string.result_table_cell, 51, "Value", "51")).performScrollTo().assertExists()
             compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("51").assertTextContains("60")
             compose.onNodeWithTag("result_previous_many").performScrollTo().performClick()
             compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("50")
@@ -291,6 +319,59 @@ class WorkspaceUiTest {
             compose.onNodeWithText("1. Alpha").performScrollTo().assertExists()
             compose.waitUntil(5_000) { preferences.getString("draft", null)?.let { it.contains("QWxwaGE") } == true }
         } finally { preferences.edit().clear().commit() }
+    }
+
+    @Test fun unreadableSketchIsNotReplacedWithoutConfirmation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)
+        val original = "unknown-future-version"
+        prefs.edit().putString("draft", original).commit()
+        try {
+            compose.setContent { StatForgeTheme { ModelSketch() } }
+            compose.onNodeWithTag("replace_unreadable_draft").performClick()
+            compose.onNodeWithTag("confirm_replace_draft").assertExists()
+            check(prefs.getString("draft", null) == original)
+            compose.onNodeWithText(context.getString(id.statforge.canvas.R.string.cancel)).performClick()
+            check(prefs.getString("draft", null) == original)
+            compose.onNodeWithTag("replace_unreadable_draft").performClick()
+            compose.onNodeWithTag("confirm_replace_draft").performClick()
+            compose.waitUntil(5_000) { prefs.getString("draft", null) == "statforge-sketch-1" }
+        } finally { prefs.edit().clear().commit() }
+    }
+
+    @Test fun removingConstructRequiresConfirmationAndCanBeUndone() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        try {
+            compose.setContent { StatForgeTheme { ModelSketch() } }
+            compose.onNodeWithTag("construct_name_input").performTextInput("A")
+            compose.onNodeWithTag("add_construct").performClick()
+            compose.onNodeWithTag("remove_construct_0").performScrollTo().performClick()
+            compose.onNodeWithText(context.getString(id.statforge.canvas.R.string.cancel)).performClick()
+            compose.onNodeWithText("1. A").performScrollTo().assertExists()
+            compose.onNodeWithTag("remove_construct_0").performScrollTo().performClick()
+            compose.onNodeWithTag("confirm_remove_construct").performClick()
+            compose.onNodeWithText("1. A").assertDoesNotExist()
+            compose.onNodeWithText(context.getString(id.statforge.canvas.R.string.undo)).performScrollTo().performClick()
+            compose.onNodeWithText("1. A").performScrollTo().assertExists()
+        } finally { prefs.edit().clear().commit() }
+    }
+
+    @Test fun canvasReportsStructuralObservationsWithoutClaimingValidation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        try {
+            compose.setContent { StatForgeTheme { ModelSketch() } }
+            compose.onNodeWithTag("construct_name_input").performTextInput("A")
+            compose.onNodeWithTag("add_construct").performClick()
+            compose.onNodeWithTag("construct_name_input").performTextInput("a")
+            compose.onNodeWithTag("add_construct").performClick()
+            compose.onNodeWithTag("sketch_duplicate_names").performScrollTo().assertExists()
+            compose.onNodeWithTag("sketch_isolated").performScrollTo().assertExists()
+            compose.onNodeWithText(context.getString(id.statforge.canvas.R.string.sketch_summary_notice)).performScrollTo().assertExists()
+        } finally { prefs.edit().clear().commit() }
     }
 
     @Test fun dataGridDistinguishesUserAndSystemMissing() {

@@ -16,7 +16,13 @@ object ContractJson {
     fun validation(source: String): ValidationResult = json.decodeFromString(source)
     fun error(source: String): EngineError = json.decodeFromString(source)
     fun request(value: MethodRequest): String = json.encodeToString(value)
-    fun dataset(source: String): DatasetInfo = json.decodeFromString(source)
+    fun dataset(source: String): DatasetInfo = json.decodeFromString<DatasetInfo>(source).also { info ->
+        require(info.datasetId.isNotBlank() && info.rowCount >= 0 && info.revision >= 0) { "Invalid dataset metadata" }
+        require(info.columnCount >= 0 && info.columnCount == info.columns.size) { "Invalid column count" }
+        require(info.columns.all { it.index >= 0 && it.name.isNotBlank() && it.missingCount >= 0 }) { "Invalid column metadata" }
+        require(info.columns.map { it.index }.distinct().size == info.columns.size &&
+            info.columns.map { it.name }.distinct().size == info.columns.size) { "Duplicate columns" }
+    }
     fun rows(source: String): RowsWindow = json.decodeFromString(source)
     fun job(source: String): JobStatus = json.decodeFromString(source)
     fun result(source: String): AnalysisResult = json.decodeFromString(source)
