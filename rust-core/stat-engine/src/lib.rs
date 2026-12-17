@@ -352,7 +352,9 @@ fn summarize_column_frequency_weighted_inner(
         });
     }
     let n = usize::try_from(effective_n).map_err(|_| {
-        EngineError::InvalidRequest("effective frequency count exceeds this platform's range".to_owned())
+        EngineError::InvalidRequest(
+            "effective frequency count exceeds this platform's range".to_owned(),
+        )
     })?;
     let sample_std_dev = if effective_n > 1 {
         Some((sum_squared_deviations.max(0.0) / (effective_n - 1) as f64).sqrt())
@@ -404,7 +406,11 @@ fn frequency_order_statistic(values: &[(f64, u64)], rank: u64) -> Option<f64> {
     None
 }
 
-fn frequency_quantile_type7(values: &[(f64, u64)], effective_n: u64, probability: f64) -> Option<f64> {
+fn frequency_quantile_type7(
+    values: &[(f64, u64)],
+    effective_n: u64,
+    probability: f64,
+) -> Option<f64> {
     if effective_n == 0 || values.is_empty() {
         return None;
     }
@@ -468,8 +474,8 @@ fn sort_frequency_values_cancellable(
                 if output & 1023 == 0 {
                     check_cancelled(cancelled)?;
                 }
-                let take_left = right >= end
-                    || (left < middle && source[left].0 <= source[right].0);
+                let take_left =
+                    right >= end || (left < middle && source[left].0 <= source[right].0);
                 if take_left {
                     target[output] = source[left];
                     left += 1;
@@ -937,7 +943,9 @@ fn fit_frequency_weighted_ols_inner(
         .checked_add(if include_intercept { 1 } else { 0 })
         .ok_or(EngineError::AllocationFailed)?;
     let effective_n_usize = usize::try_from(effective_n).map_err(|_| {
-        EngineError::InvalidRequest("effective frequency count exceeds this platform's range".to_owned())
+        EngineError::InvalidRequest(
+            "effective frequency count exceeds this platform's range".to_owned(),
+        )
     })?;
     let mut positive_rows = 0_usize;
     for (row, weight) in weights.iter().enumerate() {
@@ -1021,11 +1029,10 @@ fn fit_frequency_weighted_ols_inner(
                     &basis.coefficient_transform,
                     flag,
                 )?,
-            None => weighted_design
-                .solve_least_squares_with_standard_error_factors_for_transform(
-                    &weighted_response,
-                    &basis.coefficient_transform,
-                )?,
+            None => weighted_design.solve_least_squares_with_standard_error_factors_for_transform(
+                &weighted_response,
+                &basis.coefficient_transform,
+            )?,
         };
         let coefficients =
             transform_coefficients(&basis.coefficient_transform, &basis_coefficients, cancelled)?;
@@ -1065,9 +1072,8 @@ fn fit_frequency_weighted_ols_inner(
                 design_values.push(1.0);
             }
             let start = row * predictors.cols();
-            design_values.extend_from_slice(
-                &raw_predictors.as_slice()[start..start + predictors.cols()],
-            );
+            design_values
+                .extend_from_slice(&raw_predictors.as_slice()[start..start + predictors.cols()]);
         }
         Matrix::new(positive_rows, n_parameters, design_values)?
     };
@@ -1123,13 +1129,13 @@ fn scale_design_rows(
     values
         .try_reserve_exact(design.as_slice().len())
         .map_err(|_| EngineError::AllocationFailed)?;
-    for row in 0..design.rows() {
+    for (row, sqrt_weight) in sqrt_weights.iter().copied().enumerate() {
         if row & 1023 == 0 {
             check_cancelled(cancelled)?;
         }
         for col in 0..design.cols() {
             let value = design.as_slice()[row * design.cols() + col];
-            values.push(scale_by_sqrt_weight(value, sqrt_weights[row], row)?);
+            values.push(scale_by_sqrt_weight(value, sqrt_weight, row)?);
         }
     }
     Matrix::new(design.rows(), design.cols(), values).map_err(EngineError::from)
@@ -1164,10 +1170,14 @@ fn frequency_weighted_ols_diagnostics(
             parameters: n_parameters,
         })?;
     let nobs = usize::try_from(effective_n).map_err(|_| {
-        EngineError::InvalidRequest("effective frequency count exceeds this platform's range".to_owned())
+        EngineError::InvalidRequest(
+            "effective frequency count exceeds this platform's range".to_owned(),
+        )
     })?;
     let df_residual = usize::try_from(df_residual_u64).map_err(|_| {
-        EngineError::InvalidRequest("residual degrees of freedom exceed this platform's range".to_owned())
+        EngineError::InvalidRequest(
+            "residual degrees of freedom exceed this platform's range".to_owned(),
+        )
     })?;
     let sse = frequency_weighted_sum_squares(&residuals, sqrt_weights, 0.0, cancelled)?;
     let weighted_mean = if include_intercept {

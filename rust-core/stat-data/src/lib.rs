@@ -5149,7 +5149,11 @@ mod tests {
                 }
             }
             assert_eq!(history.info(), before);
-            assert!(history.current_dataset().frequency_weights().unwrap().is_none());
+            assert!(history
+                .current_dataset()
+                .frequency_weights()
+                .unwrap()
+                .is_none());
         }
     }
 
