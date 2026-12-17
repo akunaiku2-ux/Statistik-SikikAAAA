@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- P7: menambahkan dispatch manual `ci-oracle.yml` untuk regenerasi R dan pemeriksaan facade pada tree main yang ditunjuk; grup concurrency event terpisah agar tidak membatalkan push main, pelaporan issue otomatis tetap terbatas push main. Validasi YAML dan 14 tes workflow lokal lulus; CI dan dispatch nyata menunggu PR merge.
-- APP `14302ee8995750a83313c62eb6606071011c11f6`: UI emulator `50111658171` lulus 61 XML records, JNI independen `50111663322` tepat satu smoke lulus; head berubah sesudahnya. Tidak membuktikan signing produksi atau perangkat fisik.
 - PR #79 merge `9335f699a362d410950e0a53e2f751a0fb3c7a8f`; full oracle manual main `50114520688` dan push main `50114506890` lulus berdampingan. Manual meregenerasi dan memverifikasi fixture R serta harness facade; 17 metode, 24 case numerik pass, 180 case `not_implemented` (bukan pass numerik). Bukti host pada tree SHA tersebut, bukan seluruh statistik/JNI.
 - CORE `9b27bc80076eccbdf86a80d7daa2874665449a57` lulus Rust/host contract/oracle default dan polynomial diagnostik `50113052873`, issue #59 tetap terbuka hingga fix di main. APP `df090cce4172f15517c72f3846ea30706d3b5aa0` lulus debug checks dan UI emulator `50113059011` (62 passed, 0 failure/error/skipped XML records; bukan identitas yang dideduplikasi), head berubah sesudahnya.
+- P7 kandidat: CORE `81265fd0e0079e43b200ed3a0511da68b42eae7f` `50116158843` gagal fmt dan kompilasi E0308 di `sforge.rs:283` (clippy juga deprecation); kontrak/oracle tidak berjalan. CORE berikutnya `d405393f12fcb31d01988f8ae8ae64377f13be63` lulus fmt/clippy/workspace, kontrak host dan oracle default/polynomial `50117380479`; diinformasikan ke #58/#59, belum bukti main atau JNI.
+- APP `44d00f80de9194b10bb9926853d26706615abe9f` lulus UI emulator `50116165948` (63 passed, 0 gagal/error/skipped XML records, tidak dideduplikasi), dan smoke JNI independen `50117385922` (tepat satu lulus, engine x86_64 terverifikasi). Ini bukan perangkat fisik, semua metode, atau approval distribusi; #43/#69 diperbarui.
 
 ## Katalog
 
