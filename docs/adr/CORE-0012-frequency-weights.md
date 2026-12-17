@@ -49,7 +49,9 @@ No other procedure may silently ignore an active weight. Methods without tested 
 
 ## Exact-target validation evidence
 
-CORE workflow run [50083017079](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50083017079), dispatched with the immutable target SHA `80edb80cb8fcb00b9eea72a0924252a5b1ae2b04`, passed `core-integration` (rustfmt, Clippy, and workspace tests), `core-contract`, and `core-oracle-ols`. The workspace tests include the Weight Cases strict-FFI, multi-column history undo/redo, and weighted summary/OLS/script replication regressions. The optional polynomial NIST diagnostic also passed in the OLS-oracle job. This is exact-target CORE host evidence only; the APP jobs were skipped, no Android/JNI/device or distribution-license acceptance is established, and C1/C2 remain incomplete.
+The current branch was rebased onto `origin/main` at `33c13d750d499e422c7369c883b71dbd8dd696e2`. Exact-target CORE workflow run [50086703474](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50086703474), dispatched with immutable target SHA `bf4c6295d1da50777b399d42885bddb68a235341`, passed `core-integration` (rustfmt, Clippy, and workspace tests), `core-contract`, and `core-oracle-ols`. The workspace suite includes strict Weight Cases FFI, multi-column history undo/redo, and weighted summary/OLS/script replication tests. The independent `dataset-weight-smoke` host contract also passed against an explicitly replicated fixture: it checks raw-row nonmutation, fractional-weight rejection and history, weighted Type 7 summary/missingness, and OLS estimates/standard errors. The OLS-oracle job's optional polynomial NIST diagnostic passed too.
+
+Earlier exact-target run [50083017079](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50083017079) on SHA `80edb80cb8fcb00b9eea72a0924252a5b1ae2b04` passed the same three CORE gates before the rebase. The latest dispatch was CORE-only and skipped APP jobs; neither run establishes Android/JNI/device or distribution-license acceptance. C1/C2 remain incomplete.
 
 ## Validation obligations
 
