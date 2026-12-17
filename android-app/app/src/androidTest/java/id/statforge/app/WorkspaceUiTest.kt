@@ -222,6 +222,7 @@ class WorkspaceUiTest {
         compose.setContent { StatForgeTheme { ColumnInspector(column, profile, onDismiss = {}) } }
         compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.show_value_labels, 26)).performScrollTo().performClick()
         compose.onNodeWithText("0: Label 0").performScrollTo().assertExists()
+        compose.onNodeWithTag("metadata_page_actions").performScrollTo()
         compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.next_metadata)).performScrollTo().performClick()
         compose.onNodeWithText("25: Label 25").performScrollTo().assertExists()
         compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.show_user_missing, 2)).performScrollTo().performClick()
@@ -237,6 +238,7 @@ class WorkspaceUiTest {
         compose.setContent { StatForgeTheme { ColumnInspector(column, profile, onDismiss = {}) } }
         compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.show_distribution_values)).performClick()
         compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_bin_value, 1, "1")).performScrollTo().assertExists()
+        compose.onNodeWithTag("bin_page_actions").performScrollTo()
         compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.next_bins)).performScrollTo().performClick()
         compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.distribution_bin_value, 26, "26")).performScrollTo().assertExists()
     }
@@ -625,6 +627,7 @@ class WorkspaceUiTest {
             compose.waitUntil(10_000) { controller.state.value.validation?.ok == true && !controller.state.value.validating }
             compose.onNodeWithTag("slot_done_variables").performScrollTo().performClick()
             compose.onNodeWithTag("slot_preview_variables").performScrollTo().assertTextContains("score", substring = true)
+            compose.onNodeWithTag("analysis_actions").performScrollTo()
             compose.onNodeWithTag("run_analysis").performScrollTo().assertIsEnabled().performClick()
             compose.waitUntil(10_000) { controller.state.value.workspace == Workspace.Output && controller.state.value.result != null && !controller.state.value.busy }
             compose.onNodeWithTag("result_block_summary").assertExists()
@@ -833,9 +836,11 @@ class WorkspaceUiTest {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             compose.onNodeWithContentDescription(context.getString(R.string.result_table_cell, 1, "Value", "1")).performScrollTo().assertExists()
             compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("50", substring = true)
+            compose.onNodeWithTag("result_page_actions_many").performScrollTo()
             compose.onNodeWithTag("result_next_many").performScrollTo().performClick()
             compose.onNodeWithContentDescription(context.getString(R.string.result_table_cell, 51, "Value", "51")).performScrollTo().assertExists()
             compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("51", substring = true).assertTextContains("60", substring = true)
+            compose.onNodeWithTag("result_page_actions_many").performScrollTo()
             compose.onNodeWithTag("result_previous_many").performScrollTo().performClick()
             compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("50", substring = true)
         } finally { compose.runOnIdle { controller.close() } }
@@ -1037,7 +1042,7 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("sketch_zoom_value").performScrollTo().assertTextContains("150", substring = true)
             compose.onNodeWithTag("sketch_zoom_reset").performScrollTo().performClick()
             compose.onNodeWithTag("sketch_zoom_value").performScrollTo().assertTextContains("100", substring = true)
-            check(prefs.getString("draft", null) == original)
+            compose.runOnIdle { check(prefs.getString("draft", null) == original) }
         } finally { prefs.edit().clear().commit() }
     }
 
@@ -1056,10 +1061,12 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("sketch_move_0_1").performScrollTo().performClick()
             val moved = prefs.getString("draft", null)
             check(moved != original && moved?.startsWith("statforge-sketch-2") == true)
+            compose.onNodeWithTag("sketch_history_actions").performScrollTo()
             compose.onNodeWithTag("sketch_auto_layout").performScrollTo().assertIsEnabled().performClick()
-            check(prefs.getString("draft", null) == original)
+            compose.runOnIdle { check(prefs.getString("draft", null) == original) }
+            compose.onNodeWithTag("sketch_history_actions").performScrollTo()
             compose.onNodeWithText(context.getString(id.statforge.canvas.R.string.undo)).performScrollTo().performClick()
-            check(prefs.getString("draft", null) == moved)
+            compose.runOnIdle { check(prefs.getString("draft", null) == moved) }
         } finally { prefs.edit().clear().commit() }
     }
 
@@ -1072,9 +1079,9 @@ class WorkspaceUiTest {
             compose.setContent { StatForgeTheme { ModelSketch() } }
             compose.onNodeWithTag("replace_unreadable_draft").performClick()
             compose.onNodeWithTag("confirm_replace_draft").assertExists()
-            check(prefs.getString("draft", null) == original)
+            compose.runOnIdle { check(prefs.getString("draft", null) == original) }
             compose.onNodeWithText(context.getString(id.statforge.canvas.R.string.cancel)).performClick()
-            check(prefs.getString("draft", null) == original)
+            compose.runOnIdle { check(prefs.getString("draft", null) == original) }
             compose.onNodeWithTag("replace_unreadable_draft").performClick()
             compose.onNodeWithTag("confirm_replace_draft").performClick()
             compose.waitUntil(5_000) { prefs.getString("draft", null) == "statforge-sketch-2" }
@@ -1158,9 +1165,11 @@ class WorkspaceUiTest {
             compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Output, result = result), controller, indonesian = false) } }
             compose.onNodeWithTag("model_row_sem1_0").performScrollTo().assertExists()
             compose.onNodeWithTag("model_range_sem1").performScrollTo().assertTextContains("50", substring = true)
+            compose.onNodeWithTag("model_page_actions_sem1").performScrollTo()
             compose.onNodeWithTag("model_next_sem1").performScrollTo().performClick()
             compose.onNodeWithTag("model_row_sem1_50").performScrollTo().assertExists()
             compose.onNodeWithTag("model_range_sem1").performScrollTo().assertTextContains("51", substring = true)
+            compose.onNodeWithTag("model_page_actions_sem1").performScrollTo()
             compose.onNodeWithTag("model_previous_sem1").performScrollTo().performClick()
             compose.onNodeWithTag("model_row_sem1_0").performScrollTo().assertExists()
         } finally { compose.runOnIdle { controller.close() } }

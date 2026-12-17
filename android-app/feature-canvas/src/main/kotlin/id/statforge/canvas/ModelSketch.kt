@@ -169,7 +169,7 @@ fun ModelSketch() {
         OutlinedTextField(value = name, onValueChange = { if (it.length <= 120) name = it }, label = { Text(stringResource(R.string.construct_name)) }, singleLine = true, modifier = Modifier.testTag("construct_name_input"))
         Button(onClick = { if (apply(model.addConstruct(name))) name = "" }, enabled = !locked && validConstructName(name) && model.nodes.size < 8 && model.availablePosition() != null, modifier = Modifier.testTag("add_construct")) { Text(stringResource(R.string.add_construct)) }
         if (model.nodes.size < 8 && model.availablePosition() == null) Text(stringResource(R.string.sketch_no_space), style = MaterialTheme.typography.bodySmall)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).testTag("sketch_history_actions"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {
                 val previous = model
                 if (undo.isNotEmpty() && save(undo.last())) {

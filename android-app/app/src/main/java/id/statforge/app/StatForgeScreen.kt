@@ -832,7 +832,7 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                     if (label.isNotBlank()) Text("• ${safeEngineMessage(label, indonesian)}", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).testTag("analysis_actions"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = controller::validate, enabled = !state.busy && form.problems().isEmpty() && state.invalidOptions.isEmpty() && !state.seedInvalid) { Text(stringResource(R.string.check)) }
                 Button(onClick = controller::run, enabled = !state.busy && !state.validating && state.validation?.ok == true && state.validation.issues.none { it.severity == "error" }, modifier = Modifier.testTag("run_analysis")) { Text(stringResource(R.string.run)) }
             }
@@ -1273,7 +1273,7 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: (String
                 }
                 if (range != null && rows != null && rows.size > 50) {
                     Text(stringResource(R.string.result_row_range, range.first + 1, range.last + 1, rows.size), Modifier.testTag("result_row_range_$blockId"), style = MaterialTheme.typography.bodySmall)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()).testTag("result_page_actions_$blockId"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { page-- }, enabled = page > 0, modifier = Modifier.testTag("result_previous_$blockId")) { Text(stringResource(R.string.previous)) }
                         OutlinedButton(onClick = { page++ }, enabled = range.last + 1 < rows.size, modifier = Modifier.testTag("result_next_$blockId")) { Text(stringResource(R.string.next)) }
                     }
@@ -1340,7 +1340,7 @@ private fun ModelResultContent(block: JsonObject, blockId: String) {
     }
     if (rows.size > 50) {
         Text(stringResource(R.string.result_row_range, range.first + 1, range.last + 1, rows.size), Modifier.testTag("model_range_$blockId"), style = MaterialTheme.typography.bodySmall)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).testTag("model_page_actions_$blockId"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { page-- }, enabled = page > 0, modifier = Modifier.testTag("model_previous_$blockId")) { Text(stringResource(R.string.previous)) }
             OutlinedButton(onClick = { page++ }, enabled = range.last + 1 < rows.size, modifier = Modifier.testTag("model_next_$blockId")) { Text(stringResource(R.string.next)) }
         }
