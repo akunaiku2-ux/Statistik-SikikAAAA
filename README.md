@@ -2,9 +2,10 @@
 
 StatForge adalah proyek aplikasi statistik Android yang dirancang bekerja di
 perangkat, dengan mesin Rust dan antarmuka Android. Mesin awal dan aplikasi
-standalone sudah ada, tetapi produk **belum selesai**: sebagian besar metode
-masih berstatus planned dan aplikasi belum terhubung ke mesin Rust melalui
-bridge native. Jangan gunakan hasil kandidat sebagai rilis produksi.
+standalone sudah ada, begitu pula modul bridge native Rust–Android. Produk
+**belum selesai**: sebagian besar metode masih berstatus planned dan pemanggilan
+bridge di perangkat belum terbukti lulus. Jangan gunakan kandidat sebagai rilis
+produksi.
 
 Tiga peran mengerjakannya secara paralel: CORE membangun mesin, APP membangun
 antarmuka, dan PLATFORM mengerjakan infrastruktur, pengujian independen, serta
@@ -26,16 +27,24 @@ dan [hambatan](docs/blockers/platform.md) untuk bukti dan hal yang belum lulus.
   cargo test --workspace
   ```
 
-- **Aplikasi Android standalone:** pasang JDK 21 serta Android SDK/build tools
-  yang sesuai dengan `android-app/gradle.properties`, lalu jalankan:
+- **Aplikasi Android dengan bridge native:** pasang JDK 21, Android SDK,
+  build tools dan NDK yang sesuai dengan proyek. Dengan `rust-core/Cargo.lock`
+  yang sudah tersedia, build otomatis mengaktifkan bridge dan membutuhkan Rust
+  serta `cargo-ndk`:
 
   ```sh
+  rustup target add aarch64-linux-android x86_64-linux-android
+  cargo install cargo-ndk --version 4.1.2 --locked
   cd android-app
   bash ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
   ```
 
-  APK debug ini adalah aplikasi standalone; keberhasilan build **bukan** bukti
-  bahwa bridge Rust, seluruh metode statistik, atau distribusi produksi siap.
+  Debug default mencakup arm64 dan x86_64 untuk emulator; tambahkan
+  `-Pstatforge.arm64Only=true` untuk kandidat arm64. Lockfile CORE dan generator
+  UniFFI dipakai dengan `--locked`. Jika modul bridge atau lock CORE tidak ada,
+  build dapat berjalan tanpa bridge; hasil tersebut bukan build mesin native.
+  Bahkan bila build native berhasil, **JNI/perangkat dan kesiapan distribusi
+  belum terbukti**.
 - **Guard dan alignment:** Python 3 dan Git diperlukan; pemeriksaan ELF juga
   memerlukan `readelf`.
 

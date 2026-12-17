@@ -40,6 +40,13 @@ class WorkflowValidationTest(unittest.TestCase):
         self.assertIn("steps.native.outputs.enabled == 'true'", steps[native_audit]['if'])
         self.assertNotEqual(steps[native_audit].get('continue-on-error'), 'true')
         self.assertNotIn('env', steps[native_audit])
+        draft = next(i for i, step in enumerate(steps) if step.get('name') == 'Generate incomplete third-party license review draft')
+        attach = next(i for i, step in enumerate(steps) if step.get('name') == 'Attach incomplete license review draft to candidate')
+        self.assertLess(native_audit, draft)
+        self.assertLess(draft, build)
+        self.assertGreater(attach, build)
+        self.assertIn('THIRD_PARTY_LICENSES.DRAFT.md', steps[attach]['run'])
+        self.assertNotIn('env', steps[draft])
 
     def test_cross_agent_uses_immutable_pr_base_and_never_publishes_to_base(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'

@@ -57,3 +57,12 @@ AAR pada cache **hanya** untuk koordinat dalam laporan POM
 APK yang dibandingkan adalah debug, sehingga varian terpilihnya dapat berbeda
 dari graf release; beberapa kandidat identik juga mungkin. Kesesuaian byte
 hanya petunjuk rekonsiliasi, bukan bukti varian terpilih atau kewajiban lisensi.
+
+Kandidat native juga akan memuat `THIRD_PARTY_LICENSES.DRAFT.md`, dengan
+penanda **INCOMPLETE / NOT APPROVED FOR DISTRIBUTION**. Draft merangkum POM,
+bukti sumber Cargo yang hash/ukurannya diperiksa ulang, dan empat bukti upstream
+manual; file teks yang dikumpulkan disertakan sebagai blok berdasarkan hash.
+Draft bukan daftar lisensi final: terdapat sumber yang belum terpetakan,
+dependensi Gradle tanpa teks/notice lengkap, bukti upstream yang belum
+terverifikasi terhadap artefak teresolusi, dan kewajiban yang belum ditinjau.
+Jangan distribusikan kandidat hanya karena draft ini berhasil dibuat.

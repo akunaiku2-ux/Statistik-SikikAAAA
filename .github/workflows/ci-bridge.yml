@@ -2,10 +2,10 @@ name: Native bridge prerequisites
 on:
   pull_request:
     branches: [main]
-    paths: ['rust-core/**', 'qa/bridge-bindgen/**', 'android-app/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'qa/bridge/**', 'qa/lock-transfer/**', 'scripts/encode_lock_evidence.py', 'scripts/inventory_apk.py', 'scripts/reconcile_native_evidence.py', 'qa/release/test_native_evidence.py', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'scripts/audit_gradle_licenses.sh', 'qa/gradle-license/**', '.github/workflows/ci-bridge.yml']
+    paths: ['rust-core/**', 'qa/bridge-bindgen/**', 'android-app/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'qa/bridge/**', 'qa/lock-transfer/**', 'scripts/encode_lock_evidence.py', 'scripts/inventory_apk.py', 'scripts/reconcile_native_evidence.py', 'qa/release/test_native_evidence.py', 'scripts/check_gradle_licenses.py', 'scripts/audit_cargo_licenses.sh', 'scripts/check_cargo_licenses.py', 'scripts/collect_cargo_license_evidence.py', 'scripts/render_license_draft.py', 'qa/cargo-license-gate/**', 'docs/licenses/**', 'scripts/render_gradle_inventory.py', 'scripts/audit_gradle_licenses.sh', 'qa/gradle-license/**', '.github/workflows/ci-bridge.yml']
   push:
     branches: [main]
-    paths: ['rust-core/**', 'qa/bridge-bindgen/**', 'android-app/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'qa/bridge/**', 'qa/lock-transfer/**', 'scripts/encode_lock_evidence.py', 'scripts/inventory_apk.py', 'scripts/reconcile_native_evidence.py', 'qa/release/test_native_evidence.py', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'scripts/audit_gradle_licenses.sh', 'qa/gradle-license/**', '.github/workflows/ci-bridge.yml']
+    paths: ['rust-core/**', 'qa/bridge-bindgen/**', 'android-app/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'qa/bridge/**', 'qa/lock-transfer/**', 'scripts/encode_lock_evidence.py', 'scripts/inventory_apk.py', 'scripts/reconcile_native_evidence.py', 'qa/release/test_native_evidence.py', 'scripts/check_gradle_licenses.py', 'scripts/audit_cargo_licenses.sh', 'scripts/check_cargo_licenses.py', 'scripts/collect_cargo_license_evidence.py', 'scripts/render_license_draft.py', 'qa/cargo-license-gate/**', 'docs/licenses/**', 'scripts/render_gradle_inventory.py', 'scripts/audit_gradle_licenses.sh', 'qa/gradle-license/**', '.github/workflows/ci-bridge.yml']
   workflow_dispatch:
     inputs:
       transfer_lock:
@@ -128,6 +128,20 @@ jobs:
       - name: Audit native-enabled Gradle runtime POM licenses
         if: ${{ !cancelled() && steps.ndk.outcome == 'success' }}
         run: scripts/audit_gradle_licenses.sh "$RUNNER_TEMP/native-gradle-license"
+      - name: Generate incomplete third-party license review draft
+        if: ${{ !cancelled() && success() }}
+        run: |
+          python3 -m pip install 'license-expression==30.4.4'
+          scripts/audit_cargo_licenses.sh "$RUNNER_TEMP/cargo-license-audit"
+          python3 scripts/collect_cargo_license_evidence.py "$RUNNER_TEMP/cargo-license-audit/cargo-metadata.json" "$RUNNER_TEMP/cargo-license-source-evidence"
+          python3 scripts/render_license_draft.py \
+            --gradle-report "$RUNNER_TEMP/native-gradle-license/gradle-license-report.json" \
+            --cargo-evidence "$RUNNER_TEMP/cargo-license-source-evidence" \
+            --supplement docs/licenses/jna-5.18.1-LICENSE.txt \
+            --supplement docs/licenses/jna-5.18.1-APACHE-2.0.txt \
+            --supplement docs/licenses/uniffi-v0.33.0-MPL-2.0.txt \
+            --supplement docs/licenses/r-efi-v7.2.0-AUTHORS.txt \
+            --output "$RUNNER_TEMP/license-draft/THIRD_PARTY_LICENSES.DRAFT.md"
       - name: Compare native APK bytes with selected source artifacts
         if: ${{ !cancelled() && success() }}
         run: |
@@ -149,6 +163,7 @@ jobs:
             ${{ runner.temp }}/bridge-gradle.log
             ${{ runner.temp }}/native-apk-inventory.json
             ${{ runner.temp }}/native-byte-evidence.json
+            ${{ runner.temp }}/license-draft/
             ${{ runner.temp }}/native-gradle-license/
             ${{ runner.temp }}/bridge-bindings/
           if-no-files-found: warn

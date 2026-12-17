@@ -3,10 +3,10 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths: ['android-app/**', 'rust-core/**', 'qa/bridge-bindgen/**', 'scripts/check_bridge_version.py', 'scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/audit_cargo_licenses.sh', 'scripts/collect_cargo_license_evidence.py', 'scripts/check_cargo_licenses.py', 'qa/cargo-license-gate/**', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/inventory_apk.py', 'scripts/verify_elf_alignment.*', '.github/workflows/release.yml']
+    paths: ['android-app/**', 'rust-core/**', 'qa/bridge-bindgen/**', 'scripts/check_bridge_version.py', 'scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/audit_cargo_licenses.sh', 'scripts/collect_cargo_license_evidence.py', 'scripts/render_license_draft.py', 'docs/licenses/**', 'scripts/check_cargo_licenses.py', 'qa/cargo-license-gate/**', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/inventory_apk.py', 'scripts/verify_elf_alignment.*', '.github/workflows/release.yml']
   pull_request:
     branches: [main]
-    paths: ['scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/audit_cargo_licenses.sh', 'scripts/collect_cargo_license_evidence.py', 'scripts/check_cargo_licenses.py', 'qa/cargo-license-gate/**', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/inventory_apk.py', 'scripts/verify_elf_alignment.*', 'qa/release/**', '.github/workflows/release.yml']
+    paths: ['scripts/release_apk.sh', 'scripts/audit_gradle_licenses.sh', 'scripts/audit_cargo_licenses.sh', 'scripts/collect_cargo_license_evidence.py', 'scripts/render_license_draft.py', 'docs/licenses/**', 'scripts/check_cargo_licenses.py', 'qa/cargo-license-gate/**', 'scripts/check_gradle_licenses.py', 'scripts/render_gradle_inventory.py', 'qa/gradle-license/**', 'scripts/check_apk_abi.py', 'scripts/inventory_apk.py', 'scripts/verify_elf_alignment.*', 'qa/release/**', '.github/workflows/release.yml']
 permissions:
   contents: read
 concurrency:
@@ -23,6 +23,7 @@ jobs:
         run: |
           bash -n scripts/release_apk.sh
           python3 -m unittest discover -s qa/release -v
+          python3 -m unittest discover -s qa/cargo-license-gate -p 'test_draft.py' -v
   release:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -105,6 +106,17 @@ jobs:
           path: ${{ runner.temp }}/cargo-license-audit/
           if-no-files-found: warn
           retention-days: 7
+      - name: Generate incomplete third-party license review draft
+        if: steps.native.outputs.enabled == 'true'
+        run: |
+          python3 scripts/render_license_draft.py \
+            --gradle-report "$RUNNER_TEMP/gradle-license-audit/gradle-license-report.json" \
+            --cargo-evidence "$RUNNER_TEMP/cargo-license-source-evidence" \
+            --supplement docs/licenses/jna-5.18.1-LICENSE.txt \
+            --supplement docs/licenses/jna-5.18.1-APACHE-2.0.txt \
+            --supplement docs/licenses/uniffi-v0.33.0-MPL-2.0.txt \
+            --supplement docs/licenses/r-efi-v7.2.0-AUTHORS.txt \
+            --output "$RUNNER_TEMP/license-draft/THIRD_PARTY_LICENSES.DRAFT.md"
       - name: Install cargo-ndk for native bridge
         if: steps.native.outputs.enabled == 'true'
         run: cargo install cargo-ndk --version 4.1.2 --locked
@@ -116,6 +128,9 @@ jobs:
           STATFORGE_STORE_PASSWORD: ${{ secrets.STATFORGE_STORE_PASSWORD }}
           STATFORGE_KEY_PASSWORD: ${{ secrets.STATFORGE_KEY_PASSWORD }}
         run: scripts/release_apk.sh
+      - name: Attach incomplete license review draft to candidate
+        if: steps.native.outputs.enabled == 'true'
+        run: cp "$RUNNER_TEMP/license-draft/THIRD_PARTY_LICENSES.DRAFT.md" "$RUNNER_TEMP/statforge-release/THIRD_PARTY_LICENSES.DRAFT.md"
       - name: Upload verified candidate and notes
         if: steps.project.outputs.present == 'true'
         uses: actions/upload-artifact@v6
