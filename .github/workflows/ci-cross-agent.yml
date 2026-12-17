@@ -366,8 +366,8 @@ jobs:
           for check in fmt clippy test; do
             case "$check" in
               fmt) command=(cargo fmt --all -- --check);;
-              clippy) command=(cargo clippy --workspace --all-targets --message-format=short -- -D warnings);;
-              test) command=(cargo test --workspace);;
+              clippy) command=(cargo clippy --workspace --all-targets --message-format=short --color=never -- -D warnings);;
+              test) command=(cargo test --workspace --message-format=short --color=never);;
             esac
             if "${command[@]}" > "$RUNNER_TEMP/core-$check.log" 2>&1; then
               echo "CORE $check passed" >> "$GITHUB_STEP_SUMMARY"
