@@ -33,3 +33,11 @@ runtime. Jendela semua baris dan revision dibandingkan sebelum/sesudah sukses
 dan gagal. Tes ini bukan bukti seluruh tata bahasa, pembatalan skrip, JNI,
 atau efek pada metadata lain. Lihat job `script-contract` pada SHA terkait
 untuk hasil aktualnya.
+
+Probe `dataset-split-smoke` memisahkan dua kemungkinan: jika operasi masih
+planned, harus ada `E_METHOD_NOT_IMPLEMENTED` dan dataset tidak berubah; jika
+sudah tersedia, periksa penolakan kolom duplikat tanpa mutasi, revisi dan
+undo/redo, integritas baris mentah, serta tiga rata-rata summary per grup
+(termasuk grup missing) dengan batas absolut 1e-10 dan determinisme pengulangan.
+Validasi ini memeriksa facade host, bukan JNI; periksa hasil run spesifik untuk
+mengetahui cabang mana dieksekusi, planned bukan pass grouped numerik.
