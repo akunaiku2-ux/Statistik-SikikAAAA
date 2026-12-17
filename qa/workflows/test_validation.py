@@ -86,6 +86,25 @@ class WorkflowValidationTest(unittest.TestCase):
         for job in data['jobs'].values():
             self.assertNotEqual(job.get('permissions', {}).get('checks'), 'write')
 
+    def test_app_candidate_native_smoke_is_explicit_and_verified(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        option = data['on']['workflow_dispatch']['inputs']['native_smoke']
+        self.assertEqual(option['type'], 'boolean')
+        self.assertEqual(option['default'], 'false')
+        self.assertIn('inputs.native_smoke', data['concurrency']['group'])
+        job = data['jobs']['app-instrumentation']
+        self.assertIn('inputs.instrumentation', job['if'])
+        steps = {step.get('name'): step for step in job['steps']}
+        self.assertIn('refusing to overwrite', steps['Install independent native smoke when requested']['run'])
+        self.assertIn('check_native_e2e_apk.py', steps['Verify candidate APK contains emulator engine']['run'])
+        self.assertIn('run_candidate_instrumentation.sh', steps['Run instrumentation on x86_64 emulator']['with']['script'])
+        runner = (path.parents[2] / 'scripts/run_candidate_instrumentation.sh').read_text()
+        self.assertIn('id.statforge.platforme2e.NativeEngineSmokeTest', runner)
+        self.assertIn('verify_native_e2e.py', steps['Require native smoke result when requested']['run'])
+        self.assertIn('inputs.native_smoke', steps['Require native smoke result when requested']['if'])
+        self.assertNotIn('always()', steps['Require native smoke result when requested']['if'])
+
     def test_weight_probe_uses_weight_checker(self):
         root = Path(__file__).resolve().parents[2] / '.github/workflows'
         for filename, job in (('ci-contract.yml','schema'), ('ci-cross-agent.yml','core-contract')):

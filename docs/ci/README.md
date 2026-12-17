@@ -64,3 +64,11 @@ persetujuan rilis. Jadwal dan push tidak membuat lockfile sementara. Workflow
 mengompilasi APK dan test APK sebelum memeriksa KVM, lalu hanya menyatakan lulus
 jika XML menunjukkan tepat satu hasil sukses dari smoke test native yang dituju;
 hasil hilang, gagal, dilewati atau duplikat ditolak.
+
+Untuk kandidat APP yang memiliki bridge dan lockfile, dispatch cross-agent dapat
+memilih `instrumentation=true` dan `native_smoke=true`. Ini hanya menjalankan
+tes JNI independen PLATFORM di proses APK kandidat; workflow memeriksa engine
+x86_64 pada APK dan mewajibkan tepat satu hasil JUnit smoke yang sukses. Mode
+ini tidak menjalankan suite UI APP dan tidak mengklaim approval rilis. KVM tetap
+diperlukan secara default; fallback software hanya opt-in diagnostik. Bila
+emulator gagal boot atau hasil tes tidak ada, bukti JNI tidak ada.
