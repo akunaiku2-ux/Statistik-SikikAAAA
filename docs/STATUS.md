@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- Ditambahkan pembanding independen NIST melalui facade `run_method`/`poll` host untuk Norris (dengan intersep) dan NoInt1 (tanpa intersep): koefisien dan standard error bersertifikat dibandingkan dengan toleransi absolut 1e-10. Tes parser/comparator lokal mencakup hasil invalid, duplikasi, nilai salah dan desain tanpa intersep; 29 tes `qa/engine-probe` lulus. Hasil engine nyata pada CI **belum tersedia**, dan cakupan ini bukan seluruh statistik NIST, perbandingan R, atau JNI.
 - Run oracle `50000566320` pada `b15fdec` lulus comparator NIST Norris dan NoInt1 pada facade host (estimasi dan standard error, abs <= 1e-10) serta comparator OLS/summary dan fixture R. Verifikasi CLI terhadap probe palsu menegaskan pemuatan kedua fixture dan kegagalan proses tidak diabaikan; bukan tambahan bukti mesin nyata atau perangkat.
 - PR #8 tergabung pada main `e493d7a` setelah seluruh check applicable pada head `5f78b6b` hijau; smoke PR tetap compile/APK saja. Dispatch `50000747105` pada `1442501` lulus unit/lint/assembleDebug dengan bridge native dan kandidat debug-signed beserta audit ABI/ELF/ZIP/signature; ini bukan signing produksi atau audit distribusi. Run main pasca-merge masih berjalan saat dicatat.
 - Ditambahkan finalizer kandidat yang memverifikasi hash APK terhadap inventaris lalu memasukkan APK, inventaris, catatan dan draft lisensi (wajib bila native) ke `SHA256SUMS`; pemeriksaan checksum bukan provenance atau persetujuan distribusi. Tes unit lokal (18 release, 6 workflow), YAML, actionlint lulus; workflow kandidat nyata pada perubahan ini belum diuji.
+- Pada main `e493d7a`, [release 50002355612](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50002355612) berhasil mengaudit metadata, membuat draft lisensi yang belum lengkap, membangun/memeriksa kandidat ARM64 dan menempelkan draft sebelum upload. Mode tanda tangan tidak dapat dipastikan dari hasil yang dapat dibaca di sini; jangan menyebutnya rilis produksi. [E2E 50002355644](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50002355644) mengompilasi APK/test tetapi gagal pada gate KVM; tidak ada tes JNI/perangkat berjalan.
 
 ## Katalog
 
@@ -39,8 +39,7 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 ## Issue terbuka
 
-- for:core: 2 (maksimum 100 issue terbaru diperiksa)
-  - [\[APP→CORE\] Optional sample quick-template role mappings](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/28)
+- for:core: 1 (maksimum 100 issue terbaru diperiksa)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
 - for:app: 0 (maksimum 100 issue terbaru diperiksa)
 - for:platform: 1 (maksimum 100 issue terbaru diperiksa)
