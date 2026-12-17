@@ -1,0 +1,556 @@
+name: Cross-agent integration
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/ci-cross-agent.yml']
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Component to test'
+        type: choice
+        options: [app, core]
+        required: true
+      instrumentation:
+        description: 'Run Android instrumentation on an x86_64 emulator (APP only)'
+        type: boolean
+        required: false
+        default: false
+      commit_sha:
+        description: 'Full 40-character commit SHA in this repository'
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.target || 'pr' }}-${{ inputs.commit_sha || 'head' }}-${{ inputs.instrumentation && 'instrumented' || 'normal' }}
+  cancel-in-progress: true
+jobs:
+  app-integration:
+    if: ${{ github.event_name == 'pull_request' || inputs.target == 'app' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      TARGET_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || inputs.commit_sha }}
+    steps:
+      - name: Validate immutable target
+        run: |
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'Expected a full lowercase commit SHA' >&2; exit 1; }
+          echo "Testing APP commit $TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Checkout PLATFORM tools
+        uses: actions/checkout@v6
+        with:
+          path: control
+          persist-credentials: false
+      - name: Checkout APP commit without credentials
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          path: candidate
+          persist-credentials: false
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify Gradle project exists
+        run: |
+          test -f candidate/android-app/gradlew
+          test -f candidate/android-app/settings.gradle.kts
+          java -version
+      - name: Configure Gradle cache
+        uses: gradle/actions/setup-gradle@v5
+      - name: Detect candidate native bridge inputs
+        id: native
+        run: |
+          if [[ -f candidate/android-app/engine-bridge/build.gradle.kts && -f candidate/rust-core/Cargo.lock ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          workspaces: |
+            candidate/rust-core
+            candidate/qa/bridge-bindgen
+      - name: Install cargo-ndk for candidate native bridge
+        if: steps.native.outputs.enabled == 'true'
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Run APP tests, lint and debug build
+        working-directory: candidate/android-app
+        run: |
+          set +e
+          bash ./gradlew --no-daemon --no-watch-fs --console=plain --stacktrace --info -Pstatforge.arm64Only=true testDebugUnitTest lintDebug assembleDebug > "$RUNNER_TEMP/app-validation.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/app-validation.log"
+          if [[ "$status" -ne 0 ]]; then
+            echo "::error::APP build exited with status $status"
+            python3 "$GITHUB_WORKSPACE/control/scripts/summarize_build_error.py" "$RUNNER_TEMP/app-validation.log"
+            daemon_log="$(find "$HOME/.gradle/daemon" -name 'daemon-*.out.log' -type f -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2- || true)"
+            if [[ -n "$daemon_log" ]]; then
+              tail -n 80 "$daemon_log" > "$RUNNER_TEMP/app-daemon.log"
+              python3 "$GITHUB_WORKSPACE/control/scripts/annotate_failure.py" "$RUNNER_TEMP/app-daemon.log" APP-daemon
+            fi
+          fi
+          exit "$status"
+      - name: Upload APP diagnostic logs
+        if: ${{ failure() && !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: app-validation-diagnostics
+          path: |
+            ${{ runner.temp }}/app-validation.log
+            ${{ runner.temp }}/app-daemon.log
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Upload standalone debug APK (not a release)
+        uses: actions/upload-artifact@v6
+        with:
+          name: app-standalone-debug-unverified
+          path: candidate/android-app/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 3
+  app-instrumentation:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'app' && inputs.instrumentation }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TARGET_SHA: ${{ inputs.commit_sha }}
+    steps:
+      - name: Validate immutable target
+        run: |
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'Expected a full lowercase commit SHA' >&2; exit 1; }
+          echo "Android instrumentation tests APP commit $TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Checkout PLATFORM diagnostic tools
+        uses: actions/checkout@v6
+        with:
+          path: control
+          persist-credentials: false
+      - name: Checkout APP without credentials
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Detect candidate native bridge inputs
+        id: native
+        run: |
+          if [[ -f candidate/android-app/engine-bridge/build.gradle.kts && -f candidate/rust-core/Cargo.lock ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          workspaces: |
+            candidate/rust-core
+            candidate/qa/bridge-bindgen
+      - name: Install cargo-ndk for candidate native bridge
+        if: steps.native.outputs.enabled == 'true'
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Assemble instrumentation APK (default emulator-compatible ABIs)
+        working-directory: candidate/android-app
+        run: |
+          set +e
+          bash ./gradlew --no-daemon --no-watch-fs --console=plain --stacktrace assembleDebugAndroidTest > "$RUNNER_TEMP/android-test-build.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/android-test-build.log"
+          if [[ "$status" -ne 0 ]]; then
+            python3 "$GITHUB_WORKSPACE/control/scripts/summarize_build_error.py" "$RUNNER_TEMP/android-test-build.log"
+          fi
+          exit "$status"
+      - name: Test instrumentation result summarizer
+        run: python3 -m unittest discover -s control/qa/android-results -v
+      - name: Configure emulator acceleration
+        id: acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+            echo 'options=-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none' >> "$GITHUB_OUTPUT"
+            echo 'Hardware KVM acceleration available.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'options=-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -accel off' >> "$GITHUB_OUTPUT"
+            echo '::warning::KVM unavailable; attempting slow software emulation, which may time out.'
+            echo 'KVM unavailable; attempting software emulation.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Run instrumentation on x86_64 emulator
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          emulator-options: ${{ steps.acceleration.outputs.options }}
+          emulator-boot-timeout: 1200
+          working-directory: candidate/android-app
+          script: |
+            touch "$RUNNER_TEMP/app-instrumentation-started"
+            adb shell getprop sys.boot_completed > "$RUNNER_TEMP/app-emulator-boot.txt"
+            bash ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
+      - name: Annotate available instrumentation results
+        if: ${{ always() && !cancelled() }}
+        run: |
+          started=()
+          if [[ -f "$RUNNER_TEMP/app-instrumentation-started" ]]; then
+            started=(--started)
+            echo "::notice::Emulator script started; sys.boot_completed=$(cat "$RUNNER_TEMP/app-emulator-boot.txt")"
+          fi
+          python3 control/scripts/summarize_android_results.py candidate/android-app/app/build/outputs/androidTest-results "${started[@]}"
+      - name: Upload instrumentation results
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: app-instrumentation-results
+          path: |
+            candidate/android-app/app/build/reports/androidTests/
+            candidate/android-app/app/build/outputs/androidTest-results/
+            ${{ runner.temp }}/android-test-build.log
+          if-no-files-found: warn
+          retention-days: 7
+  app-package-audit:
+    if: ${{ !cancelled() && needs.app-integration.result == 'success' }}
+    needs: [app-integration]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout PLATFORM audit scripts
+        uses: actions/checkout@v6
+        with:
+          path: control
+          persist-credentials: false
+      - name: Download standalone debug APK
+        uses: actions/download-artifact@v8
+        with:
+          name: app-standalone-debug-unverified
+          path: apk
+      - name: Audit debug APK ABI, ELF, ZIP alignment and signature
+        run: |
+          mapfile -d '' apks < <(find apk -type f -name '*.apk' -print0)
+          [[ ${#apks[@]} == 1 ]] || { echo '::error::Expected exactly one debug APK'; exit 1; }
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d -print | sort -V | tail -1)"
+          status=0
+          for check in abi elf zip signature; do
+            case "$check" in
+              abi) command=(python3 control/scripts/check_apk_abi.py "${apks[0]}");;
+              elf) command=(bash control/scripts/verify_elf_alignment.sh "${apks[0]}");;
+              zip) command=("$build_tools/zipalign" -c -P 16 4 "${apks[0]}");;
+              signature) command=("$build_tools/apksigner" verify --verbose "${apks[0]}");;
+            esac
+            if "${command[@]}" > "$RUNNER_TEMP/apk-$check.log" 2>&1; then
+              echo "APK $check passed" >> "$GITHUB_STEP_SUMMARY"
+            else
+              status=1
+              echo "APK $check failed" >> "$GITHUB_STEP_SUMMARY"
+              python3 control/scripts/summarize_rust_check.py "$RUNNER_TEMP/apk-$check.log" "APK-$check"
+            fi
+            cat "$RUNNER_TEMP/apk-$check.log"
+          done
+          exit "$status"
+  app-release-flow:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'app' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      TARGET_SHA: ${{ inputs.commit_sha }}
+    steps:
+      - name: Validate immutable target
+        run: |
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'Expected a full lowercase commit SHA' >&2; exit 1; }
+          echo "Debug-signed release-flow test on APP commit $TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Checkout PLATFORM release scripts
+        uses: actions/checkout@v6
+        with:
+          path: control
+          persist-credentials: false
+      - name: Checkout APP without credentials
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Detect candidate native bridge inputs
+        id: native
+        run: |
+          if [[ -f candidate/android-app/engine-bridge/build.gradle.kts && -f candidate/rust-core/Cargo.lock ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          workspaces: |
+            candidate/rust-core
+            candidate/qa/bridge-bindgen
+      - name: Install cargo-ndk for candidate native bridge
+        if: steps.native.outputs.enabled == 'true'
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Build and audit debug-signed candidate (no signing secrets)
+        run: |
+          mkdir -p candidate/scripts
+          cp control/scripts/release_apk.sh control/scripts/check_apk_abi.py control/scripts/verify_elf_alignment.sh control/scripts/verify_elf_alignment.py control/scripts/inventory_apk.py candidate/scripts/
+          set +e
+          env -u STATFORGE_KEYSTORE_BASE64 -u STATFORGE_KEY_ALIAS -u STATFORGE_STORE_PASSWORD -u STATFORGE_KEY_PASSWORD bash candidate/scripts/release_apk.sh > "$RUNNER_TEMP/app-release-flow.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/app-release-flow.log"
+          if [[ "$status" -ne 0 ]]; then
+            python3 control/scripts/summarize_build_error.py "$RUNNER_TEMP/app-release-flow.log"
+          fi
+          exit "$status"
+      - name: Upload verified debug-signed candidate
+        uses: actions/upload-artifact@v6
+        with:
+          name: app-debug-signed-release-flow
+          path: ${{ runner.temp }}/statforge-release/
+          if-no-files-found: error
+          retention-days: 3
+  core-integration:
+    if: ${{ github.event_name == 'pull_request' || inputs.target == 'core' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TARGET_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || inputs.commit_sha }}
+    steps:
+      - name: Validate immutable target
+        run: |
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'Expected a full lowercase commit SHA' >&2; exit 1; }
+          echo "Testing CORE commit $TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Checkout PLATFORM tools
+        uses: actions/checkout@v6
+        with:
+          path: control
+          persist-credentials: false
+      - name: Checkout CORE commit without credentials
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          path: candidate
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: candidate/rust-core
+      - name: Run Rust format, clippy and workspace tests
+        working-directory: candidate/rust-core
+        run: |
+          status=0
+          for check in fmt clippy test; do
+            case "$check" in
+              fmt) command=(cargo fmt --all -- --check);;
+              clippy) command=(cargo clippy --workspace --all-targets --message-format=short -- -D warnings);;
+              test) command=(cargo test --workspace);;
+            esac
+            if "${command[@]}" > "$RUNNER_TEMP/core-$check.log" 2>&1; then
+              echo "CORE $check passed" >> "$GITHUB_STEP_SUMMARY"
+            else
+              status=1
+              echo "CORE $check failed" >> "$GITHUB_STEP_SUMMARY"
+              if [[ "$check" == fmt ]]; then
+                python3 "$GITHUB_WORKSPACE/control/scripts/summarize_rustfmt.py" "$RUNNER_TEMP/core-$check.log" CORE-fmt
+              else
+                python3 "$GITHUB_WORKSPACE/control/scripts/summarize_rust_check.py" "$RUNNER_TEMP/core-$check.log" "CORE-$check"
+              fi
+            fi
+            cat "$RUNNER_TEMP/core-$check.log"
+          done
+          exit "$status"
+  core-contract:
+    if: ${{ github.event_name == 'pull_request' || inputs.target == 'core' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TARGET_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || inputs.commit_sha }}
+    steps:
+      - name: Validate immutable target
+        run: |
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'Expected a full lowercase commit SHA' >&2; exit 1; }
+          echo "Catalog contract tests CORE commit $TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Checkout PLATFORM tests
+        uses: actions/checkout@v6
+        with:
+          path: control
+          persist-credentials: false
+      - name: Checkout CORE commit without credentials
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          path: candidate
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: candidate/rust-core
+      - name: Install contract validator
+        run: python3 -m pip install 'jsonschema==4.23.0'
+      - name: Probe and validate actual catalog
+        run: |
+          test -f candidate/rust-core/stat-ffi/Cargo.toml || { echo '::error::stat-ffi absent; catalog was not tested'; exit 1; }
+          mkdir -p candidate/qa
+          cp -R control/qa/engine-probe candidate/qa/engine-probe
+          if ! cargo build --message-format=short --manifest-path candidate/qa/engine-probe/Cargo.toml > "$RUNNER_TEMP/probe-build.log" 2>&1; then
+            cat "$RUNNER_TEMP/probe-build.log"
+            python3 control/scripts/summarize_rust_check.py "$RUNNER_TEMP/probe-build.log" probe-build
+            exit 1
+          fi
+          cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml > "$RUNNER_TEMP/core-catalog.json"
+          if python3 control/qa/contract-tests/check_catalog.py "$RUNNER_TEMP/core-catalog.json" > "$RUNNER_TEMP/catalog-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/catalog-check.log"
+            cat "$RUNNER_TEMP/catalog-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/catalog-check.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/catalog-check.log" CORE-catalog
+            exit 1
+          fi
+      - name: Probe real dataset and job contract
+        run: |
+          cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- contract-smoke > "$RUNNER_TEMP/core-smoke.json"
+          if python3 control/qa/contract-tests/check_engine_smoke.py "$RUNNER_TEMP/core-smoke.json" > "$RUNNER_TEMP/core-smoke-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/core-smoke-check.log"
+            cat "$RUNNER_TEMP/core-smoke-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/core-smoke-check.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/core-smoke-check.log" CORE-contract
+            exit 1
+          fi
+      - name: Check listed survey sample through real engine (not JNI)
+        run: |
+          cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- sample-smoke | tee "$RUNNER_TEMP/sample-smoke.json"
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("::notice::Host sample smoke: " + r["status"] + " (not JNI)")' "$RUNNER_TEMP/sample-smoke.json"
+          cat "$RUNNER_TEMP/sample-smoke.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check every planned method on the real CORE
+        run: |
+          cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- planned-smoke > "$RUNNER_TEMP/planned-smoke.json"
+          if python3 control/qa/contract-tests/check_planned.py "$RUNNER_TEMP/core-catalog.json" "$RUNNER_TEMP/planned-smoke.json" > "$RUNNER_TEMP/planned-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/planned-check.log"
+            cat "$RUNNER_TEMP/planned-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/planned-check.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/planned-check.log" CORE-planned
+            exit 1
+          fi
+  core-oracle-ols:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'core' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TARGET_SHA: ${{ inputs.commit_sha }}
+    steps:
+      - name: Validate immutable target
+        run: |
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'Expected a full lowercase commit SHA' >&2; exit 1; }
+          echo "OLS oracle tests CORE commit $TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Checkout PLATFORM oracle
+        uses: actions/checkout@v6
+        with:
+          path: control
+          persist-credentials: false
+      - name: Checkout CORE commit without credentials
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          path: candidate
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Configure isolated probe output
+        run: echo "CARGO_TARGET_DIR=$RUNNER_TEMP/core-probe-target" >> "$GITHUB_ENV"
+      - name: Build real-engine oracle probe
+        run: |
+          test -f candidate/rust-core/stat-ffi/Cargo.toml || { echo '::error::stat-ffi absent; engine oracle was not run'; exit 1; }
+          mkdir -p candidate/qa
+          cp -R control/qa/engine-probe candidate/qa/engine-probe
+          cargo build --manifest-path candidate/qa/engine-probe/Cargo.toml
+      - name: Compare OLS job against R fixtures
+        run: |
+          set +e
+          python3 control/qa/engine-probe/check_ols.py "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" control/tools/oracle_r/fixtures/general.reg.ols --output "$RUNNER_TEMP/ols-report.json" > "$RUNNER_TEMP/ols-summary.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/ols-summary.log"
+          cat "$RUNNER_TEMP/ols-summary.log" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$status" -ne 0 ]]; then
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/ols-summary.log" OLS-oracle
+          fi
+          exit "$status"
+      - name: Compare summary job against R fixtures
+        if: ${{ !cancelled() }}
+        run: |
+          set +e
+          python3 control/qa/engine-probe/check_summary.py "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" control/tools/oracle_r/fixtures/general.descriptives.summary --output "$RUNNER_TEMP/summary-report.json" > "$RUNNER_TEMP/summary-log.txt" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/summary-log.txt"
+          cat "$RUNNER_TEMP/summary-log.txt" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$status" -ne 0 ]]; then
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/summary-log.txt" summary-oracle
+          fi
+          exit "$status"
+      - name: Check direct CORE summary boundary behavior
+        if: ${{ !cancelled() }}
+        run: |
+          if python3 control/qa/engine-probe/check_summary_edges.py "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" --output "$RUNNER_TEMP/summary-edges-report.json" > "$RUNNER_TEMP/summary-edges.log" 2>&1; then
+            cat "$RUNNER_TEMP/summary-edges.log"
+            cat "$RUNNER_TEMP/summary-edges.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/summary-edges.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/summary-edges.log" CORE-summary-boundary
+            exit 1
+          fi
+      - name: Check direct CORE OLS boundary behavior
+        if: ${{ !cancelled() }}
+        run: |
+          if python3 control/qa/engine-probe/check_ols_edges.py "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" --output "$RUNNER_TEMP/ols-edges-report.json" > "$RUNNER_TEMP/ols-edges.log" 2>&1; then
+            cat "$RUNNER_TEMP/ols-edges.log"
+            cat "$RUNNER_TEMP/ols-edges.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/ols-edges.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/ols-edges.log" CORE-ols-boundary
+            exit 1
+          fi
+      - name: Require coverage for every implemented CORE method
+        if: ${{ !cancelled() }}
+        run: |
+          "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" > "$RUNNER_TEMP/oracle-catalog.json"
+          python3 control/qa/engine-probe/check_coverage.py "$RUNNER_TEMP/oracle-catalog.json" control/tools/oracle_r/fixtures "$RUNNER_TEMP" --output "$RUNNER_TEMP/coverage-report.json" --markdown "$RUNNER_TEMP/coverage-report.md"
+      - name: Upload differential report
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: core-ols-oracle-report
+          path: |
+            ${{ runner.temp }}/ols-report.json
+            ${{ runner.temp }}/coverage-report.json
+            ${{ runner.temp }}/coverage-report.md
+            ${{ runner.temp }}/summary-edges-report.json
+            ${{ runner.temp }}/ols-edges-report.json
+            ${{ runner.temp }}/summary-report.json
+          if-no-files-found: warn
+          retention-days: 7

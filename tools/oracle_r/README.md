@@ -1,9 +1,17 @@
 # Oracle R (pengembangan saja)
 
-`Rscript tools/oracle_r/generate.R OUTPUT_DIRECTORY` menghasilkan 36 kasus deterministik: regresi OLS dengan intersep, uji t satu sampel dua sisi, dan ANOVA satu arah. Hanya memerlukan R dan paket `stats` bawaan; serializer JSON khusus menolak nilai tak hingga atau tipe yang tidak didukung. Data dimasukkan lengkap sebagai kolom, bersama sesi R, seed, referensi dan toleransi. Jangan masukkan R atau paketnya ke APK.
+`Rscript tools/oracle_r/generate.R OUTPUT_DIRECTORY` menghasilkan 120 kasus deterministik: ringkasan deskriptif dan regresi OLS dengan intersep, uji t satu sampel, Welch dua sampel dan berpasangan, korelasi Pearson/Spearman/Kendall tau-b, Shapiro–Wilk, serta ANOVA satu arah. Hanya memerlukan R dan paket `stats` bawaan; serializer JSON khusus menolak nilai tak hingga atau tipe yang tidak didukung. Data dimasukkan lengkap sebagai kolom, bersama sesi R, seed, referensi dan toleransi. Jangan masukkan R atau paketnya ke APK.
 
 Fixture belum merupakan bukti kesesuaian mesin. Nama slot/opsi dan nama hasil adalah **usulan pengujian**, bukan jaminan semantik kontrak (Charter belum menentukan slot, opsi, atau struktur tabel per metode). Sebelum perbandingan, adaptor harus membuka kolom sebagai dataset mesin, mengganti `dataset_id` dengan ID nyata, mencocokkan katalog, serta memetakan tabel hasil ke field `expected`; jangan membandingkan nilai yang tidak memiliki arti identik. Hanya profil neutral dan kasus deterministik saat ini. Referensi untuk profil SPSS/Stata/EViews/SmartPLS, NIST StRD, bootstrap dan metode lain belum tersedia. Tidak ada klaim cakupan seluruh registri atau hasil mesin.
 
 CI membuat ulang fixture dan memeriksa validitas numerik sederhana; artefak bersifat sementara, bukan pengganti harness diferensial. Versi R, library dan platform tercatat pada `r_session_info`.
 
 Toleransi referensi saat ini adalah batas absolut `1e-10` dan toleransi relatif `0`; pembanding mendukung kedua parameter, tetapi tidak melonggarkan batas absolut untuk kasus ini.
+
+Untuk Spearman dan Kendall, rujukan R memakai pendekatan asimtotik dua sisi `exact=FALSE` tanpa koreksi kontinuitas; data mencakup nilai seri (ties). P-value Shapiro–Wilk mengikuti `stats::shapiro.test`, bukan referensi independen kedua.
+
+Snapshot `fixtures/` dihasilkan dengan webR 0.6.1, R 4.6.0 pada WebAssembly; masing-masing merekam `sessionInfo` sebenarnya. CI menghasilkan ulang dengan R Linux dan membandingkan dataset, permintaan, serta nilai referensi ke snapshot dengan batas absolut `1e-10`. Perbedaan sesi R sendiri tidak dibandingkan. Ini uji reproduksibilitas referensi, bukan perbandingan dengan mesin.
+
+Dua belas kasus `general.descriptives.summary` menggunakan base R (`mean`, `sd`, dan `quantile(type=7)`), dengan nilai duplikat, panjang data bervariasi, serta system-missing pada sebagian kasus. `qa/engine-probe/check_summary.py` memetakan tabel hasil engine dan membandingkan 11 statistik pada toleransi absolut `1e-10`. Hasil engine nyata dan regenerasi native R harus dikonfirmasi oleh CI; ini bukan tes JNI atau referensi profil lain.
+
+CI `49826308597` meregenerasi 120 fixture di native R dan lulus 12/12 kasus OLS serta 12/12 deskriptif melalui job Rust nyata. Guard pada run yang sama memastikan setiap ID katalog berstatus implemented memiliki adaptor dan laporan lulus untuk fixture-nya; ini bukan bukti seluruh profil dan kasus tepi.

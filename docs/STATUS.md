@@ -6,28 +6,28 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/core.md)
 
-1. Saat sesi/toolchain memungkinkan, jalankan `rustc --version`, `cargo --version`, cek target Android dan akses registry; verifikasi versi crate, lisensi transitif, serta kompilasi ARM64 sebelum menambah dependensi.
-2. Selesaikan keputusan lisensi melalui permintaan ke PLATFORM tanpa mengubah file di luar wilayah CORE.
-3. Mulai C1 dengan source yang dapat dibangun dan tes yang benar-benar dijalankan; setelah itu lanjutkan urutan C2–C7 tanpa menunggu konfirmasi.
-4. Perbarui file ini dengan perintah dan keluaran nyata setiap unit kerja; jangan menandai tes/DoD lulus sebelum bukti tersedia.
+- PR #27 merged pada `f000e09`; Guard/ownership/actionlint run `49832144917` succeeded. Older milestones: bridge baseline SHA `35a65971dcb0a08122dd50dcdc7f4c0e3b968206` lulus `49831871853`, CSV/TSV SHA `3ff4fc1cbdb834242cde7f6d2a3f3c3c8a984b9d` lulus `49836399563`, bounded-history/lockfile SHA `c97f98286dbe80bbda3f48ef5adbb3250b4868a3` lulus `49861867454`, dan sample/template tests lulus `49943588652`. Latest exact-target CORE validation, including the subsequent row-sort implementation, is run `49989028329` on SHA `b133c1b412d46e3d3d04957ac9f5dd543c141ee7`.
+- PLATFORM PR #8 tetap OPEN. Rust run `49838993558` dan native run `49838993693` membuktikan dependency/native gates pada PLATFORM PR tree, bukan exact current CORE source. Lockfile handoff diverifikasi dan diadopsi di `rust-core/Cargo.lock`; exact-current cargo metadata/SPDX/cargo-deny, native ARM64/16 KB/Kotlin/APK, dan JNI/device masih terbuka. Android check `49838994841` gagal generik tanpa diagnosis. Issue #22 tetap OPEN; Issue #28 CORE sample/template implementation and tests passed on earlier host run `49945190719` and were rerun in the broader current workspace validation `49989028329`, but APP DTO integration is not claimed. Issue #29 ditutup.
+- Lanjutkan pekerjaan CORE tanpa menunggu PLATFORM: pertahankan C1 terbuka dan teruskan acceptance secara urut. Empat sample A.7.7 kini tertanam; profile/export v1 shapes memiliki fixture/test; lockfile checked-in. Exact-target Cargo metadata/SPDX/cargo-deny, Kotlin/native ARM64 `.so` + ELF 16 KB, JNI/device evidence, Android check yang belum terdiagnosis, dan API A.7.1 lain yang masih kurang harus diselesaikan atau diblokir dengan bukti. Jangan klaim C1/C2/DoD penuh; jangan mengubah area APP/PLATFORM.
+- Setelah C1 benar-benar lolos, lanjutkan C2–C7 berurutan, perbarui traceability dan blocker per unit, serta jangan mengubah area milik APP/PLATFORM.
 
 ## APP
 
 [Progres lengkap](progress/app.md)
 
-- `gh issue list --state open --label for:app --limit 50` tidak menampilkan issue; direktori request sebelumnya belum ada.
-- Audit sandbox: `java`, `gradle`, `sdkmanager`, `adb`, `emulator` tidak ditemukan; `ANDROID_HOME` dan `ANDROID_SDK_ROOT` kosong. Android SDK belum tersedia.
-- Studi referensi baru parsial: halaman ArtCraft dan README/struktur beberapa repo diperiksa; Orion-Store dan Rhythm menyatakan GPL-3.0; jangan salin kode/aset. Pernyataan sebelumnya bahwa versi Material 3 Expressive telah terverifikasi terlalu kuat: baru dilihat di konfigurasi repo pihak ketiga, belum diverifikasi di Google Maven atau dokumentasi resmi.
-Selesaikan studi A0 beserta referensi dan ADR; verifikasi artefak dari sumber resmi dan siapkan toolchain yang sesuai. Tambahkan Gradle wrapper/proyek Android, parser bertipe dan tes kontrak; lalu implementasikan UI sesuai prompt. Belum ada APK, UI, hasil statistik, tes Gradle, atau audit penyelesaian.
+- CORE PR #39 (`8028302`) menyediakan `sort` satu kolom, stabil untuk nilai sama dan menempatkan missing di akhir. Inspector APP kini menawarkan menaik/menurun dengan konfirmasi bahwa seluruh baris bergerak bersama, form/output dihapus, dan undo bergantung riwayat engine. Snapshot serta respons diverifikasi; pengurutan dinonaktifkan saat filter aktif. Hasil urutan berasal dari engine, bukan perhitungan APP. Tes controller dan Compose ditambahkan, belum dijalankan pada unit ini.
+- CI 49991248778 untuk `f815076` dilaporkan lulus unit/lint/debug, release-flow dan audit APK pada pemeriksaan terakhir; perakitan/eksekusi instrumentasi belum terkonfirmasi. PR #38 digabung sebagai `eafac78`. API GitHub mencapai rate limit sementara setelah pemantauan CI; hasil instrumentasi terakhir tidak dapat diperiksa dan tidak boleh dianggap lulus.
+- PR #40 digabung sebagai `773fdb0`. Pengujian langsung `kotlinc -jvm-target 17` pada `3552489` dengan runtime serialisasi 1.13.0 yang dikompilasi dari sumber, stub Android dan runner asersi JUnit ringan: **14 tes controller/paging/mutasi, parser edit sel dan nama kolom lulus**, termasuk sort stale/filter. Ini bukan runner JUnit/Gradle resmi, Compose, JNI atau perangkat. Tree-sitter mem-parsing file produksi yang berubah; dua file tes besar juga menimbulkan galat parser pada `origin/main` yang sudah lolos CI, sehingga tidak dipakai sebagai bukti gagal/lulus tes tersebut.
+- Percobaan ulang perintah wajib `JAVA_HOME=/tmp/app-toolchain/java/package/jre ./gradlew testDebugUnitTest assembleDebug` di `android-app` gagal sebelum Gradle dimulai: `SSLHandshakeException` / `EOFException` ketika mengambil distribusi 9.6.0. Toolchain sementara dari npm hanya untuk eksplorasi dan tidak dikirim. Dispatch CI untuk `3552489` ditolak HTTP 403 rate limit GitHub; unit/lint/build Android pada commit sort belum terbukti, meskipun guard/ownership/actionlint PR lulus.
 
 ## PLATFORM
 
 [Progres lengkap](progress/platform.md)
 
-- Tidak membuat direktori `android-app/engine-bridge` placeholder, karena itu dapat memicu include modul yang tidak bisa dibangun oleh APP. Rencana dan batas pemeriksaan ada di `qa/bridge/README.md` dan `docs/release/README.md`. Rilis dan APK tetap belum ada.
-- Memisahkan job ownership agar mengambil skrip dan peta dari commit base, bukan checkout head PR, dan mengambil ref PR untuk diff. Ini mengurangi risiko PR mengubah aturan evaluasi sendiri, tetapi belum merupakan batas keamanan penuh karena definisi workflow PR masih dapat diubah; ruleset/workflow wajib yang tepercaya tetap diperlukan. Perubahan job harus diuji pada Actions.
-- GitHub Actions `49789628593` pada commit `a599775`: guard, actionlint dan job ownership menggunakan base policy lulus. Job ownership pada PR sesi ini memeriksa branch tanpa prefix agen, sehingga hasil ini belum membuktikan penolakan PR yang melanggar prefix.
-- Runner memberi peringatan deprecation Node 20 untuk checkout v4. Tag `actions/checkout@v6` dan `actions/setup-go@v6` serta runtime Node 24 diverifikasi melalui GitHub API; workflow diperbarui, menunggu hasil CI ulang.
+- Filter push dan PR E2E disamakan agar perubahan Rust, lock/generator UniFFI, readiness dan diagnostik tidak melewati compile check. PR compile sekarang mensyaratkan bridge dan lock yang siap, membangun APK app beserta test APK, lalu memeriksa engine x86_64; sebelumnya task test saja dapat lulus tanpa membuktikan APK app native. Ini tetap bukan bukti eksekusi perangkat.
+- Dispatch E2E `49998972033` pada `03796ea` lulus kompilasi APK app dan test dengan task app yang ditargetkan dan menemukan engine x86_64; gate KVM gagal sehingga emulator dan JNI tetap **tidak dijalankan**. Ini bukan hasil pada HEAD berikutnya. Verifier kini juga menolak kegagalan pada atribut testcase, status tak dikenal, root XML bukan JUnit serta hitungan failure/error/skipped pada suite, agar tidak menganggap laporan ambigu sukses; tes negatif lokal lulus.
+- Ditambahkan pembanding independen NIST melalui facade `run_method`/`poll` host untuk Norris (dengan intersep) dan NoInt1 (tanpa intersep): koefisien dan standard error bersertifikat dibandingkan dengan toleransi absolut 1e-10. Tes parser/comparator lokal mencakup hasil invalid, duplikasi, nilai salah dan desain tanpa intersep; 29 tes `qa/engine-probe` lulus. Hasil engine nyata pada CI **belum tersedia**, dan cakupan ini bukan seluruh statistik NIST, perbandingan R, atau JNI.
+- Run oracle `50000566320` pada `b15fdec` lulus comparator NIST Norris dan NoInt1 pada facade host (estimasi dan standard error, abs <= 1e-10) serta comparator OLS/summary dan fixture R. Verifikasi CLI terhadap probe palsu menegaskan pemuatan kedua fixture dan kegagalan proses tidak diabaikan; bukan tambahan bukti mesin nyata atau perangkat.
 
 ## Katalog
 
@@ -39,6 +39,9 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 ## Issue terbuka
 
-- for:core: 0 (maksimum 100 issue terbaru diperiksa)
+- for:core: 2 (maksimum 100 issue terbaru diperiksa)
+  - [\[APP→CORE\] Optional sample quick-template role mappings](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/28)
+  - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
 - for:app: 0 (maksimum 100 issue terbaru diperiksa)
-- for:platform: 0 (maksimum 100 issue terbaru diperiksa)
+- for:platform: 1 (maksimum 100 issue terbaru diperiksa)
+  - [\[PLATFORM\] Jalankan Android CI pada branch APP dan sediakan workflow dispatch](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/12)

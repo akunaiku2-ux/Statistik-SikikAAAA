@@ -2,10 +2,10 @@ name: Contract schema checks
 on:
   push:
     branches: [main]
-    paths: ['contracts/v1/**', 'qa/contract-tests/**', '.github/workflows/ci-contract.yml']
+    paths: ['contracts/v1/**', 'qa/contract-tests/**', 'qa/engine-probe/**', 'rust-core/**', '.github/workflows/ci-contract.yml']
   pull_request:
     branches: [main]
-    paths: ['contracts/v1/**', 'qa/contract-tests/**', '.github/workflows/ci-contract.yml']
+    paths: ['contracts/v1/**', 'qa/contract-tests/**', 'qa/engine-probe/**', 'rust-core/**', '.github/workflows/ci-contract.yml']
 permissions:
   contents: read
 concurrency:
@@ -21,3 +21,92 @@ jobs:
         run: python3 -m pip install 'jsonschema==4.23.0'
       - name: Test schema definitions and examples
         run: python3 -m unittest discover -s qa/contract-tests -v
+      - name: Detect real engine entry point
+        id: engine
+        run: |
+          if [[ -f rust-core/stat-ffi/Cargo.toml ]]; then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::stat-ffi absent; actual engine catalog was not tested.'
+            echo 'Engine catalog not tested: stat-ffi absent.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.engine.outputs.present == 'true'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.engine.outputs.present == 'true'
+        with:
+          workspaces: rust-core
+      - name: Validate real engine catalog
+        if: steps.engine.outputs.present == 'true'
+        run: |
+          if ! cargo build --message-format=short --manifest-path qa/engine-probe/Cargo.toml > "$RUNNER_TEMP/probe-build.log" 2>&1; then
+            cat "$RUNNER_TEMP/probe-build.log"
+            python3 scripts/summarize_rust_check.py "$RUNNER_TEMP/probe-build.log" probe-build
+            exit 1
+          fi
+          cargo run --quiet --manifest-path qa/engine-probe/Cargo.toml > "$RUNNER_TEMP/core-catalog.json"
+          python3 qa/contract-tests/check_catalog.py "$RUNNER_TEMP/core-catalog.json"
+      - name: Validate real engine dataset, validation and job responses
+        if: steps.engine.outputs.present == 'true'
+        run: |
+          cargo run --quiet --manifest-path qa/engine-probe/Cargo.toml -- contract-smoke > "$RUNNER_TEMP/core-smoke.json"
+          if python3 qa/contract-tests/check_engine_smoke.py "$RUNNER_TEMP/core-smoke.json" > "$RUNNER_TEMP/core-smoke-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/core-smoke-check.log"
+            cat "$RUNNER_TEMP/core-smoke-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/core-smoke-check.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/core-smoke-check.log" CORE-contract
+            exit 1
+          fi
+      - name: Check every planned method on real engine
+        if: steps.engine.outputs.present == 'true'
+        run: |
+          cargo run --quiet --manifest-path qa/engine-probe/Cargo.toml -- planned-smoke > "$RUNNER_TEMP/planned-smoke.json"
+          if python3 qa/contract-tests/check_planned.py "$RUNNER_TEMP/core-catalog.json" "$RUNNER_TEMP/planned-smoke.json" > "$RUNNER_TEMP/planned-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/planned-check.log"
+            cat "$RUNNER_TEMP/planned-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/planned-check.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/planned-check.log" CORE-planned
+            exit 1
+          fi
+  script-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install schema validator
+        run: python3 -m pip install 'jsonschema==4.23.0'
+      - name: Require real engine API
+        run: test -f rust-core/stat-ffi/Cargo.toml || { echo '::error::stat-ffi absent; script contract not tested'; exit 1; }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-core
+      - name: Check real script job result
+        run: |
+          if ! cargo build --message-format=short --manifest-path qa/engine-probe/Cargo.toml > "$RUNNER_TEMP/probe-build.log" 2>&1; then
+            cat "$RUNNER_TEMP/probe-build.log"
+            python3 scripts/summarize_rust_check.py "$RUNNER_TEMP/probe-build.log" probe-build
+            exit 1
+          fi
+          cargo run --quiet --manifest-path qa/engine-probe/Cargo.toml -- script-smoke > "$RUNNER_TEMP/script-poll.json"
+          if python3 qa/contract-tests/check_script_poll.py "$RUNNER_TEMP/script-poll.json" > "$RUNNER_TEMP/script-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/script-check.log"
+          else
+            cat "$RUNNER_TEMP/script-check.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/script-check.log" CORE-script-contract
+            exit 1
+          fi
+      - name: Check real multi-command script semantics
+        run: |
+          cargo run --quiet --manifest-path qa/engine-probe/Cargo.toml -- script-semantics > "$RUNNER_TEMP/script-semantics.json"
+          if python3 qa/contract-tests/check_script_semantics.py "$RUNNER_TEMP/script-semantics.json" > "$RUNNER_TEMP/script-semantics-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/script-semantics-check.log"
+            cat "$RUNNER_TEMP/script-semantics-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/script-semantics-check.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/script-semantics-check.log" CORE-script-semantics
+            exit 1
+          fi

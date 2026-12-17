@@ -1,0 +1,67 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
+import verify_native_e2e as verifier
+
+
+class NativeE2eEvidenceTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def write(self, body):
+        (self.root / 'result.xml').write_text('<testsuite>' + body + '</testsuite>')
+
+    def case(self, inner='', name=verifier.METHOD, cls=verifier.CLASS):
+        return f'<testcase classname="{cls}" name="{name}">{inner}</testcase>'
+
+    def test_exact_executed_test_is_required(self):
+        self.write(self.case())
+        self.assertEqual(verifier.verify(self.root)['state'], 'passed')
+        self.write(self.case().replace('name="' + verifier.METHOD + '"', 'name="' + verifier.METHOD + '" status="notrun"'))
+        with self.assertRaises(ValueError):
+            verifier.verify(self.root)
+        for content in ('', self.case(cls='Fake'), self.case(name='different'),
+                        self.case('<skipped/>'), self.case('<failure/>'),
+                        self.case('<error/>'), self.case() * 2,
+                        self.case() + self.case('<skipped/>', name='another')):
+            with self.subTest(content=content):
+                self.write(content)
+                with self.assertRaises(ValueError):
+                    verifier.verify(self.root)
+
+    def test_nonpassing_or_unknown_attribute_cannot_prove_execution(self):
+        for attribute in ('result="failed"', 'status="error"', 'status="running"',
+                          'result="suppressed"', 'result="unexpected"'):
+            with self.subTest(attribute=attribute):
+                self.write(self.case().replace('<testcase ', f'<testcase {attribute} '))
+                with self.assertRaises(ValueError):
+                    verifier.verify(self.root)
+        self.write(self.case('<skipped/><failure message="failure"/>'))
+        with self.assertRaises(ValueError):
+            verifier.verify(self.root)
+
+    def test_suite_level_failure_and_invalid_structure_are_rejected(self):
+        for attribute in ('failures="1"', 'errors="1"', 'skipped="1"',
+                          'disabled="1"', 'tests="0"', 'errors="-1"',
+                          'errors="unknown"'):
+            with self.subTest(attribute=attribute):
+                (self.root / 'result.xml').write_text(f'<testsuite {attribute}>' + self.case() + '</testsuite>')
+                with self.assertRaises(ValueError):
+                    verifier.verify(self.root)
+        (self.root / 'result.xml').write_text('<other>' + self.case() + '</other>')
+        with self.assertRaises(ValueError):
+            verifier.verify(self.root)
+        (self.root / 'result.xml').write_text('<testsuites tests="1" failures="0"><testsuite tests="1" errors="0">' + self.case() + '</testsuite></testsuites>')
+        self.assertEqual(verifier.verify(self.root)['state'], 'passed')
+
+    def test_missing_or_malformed_results_fail(self):
+        with self.assertRaises(ValueError):
+            verifier.verify(self.root)
+        (self.root / 'bad.xml').write_text('<testsuite')
+        with self.assertRaises(ValueError):
+            verifier.verify(self.root)

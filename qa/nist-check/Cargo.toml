@@ -1,0 +1,10 @@
+[package]
+name = "platform-nist-check"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+stat-linalg = { path = "../../rust-core/stat-linalg" }

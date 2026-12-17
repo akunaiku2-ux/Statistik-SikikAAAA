@@ -1,3 +1,4 @@
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -28,6 +29,26 @@ class ElfAlignmentTest(unittest.TestCase):
     def test_elf_good_and_bad(self):
         self.assertEqual(self.check(self.root / '16384.so').returncode, 0)
         self.assertNotEqual(self.check(self.root / '4096.so').returncode, 0)
+
+    def test_rejects_incongruent_load_address(self):
+        data = bytearray((self.root / '16384.so').read_bytes())
+        self.assertEqual(data[4:6], bytes((2, 1)), 'test expects ELF64 little endian')
+        offset = struct.unpack_from('<Q', data, 0x20)[0]
+        size = struct.unpack_from('<H', data, 0x36)[0]
+        count = struct.unpack_from('<H', data, 0x38)[0]
+        for i in range(count):
+            header = offset + i * size
+            if struct.unpack_from('<I', data, header)[0] == 1:
+                address = struct.unpack_from('<Q', data, header + 16)[0]
+                struct.pack_into('<Q', data, header + 16, address + 4096)
+                break
+        else:
+            self.fail('test ELF has no LOAD segment')
+        bad = self.root / 'incongruent.so'
+        bad.write_bytes(data)
+        result = self.check(bad)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('tidak kongruen', result.stderr)
 
     def test_apk_checks_every_library_and_requires_one(self):
         apk = self.root / 'test.apk'

@@ -1,0 +1,95 @@
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location('validate_workflows', Path(__file__).resolve().parents[2] / 'scripts/validate_workflows.py')
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+
+class WorkflowValidationTest(unittest.TestCase):
+    def test_current_workflows(self):
+        for path in (Path(__file__).resolve().parents[2] / '.github/workflows').glob('*.yml'):
+            module.validate(path)
+
+    def test_duplicate_push_and_bad_yaml_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'ci.yml'
+            path.write_text('on:\n  push:\n    branches: ["**"]\n')
+            with self.assertRaises(ValueError):
+                module.validate(path)
+            path.write_text('on: [unterminated\n')
+            with self.assertRaises(module.yaml.YAMLError):
+                module.validate(path)
+
+    def test_release_license_gate_precedes_signing(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/release.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        steps = data['jobs']['release']['steps']
+        audit = next(i for i, step in enumerate(steps) if step.get('name') == 'Audit release runtime dependency POM licenses')
+        build = next(i for i, step in enumerate(steps) if step.get('name') == 'Build and verify arm64 candidate')
+        self.assertLess(audit, build)
+        self.assertIn('audit_gradle_licenses.sh', steps[audit]['run'])
+        self.assertNotEqual(steps[audit].get('continue-on-error'), 'true')
+        self.assertNotIn('always()', steps[build].get('if', ''))
+        self.assertNotIn('env', steps[audit])  # signing secrets must not reach the audit process
+        native_audit = next(i for i, step in enumerate(steps) if step.get('name') == 'Audit locked native workspace license declarations')
+        self.assertLess(native_audit, build)
+        self.assertIn('audit_cargo_licenses.sh', steps[native_audit]['run'])
+        self.assertIn("steps.native.outputs.enabled == 'true'", steps[native_audit]['if'])
+        self.assertNotEqual(steps[native_audit].get('continue-on-error'), 'true')
+        self.assertNotIn('env', steps[native_audit])
+        draft = next(i for i, step in enumerate(steps) if step.get('name') == 'Generate incomplete third-party license review draft')
+        attach = next(i for i, step in enumerate(steps) if step.get('name') == 'Attach incomplete license review draft to candidate')
+        self.assertLess(native_audit, draft)
+        self.assertLess(draft, build)
+        self.assertGreater(attach, build)
+        self.assertIn('THIRD_PARTY_LICENSES.DRAFT.md', steps[attach]['run'])
+        self.assertNotIn('env', steps[draft])
+
+    def test_cross_agent_uses_immutable_pr_base_and_never_publishes_to_base(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        for name in ('app-integration', 'core-integration', 'core-contract'):
+            target = data['jobs'][name]['env']['TARGET_SHA']
+            self.assertIn('github.event.pull_request.base.sha', target)
+            self.assertIn('inputs.commit_sha', target)
+        for job in data['jobs'].values():
+            self.assertNotEqual(job.get('permissions', {}).get('checks'), 'write')
+
+    def test_native_build_toolchain_is_conditionally_installed(self):
+        root = Path(__file__).resolve().parents[2] / '.github/workflows'
+        checks = [('ci-android.yml', 'android', 'Test, lint and build debug', 'aarch64-linux-android,x86_64-linux-android'),
+                  ('release.yml', 'release', 'Build and verify arm64 candidate', 'aarch64-linux-android'),
+                  ('ci-e2e.yml', 'compile-test', 'Compile independent test without claiming device execution', 'aarch64-linux-android,x86_64-linux-android'),
+                  ('ci-cross-agent.yml', 'app-integration', 'Run APP tests, lint and debug build', 'aarch64-linux-android'),
+                  ('ci-cross-agent.yml', 'app-instrumentation', 'Assemble instrumentation APK (default emulator-compatible ABIs)', 'aarch64-linux-android,x86_64-linux-android'),
+                  ('ci-cross-agent.yml', 'app-release-flow', 'Build and audit debug-signed candidate (no signing secrets)', 'aarch64-linux-android')]
+        for file, job, build_name, targets in checks:
+            steps = module.yaml.load((root / file).read_text(), Loader=module.yaml.BaseLoader)['jobs'][job]['steps']
+            build = next(i for i, step in enumerate(steps) if step.get('name') == build_name)
+            setup = [step for step in steps[:build] if step.get('uses', '').startswith('dtolnay/rust-toolchain@')]
+            self.assertEqual(len(setup), 1, (file, job))
+            self.assertEqual(setup[0]['with']['targets'], targets)
+            self.assertIn("steps.native.outputs.enabled == 'true'", setup[0]['if'])
+            self.assertTrue(any('cargo install cargo-ndk --version 4.1.2 --locked' in step.get('run', '') for step in steps[:build]))
+
+    def test_native_e2e_is_not_a_fake_or_a_pr_emulator(self):
+        root = Path(__file__).resolve().parents[2]
+        data = module.yaml.load((root / '.github/workflows/ci-e2e.yml').read_text(), Loader=module.yaml.BaseLoader)
+        self.assertIn('schedule', data['on'])
+        self.assertIn('pull_request', data['on'])
+        self.assertEqual(data['on']['push']['paths'], data['on']['pull_request']['paths'])
+        for required in ('rust-core/**', 'qa/bridge-bindgen/**', 'scripts/check_bridge_readiness.py', 'scripts/check_bridge_version.py', 'scripts/summarize_build_error.py'):
+            self.assertIn(required, data['on']['pull_request']['paths'])
+        self.assertEqual(data['jobs']['native-engine']['if'], "github.event_name != 'pull_request'")
+        self.assertEqual(data['jobs']['compile-test']['if'], "github.event_name == 'pull_request'")
+        steps = data['jobs']['native-engine']['steps']
+        self.assertTrue(any('engine-bridge' in step.get('run', '') for step in steps))
+        self.assertTrue(any('KVM' in step.get('name', '') for step in steps))
+        self.assertTrue(any('android-emulator-runner@v2' in step.get('uses', '') for step in steps))
+        source = (root / 'qa/e2e/NativeEngineSmokeTest.kt').read_text()
+        for required in ('EngineGatewayLoader.load()', 'loadSampleDataset(', 'runMethod(', 'job.poll()'):
+            self.assertIn(required, source)
+        self.assertNotIn('FakeEngineGateway', source)

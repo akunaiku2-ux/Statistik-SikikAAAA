@@ -1,0 +1,15 @@
+# Project crates are GPL under the repository terms; third-party crates must
+# satisfy A.9. Exceptions are paired with the path-scoped metadata check in
+# scripts/check_cargo_licenses.py, so a same-name dependency is not exempted.
+[licenses]
+allow = [
+  "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "MPL-2.0",
+  "BSL-1.0", "Zlib", "ISC", "Unicode-3.0",
+]
+exceptions = [
+  { crate = "stat-linalg", allow = ["GPL-3.0-only", "GPL-3.0-or-later"] },
+  { crate = "stat-data", allow = ["GPL-3.0-only", "GPL-3.0-or-later"] },
+  { crate = "stat-engine", allow = ["GPL-3.0-only", "GPL-3.0-or-later"] },
+  { crate = "stat-lang", allow = ["GPL-3.0-only", "GPL-3.0-or-later"] },
+  { crate = "stat-ffi", allow = ["GPL-3.0-only", "GPL-3.0-or-later"] },
+]
