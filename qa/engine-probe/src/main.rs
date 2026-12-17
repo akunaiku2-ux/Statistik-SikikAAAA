@@ -127,6 +127,47 @@ fn dataset_sort_smoke() -> Result<(), Box<dyn Error>> {
 }
 
 
+// Probe grouped summaries when the split transform exists. The planned path is
+// explicit and independently checked; it is never a successful grouped test.
+fn dataset_split_smoke() -> Result<(), Box<dyn Error>> {
+    let session = new_session();
+    let group = Column::new("region", ColumnData::Str(vec![
+        Some("A".to_owned()), Some("A".to_owned()), Some("A".to_owned()),
+        Some("B".to_owned()), Some("B".to_owned()), Some("B".to_owned()),
+        None, None, None,
+    ]))?;
+    let x = Column::new("x", ColumnData::F64(vec![
+        Some(1.0), Some(2.0), Some(4.0), Some(10.0), Some(20.0), Some(30.0),
+        Some(3.0), Some(6.0), Some(9.0),
+    ]))?;
+    session.register_dataset(Dataset::new("fixture", "Split probe", 9, vec![group, x])?)?;
+    let initial = session.dataset_info("fixture")?;
+    let before = session.dataset_rows("fixture", 0, 9, &[0, 1])?;
+    let request = r#"{"op":"split","columns":["region"]}"#;
+    let applied = match session.dataset_apply("fixture", request) {
+        Ok(info) => info,
+        Err(error) => {
+            let current = session.dataset_info("fixture")?;
+            let after = session.dataset_rows("fixture", 0, 9, &[0, 1])?;
+            println!(r#"{{"status":"not_implemented","error":{},"initial":{initial},"current":{current},"before":{before},"after":{after}}}"#, error.error_json);
+            return Ok(());
+        }
+    };
+    let invalid = match session.dataset_apply("fixture", r#"{"op":"split","columns":["region","region"]}"#) {
+        Ok(_) => return Err("duplicate split columns unexpectedly accepted".into()),
+        Err(error) => error.error_json,
+    };
+    let after_invalid = session.dataset_info("fixture")?;
+    let summary = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"fixture","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":99}"#;
+    let poll = await_job(session.run_method(summary)?.as_ref())?;
+    let repeat = await_job(session.run_method(summary)?.as_ref())?;
+    let undone = session.dataset_undo("fixture")?;
+    let redone = session.dataset_redo("fixture")?;
+    let after = session.dataset_rows("fixture", 0, 9, &[0, 1])?;
+    println!(r#"{{"status":"executed","initial":{initial},"applied":{applied},"invalid":{invalid},"after_invalid":{after_invalid},"poll":{poll},"repeat":{repeat},"undone":{undone},"redone":{redone},"before":{before},"after":{after}}}"#);
+    Ok(())
+}
+
 fn planned_smoke() -> Result<(), Box<dyn Error>> {
     let session = new_session();
     let column = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(4.0)]))?;
@@ -234,6 +275,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     if args.len() == 2 && args[1] == "script-semantics" { return script_semantics(); }
     if args.len() == 2 && args[1] == "planned-smoke" { return planned_smoke(); }
     if args.len() == 2 && args[1] == "dataset-sort-smoke" { return dataset_sort_smoke(); }
+    if args.len() == 2 && args[1] == "dataset-split-smoke" { return dataset_split_smoke(); }
     if args.len() == 2 && args[1] == "performance" { return performance_probe(); }
     if args.len() != 3 || args[1] != "run-fixture" {
         return Err("usage: statforge-catalog-probe [run-fixture FIXTURE]".into());
