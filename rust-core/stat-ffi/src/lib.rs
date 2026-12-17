@@ -30,7 +30,8 @@ use stat_data::{
 use stat_engine::{
     method_catalog, method_descriptor, run_method_cancellable as execute_method_cancellable,
     summarize_column, CompatibilityProfile, EngineError, MethodDescriptor, MethodOptionKind,
-    MethodOptionValue, MethodRequest, MethodResult, MethodStatus, ResultBlock, TableBlock,
+    MethodOptionValue, MethodRequest, MethodResult, MethodStatus, ResultBlock, SemConstruct,
+    SemHigherOrder, SemLayoutPosition, SemModeration, SemModelSpecification, SemPath, TableBlock,
     TableCell, ENGINE_VERSION,
 };
 use stat_lang::{parse_script, ScriptLanguage, ScriptOption, ScriptPlan};
@@ -331,8 +332,39 @@ pub fn engine_info() -> String {
         ),
         ("methods_implemented", JsonValue::Array(implemented)),
         ("methods_planned", JsonValue::Array(planned)),
+        ("model_project_capabilities", model_project_capabilities_value()),
     ])
     .to_json()
+}
+
+fn model_project_capabilities_value() -> JsonValue {
+    object(vec![
+        (
+            "request_model",
+            object(vec![
+                ("spec_version", JsonValue::string("1.0")),
+                ("validation", JsonValue::string("structural_only")),
+                ("estimation_supported", JsonValue::Boolean(false)),
+                ("method_ids_supported", JsonValue::array()),
+            ]),
+        ),
+        (
+            "model_import",
+            object(vec![
+                ("splsm", JsonValue::string("not_implemented")),
+                ("wf1", JsonValue::string("not_implemented")),
+            ]),
+        ),
+        (
+            "project",
+            object(vec![
+                ("format", JsonValue::string("sforge")),
+                ("format_version", JsonValue::Null),
+                ("read", JsonValue::string("not_implemented")),
+                ("write", JsonValue::string("not_implemented")),
+            ]),
+        ),
+    ])
 }
 
 /// Returns the complete v1 method registry, including honest planned states.
@@ -719,11 +751,39 @@ impl Session {
                 .to_json();
             }
         };
-        if descriptor.status == MethodStatus::Planned {
+        if let Some(model) = request.model.as_ref() {
+            if !request.method_id.starts_with("sem.") {
+                return validation_issue(
+                    "E_INVALID_REQUEST",
+                    "Field model hanya berlaku untuk metode SEM.",
+                    "The model field is only valid for SEM methods.",
+                    Some((Some("model".to_owned()), None)),
+                )
+                .to_json();
+            }
+            let dataset = match self.dataset(&request.dataset_id) {
+                Ok(dataset) => dataset,
+                Err(error) => return validation_issue_from_error(&error).to_json(),
+            };
+            if let Err(ValidationFailure {
+                message_id,
+                message_en,
+                slot,
+                column,
+            }) = validate_sem_model_dataset(model, &dataset)
+            {
+                return validation_issue(
+                    "E_INVALID_REQUEST",
+                    message_id,
+                    message_en,
+                    slot.map(|slot| (Some(slot), column)),
+                )
+                .to_json();
+            }
             return validation_issue(
                 "E_METHOD_NOT_IMPLEMENTED",
-                "Metode ini tercatat tetapi belum tersedia.",
-                "This method is listed but not implemented yet.",
+                "Struktur model valid, tetapi estimator SEM belum tersedia.",
+                "The model structure is valid, but SEM estimation is not implemented.",
                 None,
             )
             .to_json();
@@ -733,6 +793,15 @@ impl Session {
                 "E_INVALID_REQUEST",
                 "Profil kompatibilitas ini belum didukung.",
                 "This compatibility profile is not supported.",
+                None,
+            )
+            .to_json();
+        }
+        if descriptor.status == MethodStatus::Planned {
+            return validation_issue(
+                "E_METHOD_NOT_IMPLEMENTED",
+                "Metode ini tercatat tetapi belum tersedia.",
+                "This method is listed but not implemented yet.",
                 None,
             )
             .to_json();
@@ -764,6 +833,22 @@ impl Session {
 
     pub fn run_method(&self, request_json: &str) -> Result<Arc<Job>, BridgeError> {
         let request = parse_method_request(request_json)?;
+        if request.model.is_some() {
+            if request.method_id.starts_with("sem.") {
+                return Err(BridgeError::new(
+                    "E_METHOD_NOT_IMPLEMENTED",
+                    "Estimator untuk model SEM belum tersedia.",
+                    "The estimator for SEM models is not implemented.",
+                    &request.method_id,
+                ));
+            }
+            return Err(BridgeError::new(
+                "E_INVALID_REQUEST",
+                "Field model hanya berlaku untuk metode SEM.",
+                "The model field is only valid for SEM methods.",
+                &request.method_id,
+            ));
+        }
         let dataset = self.analysis_dataset(&request.dataset_id)?;
         let request_copy = request.clone();
         spawn_job(move |cancelled| {
@@ -1250,6 +1335,248 @@ where
     Ok(job)
 }
 
+const MAX_MODEL_CONSTRUCTS: usize = 256;
+const MAX_MODEL_INDICATORS: usize = 4_096;
+const MAX_MODEL_PATHS: usize = 4_096;
+const MAX_MODEL_MODERATIONS: usize = 4_096;
+const MAX_MODEL_LAYOUT_ENTRIES: usize = 256;
+const MAX_MODEL_TEXT_BYTES: usize = 256;
+
+fn invalid_model_request(path: &str) -> BridgeError {
+    BridgeError::new(
+        "E_INVALID_REQUEST",
+        "Struktur model tidak valid.",
+        "The model structure is invalid.",
+        path,
+    )
+}
+
+fn model_string(value: &JsonValue, key: &str, path: &str) -> Result<String, BridgeError> {
+    let field_path = format!("{path}.{key}");
+    let text = value
+        .get(key)
+        .and_then(JsonValue::as_str)
+        .ok_or_else(|| invalid_model_request(&field_path))?;
+    if text.trim().is_empty()
+        || text.len() > MAX_MODEL_TEXT_BYTES
+        || text.chars().any(char::is_control)
+    {
+        return Err(invalid_model_request(&field_path));
+    }
+    Ok(text.to_owned())
+}
+
+fn model_string_list(
+    value: &JsonValue,
+    key: &str,
+    path: &str,
+    max_items: usize,
+) -> Result<Vec<String>, BridgeError> {
+    let field_path = format!("{path}.{key}");
+    let items = value
+        .get(key)
+        .and_then(JsonValue::as_array)
+        .ok_or_else(|| invalid_model_request(&field_path))?;
+    if items.len() > max_items {
+        return Err(invalid_model_request(&field_path));
+    }
+    let mut output = Vec::with_capacity(items.len());
+    for (index, item) in items.iter().enumerate() {
+        let text = item
+            .as_str()
+            .ok_or_else(|| invalid_model_request(&format!("{field_path}[{index}]")))?;
+        if text.trim().is_empty()
+            || text.len() > MAX_MODEL_TEXT_BYTES
+            || text.chars().any(char::is_control)
+        {
+            return Err(invalid_model_request(&format!("{field_path}[{index}]")));
+        }
+        output.push(text.to_owned());
+    }
+    Ok(output)
+}
+
+fn parse_sem_model_spec(value: &JsonValue) -> Result<SemModelSpecification, BridgeError> {
+    if value.as_object().is_none() {
+        return Err(invalid_model_request("model"));
+    }
+    let construct_values = value
+        .get("constructs")
+        .and_then(JsonValue::as_array)
+        .ok_or_else(|| invalid_model_request("model.constructs"))?;
+    if construct_values.is_empty() || construct_values.len() > MAX_MODEL_CONSTRUCTS {
+        return Err(invalid_model_request("model.constructs"));
+    }
+
+    let mut constructs = Vec::with_capacity(construct_values.len());
+    let mut construct_ids = HashSet::with_capacity(construct_values.len());
+    let mut total_indicators = 0_usize;
+    for (index, value) in construct_values.iter().enumerate() {
+        let path = format!("model.constructs[{index}]");
+        if value.as_object().is_none() {
+            return Err(invalid_model_request(&path));
+        }
+        let id = model_string(value, "id", &path)?;
+        if !construct_ids.insert(id.clone()) {
+            return Err(invalid_model_request(&format!("{path}.id")));
+        }
+        let name = model_string(value, "name", &path)?;
+        let mode = model_string(value, "mode", &path)?;
+        if !matches!(mode.as_str(), "reflective" | "formative" | "composite") {
+            return Err(invalid_model_request(&format!("{path}.mode")));
+        }
+        let indicators = model_string_list(value, "indicators", &path, MAX_MODEL_INDICATORS)?;
+        total_indicators = total_indicators
+            .checked_add(indicators.len())
+            .ok_or_else(|| invalid_model_request("model.constructs.indicators"))?;
+        if total_indicators > MAX_MODEL_INDICATORS {
+            return Err(invalid_model_request("model.constructs.indicators"));
+        }
+        let mut unique_indicators = HashSet::with_capacity(indicators.len());
+        if indicators
+            .iter()
+            .any(|indicator| !unique_indicators.insert(indicator.as_str()))
+        {
+            return Err(invalid_model_request(&format!("{path}.indicators")));
+        }
+        let higher_order = match value.get("higher_order") {
+            None | Some(JsonValue::Null) => None,
+            Some(higher_order) => {
+                if higher_order.as_object().is_none() {
+                    return Err(invalid_model_request(&format!("{path}.higher_order")));
+                }
+                let lower = model_string_list(
+                    higher_order,
+                    "lower",
+                    &format!("{path}.higher_order"),
+                    MAX_MODEL_CONSTRUCTS,
+                )?;
+                let approach = model_string(higher_order, "approach", &format!("{path}.higher_order"))?;
+                if lower.len() < 2 || !matches!(approach.as_str(), "repeated_indicators" | "two_stage") {
+                    return Err(invalid_model_request(&format!("{path}.higher_order")));
+                }
+                let mut unique_lower = HashSet::with_capacity(lower.len());
+                if lower.iter().any(|construct| !unique_lower.insert(construct.as_str())) {
+                    return Err(invalid_model_request(&format!("{path}.higher_order.lower")));
+                }
+                Some(SemHigherOrder { lower, approach })
+            }
+        };
+        if indicators.is_empty() && higher_order.is_none() {
+            return Err(invalid_model_request(&format!("{path}.indicators")));
+        }
+        constructs.push(SemConstruct {
+            id,
+            name,
+            mode,
+            indicators,
+            higher_order,
+        });
+    }
+
+    for construct in &constructs {
+        if let Some(higher_order) = &construct.higher_order {
+            for lower in &higher_order.lower {
+                if lower == &construct.id || !construct_ids.contains(lower) {
+                    return Err(invalid_model_request("model.constructs.higher_order.lower"));
+                }
+            }
+        }
+    }
+
+    let path_values = value
+        .get("paths")
+        .and_then(JsonValue::as_array)
+        .ok_or_else(|| invalid_model_request("model.paths"))?;
+    if path_values.len() > MAX_MODEL_PATHS {
+        return Err(invalid_model_request("model.paths"));
+    }
+    let mut paths = Vec::with_capacity(path_values.len());
+    let mut path_keys = HashSet::with_capacity(path_values.len());
+    for (index, value) in path_values.iter().enumerate() {
+        let path = format!("model.paths[{index}]");
+        if value.as_object().is_none() {
+            return Err(invalid_model_request(&path));
+        }
+        let from = model_string(value, "from", &path)?;
+        let to = model_string(value, "to", &path)?;
+        if from == to || !construct_ids.contains(&from) || !construct_ids.contains(&to) {
+            return Err(invalid_model_request(&path));
+        }
+        if !path_keys.insert((from.clone(), to.clone())) {
+            return Err(invalid_model_request(&path));
+        }
+        paths.push(SemPath { from, to });
+    }
+
+    let moderation_values = value
+        .get("moderations")
+        .and_then(JsonValue::as_array)
+        .ok_or_else(|| invalid_model_request("model.moderations"))?;
+    if moderation_values.len() > MAX_MODEL_MODERATIONS {
+        return Err(invalid_model_request("model.moderations"));
+    }
+    let mut moderations = Vec::with_capacity(moderation_values.len());
+    let mut moderation_keys = HashSet::with_capacity(moderation_values.len());
+    for (index, value) in moderation_values.iter().enumerate() {
+        let path = format!("model.moderations[{index}]");
+        if value.as_object().is_none() {
+            return Err(invalid_model_request(&path));
+        }
+        let moderator = model_string(value, "moderator", &path)?;
+        let path_from = model_string(value, "path_from", &path)?;
+        let path_to = model_string(value, "path_to", &path)?;
+        let approach = model_string(value, "approach", &path)?;
+        if !matches!(approach.as_str(), "two_stage" | "product")
+            || !construct_ids.contains(&moderator)
+            || !construct_ids.contains(&path_from)
+            || !construct_ids.contains(&path_to)
+            || moderator == path_from
+            || moderator == path_to
+            || !path_keys.contains(&(path_from.clone(), path_to.clone()))
+            || !moderation_keys.insert((moderator.clone(), path_from.clone(), path_to.clone()))
+        {
+            return Err(invalid_model_request(&path));
+        }
+        moderations.push(SemModeration {
+            moderator,
+            path_from,
+            path_to,
+            approach,
+        });
+    }
+
+    let layout_values = value
+        .get("layout")
+        .and_then(JsonValue::as_object)
+        .ok_or_else(|| invalid_model_request("model.layout"))?;
+    if layout_values.len() > MAX_MODEL_LAYOUT_ENTRIES {
+        return Err(invalid_model_request("model.layout"));
+    }
+    let mut layout = BTreeMap::new();
+    for (id, value) in layout_values {
+        if !construct_ids.contains(id) || value.as_object().is_none() {
+            return Err(invalid_model_request("model.layout"));
+        }
+        let x = value
+            .get("x")
+            .and_then(JsonValue::as_f64)
+            .ok_or_else(|| invalid_model_request(&format!("model.layout.{id}.x")))?;
+        let y = value
+            .get("y")
+            .and_then(JsonValue::as_f64)
+            .ok_or_else(|| invalid_model_request(&format!("model.layout.{id}.y")))?;
+        layout.insert(id.clone(), SemLayoutPosition { x, y });
+    }
+
+    Ok(SemModelSpecification {
+        constructs,
+        paths,
+        moderations,
+        layout,
+    })
+}
+
 fn parse_method_request(input: &str) -> Result<MethodRequest, BridgeError> {
     let value = parse_json(input)?;
     if value.get("contract").and_then(JsonValue::as_str) != Some("1.0") {
@@ -1375,6 +1702,10 @@ fn parse_method_request(input: &str) -> Result<MethodRequest, BridgeError> {
         };
         options.insert(key.clone(), value);
     }
+    let model = value
+        .get("model")
+        .map(parse_sem_model_spec)
+        .transpose()?;
     Ok(MethodRequest {
         method_id,
         dataset_id,
@@ -1382,6 +1713,7 @@ fn parse_method_request(input: &str) -> Result<MethodRequest, BridgeError> {
         roles,
         options,
         seed,
+        model,
     })
 }
 
@@ -2267,6 +2599,35 @@ fn validate_roles(
                     "An option number must be finite.",
                     None,
                     None,
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_sem_model_dataset(
+    model: &SemModelSpecification,
+    dataset: &Dataset,
+) -> Result<(), ValidationFailure> {
+    for construct in &model.constructs {
+        for indicator in &construct.indicators {
+            let column = dataset.column(indicator).ok_or_else(|| {
+                role_validation_failure(
+                    "Variabel indikator tidak ditemukan pada dataset aktif.",
+                    "A model indicator was not found in the active dataset.",
+                    Some("model.constructs.indicators".to_owned()),
+                    Some(indicator.clone()),
+                )
+            })?;
+            if !matches!(column.data_type(), DataType::F64 | DataType::I64)
+                || column.measure() == Measure::Nominal
+            {
+                return Err(role_validation_failure(
+                    "Indikator model harus berupa kolom numerik scale atau ordinal.",
+                    "A model indicator must be a numeric scale or ordinal column.",
+                    Some("model.constructs.indicators".to_owned()),
+                    Some(indicator.clone()),
                 ));
             }
         }
@@ -3766,6 +4127,64 @@ mod tests {
             .and_then(JsonValue::as_str)
             .unwrap()
             .to_owned()
+    }
+
+    fn validation_issue_code(response: &JsonValue) -> String {
+        response
+            .get("issues")
+            .and_then(JsonValue::as_array)
+            .and_then(|issues| issues.first())
+            .and_then(|issue| issue.get("code"))
+            .and_then(JsonValue::as_str)
+            .unwrap()
+            .to_owned()
+    }
+
+    fn sem_model_request(method_id: &str, profile: &str, model: &JsonValue) -> String {
+        super::object(vec![
+            ("contract", JsonValue::string("1.0")),
+            ("method_id", JsonValue::string(method_id)),
+            ("dataset_id", JsonValue::string("d1")),
+            ("profile", JsonValue::string(profile)),
+            ("roles", JsonValue::object()),
+            ("options", JsonValue::object()),
+            ("seed", JsonValue::number_u64(55)),
+            ("model", model.clone()),
+        ])
+        .to_json()
+    }
+
+    fn replace_json_path(value: &mut JsonValue, path: &[String], replacement: JsonValue) -> bool {
+        let Some((head, tail)) = path.split_first() else {
+            return false;
+        };
+        match value {
+            JsonValue::Object(fields) => {
+                if tail.is_empty() {
+                    let _ = fields.insert(head.clone(), replacement);
+                    true
+                } else {
+                    fields
+                        .get_mut(head)
+                        .is_some_and(|child| replace_json_path(child, tail, replacement))
+                }
+            }
+            JsonValue::Array(items) => {
+                let Ok(index) = head.parse::<usize>() else {
+                    return false;
+                };
+                let Some(child) = items.get_mut(index) else {
+                    return false;
+                };
+                if tail.is_empty() {
+                    *child = replacement;
+                    true
+                } else {
+                    replace_json_path(child, tail, replacement)
+                }
+            }
+            _ => false,
+        }
     }
 
     fn temp_file_path(extension: &str) -> std::path::PathBuf {
@@ -7338,6 +7757,141 @@ mod tests {
                 "wrong-typed comparison mutated the active filter"
             );
         }
+    }
+
+    #[test]
+    fn sem_model_contract_is_structurally_validated_without_claiming_estimation_or_projects() {
+        let fixture: JsonValue = parse_json(include_str!(
+            "../tests/fixtures/model-project-contract-v1.json"
+        ))
+        .unwrap();
+        let expected_capabilities = fixture
+            .get("model_project_capabilities")
+            .expect("model/project capabilities fixture");
+        let info = parse_json(&engine_info()).unwrap();
+        assert_eq!(
+            info.get("model_project_capabilities"),
+            Some(expected_capabilities)
+        );
+        assert!(!info
+            .get("methods_implemented")
+            .and_then(JsonValue::as_array)
+            .unwrap()
+            .iter()
+            .any(|method| method
+                .as_str()
+                .is_some_and(|id| id.starts_with("sem."))));
+
+        let model_request = fixture.get("model_request").unwrap();
+        let method_id = model_request
+            .get("method_id")
+            .and_then(JsonValue::as_str)
+            .unwrap();
+        let profile = model_request
+            .get("profile")
+            .and_then(JsonValue::as_str)
+            .unwrap();
+        let expected_code = model_request
+            .get("expected_code")
+            .and_then(JsonValue::as_str)
+            .unwrap();
+        let model = model_request.get("model").unwrap();
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let before = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
+
+        let valid_request = sem_model_request(method_id, profile, model);
+        let valid_response = parse_json(&session.validate_request(&valid_request)).unwrap();
+        assert_eq!(validation_issue_code(&valid_response), expected_code);
+        assert_eq!(
+            bridge_error_code(&session.run_method(&valid_request).err().unwrap()),
+            expected_code,
+            "valid structure must not be silently ignored by run_method"
+        );
+
+        for case in fixture
+            .get("invalid_model_mutations")
+            .and_then(JsonValue::as_array)
+            .unwrap()
+        {
+            let mut mutated = model.clone();
+            let path = case
+                .get("path")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(|part| part.as_str().unwrap().to_owned())
+                .collect::<Vec<_>>();
+            assert!(replace_json_path(
+                &mut mutated,
+                &path,
+                case.get("value").unwrap().clone()
+            ));
+            let request = sem_model_request(method_id, profile, &mutated);
+            let response = parse_json(&session.validate_request(&request)).unwrap();
+            assert_eq!(
+                validation_issue_code(&response),
+                case.get("expected_code")
+                    .and_then(JsonValue::as_str)
+                    .unwrap(),
+                "unexpected validation for fixture case {}",
+                case.get("id").and_then(JsonValue::as_str).unwrap()
+            );
+        }
+
+        let mut oversized_model = model.clone();
+        if let JsonValue::Object(fields) = &mut oversized_model {
+            if let Some(JsonValue::Array(constructs)) = fields.get_mut("constructs") {
+                let template = constructs.first().unwrap().clone();
+                while constructs.len() <= super::MAX_MODEL_CONSTRUCTS {
+                    constructs.push(template.clone());
+                }
+            }
+        }
+        let oversized_request = sem_model_request(method_id, profile, &oversized_model);
+        let oversized_response = parse_json(&session.validate_request(&oversized_request)).unwrap();
+        assert_eq!(
+            validation_issue_code(&oversized_response),
+            "E_INVALID_REQUEST",
+            "model construct limits must be enforced"
+        );
+
+        let non_sem_request = sem_model_request("general.descriptives.summary", "neutral", model);
+        let non_sem_validation = parse_json(&session.validate_request(&non_sem_request)).unwrap();
+        assert_eq!(
+            validation_issue_code(&non_sem_validation),
+            "E_INVALID_REQUEST"
+        );
+        assert_eq!(
+            bridge_error_code(&session.run_method(&non_sem_request).err().unwrap()),
+            "E_INVALID_REQUEST"
+        );
+
+        for format in ["splsm", "wf1"] {
+            let path = temp_file_path(format);
+            assert!(!path.exists());
+            let error = session
+                .model_import(path.to_str().unwrap(), format)
+                .unwrap_err();
+            assert_eq!(bridge_error_code(&error), "E_METHOD_NOT_IMPLEMENTED");
+            assert!(!path.exists(), "unsupported import must not create a file");
+        }
+        let project_path = temp_file_path("sforge");
+        assert!(!project_path.exists());
+        let save_error = session
+            .project_save(project_path.to_str().unwrap(), "{}")
+            .unwrap_err();
+        assert_eq!(bridge_error_code(&save_error), "E_METHOD_NOT_IMPLEMENTED");
+        assert!(!project_path.exists(), "unsupported save must not create a file");
+        let open_error = session
+            .project_open(project_path.to_str().unwrap())
+            .unwrap_err();
+        assert_eq!(bridge_error_code(&open_error), "E_METHOD_NOT_IMPLEMENTED");
+        assert_eq!(
+            parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+            before,
+            "validation and unsupported project calls must not mutate session data"
+        );
     }
 
     #[test]

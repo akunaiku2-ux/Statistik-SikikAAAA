@@ -1699,6 +1699,51 @@ fn sum_squares(
     Ok(result)
 }
 
+/// Structural model payload accepted by the v1 request validator. This is a
+/// data contract only; it does not imply that a SEM estimator is available.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SemModelSpecification {
+    pub constructs: Vec<SemConstruct>,
+    pub paths: Vec<SemPath>,
+    pub moderations: Vec<SemModeration>,
+    pub layout: BTreeMap<String, SemLayoutPosition>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SemConstruct {
+    pub id: String,
+    pub name: String,
+    pub mode: String,
+    pub indicators: Vec<String>,
+    pub higher_order: Option<SemHigherOrder>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SemHigherOrder {
+    pub lower: Vec<String>,
+    pub approach: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SemPath {
+    pub from: String,
+    pub to: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SemModeration {
+    pub moderator: String,
+    pub path_from: String,
+    pub path_to: String,
+    pub approach: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SemLayoutPosition {
+    pub x: f64,
+    pub y: f64,
+}
+
 /// Request payload consumed by the typed engine before JSON/UniFFI adaptation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MethodRequest {
@@ -1708,6 +1753,9 @@ pub struct MethodRequest {
     pub roles: BTreeMap<String, Vec<String>>,
     pub options: BTreeMap<String, MethodOptionValue>,
     pub seed: u64,
+    /// Optional SEM graph payload. It is parsed and validated at the bridge,
+    /// but analysis is rejected until a corresponding estimator is implemented.
+    pub model: Option<SemModelSpecification>,
 }
 
 impl MethodRequest {
@@ -1723,6 +1771,7 @@ impl MethodRequest {
             roles: BTreeMap::new(),
             options: BTreeMap::new(),
             seed: 0,
+            model: None,
         }
     }
 }
@@ -1822,6 +1871,14 @@ fn run_method_inner(
         .ok_or_else(|| EngineError::UnknownMethod(request.method_id.clone()))?;
     if descriptor.status == MethodStatus::Planned {
         return Err(EngineError::MethodNotImplemented(request.method_id.clone()));
+    }
+    if request.model.is_some() {
+        if request.method_id.starts_with("sem.") {
+            return Err(EngineError::MethodNotImplemented(request.method_id.clone()));
+        }
+        return Err(EngineError::InvalidRequest(
+            "request.model is only valid for SEM methods".to_owned(),
+        ));
     }
     if !descriptor.profiles_supported.contains(&request.profile) {
         return Err(EngineError::UnsupportedProfile {

@@ -1,0 +1,133 @@
+{
+  "contract_version": "1.0",
+  "model_project_capabilities": {
+    "request_model": {
+      "spec_version": "1.0",
+      "validation": "structural_only",
+      "estimation_supported": false,
+      "method_ids_supported": []
+    },
+    "model_import": {
+      "splsm": "not_implemented",
+      "wf1": "not_implemented"
+    },
+    "project": {
+      "format": "sforge",
+      "format_version": null,
+      "read": "not_implemented",
+      "write": "not_implemented"
+    }
+  },
+  "model_request": {
+    "method_id": "sem.pls.pls_sem",
+    "profile": "smartpls",
+    "expected_code": "E_METHOD_NOT_IMPLEMENTED",
+    "model": {
+      "constructs": [
+        {
+          "id": "quality",
+          "name": "Service quality",
+          "mode": "reflective",
+          "indicators": ["x"],
+          "future_construct_hint": "ignored by v1"
+        },
+        {
+          "id": "value",
+          "name": "Perceived value",
+          "mode": "formative",
+          "indicators": ["y"]
+        },
+        {
+          "id": "satisfaction",
+          "name": "Satisfaction",
+          "mode": "composite",
+          "indicators": [],
+          "higher_order": {
+            "lower": ["quality", "value"],
+            "approach": "two_stage"
+          }
+        }
+      ],
+      "paths": [
+        {"from": "quality", "to": "satisfaction"},
+        {"from": "value", "to": "satisfaction"}
+      ],
+      "moderations": [
+        {
+          "moderator": "quality",
+          "path_from": "value",
+          "path_to": "satisfaction",
+          "approach": "two_stage"
+        }
+      ],
+      "layout": {
+        "quality": {"x": 0.0, "y": 0.0},
+        "value": {"x": 2.0, "y": 0.0},
+        "satisfaction": {"x": 1.0, "y": 2.0}
+      },
+      "future_model_hint": {"ignored": true}
+    }
+  },
+  "invalid_model_mutations": [
+    {
+      "id": "duplicate_construct_id",
+      "path": ["constructs", "1", "id"],
+      "value": "quality",
+      "expected_code": "E_INVALID_REQUEST"
+    },
+    {
+      "id": "unsupported_construct_mode",
+      "path": ["constructs", "0", "mode"],
+      "value": "latent",
+      "expected_code": "E_INVALID_REQUEST"
+    },
+    {
+      "id": "missing_dataset_indicator",
+      "path": ["constructs", "0", "indicators", "0"],
+      "value": "not_a_column",
+      "expected_code": "E_INVALID_REQUEST"
+    },
+    {
+      "id": "non_numeric_dataset_indicator",
+      "path": ["constructs", "0", "indicators", "0"],
+      "value": "group",
+      "expected_code": "E_INVALID_REQUEST"
+    },
+    {
+      "id": "unknown_path_construct",
+      "path": ["paths", "0", "from"],
+      "value": "unknown",
+      "expected_code": "E_INVALID_REQUEST"
+    },
+    {
+      "id": "duplicate_path",
+      "path": ["paths", "1", "from"],
+      "value": "quality",
+      "expected_code": "E_INVALID_REQUEST"
+    },
+    {
+      "id": "unknown_higher_order_construct",
+      "path": ["constructs", "2", "higher_order", "lower", "0"],
+      "value": "unknown",
+      "expected_code": "E_INVALID_REQUEST"
+    },
+    {
+      "id": "moderation_without_target_path",
+      "path": ["moderations", "0", "path_to"],
+      "value": "quality",
+      "expected_code": "E_INVALID_REQUEST"
+    },
+    {
+      "id": "unsupported_moderation_approach",
+      "path": ["moderations", "0", "approach"],
+      "value": "three_stage",
+      "expected_code": "E_INVALID_REQUEST"
+    },
+    {
+      "id": "non_numeric_layout_position",
+      "path": ["layout", "quality", "x"],
+      "value": "left",
+      "expected_code": "E_INVALID_REQUEST"
+    }
+  ]
+}
