@@ -2535,7 +2535,7 @@ mod tests {
         list_sample_datasets, new_session, parse_json, spawn_job, BridgeError, Job, JsonValue,
         UniFfiBridgeError,
     };
-    use stat_data::{Column, ColumnData, Dataset};
+    use stat_data::{Column, ColumnData, Dataset, Value};
     use stat_engine::EngineError;
 
     fn demo_dataset() -> Dataset {
@@ -3331,6 +3331,91 @@ mod tests {
             profile.get("missing_count").and_then(JsonValue::as_u64),
             Some(1)
         );
+    }
+
+    #[test]
+    fn column_profile_and_table_exports_match_the_v1_fixture() {
+        let fixture =
+            parse_json(include_str!("../tests/fixtures/profile-export-v1.json")).unwrap();
+        let score = Column::new(
+            "score",
+            ColumnData::F64(vec![Some(1.0), None, Some(3.0), Some(99.0)]),
+        )
+        .unwrap()
+        .with_user_missing(vec![Value::F64(99.0)])
+        .unwrap();
+        let group = Column::new(
+            "group",
+            ColumnData::Str(vec![
+                Some("red".to_owned()),
+                Some("blue".to_owned()),
+                Some("red".to_owned()),
+                None,
+            ]),
+        )
+        .unwrap()
+        .with_user_missing(vec![Value::Str("blue".to_owned())])
+        .unwrap();
+        let dataset = Dataset::new("profile-v1", "Profile fixture", 4, vec![score, group]).unwrap();
+        let session = new_session();
+        session.register_dataset(dataset).unwrap();
+
+        let expected_profiles = fixture.get("profile").unwrap();
+        for (column_index, key) in [(0, "score"), (1, "group")] {
+            let profile = parse_json(
+                &session
+                    .dataset_column_profile("profile-v1", column_index)
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(
+                &profile,
+                expected_profiles.get(key).unwrap(),
+                "profile shape/value drift for {key}"
+            );
+        }
+
+        let table = r#"{
+            "columns": [
+                {"key":"value","label":"Nilai, Δ","align":"right","format":"text","decimals":0},
+                {"key":"name","label":"東京","align":"left","format":"text","decimals":0}
+            ],
+            "rows": [["a,b","café"],["<script>","x\"y"]]
+        }"#;
+        let expected_exports = fixture.get("exports").unwrap();
+        for (format, key) in [
+            ("csv", "csv"),
+            ("html", "html"),
+            ("latex_booktabs", "latex_booktabs"),
+        ] {
+            let exported = parse_json(&session.export_table(table, format).unwrap()).unwrap();
+            assert_eq!(
+                &exported,
+                expected_exports.get(key).unwrap(),
+                "export envelope/content drift for {format}"
+            );
+        }
+
+        let error_codes = fixture.get("errors").unwrap();
+        let unsupported = parse_json(
+            &session
+                .export_table(table, "pdf")
+                .unwrap_err()
+                .error_json,
+        )
+        .unwrap();
+        assert_eq!(
+            unsupported.get("code"),
+            error_codes.get("unsupported_format")
+        );
+        let invalid = parse_json(
+            &session
+                .export_table(r#"{"columns":[{"key":"value"}],"rows":[[1,2]]}"#, "csv")
+                .unwrap_err()
+                .error_json,
+        )
+        .unwrap();
+        assert_eq!(invalid.get("code"), error_codes.get("invalid_table"));
     }
 
     #[test]
