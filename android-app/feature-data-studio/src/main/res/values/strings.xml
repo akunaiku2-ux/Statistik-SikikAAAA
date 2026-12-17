@@ -35,4 +35,10 @@
     <string name="review_rename">Review rename</string>
     <string name="drop_column">Remove column</string>
     <string name="keep_last_column">At least one column must remain.</string>
+    <string name="sort_rows">Sort rows</string>
+    <string name="hide_sort">Hide sort options</string>
+    <string name="sort_filter_unavailable">Sorting is unavailable while a filter is active.</string>
+    <string name="sort_description">All columns move together; missing values go last. Ties retain their order.</string>
+    <string name="sort_ascending">Ascending</string>
+    <string name="sort_descending">Descending</string>
 </resources>

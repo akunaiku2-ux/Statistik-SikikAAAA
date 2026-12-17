@@ -369,4 +369,47 @@ class DatasetWindowControllerTest {
         }
     }
 
+    @Test fun sortUsesEngineOrderingAndRejectsStaleOrFilteredData() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        var calls = 0
+        var sorted = false
+        var filtered = false
+        val session = object : EngineSession by fake.session {
+            override fun loadSampleDataset(sampleId: String): String = fake.session.loadSampleDataset(sampleId)
+                .replace("\"filter_active\":false", "\"filter_active\":$filtered")
+            override fun datasetApply(datasetId: String, opJson: String): String {
+                calls++; val op = Json.parseToJsonElement(opJson).jsonObject
+                assertEquals("sort", op.getValue("op").jsonPrimitive.content)
+                assertEquals("score", op.getValue("column").jsonPrimitive.content)
+                assertEquals("asc", op.getValue("direction").jsonPrimitive.content)
+                sorted = true
+                return fake.session.loadSampleDataset("sample.test").replace("\"revision\":1", "\"revision\":2")
+                    .replace("\"can_undo\":false", "\"can_undo\":true")
+            }
+            override fun datasetRows(datasetId: String, offset: Long, limit: Int, cols: IntArray): String {
+                val original = fake.session.datasetRows(datasetId, offset, limit, cols)
+                return if (sorted) original.replace("\"revision\":1", "\"revision\":2") else original.replace("[1,3]", "[3,1]")
+            }
+        }
+        val gateway = object : EngineGateway by fake { override fun newSession() = session }
+        val c = WorkspaceController(false, dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { c.start() }; withTimeout(5000) { c.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { c.loadSample("sample.test") }; withTimeout(5000) { c.state.first { it.rows != null && !it.busy } }
+            withContext(dispatcher) { c.sortRows("test-dataset", 0, "score", "asc") }
+            withTimeout(5000) { c.state.first { it.error != null && !it.busy } }; assertEquals(0, calls)
+            withContext(dispatcher) { c.sortRows("test-dataset", 1, "score", "asc") }
+            val result = withTimeout(5000) { c.state.first { it.dataset?.revision == 2L && !it.busy } }
+            assertEquals(1, calls); assertEquals(listOf("1", "3"), result.rows?.columns?.single()?.values?.map { it.jsonPrimitive.content })
+            assertTrue(result.dataset!!.canUndo); assertNull(result.form); assertNull(result.result)
+            sorted = false; filtered = true
+            withContext(dispatcher) { c.loadSample("sample.test") }; withTimeout(5000) { c.state.first { it.dataset?.filterActive == true && !it.busy } }
+            withContext(dispatcher) { c.sortRows("test-dataset", 1, "score", "asc") }
+            withTimeout(5000) { c.state.first { it.error != null && !it.busy } }; assertEquals(1, calls)
+        } finally {
+            withContext(dispatcher) { c.close() }; withTimeout(5000) { while (!fake.session.closed) delay(10) }; dispatcher.close()
+        }
+    }
+
 }

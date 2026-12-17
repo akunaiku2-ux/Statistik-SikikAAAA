@@ -371,6 +371,34 @@ class WorkspaceController(
         }
     }
 
+    /** CORE sorts whole rows stably; the engine owns ordering and missing-value semantics. */
+    fun sortRows(expectedId: String, expectedRevision: Long, columnName: String, direction: String) {
+        if (closing || mutable.value.busy || direction !in setOf("asc", "desc")) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) {
+                throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang pengurutan." else "The dataset changed; choose the sort again.")
+            }
+            val dataset = requireNotNull(selected)
+            if (dataset.filterActive || dataset.columns.none { it.name == columnName }) throw InputProblem(
+                if (indonesian) "Pengurutan tidak tersedia untuk dataset ini." else "Sorting is unavailable for this dataset.")
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("sort"))
+                put("column", kotlinx.serialization.json.JsonPrimitive(columnName))
+                put("direction", kotlinx.serialization.json.JsonPrimitive(direction))
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && info.columnCount == dataset.columnCount &&
+                    info.columns.map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) }) {
+                    "Unexpected sort response"
+                }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
     fun closeInspector() { mutable.update { it.copy(inspectedColumn = null) } }
 
     fun showPage(row: Long) = perform {
