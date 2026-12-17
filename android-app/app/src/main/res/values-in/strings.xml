@@ -137,4 +137,16 @@
     <string name="confirm_rename_title">Ubah nama kolom?</string>
     <string name="confirm_rename_description">Ubah nama %1$s menjadi %2$s? Form analisis dan output saat ini akan dikosongkan. Perubahan dapat dibatalkan jika mesin mengizinkan.</string>
     <string name="confirm_rename_action">Ubah nama</string>
+    <string name="edit_cell">Edit sel</string>
+    <string name="edit_cell_title">Edit %1$s, baris %2$d</string>
+    <string name="set_system_missing">Jadikan missing sistem</string>
+    <string name="cell_new_value">Nilai baru</string>
+    <string name="cell_float_note">Nilai numerik disimpan mesin sebagai bilangan floating-point.</string>
+    <string name="cell_invalid_value">Masukkan nilai yang sesuai dengan tipe kolom.</string>
+    <string name="review_cell_edit">Tinjau edit</string>
+    <string name="save_cell">Simpan nilai</string>
+    <string name="confirm_cell_edit_title">Simpan perubahan sel?</string>
+    <string name="confirm_cell_edit_description">Ubah %1$s, baris %2$d? Form analisis dan output saat ini akan dikosongkan. Perubahan dapat dibatalkan jika mesin mengizinkan.</string>
+    <string name="cell_edit_filtered">Edit sel tidak tersedia saat filter aktif.</string>
+    <string name="cell_edit_unsupported">Pengeditan tipe sel ini belum didukung.</string>
 </resources>

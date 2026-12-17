@@ -125,6 +125,29 @@ class WorkspaceUiTest {
         } finally { controller.close() }
     }
 
+    @Test fun cellEditCanBeReviewedAndCancelled() {
+        val fake = FakeEngineGateway()
+        val controller = WorkspaceController(false) { fake }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.onNodeWithTag("sample_sample.test").performClick()
+            compose.waitUntil(10_000) { controller.state.value.rows != null && !controller.state.value.busy }
+            compose.onNodeWithTag("data_cell_0_0").performScrollTo().performClick()
+            compose.onNodeWithTag("edit_cell").performClick()
+            compose.onNodeWithTag("cell_edit_input").performTextReplacement("7.5")
+            compose.onNodeWithTag("review_cell_edit").performClick()
+            compose.onNodeWithTag("confirm_cell_edit").assertExists()
+            compose.onNodeWithTag("cancel_cell_edit").performClick()
+            compose.onNodeWithTag("confirm_cell_edit").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(1L, controller.state.value.dataset?.revision) }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun renameColumnCanBeCancelledWithoutMutation() {
         val fake = FakeEngineGateway()
         val controller = WorkspaceController(false) { fake }

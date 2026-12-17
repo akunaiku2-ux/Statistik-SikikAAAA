@@ -137,4 +137,16 @@
     <string name="confirm_rename_title">Rename column?</string>
     <string name="confirm_rename_description">Rename %1$s to %2$s? The current analysis form and displayed output will be cleared. The change can be undone if the engine permits.</string>
     <string name="confirm_rename_action">Rename</string>
+    <string name="edit_cell">Edit cell</string>
+    <string name="edit_cell_title">Edit %1$s, row %2$d</string>
+    <string name="set_system_missing">Set system missing</string>
+    <string name="cell_new_value">New value</string>
+    <string name="cell_float_note">Numeric values are stored as floating-point numbers by the engine.</string>
+    <string name="cell_invalid_value">Enter a value compatible with the column type.</string>
+    <string name="review_cell_edit">Review edit</string>
+    <string name="save_cell">Save value</string>
+    <string name="confirm_cell_edit_title">Save cell change?</string>
+    <string name="confirm_cell_edit_description">Change %1$s, row %2$d? The analysis form and displayed output will be cleared. The change can be undone if the engine permits.</string>
+    <string name="cell_edit_filtered">Cell editing is unavailable while a filter is active.</string>
+    <string name="cell_edit_unsupported">Editing this cell type is not supported.</string>
 </resources>
