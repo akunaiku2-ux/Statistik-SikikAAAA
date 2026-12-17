@@ -4236,7 +4236,10 @@ mod tests {
         .unwrap();
         assert_eq!(applied.get("revision").and_then(JsonValue::as_u64), Some(1));
         assert_eq!(applied.get("n_cols").and_then(JsonValue::as_u64), Some(4));
-        let code_column = &applied.get("columns").and_then(JsonValue::as_array).unwrap()[3];
+        let code_column = &applied
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[3];
         assert_eq!(
             code_column.get("name").and_then(JsonValue::as_str),
             Some("group_code")
@@ -4330,7 +4333,8 @@ mod tests {
                 r#"{{"op":"recode","column":"group","new_column":"{new_column}","target_type":"{target_type}","rules":[{{"from":"A","to":{target_json}}}],"otherwise":"missing"}}"#
             );
             let info = parse_json(&session.dataset_apply("d1", &request).unwrap()).unwrap();
-            let column_info = &info.get("columns").and_then(JsonValue::as_array).unwrap()[index + 3];
+            let column_info =
+                &info.get("columns").and_then(JsonValue::as_array).unwrap()[index + 3];
             assert_eq!(
                 column_info.get("dtype").and_then(JsonValue::as_str),
                 Some(target_type)
@@ -4342,9 +4346,7 @@ mod tests {
             )
             .unwrap();
             assert_eq!(
-                rows.get("columns")
-                    .and_then(JsonValue::as_array)
-                    .unwrap()[0]
+                rows.get("columns").and_then(JsonValue::as_array).unwrap()[0]
                     .get("values")
                     .and_then(JsonValue::as_array)
                     .unwrap()[0],
@@ -4402,12 +4404,48 @@ mod tests {
         let session = new_session();
         session.register_dataset(dataset).unwrap();
         let cases = [
-            ("float_source", "0.0", "str", "\"zero\"", JsonValue::string("zero")),
-            ("integer_source", "2", "bool", "true", JsonValue::Boolean(true)),
-            ("text_source", "\"B\"", "date", "3", JsonValue::Number("3".to_owned())),
-            ("boolean_source", "false", "datetime", "1234", JsonValue::Number("1234".to_owned())),
-            ("date_source", "11", "i64", "42", JsonValue::Number("42".to_owned())),
-            ("datetime_source", "2000", "f64", "2.5", JsonValue::Number("2.5".to_owned())),
+            (
+                "float_source",
+                "0.0",
+                "str",
+                "\"zero\"",
+                JsonValue::string("zero"),
+            ),
+            (
+                "integer_source",
+                "2",
+                "bool",
+                "true",
+                JsonValue::Boolean(true),
+            ),
+            (
+                "text_source",
+                "\"B\"",
+                "date",
+                "3",
+                JsonValue::Number("3".to_owned()),
+            ),
+            (
+                "boolean_source",
+                "false",
+                "datetime",
+                "1234",
+                JsonValue::Number("1234".to_owned()),
+            ),
+            (
+                "date_source",
+                "11",
+                "i64",
+                "42",
+                JsonValue::Number("42".to_owned()),
+            ),
+            (
+                "datetime_source",
+                "2000",
+                "f64",
+                "2.5",
+                JsonValue::Number("2.5".to_owned()),
+            ),
         ];
         for (index, (source, from_json, target_type, to_json, expected)) in
             cases.into_iter().enumerate()
@@ -4424,9 +4462,7 @@ mod tests {
             )
             .unwrap();
             assert_eq!(
-                rows.get("columns")
-                    .and_then(JsonValue::as_array)
-                    .unwrap()[0]
+                rows.get("columns").and_then(JsonValue::as_array).unwrap()[0]
                     .get("values")
                     .and_then(JsonValue::as_array)
                     .unwrap()[1],
