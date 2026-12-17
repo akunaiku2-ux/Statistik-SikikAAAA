@@ -19,4 +19,4 @@ The golden fixture `rust-core/stat-ffi/tests/fixtures/profile-export-v1.json` pi
 
 ## Verification and remaining scope
 
-The fixture and exact-output Rust regression test are checked in with this decision. Exact-target hosted validation is recorded in the CORE progress and APP handoff after the run completes. Kotlin/JNI/device coverage, the remaining A.7.1 API gaps, and C1/C2 completion remain separate and open.
+The fixture and exact-output Rust regression test passed on exact-target run [`49945190719`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/49945190719) for CORE code SHA `397f9bfb052d7c9ab7f4c247b74365e199d5f16c`. `core-integration` (rustfmt, Clippy, workspace tests), `core-contract`, and `core-oracle-ols` passed. The workspace regression compares real facade responses to the golden profile/export fixture, including missingness, numeric stats/null and bin shapes, Unicode, escaping, LF endings, and failure codes. APP jobs were skipped for target `core`; this is not an Android/JNI test. The remaining A.7.1 API gaps and C1/C2 completion remain separate and open.

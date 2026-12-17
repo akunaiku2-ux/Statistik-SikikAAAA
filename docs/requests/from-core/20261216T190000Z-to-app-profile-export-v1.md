@@ -20,6 +20,6 @@ Malformed table structures return `E_INVALID_REQUEST`; unknown formats return `E
 
 No APP-owned files were edited. APP should continue to consume `content` from the envelope and handle the stable error codes; this response is not Android/JNI integration evidence.
 
-### Validation status
+### Validation result
 
-The golden fixture and exact-output regression test have been added in CORE. Exact-target hosted Rust validation is pending and will be recorded here after it completes; no pass is claimed before that result is observed.
+The golden fixture and exact-output Rust regression test passed on exact-target GitHub Actions run [`49945190719`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/49945190719) for CORE code SHA `397f9bfb052d7c9ab7f4c247b74365e199d5f16c`. `core-integration` (rustfmt, Clippy, and all workspace tests), `core-contract`, and `core-oracle-ols` passed. The run tested the profile stats/null/bin shapes, system/user-missing accounting, exact CSV/HTML/LaTeX UTF-8 output/newline/escaping, and error codes via the Rust facade. APP jobs were skipped for target `core`; no Android/JNI or APP-integration claim is made. No APP-owned files were edited.
