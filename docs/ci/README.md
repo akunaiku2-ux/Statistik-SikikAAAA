@@ -76,3 +76,9 @@ emulator gagal boot atau hasil tes tidak ada, bukti JNI tidak ada.
 ### Menjalankan ulang oracle R secara manual
 
 Gunakan `gh workflow run ci-oracle.yml --ref main` untuk regenerasi fixture R dan membandingkan facade pada tree main yang ditunjuk saat dispatch. Pemicu manual memiliki grup concurrency berbeda dari push sehingga tidak membatalkan pemeriksaan otomatis; tulis SHA dan URL run dalam catatan. Job pembuat issue otomatis tetap hanya berjalan pada kegagalan push main, sehingga hasil dispatch perlu dilaporkan secara eksplisit. Planned bukan pass numerik.
+
+Native E2E `ci-e2e.yml` tetap fail-closed pada KVM untuk push dan jadwal.
+Dispatch manual dapat memilih `software_emulation=true` sebagai fallback
+**diagnostik** jika KVM tidak tersedia; mode ini lambat dan dapat timeout.
+Hanya hasil XML smoke yang benar-benar lulus membuktikan eksekusi, bukan boot,
+kompilasi atau pilihan fallback saja. Run manual terpisah concurrency dari push.
