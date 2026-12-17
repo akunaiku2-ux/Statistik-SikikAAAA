@@ -22,6 +22,14 @@ class SketchTest {
         repeat(12) { sketch = sketch.addConstruct("N$it") }
         assertEquals(8, sketch.nodes.size)
     }
+    @Test fun snapGridIsBoundedAndHasExpectedSteps() {
+        assertEquals(255, sketchGridPoints.size)
+        assertEquals(SketchPoint(0.10f, 0.15f), sketchGridPoints.first())
+        assertEquals(SketchPoint(0.90f, 0.85f), sketchGridPoints.last())
+        assertTrue(sketchGridPoints.all(::validSketchPosition))
+        assertEquals(sketchGridPoints.size, sketchGridPoints.distinct().size)
+    }
+
     @Test fun movingAndAutoLayoutPreservePathsAndRejectOverlap() {
         val model = Sketch().addConstruct("A").addConstruct("B").connect(0, 1)
         val moved = model.moveConstruct(0, SketchPoint(0.15f, 0.65f))

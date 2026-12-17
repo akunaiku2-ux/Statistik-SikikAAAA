@@ -81,6 +81,7 @@ fun ModelSketch() {
     }
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
     val incomingColor = MaterialTheme.colorScheme.tertiary
     val onIncoming = MaterialTheme.colorScheme.onTertiary
     val incoming = remember(model) { nodesWithIncomingPaths(model) }
@@ -219,6 +220,9 @@ fun ModelSketch() {
                         return Offset(size.width * point.x, size.height * point.y)
                     }
                     val radius = minOf(size.width / 14f, size.height / 7f)
+                    sketchGridPoints.forEach { point ->
+                        drawCircle(gridColor, radius = 1.dp.toPx(), center = Offset(point.x * size.width, point.y * size.height))
+                    }
                     model.paths.forEach { (from, to) ->
                         val fromCenter = position(from); val toCenter = position(to)
                         val geometry = sketchPathGeometry(SketchPoint(fromCenter.x, fromCenter.y), SketchPoint(toCenter.x, toCenter.y),

@@ -9,6 +9,8 @@ internal fun validConstructName(input: String): Boolean {
 
 /** Coordinates are normalized to the diagram; they are not statistical model data. */
 internal fun defaultSketchPosition(index: Int) = SketchPoint((index % 4 + 0.5f) / 4f, (index / 4 + 0.5f) / 2f)
+/** Bounded 5% grid shared by visual rendering and snapping. */
+internal val sketchGridPoints: List<SketchPoint> = (3..17).flatMap { y -> (2..18).map { x -> SketchPoint(x / 20f, y / 20f) } }
 internal fun validSketchPosition(point: SketchPoint) = point.x.isFinite() && point.y.isFinite() && point.x in 0.1f..0.9f && point.y in 0.15f..0.85f
 private fun separated(a: SketchPoint, b: SketchPoint) = abs(a.x - b.x) >= 0.15f || abs(a.y - b.y) >= 0.30f
 internal fun validSketchPositions(positions: List<SketchPoint>): Boolean = positions.all(::validSketchPosition) &&

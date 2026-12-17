@@ -11,3 +11,7 @@ Pembacaan membatasi ukuran, memvalidasi versi, UTF-8, indeks, duplikasi jalur, n
 ## Batasan dan tindak lanjut
 
 Penyimpanan ini tidak memenuhi kebutuhan proyek lengkap, pilihan variabel, posisi/pan/zoom, beberapa draf, ekspor/impor, migrasi versi, atau pemulihan dijamin setelah crash mendadak. Format proyek engine dan penyimpanan yang lebih kuat masih perlu dirancang dan diuji. Uji unit codec ada; uji lifecycle, proses mati, integritas preferensi dan aksesibilitas perangkat masih wajib dijalankan setelah toolchain Android tersedia.
+
+## Pembaruan posisi dan migrasi
+
+Implementasi kini menulis format lokal versi 2 untuk nama, jalur dan koordinat visual ternormalisasi. Pembaca masih menerima versi 1, mengisi posisi awal deterministik, dan menolak seluruh draf versi 2 yang posisi atau strukturnya tidak lengkap, bertumpuk, di luar batas, atau tidak valid. Draf versi mendatang tetap tidak ditimpa otomatis. Posisi dapat diubah melalui seret atau kontrol arah, di-undo, dan diatur ulang; zoom/pan adalah preferensi tampilan sementara, bukan data draf. Ini belum mencakup proyek engine, model SEM, beberapa draf, pertukaran file, pemulihan crash terjamin, atau bukti perangkat. Pilihan variabel kini memiliki keputusan terpisah di APP-0003.
