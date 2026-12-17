@@ -2,10 +2,10 @@ name: Native Android end-to-end
 on:
   push:
     branches: [main]
-    paths: ['android-app/**', 'rust-core/**', 'qa/e2e/**', '.github/workflows/ci-e2e.yml']
+    paths: ['android-app/**', 'rust-core/**', 'qa/e2e/**', 'qa/e2e-tests/**', 'scripts/verify_native_e2e.py', 'scripts/summarize_android_results.py', '.github/workflows/ci-e2e.yml']
   pull_request:
     branches: [main]
-    paths: ['android-app/**', 'qa/e2e/**', '.github/workflows/ci-e2e.yml']
+    paths: ['android-app/**', 'qa/e2e/**', 'qa/e2e-tests/**', 'scripts/verify_native_e2e.py', 'scripts/summarize_android_results.py', '.github/workflows/ci-e2e.yml']
   schedule:
     - cron: '23 3 * * 1'
   workflow_dispatch:
@@ -54,6 +54,8 @@ jobs:
       - name: Install cargo-ndk for native bridge
         if: steps.native.outputs.enabled == 'true'
         run: cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Verify instrumentation evidence checker
+        run: python3 -m unittest discover -s qa/e2e-tests -v
       - name: Compile independent test without claiming device execution
         run: |
           target=android-app/app/src/androidTest/java/id/statforge/platforme2e
@@ -93,6 +95,7 @@ jobs:
           if [[ ! -f rust-core/Cargo.lock ]]; then
             cargo generate-lockfile --manifest-path rust-core/Cargo.toml
             sha256sum rust-core/Cargo.lock | tee "$RUNNER_TEMP/e2e-temporary-lock.sha256"
+            echo "::notice::Diagnostic temporary Cargo.lock SHA-256 $(cut -d ' ' -f1 "$RUNNER_TEMP/e2e-temporary-lock.sha256"); not reproducibility or release evidence."
             echo 'Diagnostic temporary Cargo.lock; this run is not reproducibility or release evidence.' >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Require native bridge and contract inputs
