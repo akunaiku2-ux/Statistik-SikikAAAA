@@ -25,4 +25,15 @@
     <string name="confirm_remove_construct_title">Hapus konstruk?</string>
     <string name="confirm_remove_construct_description">Hapus %1$s beserta %2$d jalur terkait? Perubahan ini dapat diurungkan.</string>
     <string name="remove">Hapus</string>
+    <string name="sketch_move_help">Tekan lama lalu seret konstruk, atau gunakan kontrol Pindahkan. Posisi mengikuti kisi.</string>
+    <string name="sketch_move_blocked">Posisi tersebut bertumpuk dengan konstruk lain atau di luar diagram.</string>
+    <string name="sketch_no_space">Tidak ada posisi awal kosong. Gunakan Tata otomatis untuk memberi ruang.</string>
+    <string name="sketch_auto_layout">Tata otomatis</string>
+    <string name="sketch_move_construct">Pindahkan %1$s</string>
+    <string name="sketch_position">Posisi: %1$d%% mendatar, %2$d%% ke bawah</string>
+    <string name="sketch_left">Kiri</string>
+    <string name="sketch_right">Kanan</string>
+    <string name="sketch_up">Atas</string>
+    <string name="sketch_down">Bawah</string>
+    <string name="sketch_move_direction">Pindahkan %1$s: %2$s</string>
 </resources>

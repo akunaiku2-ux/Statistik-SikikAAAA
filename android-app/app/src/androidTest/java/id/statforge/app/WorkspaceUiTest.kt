@@ -688,6 +688,26 @@ class WorkspaceUiTest {
         } finally { preferences.edit().clear().commit() }
     }
 
+    @Test fun canvasPositionControlsPersistAndAutoLayoutCanBeUndone() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        try {
+            compose.setContent { StatForgeTheme { ModelSketch() } }
+            compose.onNodeWithTag("construct_name_input").performTextInput("A")
+            compose.onNodeWithTag("add_construct").performClick()
+            val original = prefs.getString("draft", null)
+            compose.onNodeWithTag("move_construct_0").performScrollTo().performClick()
+            compose.onNodeWithTag("sketch_move_0_1").performScrollTo().performClick()
+            val moved = prefs.getString("draft", null)
+            check(moved != original && moved?.startsWith("statforge-sketch-2") == true)
+            compose.onNodeWithTag("sketch_auto_layout").performScrollTo().assertIsEnabled().performClick()
+            check(prefs.getString("draft", null) == original)
+            compose.onNodeWithText(context.getString(id.statforge.canvas.R.string.undo)).performScrollTo().performClick()
+            check(prefs.getString("draft", null) == moved)
+        } finally { prefs.edit().clear().commit() }
+    }
+
     @Test fun unreadableSketchIsNotReplacedWithoutConfirmation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)
@@ -702,7 +722,7 @@ class WorkspaceUiTest {
             check(prefs.getString("draft", null) == original)
             compose.onNodeWithTag("replace_unreadable_draft").performClick()
             compose.onNodeWithTag("confirm_replace_draft").performClick()
-            compose.waitUntil(5_000) { prefs.getString("draft", null) == "statforge-sketch-1" }
+            compose.waitUntil(5_000) { prefs.getString("draft", null) == "statforge-sketch-2" }
         } finally { prefs.edit().clear().commit() }
     }
 

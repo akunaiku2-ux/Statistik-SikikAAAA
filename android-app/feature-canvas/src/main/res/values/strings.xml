@@ -25,4 +25,15 @@
     <string name="confirm_remove_construct_title">Remove construct?</string>
     <string name="confirm_remove_construct_description">Remove %1$s and its %2$d connected paths? You can undo this change.</string>
     <string name="remove">Remove</string>
+    <string name="sketch_move_help">Long-press and drag a construct, or use its Move controls. Positions snap to the grid.</string>
+    <string name="sketch_move_blocked">That position overlaps another construct or lies outside the diagram.</string>
+    <string name="sketch_no_space">No free starting position. Use Auto-layout to make space.</string>
+    <string name="sketch_auto_layout">Auto-layout</string>
+    <string name="sketch_move_construct">Move %1$s</string>
+    <string name="sketch_position">Position: %1$d%% across, %2$d%% down</string>
+    <string name="sketch_left">Left</string>
+    <string name="sketch_right">Right</string>
+    <string name="sketch_up">Up</string>
+    <string name="sketch_down">Down</string>
+    <string name="sketch_move_direction">Move %1$s: %2$s</string>
 </resources>

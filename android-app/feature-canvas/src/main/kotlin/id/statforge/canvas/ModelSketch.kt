@@ -3,6 +3,7 @@ package id.statforge.canvas
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,6 +13,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -25,25 +29,18 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.roundToInt
 
 private val SketchSaver = listSaver<Sketch, String>(
-    save = { sketch -> sketch.nodes.map { "N:" + it } + sketch.paths.map { "P:${it.first}:${it.second}" } },
-    restore = { entries ->
-        val nodes = entries.filter { it.startsWith("N:") }.map { it.substring(2) }
-        val paths = entries.filter { it.startsWith("P:") }.mapNotNull { entry ->
-            val parts = entry.split(":")
-            val from = parts.getOrNull(1)?.toIntOrNull()
-            val to = parts.getOrNull(2)?.toIntOrNull()
-            if (from != null && to != null && from in nodes.indices && to in nodes.indices && from != to) from to to else null
-        }
-        Sketch(nodes, paths)
-    },
+    save = { listOf(SketchDraft.encode(it)) },
+    restore = { entries -> entries.singleOrNull()?.let(SketchDraft::decode) },
 )
 
 /** A local draft only; it is not an engine project and does not fabricate statistical output. */
 @Composable
 fun ModelSketch() {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val preferences = remember(context) { context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE) }
     val stored = remember(preferences) { preferences.getString("draft", null) }
     val restored = remember(stored) { stored?.let(SketchDraft::decode) }
@@ -57,6 +54,10 @@ fun ModelSketch() {
     var renameInput by rememberSaveable { mutableStateOf("") }
     var replaceDraftRequested by rememberSaveable { mutableStateOf(false) }
     var removeIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    var moveIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    var moveBlocked by remember { mutableStateOf(false) }
+    var dragIndex by remember { mutableStateOf<Int?>(null) }
+    var dragPreview by remember { mutableStateOf<SketchPoint?>(null) }
     fun save(next: Sketch) {
         model = next
         preferences.edit().putString("draft", SketchDraft.encode(next)).apply()
@@ -69,6 +70,14 @@ fun ModelSketch() {
         redo.clear()
         selected = null
     }
+    fun move(index: Int, position: SketchPoint) {
+        val next = model.moveConstruct(index, position)
+        moveBlocked = next == model && model.positions.getOrNull(index) != position
+        if (next != model) {
+            apply(next)
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
     val description = stringResource(R.string.diagram_description)
@@ -78,7 +87,7 @@ fun ModelSketch() {
             title = { Text(stringResource(R.string.replace_draft_confirm_title)) },
             text = { Text(stringResource(R.string.replace_draft_confirm_description)) },
             confirmButton = { TextButton(onClick = {
-                save(Sketch()); undo.clear(); redo.clear(); selected = null; recoveryNeeded = false; replaceDraftRequested = false
+                save(Sketch()); undo.clear(); redo.clear(); selected = null; moveIndex = null; moveBlocked = false; recoveryNeeded = false; replaceDraftRequested = false
             }, modifier = Modifier.testTag("confirm_replace_draft")) { Text(stringResource(R.string.replace_draft)) } },
             dismissButton = { TextButton(onClick = { replaceDraftRequested = false }) { Text(stringResource(R.string.cancel)) } },
         )
@@ -90,7 +99,7 @@ fun ModelSketch() {
             onDismissRequest = { removeIndex = null },
             title = { Text(stringResource(R.string.confirm_remove_construct_title)) },
             text = { Text(stringResource(R.string.confirm_remove_construct_description, model.nodes[removeTarget], affected)) },
-            confirmButton = { TextButton(onClick = { apply(model.removeConstruct(removeTarget)); removeIndex = null },
+            confirmButton = { TextButton(onClick = { apply(model.removeConstruct(removeTarget)); removeIndex = null; moveIndex = null; moveBlocked = false },
                 modifier = Modifier.testTag("confirm_remove_construct")) { Text(stringResource(R.string.remove)) } },
             dismissButton = { TextButton(onClick = { removeIndex = null }) { Text(stringResource(R.string.cancel)) } },
         )
@@ -118,10 +127,13 @@ fun ModelSketch() {
             }
         }
         OutlinedTextField(value = name, onValueChange = { if (it.length <= 120) name = it }, label = { Text(stringResource(R.string.construct_name)) }, singleLine = true, modifier = Modifier.testTag("construct_name_input"))
-        Button(onClick = { apply(model.addConstruct(name)); name = "" }, enabled = !recoveryNeeded && validConstructName(name) && model.nodes.size < 8, modifier = Modifier.testTag("add_construct")) { Text(stringResource(R.string.add_construct)) }
+        Button(onClick = { apply(model.addConstruct(name)); name = "" }, enabled = !recoveryNeeded && validConstructName(name) && model.nodes.size < 8 && model.availablePosition() != null, modifier = Modifier.testTag("add_construct")) { Text(stringResource(R.string.add_construct)) }
+        if (model.nodes.size < 8 && model.availablePosition() == null) Text(stringResource(R.string.sketch_no_space), style = MaterialTheme.typography.bodySmall)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { redo.add(model); save(undo.removeAt(undo.lastIndex)); selected = null }, enabled = !recoveryNeeded && undo.isNotEmpty()) { Text(stringResource(R.string.undo)) }
-            OutlinedButton(onClick = { undo.add(model); save(redo.removeAt(redo.lastIndex)); selected = null }, enabled = !recoveryNeeded && redo.isNotEmpty()) { Text(stringResource(R.string.redo)) }
+            OutlinedButton(onClick = { redo.add(model); save(undo.removeAt(undo.lastIndex)); selected = null; moveIndex = null; moveBlocked = false }, enabled = !recoveryNeeded && undo.isNotEmpty()) { Text(stringResource(R.string.undo)) }
+            OutlinedButton(onClick = { undo.add(model); save(redo.removeAt(redo.lastIndex)); selected = null; moveIndex = null; moveBlocked = false }, enabled = !recoveryNeeded && redo.isNotEmpty()) { Text(stringResource(R.string.redo)) }
+            OutlinedButton(onClick = { apply(model.autoLayout()); moveBlocked = false }, enabled = !recoveryNeeded && model.autoLayout() != model,
+                modifier = Modifier.testTag("sketch_auto_layout")) { Text(stringResource(R.string.sketch_auto_layout)) }
         }
         if (model.nodes.isNotEmpty()) {
             val summary = remember(model) { summarizeSketch(model) }
@@ -146,8 +158,49 @@ fun ModelSketch() {
             }
             if (selected != null) TextButton(onClick = { selected = null }) { Text(stringResource(R.string.clear_selection)) }
         }
-        Canvas(Modifier.fillMaxWidth().height(240.dp).semantics { contentDescription = description }) {
-            fun position(index: Int): Offset = Offset(size.width * ((index % 4 + 0.5f) / 4f), size.height * ((index / 4 + 0.5f) / 2f))
+        if (model.nodes.isNotEmpty()) Text(stringResource(R.string.sketch_move_help), style = MaterialTheme.typography.bodySmall)
+        if (moveBlocked) Text(stringResource(R.string.sketch_move_blocked), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("sketch_move_blocked"))
+        Canvas(Modifier.fillMaxWidth().height(240.dp).semantics { contentDescription = description }
+            .testTag("sketch_diagram")
+            .pointerInput(model, recoveryNeeded) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { touch ->
+                        if (!recoveryNeeded && size.width > 0 && size.height > 0) {
+                            val radius = minOf(size.width / 14f, size.height / 7f)
+                            dragIndex = model.positions.indices.firstOrNull { index ->
+                                val point = model.positions[index]
+                                val dx = touch.x - point.x * size.width
+                                val dy = touch.y - point.y * size.height
+                                dx * dx + dy * dy <= radius * radius
+                            }
+                            dragPreview = dragIndex?.let { model.positions[it] }
+                            if (dragIndex != null) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                    },
+                    onDrag = { change, delta ->
+                        val point = dragPreview
+                        if (dragIndex != null && point != null && size.width > 0 && size.height > 0) {
+                            change.consume()
+                            dragPreview = SketchPoint((point.x + delta.x / size.width).coerceIn(0.1f, 0.9f),
+                                (point.y + delta.y / size.height).coerceIn(0.15f, 0.85f))
+                        }
+                    },
+                    onDragEnd = {
+                        val index = dragIndex
+                        val point = dragPreview
+                        dragIndex = null; dragPreview = null
+                        if (index != null && point != null && point != model.positions[index]) {
+                            fun snap(value: Float) = (value * 20f).roundToInt() / 20f
+                            move(index, SketchPoint(snap(point.x).coerceIn(0.1f, 0.9f), snap(point.y).coerceIn(0.15f, 0.85f)))
+                        }
+                    },
+                    onDragCancel = { dragIndex = null; dragPreview = null },
+                )
+            }) {
+            fun position(index: Int): Offset {
+                val point = if (dragIndex == index) dragPreview ?: model.positions[index] else model.positions[index]
+                return Offset(size.width * point.x, size.height * point.y)
+            }
             val radius = minOf(size.width / 14f, size.height / 7f)
             model.paths.forEach { (from, to) ->
                 val fromCenter = position(from); val toCenter = position(to)
@@ -180,6 +233,21 @@ fun ModelSketch() {
                         modifier = Modifier.testTag("rename_construct_$index")) { Text(stringResource(R.string.rename_construct)) }
                     TextButton(onClick = { removeIndex = index }, enabled = !recoveryNeeded, modifier = Modifier.testTag("remove_construct_$index")) {
                         Text(stringResource(R.string.remove_construct, "${index + 1}. $label"))
+                    }
+                    TextButton(onClick = { moveIndex = if (moveIndex == index) null else index; moveBlocked = false }, enabled = !recoveryNeeded,
+                        modifier = Modifier.testTag("move_construct_$index")) { Text(stringResource(R.string.sketch_move_construct, "${index + 1}. $label")) }
+                }
+                if (moveIndex == index) {
+                    val point = model.positions[index]
+                    Text(stringResource(R.string.sketch_position, (point.x * 100).roundToInt(), (point.y * 100).roundToInt()), style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(Triple(R.string.sketch_left, -0.05f, 0f), Triple(R.string.sketch_right, 0.05f, 0f),
+                            Triple(R.string.sketch_up, 0f, -0.05f), Triple(R.string.sketch_down, 0f, 0.05f)).forEachIndexed { direction, (labelId, dx, dy) ->
+                            val directionLabel = stringResource(labelId)
+                            val moveDescription = stringResource(R.string.sketch_move_direction, "${index + 1}. $label", directionLabel)
+                            OutlinedButton(onClick = { move(index, SketchPoint(point.x + dx, point.y + dy)) }, enabled = !recoveryNeeded,
+                                modifier = Modifier.semantics { contentDescription = moveDescription }.testTag("sketch_move_${index}_$direction")) { Text(directionLabel) }
+                        }
                     }
                 }
             }
