@@ -110,6 +110,10 @@ def main():
     print(f"::notice::Collected source evidence for {len(report['components'])} Cargo components; "
           f"{report['components_with_no_files']} have no collected files and "
           f"{report['components_with_warnings']} have warnings. NOT a distribution audit.")
+    for item in [component for component in report['components'] if component['warnings']][:30]:
+        detail = json.dumps({'name': item['name'], 'version': item['version'], 'warnings': item['warnings']}, ensure_ascii=True)
+        detail = detail.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+        print('::notice title=Unresolved Cargo license source::' + detail)
     return 0
 
 
