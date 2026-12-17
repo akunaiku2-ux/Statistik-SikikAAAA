@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -190,6 +192,7 @@ private data class MissingCodeRemoval(val datasetId: String, val revision: Long,
 private data class ValueLabelAddition(val datasetId: String, val revision: Long, val column: String, val code: String, val label: String)
 private data class ValueLabelChange(val datasetId: String, val revision: Long, val column: String, val code: String, val label: String?)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
     val dataset = state.dataset
@@ -460,7 +463,7 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 dataset?.let { pendingLabelChange = ValueLabelChange(it.datasetId, it.revision, inspected.column.name, code, label) }
             })
     }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
+    LazyColumn(modifier = Modifier.testTag("data_list"), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.data), style = MaterialTheme.typography.headlineSmall) }
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -519,13 +522,15 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                         enabled = !state.busy && state.columnOffset + COLUMN_WINDOW_SIZE < dataset.columns.size) { Text(stringResource(R.string.next_columns)) }
                 }
             }
-            item {
-                Row(Modifier.horizontalScroll(horizontal)) {
+            stickyHeader(key = "dataset_headers") {
+                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).testTag("data_grid_header")) {
                     Text("#", Modifier.width(64.dp), style = MaterialTheme.typography.labelLarge)
-                    val headers = state.rows?.columns?.map { it.index to it.name } ?: columnWindow(dataset.columns, state.columnOffset).map { it.index to it.name }
-                    headers.forEach { (index, name) ->
-                        TextButton(onClick = { controller.inspectColumn(index) }, enabled = !state.busy, modifier = Modifier.width(140.dp).testTag("column_header_$index")) {
-                            Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    Row(Modifier.weight(1f).horizontalScroll(horizontal)) {
+                        val headers = state.rows?.columns?.map { it.index to it.name } ?: columnWindow(dataset.columns, state.columnOffset).map { it.index to it.name }
+                        headers.forEach { (index, name) ->
+                            TextButton(onClick = { controller.inspectColumn(index) }, enabled = !state.busy, modifier = Modifier.width(140.dp).testTag("column_header_$index")) {
+                                Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            }
                         }
                     }
                 }
@@ -549,25 +554,27 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                     Text(stringResource(R.string.user_missing_legend), style = MaterialTheme.typography.bodySmall)
                 }
                 items(rows.rowCount) { index ->
-                    Row(Modifier.horizontalScroll(horizontal)) {
-                        Text((rows.offset + index + 1).toString(), Modifier.width(64.dp))
-                        rows.columns.forEach { column ->
-                            val value = column.values.getOrNull(index)
-                            val missing = cellMissing(value, column.userMissingFlags.getOrNull(index) == true)
-                            val unsupported = value != null && value !is JsonPrimitive
-                            val raw = if (unsupported) stringResource(R.string.cell_unsupported) else cellText(value)
-                            val description = when (missing) {
-                                CellMissing.NONE -> stringResource(R.string.data_cell, column.name, rows.offset + index + 1, raw)
-                                CellMissing.SYSTEM -> stringResource(R.string.system_missing_cell, column.name, rows.offset + index + 1)
-                                CellMissing.USER -> stringResource(R.string.user_missing_cell, column.name, rows.offset + index + 1, raw)
-                                CellMissing.SYSTEM_AND_USER -> stringResource(R.string.both_missing_cell, column.name, rows.offset + index + 1)
+                    Row(Modifier.fillMaxWidth()) {
+                        Text((rows.offset + index + 1).toString(), Modifier.width(64.dp).testTag("data_row_id_${rows.offset + index}"))
+                        Row(Modifier.weight(1f).horizontalScroll(horizontal).testTag("data_row_values_${rows.offset + index}")) {
+                            rows.columns.forEach { column ->
+                                val value = column.values.getOrNull(index)
+                                val missing = cellMissing(value, column.userMissingFlags.getOrNull(index) == true)
+                                val unsupported = value != null && value !is JsonPrimitive
+                                val raw = if (unsupported) stringResource(R.string.cell_unsupported) else cellText(value)
+                                val description = when (missing) {
+                                    CellMissing.NONE -> stringResource(R.string.data_cell, column.name, rows.offset + index + 1, raw)
+                                    CellMissing.SYSTEM -> stringResource(R.string.system_missing_cell, column.name, rows.offset + index + 1)
+                                    CellMissing.USER -> stringResource(R.string.user_missing_cell, column.name, rows.offset + index + 1, raw)
+                                    CellMissing.SYSTEM_AND_USER -> stringResource(R.string.both_missing_cell, column.name, rows.offset + index + 1)
+                                }
+                                val display = if (missing == CellMissing.USER || missing == CellMissing.SYSTEM_AND_USER) "$raw †" else raw
+                                val actionLabel = stringResource(R.string.open_cell_detail)
+                                Text(display, Modifier.width(140.dp).heightIn(min = 48.dp)
+                                    .clickable(onClickLabel = actionLabel) { cellDetail = DataCellDetail(dataset.datasetId, dataset.revision, column.name,
+                                        dataset.columns.firstOrNull { it.index == column.index }?.dtype.orEmpty(), rows.offset + index + 1, raw, missing, unsupported) }
+                                    .semantics { contentDescription = description }.testTag("data_cell_${column.index}_${rows.offset + index}"), maxLines = 1)
                             }
-                            val display = if (missing == CellMissing.USER || missing == CellMissing.SYSTEM_AND_USER) "$raw †" else raw
-                            val actionLabel = stringResource(R.string.open_cell_detail)
-                            Text(display, Modifier.width(140.dp).heightIn(min = 48.dp)
-                                .clickable(onClickLabel = actionLabel) { cellDetail = DataCellDetail(dataset.datasetId, dataset.revision, column.name,
-                                    dataset.columns.firstOrNull { it.index == column.index }?.dtype.orEmpty(), rows.offset + index + 1, raw, missing, unsupported) }
-                                .semantics { contentDescription = description }.testTag("data_cell_${column.index}_${rows.offset + index}"), maxLines = 1)
                         }
                     }
                 }

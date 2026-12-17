@@ -49,3 +49,5 @@ Animasi adalah umpan balik sekunder, bukan syarat memahami operasi. Target imple
 ### Inspector kolom: hirarki tindakan metadata
 
 Inspector memprioritaskan identitas, profil dan metadata untuk dibaca. Tindakan mutasi dikelompokkan di bawah pengungkapan eksplisit **Edit pengaturan kolom**, bukan seluruhnya ditampilkan sebagai deretan tombol sejak awal. Aksi label/kode missing pada daftar hanya muncul ketika kelompok ini dibuka; pembacaan metadata tetap tersedia tanpa masuk mode edit. Ini keputusan hierarki, bukan bukti uji TalkBack, ukuran font, atau ergonomi perangkat; semua perubahan tetap memerlukan tinjauan/konfirmasi terpisah.
+
+The data grid pins its column-header row during vertical scrolling and keeps row numbers visible during horizontal scrolling; column headers and values share the same horizontal position. Column paging remains separate from scrolling.

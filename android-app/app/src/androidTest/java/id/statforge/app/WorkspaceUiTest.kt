@@ -2,6 +2,11 @@ package id.statforge.app
 
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -123,6 +128,27 @@ class WorkspaceUiTest {
             }
             compose.onNodeWithTag("cancel_run").assertExists()
         } finally { controller.close() }
+    }
+
+    @Test fun gridPinsHeaderAndRowIdAcrossScroll() {
+        val controller = WorkspaceController(false) { FakeEngineGateway() }
+        val columns = (0 until 5).joinToString(",") { i -> """{"index":$i,"name":"v$i","dtype":"i64","measure":"scale","n_missing":0}""" }
+        val dataset = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":50,"n_cols":5,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[$columns]}""")
+        val windowColumns = (0 until 5).joinToString(",") { i ->
+            val values = (0 until 50).joinToString(",") { "$it" }
+            val flags = (0 until 50).joinToString(",") { "false" }
+            """{"index":$i,"name":"v$i","values":[$values],"user_missing_flags":[$flags]}"""
+        }
+        val rows = ContractJson.rows("""{"dataset_id":"d","revision":1,"offset":0,"row_count":50,"columns":[$windowColumns]}""")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset, rows = rows), controller, false) } }
+            compose.onNodeWithTag("data_list").performScrollToNode(hasTestTag("data_cell_0_49"))
+            compose.onNodeWithTag("data_grid_header").assertIsDisplayed()
+            compose.onNodeWithTag("data_row_id_49").assertIsDisplayed()
+            compose.onNodeWithTag("data_row_values_49").performTouchInput { swipeLeft() }
+            compose.onNodeWithTag("data_row_id_49").assertIsDisplayed()
+            compose.onNodeWithTag("data_grid_header").assertIsDisplayed()
+        } finally { compose.runOnIdle { controller.close() } }
     }
 
     @Test fun changingAndRemovingValueLabelsRequireConfirmation() {
@@ -315,8 +341,8 @@ class WorkspaceUiTest {
             compose.waitUntil(10_000) { controller.state.value.inspectedColumn != null && !controller.state.value.busy }
             compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
             compose.onNodeWithTag("rename_options").performScrollTo().performClick()
-            compose.onNodeWithTag("rename_input").performTextReplacement("new score")
-            compose.onNodeWithTag("rename_review").performClick()
+            compose.onNodeWithTag("rename_input").performScrollTo().performTextReplacement("new score")
+            compose.onNodeWithTag("rename_review").performScrollTo().performClick()
             compose.onNodeWithTag("confirm_rename").assertExists()
             compose.onNodeWithTag("cancel_rename").performClick()
             compose.onNodeWithTag("confirm_rename").assertDoesNotExist()
