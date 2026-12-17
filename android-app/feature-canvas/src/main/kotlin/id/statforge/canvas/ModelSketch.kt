@@ -53,6 +53,8 @@ fun ModelSketch() {
     var selected by remember { mutableStateOf<Int?>(null) }
     var renameIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     var renameInput by rememberSaveable { mutableStateOf("") }
+    var replaceDraftRequested by rememberSaveable { mutableStateOf(false) }
+    var removeIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     fun save(next: Sketch) {
         model = next
         preferences.edit().putString("draft", SketchDraft.encode(next)).apply()
@@ -68,6 +70,29 @@ fun ModelSketch() {
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
     val description = stringResource(R.string.diagram_description)
+    if (replaceDraftRequested && recoveryNeeded) {
+        AlertDialog(
+            onDismissRequest = { replaceDraftRequested = false },
+            title = { Text(stringResource(R.string.replace_draft_confirm_title)) },
+            text = { Text(stringResource(R.string.replace_draft_confirm_description)) },
+            confirmButton = { TextButton(onClick = {
+                save(Sketch()); undo.clear(); redo.clear(); selected = null; recoveryNeeded = false; replaceDraftRequested = false
+            }, modifier = Modifier.testTag("confirm_replace_draft")) { Text(stringResource(R.string.replace_draft)) } },
+            dismissButton = { TextButton(onClick = { replaceDraftRequested = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    val removeTarget = removeIndex?.takeIf { it in model.nodes.indices && !recoveryNeeded }
+    if (removeTarget != null) {
+        val affected = model.paths.count { (from, to) -> from == removeTarget || to == removeTarget }
+        AlertDialog(
+            onDismissRequest = { removeIndex = null },
+            title = { Text(stringResource(R.string.confirm_remove_construct_title)) },
+            text = { Text(stringResource(R.string.confirm_remove_construct_description, model.nodes[removeTarget], affected)) },
+            confirmButton = { TextButton(onClick = { apply(model.removeConstruct(removeTarget)); removeIndex = null },
+                modifier = Modifier.testTag("confirm_remove_construct")) { Text(stringResource(R.string.remove)) } },
+            dismissButton = { TextButton(onClick = { removeIndex = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     val target = renameIndex?.takeIf { it in model.nodes.indices && !recoveryNeeded }
     if (target != null) {
         AlertDialog(
@@ -86,17 +111,25 @@ fun ModelSketch() {
         Text(stringResource(R.string.canvas_notice), style = MaterialTheme.typography.bodySmall)
         if (recoveryNeeded) {
             Text(stringResource(R.string.draft_unreadable), color = MaterialTheme.colorScheme.error)
-            OutlinedButton(onClick = { save(Sketch()); undo.clear(); redo.clear(); selected = null; recoveryNeeded = false }) {
+            OutlinedButton(onClick = { replaceDraftRequested = true }, modifier = Modifier.testTag("replace_unreadable_draft")) {
                 Text(stringResource(R.string.replace_draft))
             }
         }
         OutlinedTextField(value = name, onValueChange = { if (it.length <= 120) name = it }, label = { Text(stringResource(R.string.construct_name)) }, singleLine = true, modifier = Modifier.testTag("construct_name_input"))
         Button(onClick = { apply(model.addConstruct(name)); name = "" }, enabled = !recoveryNeeded && validConstructName(name) && model.nodes.size < 8, modifier = Modifier.testTag("add_construct")) { Text(stringResource(R.string.add_construct)) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { redo.add(model); save(undo.removeAt(undo.lastIndex)); selected = null }, enabled = !recoveryNeeded && undo.isNotEmpty()) { Text(stringResource(R.string.undo)) }
             OutlinedButton(onClick = { undo.add(model); save(redo.removeAt(redo.lastIndex)); selected = null }, enabled = !recoveryNeeded && redo.isNotEmpty()) { Text(stringResource(R.string.redo)) }
         }
         if (model.nodes.isNotEmpty()) {
+            val summary = remember(model) { summarizeSketch(model) }
+            Text(stringResource(R.string.sketch_structure, model.nodes.size, model.paths.size), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.sketch_summary_notice), style = MaterialTheme.typography.bodySmall)
+            if (summary.duplicateNames.isNotEmpty()) Text(stringResource(R.string.sketch_duplicate_names,
+                summary.duplicateNames.joinToString(", ") { "${it + 1}. ${model.nodes[it]}" }), modifier = Modifier.testTag("sketch_duplicate_names"))
+            if (summary.isolated.isNotEmpty()) Text(stringResource(R.string.sketch_isolated,
+                summary.isolated.joinToString(", ") { "${it + 1}. ${model.nodes[it]}" }), modifier = Modifier.testTag("sketch_isolated"))
+            if (summary.hasDirectedCycle) Text(stringResource(R.string.sketch_cycle), modifier = Modifier.testTag("sketch_cycle"))
             Text(stringResource(R.string.connect_help))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 model.nodes.forEachIndexed { index, label ->
@@ -137,7 +170,7 @@ fun ModelSketch() {
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
                     TextButton(onClick = { renameIndex = index; renameInput = label }, enabled = !recoveryNeeded,
                         modifier = Modifier.testTag("rename_construct_$index")) { Text(stringResource(R.string.rename_construct)) }
-                    TextButton(onClick = { apply(model.removeConstruct(index)) }, enabled = !recoveryNeeded) {
+                    TextButton(onClick = { removeIndex = index }, enabled = !recoveryNeeded, modifier = Modifier.testTag("remove_construct_$index")) {
                         Text(stringResource(R.string.remove_construct, "${index + 1}. $label"))
                     }
                 }

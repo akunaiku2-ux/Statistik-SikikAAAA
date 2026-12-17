@@ -15,4 +15,14 @@
     <string name="rename_construct">Rename construct</string>
     <string name="save_name">Save</string>
     <string name="cancel">Cancel</string>
+    <string name="sketch_structure">Sketch: %1$d constructs, %2$d paths</string>
+    <string name="sketch_summary_notice">Structure only; not statistical model validation.</string>
+    <string name="sketch_duplicate_names">Repeated names: %1$s</string>
+    <string name="sketch_isolated">No connected paths: %1$s</string>
+    <string name="sketch_cycle">This sketch contains a directed cycle.</string>
+    <string name="replace_draft_confirm_title">Replace unreadable draft?</string>
+    <string name="replace_draft_confirm_description">The saved draft will be replaced with an empty sketch and cannot be recovered.</string>
+    <string name="confirm_remove_construct_title">Remove construct?</string>
+    <string name="confirm_remove_construct_description">Remove %1$s and its %2$d connected paths? You can undo this change.</string>
+    <string name="remove">Remove</string>
 </resources>

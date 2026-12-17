@@ -118,4 +118,11 @@
     <string name="slot_selection_limit">Deselect a column before choosing another.</string>
     <string name="method_no_profile">No supported profile available</string>
     <string name="retry_engine">Try connecting again</string>
+    <string name="result_column_number">Column %1$d</string>
+    <string name="result_table_cell">Row %1$d, %2$s: %3$s</string>
+    <string name="show_samples">Choose another sample</string>
+    <string name="hide_samples">Hide samples</string>
+    <string name="switch_sample_title">Switch dataset?</string>
+    <string name="switch_sample_description">Load %1$s? The current dataset, analysis form, and displayed output will be replaced. Save your work first.</string>
+    <string name="switch_sample_confirm">Load sample</string>
 </resources>

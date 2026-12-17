@@ -83,4 +83,30 @@ class DatasetWindowControllerTest {
             withContext(dispatcher) { c.close() }; withTimeout(5000) { while (!fake.session.closed) delay(10) }; dispatcher.close()
         }
     }
+    @Test fun failedUndoInvalidatesPossiblyStaleDatasetInsteadOfUsingOldRevision() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        val session = object : EngineSession by fake.session {
+            override fun loadSampleDataset(sampleId: String) = fake.session.loadSampleDataset(sampleId).replace("\"can_undo\":false", "\"can_undo\":true")
+            override fun datasetUndo(datasetId: String) = """{"unexpected":"response after engine mutation"}"""
+        }
+        val gateway = object : EngineGateway by fake {
+            override fun newSession() = session
+        }
+        val c = WorkspaceController(false, dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { c.start() }; withTimeout(5000) { c.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { c.loadSample("sample.test") }; withTimeout(5000) { c.state.first { it.rows != null && !it.busy } }
+            withContext(dispatcher) { c.undo() }
+            val failed = withTimeout(5000) { c.state.first { it.error != null && !it.busy } }
+            assertNull(failed.dataset)
+            assertNull(failed.rows)
+            assertNull(failed.form)
+            assertNull(failed.result)
+            assertEquals("The dataset state is uncertain; reopen the dataset.", failed.notice)
+        } finally {
+            withContext(dispatcher) { c.close() }; withTimeout(5000) { while (!fake.session.closed) delay(10) }; dispatcher.close()
+        }
+    }
+
 }
