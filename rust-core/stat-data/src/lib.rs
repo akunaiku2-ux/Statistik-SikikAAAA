@@ -1559,6 +1559,45 @@ fn validate_split_column_indexes(columns: &[u32], column_count: usize) -> Result
     Ok(())
 }
 
+fn validate_weight_column_in_restored_columns(
+    current_columns: &[Column],
+    index: usize,
+    restored_columns: &[Column],
+    weight_column: Option<u32>,
+    resulting_column_count: usize,
+) -> Result<(), DataError> {
+    let Some(weight_index) = weight_column else {
+        return Ok(());
+    };
+    let weight_index_usize = usize::try_from(weight_index).map_err(|_| {
+        DataError::InvalidWeightColumnIndex {
+            index: weight_index,
+            column_count: resulting_column_count,
+        }
+    })?;
+    if weight_index_usize >= resulting_column_count {
+        return Err(DataError::InvalidWeightColumnIndex {
+            index: weight_index,
+            column_count: resulting_column_count,
+        });
+    }
+    let restored_end = index
+        .checked_add(restored_columns.len())
+        .ok_or(DataError::TooManyColumns)?;
+    let column = if weight_index_usize < index {
+        current_columns.get(weight_index_usize)
+    } else if weight_index_usize < restored_end {
+        restored_columns.get(weight_index_usize - index)
+    } else {
+        current_columns.get(weight_index_usize - restored_columns.len())
+    }
+    .ok_or(DataError::InvalidWeightColumnIndex {
+        index: weight_index,
+        column_count: resulting_column_count,
+    })?;
+    validate_frequency_weight_column(column)
+}
+
 fn apply_permutation_to_slice<T>(values: &mut [T], permutation: &[usize], visited: &mut [bool]) {
     for start in 0..permutation.len() {
         if visited[start] {
@@ -2190,13 +2229,30 @@ impl Dataset {
                                 index,
                                 column,
                                 split_columns,
-                            weight_column,
+                                weight_column,
                             }),
                             DataError::TooManyColumns,
                         ));
                     }
                 };
                 if let Err(error) = validate_split_column_indexes(&split_columns, resulting_count) {
+                    return Err((
+                        Box::new(HistoryPatch::RestoreColumn {
+                            index,
+                            column,
+                            split_columns,
+                            weight_column,
+                        }),
+                        error,
+                    ));
+                }
+                if let Err(error) = validate_weight_column_in_restored_columns(
+                    &self.columns,
+                    index,
+                    std::slice::from_ref(&column),
+                    weight_column,
+                    resulting_count,
+                ) {
                     return Err((
                         Box::new(HistoryPatch::RestoreColumn {
                             index,
@@ -2243,6 +2299,7 @@ impl Dataset {
                 index,
                 columns,
                 split_columns,
+                weight_column,
             } => {
                 if index > self.columns.len() {
                     let error = DataError::InvalidColumnPosition {
@@ -2254,6 +2311,7 @@ impl Dataset {
                             index,
                             columns,
                             split_columns,
+                            weight_column,
                         }),
                         error,
                     ));
@@ -2264,6 +2322,7 @@ impl Dataset {
                             index,
                             columns,
                             split_columns,
+                            weight_column,
                         }),
                         DataError::EmptyColumnBatch,
                     ));
@@ -2276,6 +2335,7 @@ impl Dataset {
                                 index,
                                 columns,
                                 split_columns,
+                                weight_column,
                             }),
                             DataError::TooManyColumns,
                         ));
@@ -2283,6 +2343,13 @@ impl Dataset {
                 };
                 let validation = (|| {
                     validate_split_column_indexes(&split_columns, resulting_count)?;
+                    validate_weight_column_in_restored_columns(
+                        &self.columns,
+                        index,
+                        &columns,
+                        weight_column,
+                        resulting_count,
+                    )?;
                     let mut names = HashSet::new();
                     names
                         .try_reserve(resulting_count)
@@ -2310,6 +2377,7 @@ impl Dataset {
                             index,
                             columns,
                             split_columns,
+                            weight_column,
                         }),
                         error,
                     ));
@@ -2320,6 +2388,7 @@ impl Dataset {
                             index,
                             columns,
                             split_columns,
+                            weight_column,
                         }),
                         DataError::AllocationFailed,
                     ));
@@ -2329,6 +2398,7 @@ impl Dataset {
                     self.columns.insert(index + offset, column);
                 }
                 self.split_columns = split_columns;
+                self.weight_column = weight_column;
                 Ok(HistoryPatch::DropColumnsAt { index, count })
             }
             HistoryPatch::DropColumnsAt { index, count } => {
@@ -2372,6 +2442,16 @@ impl Dataset {
                         ));
                     }
                 };
+                let next_weight_column = match self.weight_column_after_drop(index, count) {
+                    Ok(column) => column,
+                    Err(error) => {
+                        return Err((
+                            Box::new(HistoryPatch::DropColumnsAt { index, count }),
+                            error,
+                        ));
+                    }
+                };
+                let previous_weight_column = self.weight_column;
                 let mut columns = Vec::new();
                 if columns.try_reserve_exact(count).is_err() {
                     return Err((
@@ -2381,10 +2461,12 @@ impl Dataset {
                 }
                 columns.extend(self.columns.drain(index..end));
                 self.split_columns = next_split_columns;
+                self.weight_column = next_weight_column;
                 Ok(HistoryPatch::RestoreColumns {
                     index,
                     columns,
                     split_columns: previous_split_columns,
+                    weight_column: previous_weight_column,
                 })
             }
             HistoryPatch::DropColumnAt { index } => {
@@ -4983,6 +5065,44 @@ mod tests {
         assert_eq!(dropped_weight.weight_col, None);
         assert_eq!(history.undo().unwrap().weight_col, Some(1));
         assert_eq!(history.redo().unwrap().weight_col, None);
+    }
+
+    #[test]
+    fn frequency_weight_selection_survives_atomic_multi_column_undo_redo() {
+        let dataset = Dataset::new(
+            "weights.batch-history",
+            "Frequency weight batch history",
+            2,
+            vec![
+                Column::new("score", ColumnData::F64(vec![Some(2.0), Some(4.0)])).unwrap(),
+                Column::new("freq", ColumnData::I64(vec![Some(2), Some(3)])).unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(dataset);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".to_owned()),
+            })
+            .unwrap();
+        history
+            .apply(DatasetOperation::AddColumns {
+                columns: vec![
+                    Column::new("first", ColumnData::Bool(vec![Some(true), Some(false)])).unwrap(),
+                    Column::new("second", ColumnData::I64(vec![Some(7), Some(8)])).unwrap(),
+                ],
+            })
+            .unwrap();
+
+        assert_eq!(history.info().weight_col, Some(1));
+        assert_eq!(history.undo().unwrap().weight_col, Some(1));
+        assert!(history.current_dataset().column("first").is_none());
+        assert!(history.current_dataset().column("second").is_none());
+        assert_eq!(history.undo().unwrap().weight_col, None);
+        assert_eq!(history.redo().unwrap().weight_col, Some(1));
+        assert_eq!(history.redo().unwrap().weight_col, Some(1));
+        assert!(history.current_dataset().column("first").is_some());
+        assert!(history.current_dataset().column("second").is_some());
     }
 
     #[test]
