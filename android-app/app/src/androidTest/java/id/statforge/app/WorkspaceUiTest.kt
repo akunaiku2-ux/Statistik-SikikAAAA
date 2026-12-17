@@ -125,6 +125,30 @@ class WorkspaceUiTest {
         } finally { controller.close() }
     }
 
+    @Test fun renameColumnCanBeCancelledWithoutMutation() {
+        val fake = FakeEngineGateway()
+        val controller = WorkspaceController(false) { fake }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.onNodeWithTag("sample_sample.test").performClick()
+            compose.waitUntil(10_000) { controller.state.value.rows != null && !controller.state.value.busy }
+            compose.onNodeWithTag("column_header_0").performScrollTo().performClick()
+            compose.waitUntil(10_000) { controller.state.value.inspectedColumn != null && !controller.state.value.busy }
+            compose.onNodeWithTag("rename_options").performClick()
+            compose.onNodeWithTag("rename_input").performTextReplacement("new score")
+            compose.onNodeWithTag("rename_review").performClick()
+            compose.onNodeWithTag("confirm_rename").assertExists()
+            compose.onNodeWithTag("cancel_rename").performClick()
+            compose.onNodeWithTag("confirm_rename").assertDoesNotExist()
+            compose.runOnIdle { assertEquals("score", controller.state.value.dataset?.columns?.single()?.name) }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun measurementChangeRequiresConfirmationAndCancelPreservesData() {
         val fake = FakeEngineGateway()
         val controller = WorkspaceController(false) { fake }

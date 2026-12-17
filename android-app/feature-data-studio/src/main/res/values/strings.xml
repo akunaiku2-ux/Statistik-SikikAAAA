@@ -28,4 +28,9 @@
     <string name="measure_nominal">Nominal</string>
     <string name="measure_ordinal">Ordinal</string>
     <string name="measure_scale">Scale</string>
+    <string name="rename_column">Rename column</string>
+    <string name="hide_rename">Hide rename</string>
+    <string name="new_column_name">New column name</string>
+    <string name="rename_name_help">Use a unique name without leading or trailing spaces, up to 120 characters.</string>
+    <string name="review_rename">Review rename</string>
 </resources>
