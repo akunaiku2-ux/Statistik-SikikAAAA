@@ -420,9 +420,9 @@ mod tests {
         assert!(descriptor
             .description_en
             .contains("classical coefficient standard errors"));
-        assert!(descriptor
-            .description_en
-            .contains("p-values, confidence intervals, and robust covariance are not yet available"));
+        assert!(descriptor.description_en.contains(
+            "p-values, confidence intervals, and robust covariance are not yet available"
+        ));
         assert!(descriptor
             .description_id
             .contains("galat baku klasik koefisien"));
