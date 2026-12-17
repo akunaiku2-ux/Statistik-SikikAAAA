@@ -5638,7 +5638,9 @@ mod tests {
                     "wrong dummy dtype for {name}"
                 );
                 assert_eq!(
-                    info_columns[index].get("measure").and_then(JsonValue::as_str),
+                    info_columns[index]
+                        .get("measure")
+                        .and_then(JsonValue::as_str),
                     Some("nominal"),
                     "wrong dummy measure for {name}"
                 );
@@ -5737,9 +5739,27 @@ mod tests {
         .unwrap();
         let values = window.get("columns").and_then(JsonValue::as_array).unwrap();
         let expected = [
-            vec![Some(false), Some(true), Some(false), Some(false), Some(false)],
-            vec![Some(true), Some(false), Some(false), Some(true), Some(false)],
-            vec![Some(false), Some(false), Some(true), Some(false), Some(true)],
+            vec![
+                Some(false),
+                Some(true),
+                Some(false),
+                Some(false),
+                Some(false),
+            ],
+            vec![
+                Some(true),
+                Some(false),
+                Some(false),
+                Some(true),
+                Some(false),
+            ],
+            vec![
+                Some(false),
+                Some(false),
+                Some(true),
+                Some(false),
+                Some(true),
+            ],
         ];
         for (column, expected_values) in values.iter().zip(expected) {
             assert_eq!(
@@ -5757,7 +5777,10 @@ mod tests {
         let undone = parse_json(&session.dataset_undo("dummy.group").unwrap()).unwrap();
         assert_eq!(undone.get("revision").and_then(JsonValue::as_u64), Some(2));
         assert_eq!(undone.get("n_cols").and_then(JsonValue::as_u64), Some(1));
-        assert_eq!(undone.get("can_redo").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            undone.get("can_redo").and_then(JsonValue::as_bool),
+            Some(true)
+        );
         let redone = parse_json(&session.dataset_redo("dummy.group").unwrap()).unwrap();
         assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(3));
         assert_eq!(redone.get("n_cols").and_then(JsonValue::as_u64), Some(4));
@@ -5777,8 +5800,14 @@ mod tests {
         .unwrap();
         assert_eq!(reduced.get("revision").and_then(JsonValue::as_u64), Some(5));
         assert_eq!(reduced.get("n_cols").and_then(JsonValue::as_u64), Some(3));
-        assert_eq!(reduced.get("can_redo").and_then(JsonValue::as_bool), Some(false));
-        let reduced_columns = reduced.get("columns").and_then(JsonValue::as_array).unwrap();
+        assert_eq!(
+            reduced.get("can_redo").and_then(JsonValue::as_bool),
+            Some(false)
+        );
+        let reduced_columns = reduced
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap();
         assert_eq!(
             reduced_columns[1].get("name").and_then(JsonValue::as_str),
             Some("ref_level_2")
@@ -5787,12 +5816,8 @@ mod tests {
             reduced_columns[2].get("name").and_then(JsonValue::as_str),
             Some("ref_missing")
         );
-        let reduced_window = parse_json(
-            &session
-                .dataset_rows("dummy.group", 0, 5, &[1, 2])
-                .unwrap(),
-        )
-        .unwrap();
+        let reduced_window =
+            parse_json(&session.dataset_rows("dummy.group", 0, 5, &[1, 2]).unwrap()).unwrap();
         let reduced_values = reduced_window
             .get("columns")
             .and_then(JsonValue::as_array)
@@ -5805,7 +5830,13 @@ mod tests {
                 .iter()
                 .map(JsonValue::as_bool)
                 .collect::<Vec<_>>(),
-            vec![Some(true), Some(false), Some(false), Some(true), Some(false)]
+            vec![
+                Some(true),
+                Some(false),
+                Some(false),
+                Some(true),
+                Some(false),
+            ]
         );
         assert_eq!(
             reduced_values[1]
@@ -5815,7 +5846,13 @@ mod tests {
                 .iter()
                 .map(JsonValue::as_bool)
                 .collect::<Vec<_>>(),
-            vec![Some(false), Some(false), Some(true), Some(false), Some(true)]
+            vec![
+                Some(false),
+                Some(false),
+                Some(true),
+                Some(false),
+                Some(true),
+            ]
         );
     }
 
