@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- Run PR `49993338651` pada `e24ae72` lulus bridge native, Rust, guard/actionlint, oracle, Android dan audit POM; compile E2E gagal saat memaketkan `feature-canvas:packageDebugAndroidTest`, penyebab mendasarnya belum diketahui dan ulangan masih berjalan saat dicatat. Workflow smoke kini memilih task `:app:` secara eksplisit untuk build dan instrumentasi tes yang berada di app; ini tidak menyatakan tes modul lain lulus, tidak menghapus pemeriksaan APK x86_64 atau keharusan XML test perangkat. Tes scope lokal, YAML dan actionlint lulus; CI commit baru masih diperlukan.
 - Filter push dan PR E2E disamakan agar perubahan Rust, lock/generator UniFFI, readiness dan diagnostik tidak melewati compile check. PR compile sekarang mensyaratkan bridge dan lock yang siap, membangun APK app beserta test APK, lalu memeriksa engine x86_64; sebelumnya task test saja dapat lulus tanpa membuktikan APK app native. Ini tetap bukan bukti eksekusi perangkat.
 - Dispatch E2E `49998972033` pada `03796ea` lulus kompilasi APK app dan test dengan task app yang ditargetkan dan menemukan engine x86_64; gate KVM gagal sehingga emulator dan JNI tetap **tidak dijalankan**. Ini bukan hasil pada HEAD berikutnya. Verifier kini juga menolak kegagalan pada atribut testcase, status tak dikenal, root XML bukan JUnit serta hitungan failure/error/skipped pada suite, agar tidak menganggap laporan ambigu sukses; tes negatif lokal lulus.
 - Ditambahkan pembanding independen NIST melalui facade `run_method`/`poll` host untuk Norris (dengan intersep) dan NoInt1 (tanpa intersep): koefisien dan standard error bersertifikat dibandingkan dengan toleransi absolut 1e-10. Tes parser/comparator lokal mencakup hasil invalid, duplikasi, nilai salah dan desain tanpa intersep; 29 tes `qa/engine-probe` lulus. Hasil engine nyata pada CI **belum tersedia**, dan cakupan ini bukan seluruh statistik NIST, perbandingan R, atau JNI.
+- Run oracle `50000566320` pada `b15fdec` lulus comparator NIST Norris dan NoInt1 pada facade host (estimasi dan standard error, abs <= 1e-10) serta comparator OLS/summary dan fixture R. Verifikasi CLI terhadap probe palsu menegaskan pemuatan kedua fixture dan kegagalan proses tidak diabaikan; bukan tambahan bukti mesin nyata atau perangkat.
 
 ## Katalog
 
