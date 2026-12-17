@@ -1,0 +1,11 @@
+[package]
+name = "statforge-oracle-harness"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+stat-ffi = { path = "../../rust-core/stat-ffi" }
+stat-data = { path = "../../rust-core/stat-data" }

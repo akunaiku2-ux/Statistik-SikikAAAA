@@ -51,6 +51,12 @@ jobs:
         run: python3 -m unittest discover -s qa/engine-probe -v
       - name: Build direct engine probe
         run: cargo build --manifest-path qa/engine-probe/Cargo.toml
+      - name: Run independent Rust fixture harness through engine JSON facade
+        run: |
+          cargo test --manifest-path qa/oracle-harness/Cargo.toml
+          cargo run --quiet --manifest-path qa/oracle-harness/Cargo.toml -- \
+            tools/oracle_r/fixtures "$RUNNER_TEMP/rust-oracle-report.json" "$RUNNER_TEMP/rust-oracle-report.md"
+          cat "$RUNNER_TEMP/rust-oracle-report.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Compare real OLS jobs to R references
         run: |
           if python3 qa/engine-probe/check_ols.py qa/engine-probe/target/debug/statforge-catalog-probe tools/oracle_r/fixtures/general.reg.ols --output "$RUNNER_TEMP/ols-report.json" > "$RUNNER_TEMP/ols-log.txt" 2>&1; then
@@ -127,6 +133,8 @@ jobs:
             ${{ runner.temp }}/summary-report.json
             ${{ runner.temp }}/ols-report.json
             ${{ runner.temp }}/nist-facade-report.json
+            ${{ runner.temp }}/rust-oracle-report.json
+            ${{ runner.temp }}/rust-oracle-report.md
             ${{ runner.temp }}/coverage-report.json
             ${{ runner.temp }}/coverage-report.md
             ${{ runner.temp }}/engine-status.md
