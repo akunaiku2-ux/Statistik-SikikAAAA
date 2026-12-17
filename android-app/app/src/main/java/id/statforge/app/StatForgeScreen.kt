@@ -481,6 +481,19 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
         exportRevision = null
         if (uri != null) controller.exportCsv(context.contentResolver, uri, context.cacheDir, id, revision)
     }
+    var confirmDatasetCsv by rememberSaveable { mutableStateOf(false) }
+    if (confirmDatasetCsv) AlertDialog(
+        onDismissRequest = { confirmDatasetCsv = false; exportDatasetId = null; exportRevision = null },
+        title = { Text(stringResource(R.string.csv_export_title)) },
+        text = { Text(stringResource(R.string.csv_export_confirmation)) },
+        confirmButton = { TextButton(onClick = {
+            confirmDatasetCsv = false
+            if (datasetSnapshotMatches(controller.state.value.dataset, exportDatasetId, exportRevision)) exportLauncher.launch("statforge.csv")
+            else { exportDatasetId = null; exportRevision = null; controller.reportStaleDatasetExport() }
+        }, enabled = !state.busy, modifier = Modifier.testTag("confirm_dataset_csv")) { Text(stringResource(R.string.csv_export_continue)) } },
+        dismissButton = { TextButton(onClick = { confirmDatasetCsv = false; exportDatasetId = null; exportRevision = null },
+            modifier = Modifier.testTag("cancel_dataset_csv")) { Text(stringResource(R.string.cancel)) } },
+    )
     val horizontal = rememberScrollState()
     state.inspectedColumn?.let { inspected ->
         ColumnInspector(inspected.column, inspected.profile, controller::closeInspector,
@@ -512,8 +525,8 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 if (dataset != null) OutlinedButton(onClick = {
                     exportDatasetId = dataset.datasetId
                     exportRevision = dataset.revision
-                    exportLauncher.launch("statforge.csv")
-                }, enabled = !state.busy) { Text(stringResource(R.string.export_csv)) }
+                    confirmDatasetCsv = true
+                }, enabled = !state.busy, modifier = Modifier.testTag("export_dataset_csv")) { Text(stringResource(R.string.export_csv)) }
             }
         }
         if (dataset != null && state.samples.isNotEmpty()) item {
@@ -1039,6 +1052,21 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
     val latex = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-tex")) { uri ->
         exportSelectedTable(uri, "latex_booktabs")
     }
+    var confirmTableCsv by rememberSaveable { mutableStateOf(false) }
+    if (confirmTableCsv) AlertDialog(
+        onDismissRequest = { confirmTableCsv = false; tableIndex = null; tableDigest = null },
+        title = { Text(stringResource(R.string.csv_export_title)) },
+        text = { Text(stringResource(R.string.csv_export_confirmation)) },
+        confirmButton = { TextButton(onClick = {
+            confirmTableCsv = false
+            val current = tableIndex?.let { state.result?.blocks?.getOrNull(it) }
+            if (current != null && tableDigest != null && blockDigest(current) == tableDigest && canExportResultTable(current)) {
+                csv.launch("statforge-table.csv")
+            } else { tableIndex = null; tableDigest = null; controller.reportStaleOutputExport() }
+        }, enabled = !state.busy, modifier = Modifier.testTag("confirm_table_csv")) { Text(stringResource(R.string.csv_export_continue)) } },
+        dismissButton = { TextButton(onClick = { confirmTableCsv = false; tableIndex = null; tableDigest = null },
+            modifier = Modifier.testTag("cancel_table_csv")) { Text(stringResource(R.string.cancel)) } },
+    )
     val result = state.result
     if (result == null) {
         Text(stringResource(R.string.no_output), Modifier.padding(vertical = 24.dp))
@@ -1062,7 +1090,7 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
                 tableIndex = index
                 tableDigest = blockDigest(block)
                 when (format) {
-                    "csv" -> csv.launch("statforge-table.csv")
+                    "csv" -> confirmTableCsv = true
                     "html" -> html.launch("statforge-table.html")
                     "latex_booktabs" -> latex.launch("statforge-table.tex")
                 }

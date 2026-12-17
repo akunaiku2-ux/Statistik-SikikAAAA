@@ -196,6 +196,10 @@ class WorkspaceController(
         if (!closing) mutable.update { it.copy(error = if (indonesian) "Hasil berubah; pilih ulang ekspor." else "The result changed; start the export again.", errorActions = emptyList()) }
     }
 
+    fun reportStaleDatasetExport() {
+        if (!closing) mutable.update { it.copy(error = if (indonesian) "Dataset berubah; pilih ulang ekspor." else "The dataset changed; start the export again.", errorActions = emptyList()) }
+    }
+
     private fun readyForExport(): Boolean {
         if (closing) return false
         if (mutable.value.busy) {

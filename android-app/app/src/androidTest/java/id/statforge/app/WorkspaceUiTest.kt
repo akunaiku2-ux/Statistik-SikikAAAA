@@ -746,6 +746,52 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun tableCsvWarningCanBeCancelledBeforeOpeningPicker() {
+        val controller = WorkspaceController(false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val result = ContractJson.result("""{"contract":"1.0","method_id":"test","profile":"neutral","seed":0,"engine_version":"test","options_effective":{},"warnings":[],"blocks":[{"type":"table","id":"formula","columns":[{"key":"v","label":"Value"}],"rows":[["=1+1"]],"notes":[]}],"references":[]}""")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Output, result = result), controller, false) } }
+            compose.onNodeWithText(context.getString(R.string.export_table_csv)).performScrollTo().performClick()
+            compose.onNodeWithTag("confirm_table_csv").assertExists()
+            compose.onNodeWithTag("cancel_table_csv").performClick()
+            compose.onNodeWithTag("confirm_table_csv").assertDoesNotExist()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
+    @Test fun tableCsvConfirmationRefusesChangedResult() {
+        val controller = WorkspaceController(false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        fun result(value: Int) = ContractJson.result("""{"contract":"1.0","method_id":"test","profile":"neutral","seed":0,"engine_version":"test","options_effective":{},"warnings":[],"blocks":[{"type":"table","id":"a","columns":[{"key":"v"}],"rows":[[$value]],"notes":[]}],"references":[]}""")
+        var state by mutableStateOf(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Output, result = result(1)))
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(state, controller, false) } }
+            compose.onNodeWithText(context.getString(R.string.export_table_csv)).performScrollTo().performClick()
+            compose.runOnIdle { state = state.copy(result = result(2)) }
+            compose.onNodeWithTag("confirm_table_csv").performClick()
+            compose.runOnIdle { assertEquals("The result changed; start the export again.", controller.state.value.error) }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
+    @Test fun datasetCsvWarningCanBeCancelledBeforeOpeningPicker() {
+        val controller = WorkspaceController(false) { FakeEngineGateway() }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.runOnIdle { controller.loadSample("sample.test") }
+            compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
+            compose.onNodeWithTag("export_dataset_csv").performClick()
+            compose.onNodeWithTag("confirm_dataset_csv").assertExists()
+            compose.onNodeWithTag("cancel_dataset_csv").performClick()
+            compose.onNodeWithTag("confirm_dataset_csv").assertDoesNotExist()
+            compose.runOnIdle { assertEquals("test-dataset", controller.state.value.dataset?.datasetId) }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun resultTablePagesWithoutLosingRows() {
         val controller = WorkspaceController(indonesian = false) { null }
         val rows = (1..60).joinToString(",") { "[$it]" }

@@ -195,4 +195,7 @@
     <string name="table_export_unavailable">Export is unavailable for unsupported or oversized table content.</string>
     <string name="csv_formula_warning">Spreadsheet apps may interpret CSV text as formulas. Review the file before opening it.</string>
     <string name="table_export_notice">Table export contains headers and cell values, not notes or on-screen formatting. Missing values become empty cells.</string>
+    <string name="csv_export_title">Export CSV without formula protection?</string>
+    <string name="csv_export_confirmation">CSV content is not sanitized for spreadsheet formulas. A spreadsheet app may execute text as a formula. Open the file only in a trusted app with formula interpretation disabled, or cancel.</string>
+    <string name="csv_export_continue">Continue to save</string>
 </resources>

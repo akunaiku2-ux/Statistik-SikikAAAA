@@ -195,4 +195,7 @@
     <string name="table_export_unavailable">Ekspor tidak tersedia untuk isi tabel yang tidak didukung atau terlalu besar.</string>
     <string name="csv_formula_warning">Aplikasi spreadsheet dapat menafsirkan teks CSV sebagai rumus. Periksa file sebelum membukanya.</string>
     <string name="table_export_notice">Ekspor tabel berisi header dan nilai sel, bukan catatan atau format di layar. Nilai hilang menjadi sel kosong.</string>
+    <string name="csv_export_title">Ekspor CSV tanpa perlindungan rumus?</string>
+    <string name="csv_export_confirmation">Isi CSV tidak disanitasi dari rumus spreadsheet. Aplikasi spreadsheet dapat menjalankan teks sebagai rumus. Buka file hanya di aplikasi tepercaya dengan penafsiran rumus dinonaktifkan, atau batalkan.</string>
+    <string name="csv_export_continue">Lanjutkan menyimpan</string>
 </resources>
