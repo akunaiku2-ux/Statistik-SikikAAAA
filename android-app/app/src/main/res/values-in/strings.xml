@@ -191,4 +191,5 @@
     <string name="variable_draft_save_failed">Pilihan variabel terbaru tidak dapat disimpan. Form saat ini tidak berubah.</string>
     <string name="variable_draft_auto_save">Pilihan variabel yang didukung disimpan secara privat di perangkat saat diubah. Hanya pilihan terbaru disimpan; opsi dan nilai data tidak disimpan.</string>
     <string name="variable_draft_restore_failed">Dataset, pilihan, atau operasi telah berubah. Ulangi pemulihan.</string>
+    <string name="chart_svg_unavailable">Ekspor SVG tidak tersedia untuk grafik yang tidak didukung, beranotasi atau sangat padat, maupun label yang kompleks.</string>
 </resources>

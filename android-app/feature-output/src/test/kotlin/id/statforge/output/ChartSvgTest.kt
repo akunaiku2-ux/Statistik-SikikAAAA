@@ -50,6 +50,22 @@ class ChartSvgTest {
         assertNotNull(svg("""{"series":[{"kind":"line","x":[1,2,3],"y":[1,null,3]}]}"""))
     }
 
+    @Test fun svgExportBoundsWorkAndLabelsWithoutDroppingContent() {
+        fun chart(json: String) = Json.parseToJsonElement(json).jsonObject
+        fun points(count: Int): String {
+            val values = (0 until count).joinToString(",")
+            return """{"series":[{"kind":"points","x":[$values],"y":[$values]}]}"""
+        }
+        assertTrue(canExportChartSvg(chart(points(20_000))))
+        assertFalse(canExportChartSvg(chart(points(20_001))))
+        assertNull(chartToSvg(chart(points(20_001))))
+        val series = """{"kind":"points","x":[1],"y":[2]}"""
+        assertTrue(canExportChartSvg(chart("""{"series":[${List(6) { series }.joinToString(",")}]}""")))
+        assertFalse(canExportChartSvg(chart("""{"series":[${List(7) { series }.joinToString(",")}]}""")))
+        assertFalse(canExportChartSvg(chart("""{"title":"${"x".repeat(81)}","series":[$series]}""")))
+        assertFalse(canExportChartSvg(chart("""{"series":[{"name":"bad\nlabel","kind":"points","x":[1],"y":[2]}]}""")))
+    }
+
     @Test fun preservesConfidenceIntervalsForLineSeriesAndRejectsIncompleteBounds() {
         fun chart(json: String) = Json.parseToJsonElement(json).jsonObject
         val valid = chart("""{"series":[{"kind":"line","x":[1,2],"y":[3,null],"lo":[2,4],"hi":[5,6]}]}""")

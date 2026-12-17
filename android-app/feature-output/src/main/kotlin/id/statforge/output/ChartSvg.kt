@@ -4,15 +4,25 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.Locale
 
-/** Export is disabled if it would silently omit series or annotations. */
-fun canExportChartSvg(block: JsonObject): Boolean = parseChart(block).let {
-    !it.hasUnsupportedSeries && !it.hasAnnotations && !it.hasInvalidCoordinates && it.bounds != null
+private const val MAX_SVG_POINTS = 20_000L
+private const val MAX_SVG_SERIES = 6
+private const val MAX_SVG_LABEL_LENGTH = 80
+
+/** Bound output work and reject charts whose content cannot be faithfully represented. */
+private fun canExportSvgChart(block: JsonObject, chart: ChartData): Boolean {
+    val title = (block["title"] as? JsonPrimitive)?.content.orEmpty()
+    fun safeLabel(value: String) = value.length <= MAX_SVG_LABEL_LENGTH && value.none { it.isISOControl() || Character.isSurrogate(it) }
+    return !chart.hasUnsupportedSeries && !chart.hasAnnotations && !chart.hasInvalidCoordinates && chart.bounds != null &&
+        chart.series.size <= MAX_SVG_SERIES && chart.series.fold(0L) { count, series -> count + series.points.size } <= MAX_SVG_POINTS &&
+        safeLabel(title) && safeLabel(chart.xLabel) && safeLabel(chart.yLabel) && chart.series.all { safeLabel(it.name) }
 }
 
-/** Exports the same supported series as the on-screen generic chart, without engine calls. */
+fun canExportChartSvg(block: JsonObject): Boolean = canExportSvgChart(block, parseChart(block))
+
+/** Exports supported bounded series as the on-screen generic chart, without engine calls. */
 fun chartToSvg(block: JsonObject): String? {
     val chart = parseChart(block)
-    if (chart.hasUnsupportedSeries || chart.hasAnnotations || chart.hasInvalidCoordinates) return null
+    if (!canExportSvgChart(block, chart)) return null
     val bounds = chart.bounds ?: return null
     val left = 80.0; val top = 50.0; val width = 800.0; val height = 430.0
     fun num(value: Double) = String.format(Locale.ROOT, "%.2f", value)

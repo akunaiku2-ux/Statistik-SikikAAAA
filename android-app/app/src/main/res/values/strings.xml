@@ -191,4 +191,5 @@
     <string name="variable_draft_save_failed">The latest variable selection could not be saved. Your current form is unchanged.</string>
     <string name="variable_draft_auto_save">Compatible variable selections are saved privately on this device when changed. Only the latest selection is kept; options and data values are not saved.</string>
     <string name="variable_draft_restore_failed">The dataset, selection or operation changed. Start restoring again.</string>
+    <string name="chart_svg_unavailable">SVG export is unavailable for unsupported, annotated or very dense charts, or complex labels.</string>
 </resources>

@@ -1210,6 +1210,7 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: (String
                     OutlinedButton(onClick = { onChartExport("svg") }, enabled = !busy && canSvg) { Text(stringResource(R.string.export_chart_svg)) }
                     OutlinedButton(onClick = { onChartExport("png") }, enabled = !busy && canPng, modifier = Modifier.testTag("export_chart_png")) { Text(stringResource(R.string.export_chart_png)) }
                 }
+                if (!canSvg) Text(stringResource(R.string.chart_svg_unavailable), style = MaterialTheme.typography.bodySmall)
                 if (!canPng) Text(stringResource(R.string.chart_png_unavailable), style = MaterialTheme.typography.bodySmall)
             }
             else -> Text(stringResource(R.string.block_unavailable))
