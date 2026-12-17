@@ -2196,10 +2196,7 @@ impl Dataset {
             }
             HistoryPatch::SetSplitColumns { columns } => {
                 if let Err(error) = validate_split_column_indexes(&columns, self.columns.len()) {
-                    return Err((
-                        Box::new(HistoryPatch::SetSplitColumns { columns }),
-                        error,
-                    ));
+                    return Err((Box::new(HistoryPatch::SetSplitColumns { columns }), error));
                 }
                 let previous = std::mem::replace(&mut self.split_columns, columns);
                 Ok(HistoryPatch::SetSplitColumns { columns: previous })
@@ -2448,18 +2445,11 @@ fn split_values_at_row(columns: &[&Column], row: usize) -> Result<Vec<Option<Val
                 Some(Some(value)) => Some(Value::Str(try_clone_string(value)?)),
                 _ => None,
             },
-            ColumnData::Bool(values) => values
-                .get(row)
-                .and_then(|value| *value)
-                .map(Value::Bool),
-            ColumnData::Date(values) => values
-                .get(row)
-                .and_then(|value| *value)
-                .map(Value::Date),
-            ColumnData::DateTime(values) => values
-                .get(row)
-                .and_then(|value| *value)
-                .map(Value::DateTime),
+            ColumnData::Bool(values) => values.get(row).and_then(|value| *value).map(Value::Bool),
+            ColumnData::Date(values) => values.get(row).and_then(|value| *value).map(Value::Date),
+            ColumnData::DateTime(values) => {
+                values.get(row).and_then(|value| *value).map(Value::DateTime)
+            },
         }
         .ok_or(DataError::UnknownRow { row, row_count })?;
         values.push(Some(match value {
@@ -4064,11 +4054,7 @@ mod tests {
                     ColumnData::DateTime(vec![Some(20), Some(-10), None, Some(20)]),
                 )
                 .unwrap(),
-                vec![
-                    Some(Value::DateTime(-10)),
-                    Some(Value::DateTime(20)),
-                    None,
-                ],
+                vec![Some(Value::DateTime(-10)), Some(Value::DateTime(20)), None],
             ),
         ];
 
@@ -4152,7 +4138,10 @@ mod tests {
             .unwrap();
 
         assert_eq!(split_source.info().revision, diverged_copy.info().revision);
-        assert_eq!(split_source.info().split_cols, diverged_copy.info().split_cols);
+        assert_eq!(
+            split_source.info().split_cols,
+            diverged_copy.info().split_cols
+        );
         let groups = split_source.current_dataset().split_groups().unwrap();
         let source_clone = split_source.current_dataset().clone();
         assert!(source_clone
@@ -4193,7 +4182,10 @@ mod tests {
             })
             .unwrap();
         assert_eq!(dropped.split_cols, vec![0]);
-        assert_eq!(history.current_dataset().column("cohort").unwrap().name(), "cohort");
+        assert_eq!(
+            history.current_dataset().column("cohort").unwrap().name(),
+            "cohort"
+        );
 
         let restored = history.undo().unwrap();
         assert_eq!(restored.split_cols, vec![1, 0]);
@@ -4202,7 +4194,9 @@ mod tests {
         assert_eq!(dropped_again.split_cols, vec![0]);
 
         let cleared = history
-            .apply(DatasetOperation::SetSplitColumns { columns: Vec::new() })
+            .apply(DatasetOperation::SetSplitColumns {
+                columns: Vec::new(),
+            })
             .unwrap();
         assert!(cleared.split_cols.is_empty());
         assert_eq!(history.undo().unwrap().split_cols, vec![0]);
@@ -4241,13 +4235,33 @@ mod tests {
             8,
             vec![
                 region,
-                Column::new("year", ColumnData::I64(vec![
-                    Some(2), Some(2), Some(1), Some(1), Some(2), Some(1), Some(2), Some(2),
-                ]))
+                Column::new(
+                    "year",
+                    ColumnData::I64(vec![
+                        Some(2),
+                        Some(2),
+                        Some(1),
+                        Some(1),
+                        Some(2),
+                        Some(1),
+                        Some(2),
+                        Some(2),
+                    ]),
+                )
                 .unwrap(),
-                Column::new("score", ColumnData::I64(vec![
-                    Some(10), Some(20), Some(30), Some(40), Some(50), Some(60), Some(70), Some(80),
-                ]))
+                Column::new(
+                    "score",
+                    ColumnData::I64(vec![
+                        Some(10),
+                        Some(20),
+                        Some(30),
+                        Some(40),
+                        Some(50),
+                        Some(60),
+                        Some(70),
+                        Some(80),
+                    ]),
+                )
                 .unwrap(),
             ],
         )
