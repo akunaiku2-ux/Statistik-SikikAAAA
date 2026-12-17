@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- Rust CI `50026015925` merekonsiliasi manifest dan berkas sumber lisensi yang terkumpul untuk 55/55 komponen dengan arsip cache yang checksum-nya cocok Cargo.lock, 0 arsip tidak tersedia. Tujuh komponen tetap tanpa berkas license-like; belum mengonfirmasi teks upstream, dependensi APK yang tertaut, atau kepatuhan distribusi. PR #47 menambahkan laporan terikat checksum kandidat; uji kandidat nyata masih menunggu CI.
 - PR #47 merge `bd1aeeb`; release main `50026943347` lulus pembuatan kandidat nyata, rekonsiliasi arsip Cargo dan pengikatan laporan ke SHA256SUMS kandidat. Mode signing tidak dikonfirmasi; laporan bukan audit distribusi.
 - PR #48 run `50027702204`: `NativeEngineGateway` dan binding Kotlin UniFFI ter-generate memanggil cdylib Rust host melalui JNA, memuat sample, menjalankan summary dan menerima error; XML tes dinyatakan lulus. Ini bukan JNI Android/perangkat. Request APP #12 ditanggapi: API daftar self-hosted runner menolak integrasi HTTP 403, runner KVM tepercaya/perangkat dan akses administrasi masih diperlukan.
 - PR #48 merge `59e516a`; CI main `50028926406` lulus host bridge/JNA nyata. PR #49 merge `1a616ff` memperluas pembandingan 12 fixture summary R lewat gateway Kotlin host; main `50029670014` lulus. PR #50 merge `e4c9445`: PR run `50029874909` lulus masing-masing 12/12 summary dan OLS lewat Kotlin/JNA, pemeriksaan data impor serta koefisien/SE/fit OLS. Ini bukan JNI Android/perangkat, seluruh metode atau profil; runner KVM tetap blocker.
+- Harness Rust terpisah `qa/oracle-harness` kini menjalankan `run_method`/`poll` facade terhadap fixture nyata dan menghasilkan JSON/Markdown; `50034379597` lulus 24 pass numerik (12 summary + 12 OLS), 96 planned diuji dengan request minimal dan benar-benar gagal `E_METHOD_NOT_IMPLEMENTED`. Lock harness SHA-256 `22a4ad3c6d61539e6781858dcc17f3e8f48b9a6a8fca5e68e89a216b9e6aa5e6`, 45 paket registry cocok dengan lock CORE; bukan JNI/perangkat atau cakupan seluruh profil. Penyiapan issue otomatis untuk selisih numerik hanya pada push main dibuat dan diuji unit; uji integrasi dengan mutasi fixture sementara masih menunggu hasil CI, dan belum membuat issue nyata.
 
 ## Katalog
 

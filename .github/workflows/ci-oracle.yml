@@ -46,11 +46,39 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: rust-core
+          workspaces: |
+            rust-core
+            qa/engine-probe
+            qa/oracle-harness
       - name: Test independent comparators, boundaries, and coverage
         run: python3 -m unittest discover -s qa/engine-probe -v
       - name: Build direct engine probe
         run: cargo build --manifest-path qa/engine-probe/Cargo.toml
+      - name: Check independent Rust harness formatting
+        run: cargo fmt --manifest-path qa/oracle-harness/Cargo.toml -- --check
+      - name: Run independent Rust fixture harness through engine JSON facade
+        run: |
+          python3 qa/oracle-harness/check_lock_consistency.py rust-core/Cargo.lock qa/oracle-harness/Cargo.lock
+          cargo test --locked --manifest-path qa/oracle-harness/Cargo.toml
+          cargo run --locked --quiet --manifest-path qa/oracle-harness/Cargo.toml -- \
+            tools/oracle_r/fixtures "$RUNNER_TEMP/rust-oracle-report.json" "$RUNNER_TEMP/rust-oracle-report.md"
+          cat "$RUNNER_TEMP/rust-oracle-report.md" >> "$GITHUB_STEP_SUMMARY"
+          qa/engine-probe/target/debug/statforge-catalog-probe > "$RUNNER_TEMP/rust-oracle-catalog.json"
+          python3 qa/oracle-harness/verify_rust_report.py tools/oracle_r/fixtures "$RUNNER_TEMP/rust-oracle-catalog.json" "$RUNNER_TEMP/rust-oracle-report.json"
+      - name: Verify discrepancy reporting with a synthetic fixture mutation
+        run: |
+          fixtures="$RUNNER_TEMP/oracle-negative-fixtures"
+          cp -R tools/oracle_r/fixtures "$fixtures"
+          python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["expected"]["intercept"] += 1; open(p,"w").write(json.dumps(d,allow_nan=False))' "$fixtures/general.reg.ols/ols_01.json"
+          if cargo run --locked --quiet --manifest-path qa/oracle-harness/Cargo.toml -- "$fixtures" "$RUNNER_TEMP/oracle-negative.json" "$RUNNER_TEMP/oracle-negative.md"; then
+            echo '::error::Synthetic incorrect R expected value unexpectedly passed.'
+            exit 1
+          fi
+          python3 qa/oracle-harness/prepare_regression_issues.py "$RUNNER_TEMP/oracle-negative.json" "$fixtures" "$RUNNER_TEMP/oracle-negative-issues" "$GITHUB_SHA" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          test -f "$RUNNER_TEMP/oracle-negative-issues/general.reg.ols.md"
+          [[ $(find "$RUNNER_TEMP/oracle-negative-issues" -type f | wc -l) == 1 ]]
+          grep -Fq '"absolute_difference"' "$RUNNER_TEMP/oracle-negative-issues/general.reg.ols.md"
+          echo 'Synthetic negative test passed: numeric failure detected and issue body prepared; no issue was created.' >> "$GITHUB_STEP_SUMMARY"
       - name: Compare real OLS jobs to R references
         run: |
           if python3 qa/engine-probe/check_ols.py qa/engine-probe/target/debug/statforge-catalog-probe tools/oracle_r/fixtures/general.reg.ols --output "$RUNNER_TEMP/ols-report.json" > "$RUNNER_TEMP/ols-log.txt" 2>&1; then
@@ -70,6 +98,17 @@ jobs:
           else
             cat "$RUNNER_TEMP/nist-facade.log"
             python3 scripts/annotate_failure.py "$RUNNER_TEMP/nist-facade.log" CORE-nist-facade
+            exit 1
+          fi
+      - name: Compare multivariable Longley facade to NIST
+        if: ${{ !cancelled() }}
+        run: |
+          if python3 qa/engine-probe/check_longley_facade.py qa/engine-probe/target/debug/statforge-catalog-probe --output "$RUNNER_TEMP/longley-facade-report.json" > "$RUNNER_TEMP/longley-facade.log" 2>&1; then
+            cat "$RUNNER_TEMP/longley-facade.log"
+            cat "$RUNNER_TEMP/longley-facade.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/longley-facade.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/longley-facade.log" CORE-longley-facade
             exit 1
           fi
       - name: Compare real summary jobs to R references
@@ -127,6 +166,9 @@ jobs:
             ${{ runner.temp }}/summary-report.json
             ${{ runner.temp }}/ols-report.json
             ${{ runner.temp }}/nist-facade-report.json
+            ${{ runner.temp }}/longley-facade-report.json
+            ${{ runner.temp }}/rust-oracle-report.json
+            ${{ runner.temp }}/rust-oracle-report.md
             ${{ runner.temp }}/coverage-report.json
             ${{ runner.temp }}/coverage-report.md
             ${{ runner.temp }}/engine-status.md
@@ -134,3 +176,45 @@ jobs:
             ${{ runner.temp }}/ols-edges-report.json
           if-no-files-found: warn
           retention-days: 7
+
+  report-numeric-regression:
+    if: ${{ always() && !cancelled() && github.event_name == 'push' && needs.summary-engine.result == 'failure' }}
+    needs: [summary-engine]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: summary-r-oracle-report
+          path: ${{ runner.temp }}/oracle-report
+      - name: Prepare bounded numeric discrepancies
+        id: prepare
+        run: |
+          report="$RUNNER_TEMP/oracle-report/rust-oracle-report.json"
+          if [[ ! -f "$report" ]]; then
+            echo '::notice::No Rust harness report; infrastructure failure is not classified as a numerical discrepancy.'
+            exit 0
+          fi
+          python3 qa/oracle-harness/prepare_regression_issues.py "$report" tools/oracle_r/fixtures "$RUNNER_TEMP/oracle-issues" "$GITHUB_SHA" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+      - name: Open one issue per numeric failure and commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ -d "$RUNNER_TEMP/oracle-issues" ]] || exit 0
+          shopt -s nullglob
+          for body in "$RUNNER_TEMP"/oracle-issues/*.md; do
+            method="$(basename "$body" .md)"
+            title="[ORACLE] $method on ${GITHUB_SHA:0:12}"
+            existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label for:core --search "\"$title\" in:title" --limit 100 --json title --jq '.[].title')"
+            if grep -Fxq "$title" <<< "$existing"; then
+              echo "Issue already exists: $title"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label for:core --body-file "$body"
+            fi
+          done

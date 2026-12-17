@@ -16,3 +16,31 @@ lulus 12/12 fixture untuk masing-masing metode, kasus tepi, serta koefisien dan
 standard error NIST Norris/NoInt1 pada facade host. Guard cakupan membandingkan
 katalog nyata terhadap adaptor dan laporan. Metode lain, profil non-neutral,
 JNI/perangkat dan cakupan seluruh statistik NIST tetap belum terbukti.
+
+## Harness Rust aktual
+
+`cargo run --locked --manifest-path qa/oracle-harness/Cargo.toml -- tools/oracle_r/fixtures REPORT.json REPORT.md`
+menjalankan fixture melalui `stat-ffi` Rust (`run_method` + `poll`) dengan dataset
+numerik/teks yang dibangun dari fixture. Extractor numerik saat ini hanya
+summary dan OLS; setiap ID `implemented` tanpa fixture atau extractor gagal.
+Untuk fixture metode `planned`, harness mengirim request minimal tersendiri dan
+mensyaratkan job gagal dengan `E_METHOD_NOT_IMPLEMENTED`: ini **bukan** validasi
+opsi atau nilai fixture planned dan bukan numerical pass. Hasil menyimpan kasus,
+selisih, toleransi dan ringkasan per metode; CI menguji ulang kecocokan laporan
+dengan katalog dan daftar fixture. Run `50033976661` (sebelum lockfile harness
+di-adopsi) menghasilkan 24 pass numerik, 96 not-implemented, 10 metode; run
+`50034379597` memverifikasi hasil sama dengan `--locked` dan 45 dependensi
+registry harness sesuai lock CORE. Ini host facade, bukan JNI/perangkat; hanya
+fixture/profil yang tersedia, bukan cakupan semua metode.
+
+Pada push main saja, jika harness menghasilkan selisih numerik yang terverifikasi,
+job berizin issue menyiapkan contoh fixture, request, nilai R/Rust dan toleransi,
+lalu membuat satu issue per metode/commit. Error infrastruktur tidak disajikan
+sebagai regresi numerik. Tes negatif CI memutasi fixture **sementara** dan
+memastikan badan issue terbentuk tanpa membuat issue; pembuatan issue GitHub
+nyata hanya dijalankan bila ada kegagalan numerik pada main.
+
+Setelah perluasan fixture, CI main `50037459290` memverifikasi 204 fixture
+pada 17 metode: 24 pass numerik (summary/OLS) dan 180 respons planned
+`E_METHOD_NOT_IMPLEMENTED`. Angka 180 itu bukan perbandingan numerik dan
+belum memvalidasi opsi fixture.
