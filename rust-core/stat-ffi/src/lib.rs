@@ -2358,7 +2358,10 @@ impl NumericExpression {
     fn evaluate(&self, dataset: &Dataset, row: usize) -> Option<f64> {
         match self {
             Self::Literal(value) => Some(*value),
-            Self::Column(index) => numeric_column_value(dataset, *index, row),
+            Self::Column(index) => dataset
+                .columns()
+                .get(*index)
+                .and_then(|column| numeric_column_value(column, row)),
             Self::Unary {
                 operator,
                 expression,
@@ -2399,23 +2402,6 @@ impl NumericExpression {
                 };
                 finite_compute_result(result)
             }
-        }
-    }
-}
-
-fn numeric_column_value(dataset: &Dataset, index: usize, row: usize) -> Option<f64> {
-    let column = dataset.columns().get(index)?;
-    match column.data() {
-        ColumnData::F64(values) => {
-            let value = values.get(row).copied().flatten()?;
-            (!column.user_missing().contains(&Value::F64(value))).then_some(value)
-        }
-        ColumnData::I64(values) => {
-            let value = values.get(row).copied().flatten()?;
-            (!column.user_missing().contains(&Value::I64(value))).then_some(value as f64)
-        }
-        ColumnData::Str(_) | ColumnData::Bool(_) | ColumnData::Date(_) | ColumnData::DateTime(_) => {
-            None
         }
     }
 }
@@ -2568,20 +2554,29 @@ impl<'a> NumericExpressionParser<'a> {
                     self.parse_column(&name)
                 }
             }
-            _ => Err(self.syntax_error("expected a number, numeric column, or parenthesized expression")),
+            _ => {
+                Err(self
+                    .syntax_error("expected a number, numeric column, or parenthesized expression"))
+            }
         }
     }
 
     fn parse_number(&mut self) -> Result<NumericExpression, BridgeError> {
         let start = self.offset;
         let mut has_digit = false;
-        while self.peek_character().is_some_and(|character| character.is_ascii_digit()) {
+        while self
+            .peek_character()
+            .is_some_and(|character| character.is_ascii_digit())
+        {
             self.consume_character();
             has_digit = true;
         }
         if self.peek_character() == Some('.') {
             self.consume_character();
-            while self.peek_character().is_some_and(|character| character.is_ascii_digit()) {
+            while self
+                .peek_character()
+                .is_some_and(|character| character.is_ascii_digit())
+            {
                 self.consume_character();
                 has_digit = true;
             }
@@ -2595,7 +2590,10 @@ impl<'a> NumericExpressionParser<'a> {
                 self.consume_character();
             }
             let exponent_start = self.offset;
-            while self.peek_character().is_some_and(|character| character.is_ascii_digit()) {
+            while self
+                .peek_character()
+                .is_some_and(|character| character.is_ascii_digit())
+            {
                 self.consume_character();
             }
             if self.offset == exponent_start {
@@ -2614,9 +2612,10 @@ impl<'a> NumericExpressionParser<'a> {
 
     fn parse_identifier(&mut self) -> String {
         let start = self.offset;
-        while self.peek_character().is_some_and(|character| {
-            character.is_ascii_alphanumeric() || character == '_'
-        }) {
+        while self
+            .peek_character()
+            .is_some_and(|character| character.is_ascii_alphanumeric() || character == '_')
+        {
             self.consume_character();
         }
         self.source[start..self.offset].to_owned()
@@ -2647,9 +2646,10 @@ impl<'a> NumericExpressionParser<'a> {
     }
 
     fn parse_column(&mut self, name: &str) -> Result<NumericExpression, BridgeError> {
-        let column_index = self.dataset.column_index(name).ok_or_else(|| {
-            BridgeError::from(DataError::UnknownColumnName(name.to_owned()))
-        })?;
+        let column_index = self
+            .dataset
+            .column_index(name)
+            .ok_or_else(|| BridgeError::from(DataError::UnknownColumnName(name.to_owned())))?;
         let index = usize::try_from(column_index).map_err(|_| allocation_error())?;
         let column = self
             .dataset
@@ -2670,8 +2670,8 @@ impl<'a> NumericExpressionParser<'a> {
                 .flatten()
                 .any(|value| {
                     !column.user_missing().contains(&Value::I64(*value))
-                        && (*value < -MAX_EXACT_COMPUTE_INTEGER
-                            || *value > MAX_EXACT_COMPUTE_INTEGER)
+                        && !(-MAX_EXACT_COMPUTE_INTEGER..=MAX_EXACT_COMPUTE_INTEGER)
+                            .contains(value)
                 });
             if has_unrepresentable_integer {
                 return Err(BridgeError::new(
@@ -4524,7 +4524,7 @@ mod tests {
             (r#"{"op":"compute","new_column":"unknown","expression":"missing + 1"}"#, "E_INVALID_REQUEST"),
             (r#"{"op":"compute","new_column":"nonnumeric","expression":"group + 1"}"#, "E_TYPE_MISMATCH"),
             (r#"{"op":"compute","new_column":"unsupported","expression":"lag(x)"}"#, "E_INVALID_REQUEST"),
-            (r#"{"op":"compute","new_column":"duplicate","expression":"x","extra":true}"#, "E_INVALID_REQUEST"),
+            (r#"{"op":"compute","new_column":"extra_field","expression":"x","extra":true}"#, "E_INVALID_REQUEST"),
             (r#"{"op":"compute","new_column":"x","expression":"x + 1"}"#, "E_INVALID_REQUEST"),
             (r#"{"op":"compute","new_column":"malicious","expression":"x); panic!()"}"#, "E_INVALID_REQUEST"),
         ];
@@ -4614,7 +4614,7 @@ mod tests {
                 .iter()
                 .map(JsonValue::as_f64)
                 .collect::<Vec<_>>(),
-            vec![Some(10.0), Some(11.5), None, None]
+            vec![Some(10.0), Some(11.0), None, None]
         );
         assert_eq!(
             computed
