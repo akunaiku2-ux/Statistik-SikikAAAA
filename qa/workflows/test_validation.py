@@ -86,6 +86,63 @@ class WorkflowValidationTest(unittest.TestCase):
         for job in data['jobs'].values():
             self.assertNotEqual(job.get('permissions', {}).get('checks'), 'write')
 
+    def test_app_candidate_native_smoke_is_explicit_and_verified(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        option = data['on']['workflow_dispatch']['inputs']['native_smoke']
+        self.assertEqual(option['type'], 'boolean')
+        self.assertEqual(option['default'], 'false')
+        self.assertIn('inputs.native_smoke', data['concurrency']['group'])
+        job = data['jobs']['app-instrumentation']
+        self.assertIn('inputs.instrumentation', job['if'])
+        steps = {step.get('name'): step for step in job['steps']}
+        self.assertIn('refusing to overwrite', steps['Install independent native smoke when requested']['run'])
+        self.assertIn('check_native_e2e_apk.py', steps['Verify candidate APK contains emulator engine']['run'])
+        self.assertIn('run_candidate_instrumentation.sh', steps['Run instrumentation on x86_64 emulator']['with']['script'])
+        runner = (path.parents[2] / 'scripts/run_candidate_instrumentation.sh').read_text()
+        self.assertIn('id.statforge.platforme2e.NativeEngineSmokeTest', runner)
+        self.assertIn('verify_native_e2e.py', steps['Require native smoke result when requested']['run'])
+        self.assertIn('inputs.native_smoke', steps['Require native smoke result when requested']['if'])
+        self.assertNotIn('always()', steps['Require native smoke result when requested']['if'])
+
+    def test_candidate_uses_independent_sort_and_script_contracts(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        steps = {step.get('name'): step for step in data['jobs']['core-contract']['steps']}
+        sort = steps['Check candidate host dataset sorting and history']['run']
+        self.assertIn('candidate/qa/engine-probe/Cargo.toml -- dataset-sort-smoke', sort)
+        self.assertIn('control/qa/contract-tests/check_dataset_sort.py', sort)
+        script = steps['Check candidate host script poll and batch semantics']['run']
+        for text in ('script-smoke', 'script-semantics', 'check_script_poll.py',
+                     'check_script_semantics.py', 'control/qa/contract-tests/$checker', 'exit 1'):
+            self.assertIn(text, script)
+        for step in (steps['Check candidate host dataset sorting and history'],
+                     steps['Check candidate host script poll and batch semantics']):
+            self.assertNotEqual(step.get('continue-on-error'), 'true')
+            self.assertNotIn('always()', step.get('if', ''))
+
+    def test_combined_split_weight_uses_independent_checker(self):
+        root = Path(__file__).resolve().parents[2] / '.github/workflows'
+        for filename, job in (('ci-contract.yml', 'schema'), ('ci-cross-agent.yml', 'core-contract')):
+            data = module.yaml.load((root / filename).read_text(), Loader=module.yaml.BaseLoader)
+            steps = {step.get('name'): step for step in data['jobs'][job]['steps']}
+            run = steps['Check combined split and frequency weight host behavior']['run']
+            self.assertIn('dataset-split-weight-smoke', run)
+            self.assertIn('check_dataset_split_weight.py', run)
+            self.assertIn('exit 1', run)
+            self.assertNotIn('check_dataset_split.py', run)
+            self.assertNotIn('check_dataset_weight.py', run)
+
+    def test_weight_probe_uses_weight_checker(self):
+        root = Path(__file__).resolve().parents[2] / '.github/workflows'
+        for filename, job in (('ci-contract.yml','schema'), ('ci-cross-agent.yml','core-contract')):
+            data = module.yaml.load((root / filename).read_text(), Loader=module.yaml.BaseLoader)
+            steps = {s.get('name'):s for s in data['jobs'][job]['steps']}
+            run = steps['Check frequency weight host behavior or planned nonmutation']['run']
+            self.assertIn('dataset-weight-smoke', run)
+            self.assertIn('check_dataset_weight.py', run)
+            self.assertNotIn('check_dataset_split.py', run)
+
     def test_software_emulation_is_explicit_and_fails_closed(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'
         data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
@@ -98,6 +155,9 @@ class WorkflowValidationTest(unittest.TestCase):
         self.assertIn('select_emulator_acceleration.sh', selection['run'])
         self.assertIn('exit 1', selection['run'])
         self.assertIn('inputs.software_emulation', data['concurrency']['group'])
+        mode = steps['Record actual emulator acceleration mode']
+        self.assertIn('steps.acceleration.outputs.mode', mode['env']['EMULATOR_MODE'])
+        self.assertIn('Unknown emulator mode', mode['run'])
 
     def test_cross_agent_oracle_has_independent_optional_polynomial_diagnostic(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'
@@ -115,6 +175,16 @@ class WorkflowValidationTest(unittest.TestCase):
             self.assertIn('steps.oracle-probe.outcome', steps[name]['if'])
             self.assertIn('!cancelled()', steps[name]['if'])
             self.assertIn('exit 1', steps[name]['run'])
+        for name in ('Compare summary job against R fixtures',
+                     'Check direct CORE summary boundary behavior',
+                     'Check direct CORE OLS boundary behavior',
+                     'Require coverage for every implemented CORE method'):
+            self.assertIn("steps.oracle-probe.outcome == 'success'", steps[name]['if'])
+            self.assertIn('!cancelled()', steps[name]['if'])
+        build = steps['Build real-engine oracle probe']['run']
+        self.assertIn('summarize_rust_check.py', build)
+        self.assertIn('Oracle comparisons NOT RUN', build)
+        self.assertIn('exit 1', build)
         self.assertIn('inputs.nist_polynomial', steps['Diagnose polynomial OLS against NIST when requested']['if'])
         self.assertIn('candidate/rust-core/stat-ffi/Cargo.toml', steps['Build real-engine oracle probe']['run'])
         self.assertIn('control/qa/engine-probe', steps['Build real-engine oracle probe']['run'])
@@ -122,6 +192,35 @@ class WorkflowValidationTest(unittest.TestCase):
                       {step.get('name'): step for step in data['jobs']['core-contract']['steps']}['Probe and validate actual catalog']):
             self.assertIn('rm -rf candidate/qa/engine-probe', build['run'])
             self.assertLess(build['run'].index('rm -rf candidate/qa/engine-probe'), build['run'].index('cp -R control/qa/engine-probe'))
+
+    def test_perf_manual_baseline_is_immutable_and_event_isolated(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-performance.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        option = data['on']['workflow_dispatch']['inputs']['baseline_sha']
+        self.assertEqual(option['type'], 'string')
+        self.assertEqual(option['required'], 'false')
+        self.assertIn('github.event_name', data['concurrency']['group'])
+        job = data['jobs']['performance']
+        self.assertIn('inputs.baseline_sha', job['env']['BASE_SHA'])
+        steps = {step.get('name'): step for step in job['steps']}
+        self.assertIn('^[0-9a-f]{40}$', steps['Validate and identify performance revisions']['run'])
+        self.assertIn('all-zero baseline is not a commit', steps['Validate and identify performance revisions']['run'])
+        self.assertIn('regression comparison NOT RUN', steps['Validate and identify performance revisions']['run'])
+        self.assertIn('exit 1', steps['Validate and identify performance revisions']['run'])
+        self.assertEqual(steps['Checkout comparison baseline']['with']['ref'], '${{ env.BASE_SHA }}')
+        self.assertEqual(steps['Checkout comparison baseline']['with']['persist-credentials'], 'false')
+        self.assertIn('--baseline', steps['Measure and compare median on the same runner']['run'])
+        self.assertIn("github.event_name == 'push'", data['jobs']['report-regression']['if'])
+
+    def test_oracle_can_be_dispatched_without_cancelling_push(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-oracle.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        self.assertIn('workflow_dispatch', data['on'])
+        self.assertIn('github.event_name', data['concurrency']['group'])
+        self.assertIn('push', data['on'])
+        self.assertIn('pull_request', data['on'])
+        for job in ('generate', 'summary-engine'):
+            self.assertNotIn('if', data['jobs'][job])
 
     def test_oracle_issue_writer_only_runs_on_failed_main_push(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-oracle.yml'
@@ -169,6 +268,19 @@ class WorkflowValidationTest(unittest.TestCase):
             self.assertIn(required, data['on']['pull_request']['paths'])
         self.assertEqual(data['jobs']['native-engine']['if'], "github.event_name != 'pull_request'")
         self.assertEqual(data['jobs']['compile-test']['if'], "github.event_name == 'pull_request'")
+        option = data['on']['workflow_dispatch']['inputs']['software_emulation']
+        self.assertEqual(option['type'], 'boolean')
+        self.assertEqual(option['default'], 'false')
+        self.assertIn('github.event_name', data['concurrency']['group'])
+        self.assertIn('inputs.software_emulation', data['concurrency']['group'])
+        named = {step.get('name'): step for step in data['jobs']['native-engine']['steps']}
+        select = named['Configure KVM or explicitly requested diagnostic software emulation']
+        self.assertIn("github.event_name == 'workflow_dispatch'", select['env']['ALLOW_SOFTWARE'])
+        self.assertIn('select_emulator_acceleration.sh', select['run'])
+        self.assertIn('exit 1', select['run'])
+        self.assertIn('steps.acceleration.outputs.options', named['Run real native bridge test on Android emulator']['with']['emulator-options'])
+        self.assertIn('verify_native_e2e.py', named['Require real passing smoke-test result']['run'])
+        self.assertIn('steps.acceleration.outputs.mode', named['Record actual emulator acceleration mode']['env']['EMULATOR_MODE'])
         steps = data['jobs']['native-engine']['steps']
         self.assertTrue(any('engine-bridge' in step.get('run', '') for step in steps))
         self.assertTrue(any('KVM' in step.get('name', '') for step in steps))

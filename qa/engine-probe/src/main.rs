@@ -168,6 +168,80 @@ fn dataset_split_smoke() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+// Independently test simultaneous split grouping and replicated frequency weights.
+fn dataset_split_weight_smoke() -> Result<(), Box<dyn Error>> {
+    let session = new_session();
+    let group = Column::new("region", ColumnData::Str(vec![Some("A".into()), Some("A".into()),
+        Some("B".into()), Some("B".into()), None, None]))?;
+    let x = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(3.0), Some(10.0), Some(20.0), Some(4.0), Some(8.0)]))?;
+    let weight = Column::new("freq", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(1.0), Some(1.0), Some(2.0), Some(1.0)]))?;
+    session.register_dataset(Dataset::new("fixture", "Split weight probe", 6, vec![group, x, weight])?)?;
+    let initial = session.dataset_info("fixture")?;
+    let before = session.dataset_rows("fixture", 0, 6, &[0, 1, 2])?;
+    let split = match session.dataset_apply("fixture", r#"{"op":"split","columns":["region"]}"#) {
+        Ok(info) => info,
+        Err(error) => {
+            let current = session.dataset_info("fixture")?;
+            let after = session.dataset_rows("fixture", 0, 6, &[0, 1, 2])?;
+            println!(r#"{{"status":"split_planned","initial":{initial},"current":{current},"error":{},"before":{before},"after":{after}}}"#, error.error_json);
+            return Ok(());
+        }
+    };
+    let weighted = match session.dataset_apply("fixture", r#"{"op":"weight","column":"freq"}"#) {
+        Ok(info) => info,
+        Err(error) => {
+            let current = session.dataset_info("fixture")?;
+            let after = session.dataset_rows("fixture", 0, 6, &[0, 1, 2])?;
+            println!(r#"{{"status":"weight_planned","initial":{initial},"split":{split},"current":{current},"error":{},"before":{before},"after":{after}}}"#, error.error_json);
+            return Ok(());
+        }
+    };
+    let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"fixture","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":99}"#;
+    let poll = await_job(session.run_method(request)?.as_ref())?;
+    let repeat = await_job(session.run_method(request)?.as_ref())?;
+    let after = session.dataset_rows("fixture", 0, 6, &[0, 1, 2])?;
+    println!(r#"{{"status":"executed","initial":{initial},"split":{split},"weighted":{weighted},"before":{before},"after":{after},"poll":{poll},"repeat":{repeat}}}"#);
+    Ok(())
+}
+
+// Independent host check of a small frequency-weight fixture. Planned remains
+// distinct from executed; no claim about Android JNI or other weight kinds.
+fn dataset_weight_smoke() -> Result<(), Box<dyn Error>> {
+    let session = new_session();
+    let x = Column::new("x", ColumnData::F64(vec![Some(0.0), Some(1.0), Some(2.0), Some(3.0), Some(4.0), Some(5.0)]))?;
+    let y = Column::new("y", ColumnData::F64(vec![Some(1.0), Some(4.0), Some(10.0), Some(20.0), None, Some(42.0)]))?;
+    let frequency = Column::new("freq", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(1.0), Some(0.0), Some(1.0), None]))?;
+    session.register_dataset(Dataset::new("fixture", "Frequency probe", 6, vec![x, y, frequency])?)?;
+    let initial = session.dataset_info("fixture")?;
+    let before = session.dataset_rows("fixture", 0, 6, &[0, 1, 2])?;
+    let applied = match session.dataset_apply("fixture", r#"{"op":"weight","column":"freq"}"#) {
+        Ok(info) => info,
+        Err(error) => {
+            let current = session.dataset_info("fixture")?;
+            let after = session.dataset_rows("fixture", 0, 6, &[0, 1, 2])?;
+            println!(r#"{{"status":"not_implemented","error":{},"initial":{initial},"current":{current},"before":{before},"after":{after}}}"#, error.error_json);
+            return Ok(());
+        }
+    };
+    let invalid = match session.dataset_apply("fixture", r#"{"op":"edit_cell","column":"freq","row":0,"value":0.5}"#) {
+        Ok(_) => return Err("fractional active frequency unexpectedly accepted".into()),
+        Err(error) => error.error_json,
+    };
+    let after_invalid = session.dataset_info("fixture")?;
+    let summary_request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"fixture","profile":"neutral","roles":{"variables":["y"]},"options":{},"seed":99}"#;
+    let ols_request = r#"{"contract":"1.0","method_id":"general.reg.ols","dataset_id":"fixture","profile":"neutral","roles":{"dependent":["y"],"predictors":["x"]},"options":{"include_intercept":true},"seed":99}"#;
+    let summary = await_job(session.run_method(summary_request)?.as_ref())?;
+    let ols = await_job(session.run_method(ols_request)?.as_ref())?;
+    let undone = session.dataset_undo("fixture")?;
+    let redone = session.dataset_redo("fixture")?;
+    let after = session.dataset_rows("fixture", 0, 6, &[0, 1, 2])?;
+    let filtered_info = session.dataset_apply("fixture", r#"{"op":"filter","column":"x","comparison":"gt","value":0.0}"#)?;
+    let filtered_rows = session.dataset_rows("fixture", 0, 6, &[0, 1, 2])?;
+    let filtered = await_job(session.run_method(summary_request)?.as_ref())?;
+    println!(r#"{{"status":"executed","initial":{initial},"applied":{applied},"invalid":{invalid},"after_invalid":{after_invalid},"summary":{summary},"ols":{ols},"undone":{undone},"redone":{redone},"before":{before},"after":{after},"filtered_info":{filtered_info},"filtered_rows":{filtered_rows},"filtered":{filtered}}}"#);
+    Ok(())
+}
+
 fn planned_smoke() -> Result<(), Box<dyn Error>> {
     let session = new_session();
     let column = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(4.0)]))?;
@@ -276,6 +350,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     if args.len() == 2 && args[1] == "planned-smoke" { return planned_smoke(); }
     if args.len() == 2 && args[1] == "dataset-sort-smoke" { return dataset_sort_smoke(); }
     if args.len() == 2 && args[1] == "dataset-split-smoke" { return dataset_split_smoke(); }
+    if args.len() == 2 && args[1] == "dataset-weight-smoke" { return dataset_weight_smoke(); }
+    if args.len() == 2 && args[1] == "dataset-split-weight-smoke" { return dataset_split_weight_smoke(); }
     if args.len() == 2 && args[1] == "performance" { return performance_probe(); }
     if args.len() != 3 || args[1] != "run-fixture" {
         return Err("usage: statforge-catalog-probe [run-fixture FIXTURE]".into());

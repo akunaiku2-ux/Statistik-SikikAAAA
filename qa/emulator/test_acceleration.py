@@ -16,6 +16,7 @@ class EmulatorAccelerationTest(unittest.TestCase):
             result = run(Path(tmp) / 'missing', 'false')
             self.assertNotEqual(result.returncode, 0)
             self.assertNotIn('options=', result.stdout)
+            self.assertNotIn('mode=', result.stdout)
             self.assertIn('KVM unavailable', result.stderr)
 
     def test_missing_device_software_must_be_explicit(self):
@@ -23,6 +24,7 @@ class EmulatorAccelerationTest(unittest.TestCase):
             result = run(Path(tmp) / 'missing', 'true')
             self.assertEqual(result.returncode, 0)
             self.assertIn('-accel off', result.stdout)
+            self.assertIn('mode=software', result.stdout)
             self.assertIn('warning', result.stderr)
 
     def test_accessible_device_uses_hardware_in_either_mode(self):
@@ -34,6 +36,7 @@ class EmulatorAccelerationTest(unittest.TestCase):
                     result = run(device, flag)
                     self.assertEqual(result.returncode, 0)
                     self.assertIn('options=', result.stdout)
+                    self.assertIn('mode=hardware-kvm', result.stdout)
                     self.assertNotIn('-accel off', result.stdout)
 
     def test_invalid_input_fails(self):

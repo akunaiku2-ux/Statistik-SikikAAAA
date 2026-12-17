@@ -64,3 +64,21 @@ persetujuan rilis. Jadwal dan push tidak membuat lockfile sementara. Workflow
 mengompilasi APK dan test APK sebelum memeriksa KVM, lalu hanya menyatakan lulus
 jika XML menunjukkan tepat satu hasil sukses dari smoke test native yang dituju;
 hasil hilang, gagal, dilewati atau duplikat ditolak.
+
+Untuk kandidat APP yang memiliki bridge dan lockfile, dispatch cross-agent dapat
+memilih `instrumentation=true` dan `native_smoke=true`. Ini hanya menjalankan
+tes JNI independen PLATFORM di proses APK kandidat; workflow memeriksa engine
+x86_64 pada APK dan mewajibkan tepat satu hasil JUnit smoke yang sukses. Mode
+ini tidak menjalankan suite UI APP dan tidak mengklaim approval rilis. KVM tetap
+diperlukan secara default; fallback software hanya opt-in diagnostik. Bila
+emulator gagal boot atau hasil tes tidak ada, bukti JNI tidak ada.
+
+### Menjalankan ulang oracle R secara manual
+
+Gunakan `gh workflow run ci-oracle.yml --ref main` untuk regenerasi fixture R dan membandingkan facade pada tree main yang ditunjuk saat dispatch. Pemicu manual memiliki grup concurrency berbeda dari push sehingga tidak membatalkan pemeriksaan otomatis; tulis SHA dan URL run dalam catatan. Job pembuat issue otomatis tetap hanya berjalan pada kegagalan push main, sehingga hasil dispatch perlu dilaporkan secara eksplisit. Planned bukan pass numerik.
+
+Native E2E `ci-e2e.yml` tetap fail-closed pada KVM untuk push dan jadwal.
+Dispatch manual dapat memilih `software_emulation=true` sebagai fallback
+**diagnostik** jika KVM tidak tersedia; mode ini lambat dan dapat timeout.
+Hanya hasil XML smoke yang benar-benar lulus membuktikan eksekusi, bukan boot,
+kompilasi atau pilihan fallback saja. Run manual terpisah concurrency dari push.

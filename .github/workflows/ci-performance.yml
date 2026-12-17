@@ -7,10 +7,15 @@ on:
     branches: [main]
     paths: ['rust-core/**', 'qa/perf/**', 'qa/engine-probe/**', '.github/workflows/ci-performance.yml']
   workflow_dispatch:
+    inputs:
+      baseline_sha:
+        description: 'Optional exact 40-character baseline commit SHA; empty means no comparison'
+        required: false
+        type: string
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 jobs:
   performance:
@@ -19,8 +24,24 @@ jobs:
     outputs:
       regressions: ${{ steps.measure.outputs.regressions }}
     env:
-      BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before || '' }}
+      BASE_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.baseline_sha || github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before || '' }}
     steps:
+      - name: Validate and identify performance revisions
+        run: |
+          if [[ "${{ github.event_name }}" == 'workflow_dispatch' && "$BASE_SHA" == '0000000000000000000000000000000000000000' ]]; then
+            echo '::error::An all-zero baseline is not a commit; leave it empty for no comparison.'
+            exit 1
+          fi
+          if [[ -n "$BASE_SHA" && "$BASE_SHA" != '0000000000000000000000000000000000000000' && ! "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo '::error::Baseline must be a full lowercase 40-character commit SHA.'
+            exit 1
+          fi
+          echo "Candidate source SHA: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" == '0000000000000000000000000000000000000000' ]]; then
+            echo 'Baseline source SHA: NOT AVAILABLE; regression comparison NOT RUN.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Baseline source SHA: $BASE_SHA" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/checkout@v6
       - name: Checkout comparison baseline
         if: ${{ env.BASE_SHA != '' && env.BASE_SHA != '0000000000000000000000000000000000000000' }}

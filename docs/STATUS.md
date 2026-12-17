@@ -24,10 +24,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-- Instrumentasi APP `a213fbcbed72de43b45926bd278b1771d7f2620e` pada `50059398757` benar-benar boot emulator dan menjalankan sebagian tes; beberapa `WorkspaceUiTest` gagal dan sebagian lulus. Issue #69 dibuka untuk analisis APP; anotasi dibatasi, bukan hitungan seluruh tes. Ini bukan tes native JNI independen. Native smoke `50060818622` terhenti di KVM setelah kompilasi, jadi JNI tetap belum terbukti.
-- Memperketat ringkasan XML instrumentasi: bila skrip sudah mulai, hasil kosong atau seluruh kasus skipped tidak lagi lulus; ringkasan menghitung record XML sebelum anotasi kasus yang dibatasi GitHub, bukan klaim identitas tes unik. Tes negatif dan positif lokal lulus, CI diperlukan.
-- CORE #58 exact `dae797a70400218ad8a2f40945b07271b01079f0`: `50060765135` lulus Rust fmt/clippy/workspace, kontrak/split host dan semua oracle default serta polynomial opt-in Filip/Wampler1. #59 tetap terbuka menunggu verifikasi setelah merge/main; bukan JNI.
-- APP #43 exact `56f462fbfced9b1c47178b1de229a0aa5604cc03`: `50061946271` boot emulator dan menjalankan instrumentasi APP; ringkasan XML mencatat 45 passed, 16 failed, 0 error, 0 skipped **record**, tanpa deduplikasi identitas. Issue #69 memuat contoh kegagalan dan artefak. Tes unit/lint/build, audit APK, dan kandidat debug-signed lulus; bukan tes JNI independen atau bukti signing produksi. PR #70 merge `acd0c78` memperkuat ringkasan XML dan CI guard.
+- Menambahkan mode akselerasi aktual (`hardware-kvm` atau `software`) sebagai output terstruktur dan anotasi/ringkasan pada kedua workflow emulator; input opt-in tidak lagi disamakan dengan mode yang benar-benar digunakan. Mode tidak diketahui fail-closed dan tetap perlu XML lulus. 7 tes emulator dan 16 tes workflow lokal lulus; bukti CI menunggu.
+- PR #94 merge `09be9b10a9c996e78de157574fdd91e5d46d21ad`: mode emulator aktual kini dicatat terstruktur. Dispatch JNI `50151939284` lulus dengan mode aktual `hardware-kvm` walau fallback diizinkan; UI APP `439b7366bff49b8da4caafdb9bafc50e77bb505d` `50151923599` juga hardware-kvm dan 69 passed / 0 failure/error/skipped XML records. Tidak membuktikan stabilitas atau penyebab kegagalan historis #69; head berubah.
+- Dedicated main push JNI `50153257079` pada `09be9b10a9c996e78de157574fdd91e5d46d21ad` lulus verifier smoke dengan anotasi mode `hardware-kvm`; issue #12 ditutup karena permintaan akses CI/dispatch dan build debug exact APP terpenuhi. Tidak menutup UI #69 atau lisensi/signing #87.
+- Suite Python QA lokal: 239 tes pada 19 direktori `qa/*` lulus dengan PyYAML/jsonschema/license-expression di environment sementara. Ini tes unit/sintetis pendukung, bukan substitusi pengujian engine nyata, Android atau audit distribusi.
 
 ## Katalog
 
@@ -46,4 +46,4 @@ Laporan pembanding mesin aktual tidak tersedia.
 - for:app: 1 (maksimum 100 issue terbaru diperiksa)
   - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)
 - for:platform: 1 (maksimum 100 issue terbaru diperiksa)
-  - [\[PLATFORM\] Jalankan Android CI pada branch APP dan sediakan workflow dispatch](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/12)
+  - [\[PLATFORM\] Complete APK third-party notices and distribution licensing review](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/87)

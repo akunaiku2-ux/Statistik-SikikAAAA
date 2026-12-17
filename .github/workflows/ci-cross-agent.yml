@@ -15,6 +15,11 @@ on:
         type: boolean
         required: false
         default: false
+      native_smoke:
+        description: 'Run only the independent JNI smoke on the APP candidate (requires instrumentation)'
+        type: boolean
+        required: false
+        default: false
       software_emulation:
         description: 'Diagnostic only: try slow software emulation if KVM is unavailable'
         type: boolean
@@ -32,7 +37,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.target || 'pr' }}-${{ inputs.commit_sha || 'head' }}-${{ inputs.instrumentation && 'instrumented' || 'normal' }}-${{ inputs.nist_polynomial && 'nist-polynomial' || 'standard' }}-${{ inputs.software_emulation && 'software' || 'kvm' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.target || 'pr' }}-${{ inputs.commit_sha || 'head' }}-${{ inputs.instrumentation && 'instrumented' || 'normal' }}-${{ inputs.nist_polynomial && 'nist-polynomial' || 'standard' }}-${{ inputs.software_emulation && 'software' || 'kvm' }}-${{ inputs.native_smoke && 'native-smoke' || 'app-suite' }}
   cancel-in-progress: true
 jobs:
   app-integration:
@@ -131,6 +136,7 @@ jobs:
     timeout-minutes: 40
     env:
       TARGET_SHA: ${{ inputs.commit_sha }}
+      NATIVE_SMOKE: ${{ inputs.native_smoke && 'true' || 'false' }}
     steps:
       - name: Validate immutable target
         run: |
@@ -173,11 +179,20 @@ jobs:
       - name: Install cargo-ndk for candidate native bridge
         if: steps.native.outputs.enabled == 'true'
         run: cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Install independent native smoke when requested
+        if: ${{ inputs.native_smoke }}
+        run: |
+          [[ '${{ steps.native.outputs.enabled }}' == 'true' ]] || { echo '::error::Native bridge inputs missing; JNI smoke not run.'; exit 1; }
+          target=candidate/android-app/app/src/androidTest/java/id/statforge/platforme2e/NativeEngineSmokeTest.kt
+          [[ ! -e "$target" ]] || { echo '::error::Candidate already contains smoke-test path; refusing to overwrite.'; exit 1; }
+          mkdir -p "$(dirname "$target")"
+          cp control/qa/e2e/NativeEngineSmokeTest.kt "$target"
+          python3 -m unittest discover -s control/qa/e2e-tests -v
       - name: Assemble instrumentation APK (default emulator-compatible ABIs)
         working-directory: candidate/android-app
         run: |
           set +e
-          bash ./gradlew --no-daemon --no-watch-fs --console=plain --stacktrace assembleDebugAndroidTest > "$RUNNER_TEMP/android-test-build.log" 2>&1
+          bash ./gradlew --no-daemon --no-watch-fs --console=plain --stacktrace assembleDebug assembleDebugAndroidTest > "$RUNNER_TEMP/android-test-build.log" 2>&1
           status=$?
           set -e
           cat "$RUNNER_TEMP/android-test-build.log"
@@ -185,6 +200,9 @@ jobs:
             python3 "$GITHUB_WORKSPACE/control/scripts/summarize_build_error.py" "$RUNNER_TEMP/android-test-build.log"
           fi
           exit "$status"
+      - name: Verify candidate APK contains emulator engine
+        if: ${{ inputs.native_smoke }}
+        run: python3 control/scripts/check_native_e2e_apk.py candidate/android-app/app/build/outputs/apk/debug/app-debug.apk
       - name: Test instrumentation result summarizer
         run: python3 -m unittest discover -s control/qa/android-results -v
       - name: Verify emulator acceleration selection
@@ -201,6 +219,13 @@ jobs:
             echo 'KVM unavailable; emulator and device tests not run.' >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+      - name: Record actual emulator acceleration mode
+        env:
+          EMULATOR_MODE: ${{ steps.acceleration.outputs.mode }}
+        run: |
+          case "$EMULATOR_MODE" in hardware-kvm|software) ;; *) echo '::error::Unknown emulator mode; device test not run.'; exit 1 ;; esac
+          echo "::notice::Emulator acceleration mode: $EMULATOR_MODE"
+          echo "Emulator acceleration mode: $EMULATOR_MODE (device result still required)." >> "$GITHUB_STEP_SUMMARY"
       - name: Run instrumentation on x86_64 emulator
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
@@ -213,7 +238,13 @@ jobs:
           script: |
             touch "$RUNNER_TEMP/app-instrumentation-started"
             adb shell getprop sys.boot_completed > "$RUNNER_TEMP/app-emulator-boot.txt"
-            bash ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
+            bash "$GITHUB_WORKSPACE/control/scripts/run_candidate_instrumentation.sh"
+      - name: Require native smoke result when requested
+        if: ${{ inputs.native_smoke }}
+        run: |
+          python3 control/scripts/verify_native_e2e.py candidate/android-app/app/build/outputs/androidTest-results/
+          echo '::notice::Independent native bridge smoke result verified on candidate emulator.'
+          echo 'Independent native bridge smoke passed on the specified APP candidate; not release approval.' >> "$GITHUB_STEP_SUMMARY"
       - name: Annotate available instrumentation results
         if: ${{ always() && !cancelled() }}
         run: |
@@ -459,6 +490,42 @@ jobs:
           cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- sample-smoke | tee "$RUNNER_TEMP/sample-smoke.json"
           python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("::notice::Host sample smoke: " + r["status"] + " (not JNI)")' "$RUNNER_TEMP/sample-smoke.json"
           cat "$RUNNER_TEMP/sample-smoke.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check candidate host dataset sorting and history
+        run: |
+          if ! cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- dataset-sort-smoke > "$RUNNER_TEMP/dataset-sort.json" 2> "$RUNNER_TEMP/dataset-sort-probe.log"; then
+            cat "$RUNNER_TEMP/dataset-sort-probe.log"
+            python3 control/scripts/summarize_rust_check.py "$RUNNER_TEMP/dataset-sort-probe.log" CORE-sort-probe
+            exit 1
+          fi
+          if python3 control/qa/contract-tests/check_dataset_sort.py "$RUNNER_TEMP/dataset-sort.json" > "$RUNNER_TEMP/dataset-sort-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/dataset-sort-check.log"
+            cat "$RUNNER_TEMP/dataset-sort-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/dataset-sort-check.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/dataset-sort-check.log" CORE-dataset-sort
+            exit 1
+          fi
+      - name: Check candidate host script poll and batch semantics
+        run: |
+          for mode in script-smoke script-semantics; do
+            if ! cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- "$mode" > "$RUNNER_TEMP/$mode.json" 2> "$RUNNER_TEMP/$mode-probe.log"; then
+              cat "$RUNNER_TEMP/$mode-probe.log"
+              python3 control/scripts/summarize_rust_check.py "$RUNNER_TEMP/$mode-probe.log" CORE-script-probe
+              exit 1
+            fi
+            case "$mode" in
+              script-smoke) checker=check_script_poll.py ;;
+              script-semantics) checker=check_script_semantics.py ;;
+            esac
+            if python3 "control/qa/contract-tests/$checker" "$RUNNER_TEMP/$mode.json" > "$RUNNER_TEMP/$mode-check.log" 2>&1; then
+              cat "$RUNNER_TEMP/$mode-check.log"
+              cat "$RUNNER_TEMP/$mode-check.log" >> "$GITHUB_STEP_SUMMARY"
+            else
+              cat "$RUNNER_TEMP/$mode-check.log"
+              python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/$mode-check.log" CORE-script-contract
+              exit 1
+            fi
+          done
       - name: Check split group host behavior or planned nonmutation
         run: |
           if ! cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- dataset-split-smoke > "$RUNNER_TEMP/dataset-split.json" 2> "$RUNNER_TEMP/dataset-split-probe.log"; then
@@ -472,6 +539,36 @@ jobs:
           else
             cat "$RUNNER_TEMP/dataset-split.log"
             python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/dataset-split.log" CORE-dataset-split
+            exit 1
+          fi
+      - name: Check frequency weight host behavior or planned nonmutation
+        run: |
+          if ! cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- dataset-weight-smoke > "$RUNNER_TEMP/dataset-weight.json" 2> "$RUNNER_TEMP/dataset-weight-probe.log"; then
+            cat "$RUNNER_TEMP/dataset-weight-probe.log"
+            python3 control/scripts/summarize_rust_check.py "$RUNNER_TEMP/dataset-weight-probe.log" CORE-weight-probe
+            exit 1
+          fi
+          if python3 control/qa/contract-tests/check_dataset_weight.py "$RUNNER_TEMP/dataset-weight.json" > "$RUNNER_TEMP/dataset-weight.log" 2>&1; then
+            cat "$RUNNER_TEMP/dataset-weight.log"
+            cat "$RUNNER_TEMP/dataset-weight.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/dataset-weight.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/dataset-weight.log" CORE-dataset-weight
+            exit 1
+          fi
+      - name: Check combined split and frequency weight host behavior
+        run: |
+          if ! cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- dataset-split-weight-smoke > "$RUNNER_TEMP/split-weight.json" 2> "$RUNNER_TEMP/split-weight-probe.log"; then
+            cat "$RUNNER_TEMP/split-weight-probe.log"
+            python3 control/scripts/summarize_rust_check.py "$RUNNER_TEMP/split-weight-probe.log" CORE-split-weight-probe
+            exit 1
+          fi
+          if python3 control/qa/contract-tests/check_dataset_split_weight.py "$RUNNER_TEMP/split-weight.json" > "$RUNNER_TEMP/split-weight-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/split-weight-check.log"
+            cat "$RUNNER_TEMP/split-weight-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/split-weight-check.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/split-weight-check.log" CORE-split-weight
             exit 1
           fi
       - name: Check every planned method on the real CORE
@@ -519,7 +616,13 @@ jobs:
           # would nest the control probe and silently run the candidate probe.
           rm -rf candidate/qa/engine-probe
           cp -R control/qa/engine-probe candidate/qa/engine-probe
-          cargo build --manifest-path candidate/qa/engine-probe/Cargo.toml
+          if ! cargo build --message-format=short --manifest-path candidate/qa/engine-probe/Cargo.toml > "$RUNNER_TEMP/core-oracle-build.log" 2>&1; then
+            cat "$RUNNER_TEMP/core-oracle-build.log"
+            python3 control/scripts/summarize_rust_check.py "$RUNNER_TEMP/core-oracle-build.log" CORE-oracle-probe-build
+            echo 'Oracle comparisons NOT RUN: probe build failed.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/core-oracle-build.log"
       - name: Compare OLS job against R fixtures
         run: |
           set +e
@@ -577,7 +680,7 @@ jobs:
             exit 1
           fi
       - name: Compare summary job against R fixtures
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.oracle-probe.outcome == 'success' }}
         run: |
           set +e
           python3 control/qa/engine-probe/check_summary.py "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" control/tools/oracle_r/fixtures/general.descriptives.summary --output "$RUNNER_TEMP/summary-report.json" > "$RUNNER_TEMP/summary-log.txt" 2>&1
@@ -590,7 +693,7 @@ jobs:
           fi
           exit "$status"
       - name: Check direct CORE summary boundary behavior
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.oracle-probe.outcome == 'success' }}
         run: |
           if python3 control/qa/engine-probe/check_summary_edges.py "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" --output "$RUNNER_TEMP/summary-edges-report.json" > "$RUNNER_TEMP/summary-edges.log" 2>&1; then
             cat "$RUNNER_TEMP/summary-edges.log"
@@ -601,7 +704,7 @@ jobs:
             exit 1
           fi
       - name: Check direct CORE OLS boundary behavior
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.oracle-probe.outcome == 'success' }}
         run: |
           if python3 control/qa/engine-probe/check_ols_edges.py "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" --output "$RUNNER_TEMP/ols-edges-report.json" > "$RUNNER_TEMP/ols-edges.log" 2>&1; then
             cat "$RUNNER_TEMP/ols-edges.log"
@@ -612,7 +715,7 @@ jobs:
             exit 1
           fi
       - name: Require coverage for every implemented CORE method
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.oracle-probe.outcome == 'success' }}
         run: |
           "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" > "$RUNNER_TEMP/oracle-catalog.json"
           python3 control/qa/engine-probe/check_coverage.py "$RUNNER_TEMP/oracle-catalog.json" control/tools/oracle_r/fixtures "$RUNNER_TEMP" --output "$RUNNER_TEMP/coverage-report.json" --markdown "$RUNNER_TEMP/coverage-report.md"

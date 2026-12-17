@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Require arm64-only native libraries and optionally the StatForge engine."""
+"""Require arm64 native libraries, optionally the engine, and reject canonical R runtime."""
 import argparse
 import sys
 import zipfile
@@ -16,6 +16,9 @@ def check(path, require_engine=False):
             parts = name.split('/')
             if len(parts) != 3 or any(part in ('', '.', '..') for part in parts) or '\\' in name:
                 raise ValueError(f'malformed native library path: {name!r}')
+            # A narrow known-runtime gate, not a proof that renamed or statically linked R is absent.
+            if parts[2] == 'libR.so':
+                raise ValueError(f'forbidden canonical R runtime in APK: {name!r}')
             if name in names:
                 raise ValueError(f'duplicate native library: {name!r}')
             if item.file_size <= 0:

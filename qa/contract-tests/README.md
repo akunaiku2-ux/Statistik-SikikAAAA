@@ -41,3 +41,25 @@ undo/redo, integritas baris mentah, serta tiga rata-rata summary per grup
 (termasuk grup missing) dengan batas absolut 1e-10 dan determinisme pengulangan.
 Validasi ini memeriksa facade host, bukan JNI; periksa hasil run spesifik untuk
 mengetahui cabang mana dieksekusi, planned bukan pass grouped numerik.
+
+Probe `dataset-weight-smoke` memisahkan status planned/nonmutasi dari hasil
+numerik. Jika tersedia, ia menguji frekuensi positif, nol dan missing, menolak
+edit frekuensi pecahan tanpa mutasi, dan memeriksa undo/redo serta baris mentah.
+Summary dan OLS dibandingkan dengan nilai yang dihitung dari replikasi kasus
+`(x,y)=(0,1),(1,4),(1,4),(2,10)` pada toleransi absolut 1e-10; dua kasus raw
+missing dan satu frekuensi nol diuji. Ini bukan cakupan semua bobot, filter,
+split, atau JNI; planned bukan pass numerik.
+Probe ini juga menerapkan filter `x > 0` dengan bobot aktif dan membandingkan
+summary terhadap replikasi `[4,4,10]`, sambil memeriksa revision, mask aktif,
+dan row window tetap mentah; ini hanya satu interaksi, bukan cakupan penuh.
+
+Untuk batch skrip terbatas tersebut, checker juga menguji empat nilai referensi
+independen: `n=4`, mean x `2.5`, OLS intercept `1.0` dan slope `1.9`, dengan
+batas absolut 1e-10. Ini menguji isi dua tabel aktual, bukan semua sel/statistik
+atau keseluruhan bahasa skrip; tidak menggantikan oracle R maupun tes JNI.
+
+Probe `dataset-split-weight-smoke` menguji interaksi grup dan bobot frekuensi
+bersamaan melalui tiga grup (A, B, missing); referensi eksplisitnya A=[1,3,3],
+B=[10,20], missing=[4,4,8] dan cek count/mean absolut 1e-10. Split atau bobot
+yang planned wajib menolak secara atomik dan tidak dianggap numerical pass.
+Fixture ini tidak membuktikan semua jenis bobot, semua interaksi atau JNI.

@@ -12,6 +12,12 @@ def fixture():
     blocks = [{'type': 'table', 'id': f'script_command_{i}_table', 'title': 'table',
                'columns': [], 'rows': [], 'notes': [], 'command_index': i, 'source_line': line,
                'method_id': method} for i, line, method in checker.COMMANDS]
+    blocks[0].update({'id': 'script_command_1_descriptives.summary',
+                      'columns': [{'key': k, 'label': k, 'align': 'left', 'format': 'text', 'decimals': 0} for k in ('variable', 'n', 'mean')],
+                      'rows': [['x', 4, 2.5]]})
+    blocks[1].update({'id': 'script_command_2_ols.coefficients',
+                      'columns': [{'key': k, 'label': k, 'align': 'left', 'format': 'text', 'decimals': 0} for k in ('term', 'estimate')],
+                      'rows': [['(Intercept)', 1.0], ['x', 1.9]]})
     result = {'contract': '1.0', 'method_id': 'script.run.stata', 'profile': 'neutral', 'seed': 0,
               'engine_version': 'test', 'options_effective': {'commands': commands},
               'warnings': [], 'blocks': blocks, 'references': []}
@@ -27,6 +33,24 @@ def fixture():
 class ScriptSemanticsTest(unittest.TestCase):
     def test_valid(self):
         self.assertEqual(checker.validate(fixture()), [])
+
+    def test_numeric_mutation_and_missing_table_are_rejected(self):
+        for index, row, col, value in [(0, 0, 2, 2.6), (1, 1, 1, 2.0), (1, 0, 1, True)]:
+            item = fixture()
+            item['success']['result']['blocks'][index]['rows'][row][col] = value
+            self.assertTrue(checker.validate(item))
+        item = fixture()
+        item['success']['result']['blocks'][0]['id'] = 'script_command_1_wrong'
+        self.assertTrue(any('exactly one' in error for error in checker.validate(item)))
+
+    def test_duplicate_rows_and_columns_are_rejected(self):
+        item = fixture()
+        block = item['success']['result']['blocks'][1]
+        block['rows'].append(block['rows'][0][:])
+        self.assertTrue(any('duplicate' in error for error in checker.validate(item)))
+        item = fixture()
+        item['success']['result']['blocks'][0]['columns'][2]['key'] = 'n'
+        self.assertTrue(any('duplicate' in error for error in checker.validate(item)))
 
     def test_read_only_includes_revision(self):
         value = fixture()
