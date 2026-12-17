@@ -42,3 +42,11 @@ bila melintasi root paket, dan disimpan sebagai artefak CI terpisah. Ini
 **bukan** `THIRD_PARTY_LICENSES` lengkap: metadata mencakup dependensi host/dev,
 pengumpulan heuristik dapat melewatkan teks atau notice, AUTHORS/NOTICE saja tetap diperingatkan, dan belum ada pemetaan
 ke isi APK, audit kewajiban atau persetujuan distribusi.
+
+Bridge CI membandingkan hash dua file native APK debug dengan library Rust
+ARM64 hasil build dan `libjnidispatch.so` di AAR JNA 5.18.1 yang ditemukan pada
+cache Gradle. `native-byte-evidence.json` juga mencantumkan seluruh file native
+APK dan melaporkan sumber hilang/ambigu atau byte berbeda untuk ditinjau;
+perbedaan bisa terjadi karena stripping. Perbandingan ini terbatas pada dua
+sumber tersebut dan **bukan** pembuktian provenance lengkap, atribusi semua
+file, audit notice/lisensi, atau persetujuan distribusi.
