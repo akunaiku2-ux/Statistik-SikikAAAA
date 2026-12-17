@@ -2404,7 +2404,21 @@ fn parse_dataset_operation(
                 column: required_operation_string(fields, "column")?.to_owned(),
             })
         }
-        "compute" | "recode" | "filter" | "split" | "weight" | "sort" | "make_dummies" => {
+        "sort" => {
+            validate_operation_fields(fields, &["op", "column", "direction"])?;
+            let column = required_operation_string(fields, "column")?.to_owned();
+            let descending = match required_operation_string(fields, "direction")? {
+                "asc" => false,
+                "desc" => true,
+                other => {
+                    return Err(invalid_dataset_operation_error(&format!(
+                        "unknown sort direction: {other}"
+                    )));
+                }
+            };
+            Ok(DatasetOperation::SortRows { column, descending })
+        }
+        "compute" | "recode" | "filter" | "split" | "weight" | "make_dummies" => {
             Err(unsupported_dataset_operation(operation))
         }
         other => Err(invalid_dataset_operation_error(&format!(
@@ -3748,6 +3762,74 @@ mod tests {
     }
 
     #[test]
+    fn dataset_sort_reorders_rows_stably_and_round_trips_through_undo_redo() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+
+        let invalid = session
+            .dataset_apply("d1", r#"{"op":"sort","column":"x","direction":"down"}"#)
+            .unwrap_err();
+        assert_eq!(
+            parse_json(&invalid.error_json)
+                .unwrap()
+                .get("code")
+                .and_then(JsonValue::as_str),
+            Some("E_INVALID_REQUEST")
+        );
+        assert_eq!(
+            parse_json(&session.dataset_info("d1").unwrap())
+                .unwrap()
+                .get("revision")
+                .and_then(JsonValue::as_u64),
+            Some(0)
+        );
+
+        let initial_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1]).unwrap()).unwrap();
+        let initial_columns = initial_rows.get("columns").unwrap().clone();
+        let applied = parse_json(
+            &session
+                .dataset_apply("d1", r#"{"op":"sort","column":"x","direction":"desc"}"#)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(applied.get("revision").and_then(JsonValue::as_u64), Some(1));
+
+        let sorted_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1]).unwrap()).unwrap();
+        let sorted_columns_snapshot = sorted_rows.get("columns").unwrap().clone();
+        let sorted_columns = sorted_rows
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        let sorted_x = sorted_columns[0]
+            .get("values")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        let sorted_y = sorted_columns[1]
+            .get("values")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        assert_eq!(
+            sorted_x.iter().map(JsonValue::as_f64).collect::<Vec<_>>(),
+            vec![Some(4.0), Some(3.0), Some(2.0), Some(1.0)]
+        );
+        assert_eq!(
+            sorted_y.iter().map(JsonValue::as_f64).collect::<Vec<_>>(),
+            vec![Some(7.5), Some(7.0), Some(6.5), Some(6.0)]
+        );
+
+        let undone = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
+        assert_eq!(undone.get("revision").and_then(JsonValue::as_u64), Some(2));
+        let restored_rows =
+            parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1]).unwrap()).unwrap();
+        assert_eq!(restored_rows.get("columns"), Some(&initial_columns));
+
+        let redone = parse_json(&session.dataset_redo("d1").unwrap()).unwrap();
+        assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(3));
+        let redone_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1]).unwrap()).unwrap();
+        assert_eq!(redone_rows.get("columns"), Some(&sorted_columns_snapshot));
+    }
+
+    #[test]
     fn dataset_operation_and_fix_contract_fixture_is_enforced() {
         let fixture = parse_json(include_str!(
             "../tests/fixtures/dataset-operation-fix-contract.json"
@@ -3789,22 +3871,37 @@ mod tests {
             .get("columns")
             .and_then(JsonValue::as_array)
             .unwrap()[0];
-        assert!(matches!(
-            x_window
-                .get("values")
-                .and_then(JsonValue::as_array)
-                .unwrap()
-                .get(1),
-            Some(JsonValue::Null)
-        ));
+        let sorted_x = x_window
+            .get("values")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        assert_eq!(
+            sorted_x.iter().map(JsonValue::as_f64).collect::<Vec<_>>(),
+            vec![Some(3.0), Some(5.0), None, Some(4.0)]
+        );
         assert_eq!(
             x_window
                 .get("user_missing_flags")
                 .and_then(JsonValue::as_array)
                 .unwrap()
-                .get(1)
-                .and_then(JsonValue::as_bool),
-            Some(false)
+                .iter()
+                .map(JsonValue::as_bool)
+                .collect::<Vec<_>>(),
+            vec![Some(false), Some(false), Some(false), Some(true)]
+        );
+        let y_window = &rows_after_supported
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[1];
+        assert_eq!(
+            y_window
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_f64)
+                .collect::<Vec<_>>(),
+            vec![Some(7.0), Some(6.0), Some(6.5), Some(7.5)]
         );
 
         let fix_contract = fixture.get("validation_fix").unwrap();
