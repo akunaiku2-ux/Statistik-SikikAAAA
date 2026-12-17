@@ -49,3 +49,6 @@ Summary dan OLS dibandingkan dengan nilai yang dihitung dari replikasi kasus
 `(x,y)=(0,1),(1,4),(1,4),(2,10)` pada toleransi absolut 1e-10; dua kasus raw
 missing dan satu frekuensi nol diuji. Ini bukan cakupan semua bobot, filter,
 split, atau JNI; planned bukan pass numerik.
+Probe ini juga menerapkan filter `x > 0` dengan bobot aktif dan membandingkan
+summary terhadap replikasi `[4,4,10]`, sambil memeriksa revision, mask aktif,
+dan row window tetap mentah; ini hanya satu interaksi, bukan cakupan penuh.

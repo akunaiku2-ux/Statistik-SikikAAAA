@@ -199,7 +199,10 @@ fn dataset_weight_smoke() -> Result<(), Box<dyn Error>> {
     let undone = session.dataset_undo("fixture")?;
     let redone = session.dataset_redo("fixture")?;
     let after = session.dataset_rows("fixture", 0, 6, &[0, 1, 2])?;
-    println!(r#"{{"status":"executed","initial":{initial},"applied":{applied},"invalid":{invalid},"after_invalid":{after_invalid},"summary":{summary},"ols":{ols},"undone":{undone},"redone":{redone},"before":{before},"after":{after}}}"#);
+    let filtered_info = session.dataset_apply("fixture", r#"{"op":"filter","column":"x","comparison":"gt","value":0.0}"#)?;
+    let filtered_rows = session.dataset_rows("fixture", 0, 6, &[0, 1, 2])?;
+    let filtered = await_job(session.run_method(summary_request)?.as_ref())?;
+    println!(r#"{{"status":"executed","initial":{initial},"applied":{applied},"invalid":{invalid},"after_invalid":{after_invalid},"summary":{summary},"ols":{ols},"undone":{undone},"redone":{redone},"before":{before},"after":{after},"filtered_info":{filtered_info},"filtered_rows":{filtered_rows},"filtered":{filtered}}}"#);
     Ok(())
 }
 
