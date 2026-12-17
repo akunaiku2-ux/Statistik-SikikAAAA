@@ -78,3 +78,5 @@ hash APK dan `SHA256SUMS`. Laporan membandingkan isi native kandidat yang sama
 dengan library hasil build dan kandidat AAR dari cache berdasarkan graf POM
 release. Hilang, ambigu atau berbeda dicatat sebagai perlu tinjauan; byte yang
 sama tidak membuktikan pemilihan varian, kewajiban notice, atau izin distribusi.
+
+Pemeriksaan ABI juga menolak file native bernama kanonis `libR.so` dalam APK. Ini hanya deteksi nama yang terbatas: bukan bukti tidak ada R yang diganti nama/ditaut statis, paket R lain, atau kewajiban lisensi. Audit graf, byte APK, dan review distribusi #87 tetap diperlukan.
