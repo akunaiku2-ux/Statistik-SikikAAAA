@@ -219,6 +219,13 @@ jobs:
             echo 'KVM unavailable; emulator and device tests not run.' >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+      - name: Record actual emulator acceleration mode
+        env:
+          EMULATOR_MODE: ${{ steps.acceleration.outputs.mode }}
+        run: |
+          case "$EMULATOR_MODE" in hardware-kvm|software) ;; *) echo '::error::Unknown emulator mode; device test not run.'; exit 1 ;; esac
+          echo "::notice::Emulator acceleration mode: $EMULATOR_MODE"
+          echo "Emulator acceleration mode: $EMULATOR_MODE (device result still required)." >> "$GITHUB_STEP_SUMMARY"
       - name: Run instrumentation on x86_64 emulator
         uses: ReactiveCircus/android-emulator-runner@v2
         with:

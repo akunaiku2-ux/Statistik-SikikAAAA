@@ -151,6 +151,13 @@ jobs:
           if [[ "$ALLOW_SOFTWARE" == true ]]; then
             echo 'Software fallback was explicitly permitted; device execution still requires the exact smoke result.' >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Record actual emulator acceleration mode
+        env:
+          EMULATOR_MODE: ${{ steps.acceleration.outputs.mode }}
+        run: |
+          case "$EMULATOR_MODE" in hardware-kvm|software) ;; *) echo '::error::Unknown emulator mode; device test not run.'; exit 1 ;; esac
+          echo "::notice::Emulator acceleration mode: $EMULATOR_MODE"
+          echo "Emulator acceleration mode: $EMULATOR_MODE (device result still required)." >> "$GITHUB_STEP_SUMMARY"
       - name: Run real native bridge test on Android emulator
         uses: ReactiveCircus/android-emulator-runner@v2
         with:

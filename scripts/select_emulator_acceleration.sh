@@ -6,9 +6,11 @@ case "$2" in true|false) ;; *) echo 'allow-software must be true or false' >&2; 
 base='-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none'
 if [[ -r "$1" && -w "$1" ]]; then
   echo "options=$base"
+  echo "mode=hardware-kvm"
   echo 'Hardware KVM access available.' >&2
 elif [[ "$2" == true ]]; then
   echo "options=$base -accel off"
+  echo "mode=software"
   echo '::warning::KVM unavailable; explicitly requested software emulation may time out.' >&2
 else
   echo '::error::KVM unavailable; emulator not started. Opt in to software emulation only for diagnostics.' >&2
