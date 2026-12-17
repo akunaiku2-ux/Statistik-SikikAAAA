@@ -5763,7 +5763,9 @@ mod tests {
             Some("d1")
         );
         assert_eq!(
-            script_result.get("dataset_revision").and_then(JsonValue::as_u64),
+            script_result
+                .get("dataset_revision")
+                .and_then(JsonValue::as_u64),
             Some(2)
         );
         let script_row = script_poll
@@ -5807,7 +5809,10 @@ mod tests {
         );
         assert_eq!(summarize_mean(), (3, 2.0));
         let undo_clear = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
-        assert_eq!(undo_clear.get("revision").and_then(JsonValue::as_u64), Some(6));
+        assert_eq!(
+            undo_clear.get("revision").and_then(JsonValue::as_u64),
+            Some(6)
+        );
         assert_eq!(
             undo_clear.get("filter_active").and_then(JsonValue::as_bool),
             Some(true)
@@ -5868,7 +5873,8 @@ mod tests {
                 8_u64,
             ),
         ] {
-            let info = parse_json(&session.dataset_apply("typed-filter", request).unwrap()).unwrap();
+            let info =
+                parse_json(&session.dataset_apply("typed-filter", request).unwrap()).unwrap();
             assert_eq!(
                 info.get("revision").and_then(JsonValue::as_u64),
                 Some(expected_revision)
