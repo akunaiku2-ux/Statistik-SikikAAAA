@@ -181,4 +181,14 @@
     <string name="script_replace_description">Importing a file replaces the current script for this language. Cancel to keep your text.</string>
     <string name="script_import_stale">The script changed while the file was being selected or read. Import it again.</string>
     <string name="script_snippet_limit">This snippet would exceed the script size limit.</string>
+    <string name="variable_draft_restore_title">Restore variable selection?</string>
+    <string name="variable_draft_restore_explanation">Only variable names are restored; profile, options and seed stay as currently shown. Matching metadata does not guarantee the observations are the same. Review the dataset and form before running.</string>
+    <string name="variable_draft_restore">Restore saved variable selection</string>
+    <string name="variable_draft_discard_title">Delete the saved selection?</string>
+    <string name="variable_draft_discard_explanation">The saved variable selection cannot be recovered after deletion. Your current form is not changed.</string>
+    <string name="variable_draft_discard">Delete saved selection</string>
+    <string name="variable_draft_unreadable">The saved selection draft cannot be read. It will not be overwritten without permission.</string>
+    <string name="variable_draft_save_failed">The latest variable selection could not be saved. Your current form is unchanged.</string>
+    <string name="variable_draft_auto_save">Compatible variable selections are saved privately on this device when changed. Only the latest selection is kept; options and data values are not saved.</string>
+    <string name="variable_draft_restore_failed">The dataset, selection or operation changed. Start restoring again.</string>
 </resources>

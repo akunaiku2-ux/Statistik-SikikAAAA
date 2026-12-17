@@ -181,4 +181,14 @@
     <string name="script_replace_description">Impor file mengganti skrip saat ini untuk bahasa ini. Batalkan untuk mempertahankan teks.</string>
     <string name="script_import_stale">Skrip berubah saat file dipilih atau dibaca. Ulangi impor.</string>
     <string name="script_snippet_limit">Cuplikan ini akan melebihi batas ukuran skrip.</string>
+    <string name="variable_draft_restore_title">Pulihkan pilihan variabel?</string>
+    <string name="variable_draft_restore_explanation">Hanya nama variabel yang dipulihkan; profil, opsi, dan seed tetap seperti yang ditampilkan. Metadata yang cocok tidak menjamin observasi sama. Periksa dataset dan form sebelum menjalankan.</string>
+    <string name="variable_draft_restore">Pulihkan pilihan variabel tersimpan</string>
+    <string name="variable_draft_discard_title">Hapus pilihan tersimpan?</string>
+    <string name="variable_draft_discard_explanation">Pilihan variabel tersimpan tidak dapat dipulihkan setelah dihapus. Form saat ini tidak berubah.</string>
+    <string name="variable_draft_discard">Hapus pilihan tersimpan</string>
+    <string name="variable_draft_unreadable">Draf pilihan tersimpan tidak dapat dibaca. Draf tidak akan ditimpa tanpa izin.</string>
+    <string name="variable_draft_save_failed">Pilihan variabel terbaru tidak dapat disimpan. Form saat ini tidak berubah.</string>
+    <string name="variable_draft_auto_save">Pilihan variabel yang didukung disimpan secara privat di perangkat saat diubah. Hanya pilihan terbaru disimpan; opsi dan nilai data tidak disimpan.</string>
+    <string name="variable_draft_restore_failed">Dataset, pilihan, atau operasi telah berubah. Ulangi pemulihan.</string>
 </resources>

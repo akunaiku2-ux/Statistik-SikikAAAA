@@ -579,6 +579,26 @@ class WorkspaceController(
         editForm { form -> toggleSlotColumn(form, slot, column) }
     }
 
+    /** Restore only into the same live dataset snapshot and an empty role mapping. */
+    fun restoreVariableSelection(draft: VariableDraft, expectedId: String, expectedRevision: Long): Boolean {
+        while (true) {
+            if (closing) return false
+            val current = mutable.value
+            if (current.busy) return false
+            val form = current.form ?: return false
+            if (!datasetSnapshotMatches(current.dataset, expectedId, expectedRevision) ||
+                form.dataset.datasetId != expectedId || form.dataset.revision != expectedRevision ||
+                form.roles.values.any { it.isNotEmpty() }) return false
+            val restored = restoreVariableDraft(draft, form) ?: return false
+            val updated = current.copy(form = restored, validation = null, workspace = Workspace.Analyze,
+                notice = if (indonesian) "Pilihan variabel dipulihkan. Periksa dataset dan opsi sebelum menjalankan." else "Variable selection restored. Review the dataset and options before running.")
+            if (mutable.compareAndSet(current, updated)) {
+                scheduleValidation(preserveMessages = true)
+                return true
+            }
+        }
+    }
+
     fun editOption(option: MethodOption, input: String) {
         if (closing || mutable.value.busy) return
         val parsed = parseOptionInput(option, input)

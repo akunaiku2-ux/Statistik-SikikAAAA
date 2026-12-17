@@ -643,9 +643,18 @@ private fun AnalyzeScreen(state: WorkspaceState, controller: WorkspaceController
     }
 }
 
+private data class VariableRestoreTarget(val datasetId: String, val revision: Long, val serialized: String)
+
 @Composable
 private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val variablePrefs = remember(context) { context.getSharedPreferences("statforge_variable_draft", android.content.Context.MODE_PRIVATE) }
+    var savedVariables by remember(variablePrefs) { mutableStateOf(runCatching { variablePrefs.getString("latest", null) }.getOrElse { "!unreadable!" }) }
+    var variableSaveFailed by remember { mutableStateOf(false) }
+    var pendingVariableRestore by remember { mutableStateOf<VariableRestoreTarget?>(null) }
+    var variableRestoreFailed by remember { mutableStateOf(false) }
+    var confirmDiscardVariables by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var expert by rememberSaveable { mutableStateOf(false) }
     val dataset = state.dataset
@@ -695,8 +704,60 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                     }, label = { Text(profile) }, enabled = !state.busy)
                 }
             }
+            val savedDraft = remember(savedVariables) { savedVariables?.let(::decodeVariableDraft) }
+            val canRestoreVariables = remember(savedDraft, form) {
+                savedDraft != null && form.roles.values.none { it.isNotEmpty() } && restoreVariableDraft(savedDraft, form) != null
+            }
+            pendingVariableRestore?.let { target ->
+                AlertDialog(
+                    onDismissRequest = { pendingVariableRestore = null },
+                    title = { Text(stringResource(R.string.variable_draft_restore_title)) },
+                    text = { Text(stringResource(R.string.variable_draft_restore_explanation)) },
+                    confirmButton = { TextButton(onClick = {
+                        pendingVariableRestore = null
+                        val draft = if (savedVariables == target.serialized) decodeVariableDraft(target.serialized) else null
+                        variableRestoreFailed = draft == null || !controller.restoreVariableSelection(draft, target.datasetId, target.revision)
+                    }, modifier = Modifier.testTag("confirm_variable_restore")) { Text(stringResource(R.string.variable_draft_restore)) } },
+                    dismissButton = { TextButton(onClick = { pendingVariableRestore = null }) { Text(stringResource(R.string.cancel)) } },
+                )
+            }
+            if (confirmDiscardVariables) AlertDialog(
+                onDismissRequest = { confirmDiscardVariables = false },
+                title = { Text(stringResource(R.string.variable_draft_discard_title)) },
+                text = { Text(stringResource(R.string.variable_draft_discard_explanation)) },
+                confirmButton = { TextButton(onClick = {
+                    confirmDiscardVariables = false
+                    val removed = runCatching { variablePrefs.edit().remove("latest").apply(); true }.getOrDefault(false)
+                    if (removed) { savedVariables = null; variableSaveFailed = false } else variableSaveFailed = true
+                }, modifier = Modifier.testTag("confirm_discard_variable_draft")) { Text(stringResource(R.string.variable_draft_discard)) } },
+                dismissButton = { TextButton(onClick = { confirmDiscardVariables = false }) { Text(stringResource(R.string.cancel)) } },
+            )
+            if (savedVariables != null && savedDraft == null) {
+                Text(stringResource(R.string.variable_draft_unreadable), color = MaterialTheme.colorScheme.error)
+            } else if (canRestoreVariables) {
+                OutlinedButton(onClick = {
+                    val raw = savedVariables
+                    if (raw != null) { pendingVariableRestore = VariableRestoreTarget(form.dataset.datasetId, form.dataset.revision, raw); variableRestoreFailed = false }
+                }, enabled = !state.busy,
+                    modifier = Modifier.testTag("restore_variable_draft")) { Text(stringResource(R.string.variable_draft_restore)) }
+            }
+            if (savedVariables != null) TextButton(onClick = { confirmDiscardVariables = true }, modifier = Modifier.testTag("discard_variable_draft")) { Text(stringResource(R.string.variable_draft_discard)) }
+            if (variableSaveFailed) Text(stringResource(R.string.variable_draft_save_failed), color = MaterialTheme.colorScheme.error)
+            if (variableRestoreFailed) Text(stringResource(R.string.variable_draft_restore_failed), color = MaterialTheme.colorScheme.error)
+            Text(stringResource(R.string.variable_draft_auto_save), style = MaterialTheme.typography.bodySmall)
             form.method.slots.forEach { slot ->
-                SlotColumnPicker(form, slot, state.busy, controller, indonesian)
+                SlotColumnPicker(form, slot, state.busy, indonesian) { slotKey, column ->
+                    val before = controller.state.value.form
+                    val intended = before?.let { toggleSlotColumn(it, slotKey, column) }
+                    controller.toggleColumn(slotKey, column)
+                    val after = controller.state.value.form
+                    if (before != null && intended != before && after != null && after == intended && (savedVariables == null || savedDraft != null)) {
+                        val encoded = encodeVariableDraft(after)
+                        val saved = encoded != null && runCatching { variablePrefs.edit().putString("latest", encoded).apply(); true }.getOrDefault(false)
+                        if (saved) savedVariables = encoded
+                        variableSaveFailed = !saved
+                    }
+                }
             }
             val expertLabel = stringResource(R.string.expert_mode)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -744,7 +805,7 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
 
 /** A bounded page avoids composing every column of a wide dataset at once. */
 @Composable
-private fun SlotColumnPicker(form: AnalysisForm, slot: MethodSlot, busy: Boolean, controller: WorkspaceController, indonesian: Boolean) {
+private fun SlotColumnPicker(form: AnalysisForm, slot: MethodSlot, busy: Boolean, indonesian: Boolean, onToggle: (String, String) -> Unit) {
     val dataset = form.dataset
     val slotLabel = if (indonesian) slot.labelId else slot.labelEn
     var search by rememberSaveable(dataset.datasetId, dataset.revision, form.method.id, slot.key) { mutableStateOf("") }
@@ -766,7 +827,7 @@ private fun SlotColumnPicker(form: AnalysisForm, slot: MethodSlot, busy: Boolean
             val columnLabel = column.label?.takeIf { it.isNotBlank() } ?: column.name
             val accessibleLabel = "$slotLabel: $columnLabel" + if (columnLabel != column.name) " (${column.name})" else ""
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                Checkbox(checked = column.name in selected, onCheckedChange = { controller.toggleColumn(slot.key, column.name) },
+                Checkbox(checked = column.name in selected, onCheckedChange = { onToggle(slot.key, column.name) },
                     enabled = !busy && (column.name in selected || selected.size < slot.max),
                     modifier = Modifier.testTag("slot_${slot.key}_${column.index}").semantics { contentDescription = accessibleLabel })
                 Text(columnLabel, Modifier.padding(top = 12.dp))

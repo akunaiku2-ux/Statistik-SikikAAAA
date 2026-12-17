@@ -46,6 +46,36 @@ class FakeGatewayFlowTest {
             dispatcher.close()
         }
     }
+    @Test fun variableDraftRestoreChecksLiveSnapshotAndStillRequiresValidation() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val gateway = FakeEngineGateway()
+        val controller = WorkspaceController(false, dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { controller.start() }
+            withTimeout(5000) { controller.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { controller.loadSample("sample.test") }
+            val ready = withTimeout(5000) { controller.state.first { it.dataset != null && !it.busy } }
+            withContext(dispatcher) { controller.chooseMethod(ready.methods.single()); controller.toggleColumn("variables", "score") }
+            val selected = requireNotNull(controller.state.value.form)
+            val draft = requireNotNull(id.statforge.engine.api.decodeVariableDraft(requireNotNull(id.statforge.engine.api.encodeVariableDraft(selected))))
+            withContext(dispatcher) { controller.chooseMethod(ready.methods.single()) }
+            withContext(dispatcher) {
+                assertFalse(controller.restoreVariableSelection(draft, "foreign", selected.dataset.revision))
+                assertFalse(controller.restoreVariableSelection(draft, selected.dataset.datasetId, selected.dataset.revision + 1))
+                assertTrue(controller.restoreVariableSelection(draft, selected.dataset.datasetId, selected.dataset.revision))
+                assertFalse(controller.restoreVariableSelection(draft, selected.dataset.datasetId, selected.dataset.revision))
+            }
+            val restored = withTimeout(5000) { controller.state.first { it.validation?.ok == true && !it.validating } }
+            assertEquals(listOf("score"), restored.form?.roles?.get("variables"))
+            assertEquals(0, gateway.session.runCount)
+            assertNull(restored.result)
+        } finally {
+            withContext(dispatcher) { controller.close() }
+            withTimeout(5000) { while (!gateway.session.closed) delay(10) }
+            dispatcher.close()
+        }
+    }
+
     @Test fun sampleTemplatePrefillsButNeverRunsWithoutUserAction() = runBlocking {
         val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
         val fake = FakeEngineGateway()

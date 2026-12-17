@@ -714,6 +714,55 @@ class WorkspaceUiTest {
         } finally { preferences.edit().clear().commit() }
     }
 
+    @Test fun unreadableVariableDraftIsPreservedUntilExplicitDiscard() {
+        val prefs = InstrumentationRegistry.getInstrumentation().targetContext
+            .getSharedPreferences("statforge_variable_draft", android.content.Context.MODE_PRIVATE)
+        val original = "unknown future format"
+        prefs.edit().putString("latest", original).commit()
+        val controller = WorkspaceController(false) { FakeEngineGateway() }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.runOnIdle { controller.loadSample("sample.test") }
+            compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
+            compose.runOnIdle { controller.chooseMethod(controller.state.value.methods.single()) }
+            compose.onNodeWithTag("slot_variables_0").performScrollTo().performClick()
+            compose.runOnIdle { assertEquals(original, prefs.getString("latest", null)) }
+            compose.onNodeWithTag("discard_variable_draft").performScrollTo().performClick()
+            compose.onNodeWithTag("confirm_discard_variable_draft").performClick()
+            compose.runOnIdle { assertEquals(null, prefs.getString("latest", null)) }
+        } finally { compose.runOnIdle { controller.close() }; prefs.edit().clear().commit() }
+    }
+
+    @Test fun variableSelectionDraftRequiresReviewAndNeverRunsAutomatically() {
+        val prefs = InstrumentationRegistry.getInstrumentation().targetContext
+            .getSharedPreferences("statforge_variable_draft", android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val fake = FakeEngineGateway()
+        val controller = WorkspaceController(false) { fake }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.runOnIdle { controller.loadSample("sample.test") }
+            compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
+            compose.runOnIdle { controller.chooseMethod(controller.state.value.methods.single()) }
+            compose.onNodeWithTag("slot_variables_0").performScrollTo().performClick()
+            compose.runOnIdle { assertNotNull(prefs.getString("latest", null)); controller.chooseMethod(controller.state.value.methods.single()) }
+            compose.onNodeWithTag("restore_variable_draft").performScrollTo().performClick()
+            compose.onNodeWithTag("confirm_variable_restore").assertExists().performClick()
+            compose.waitUntil(10_000) { controller.state.value.form?.roles?.get("variables") == listOf("score") && controller.state.value.validation?.ok == true }
+            compose.runOnIdle { assertEquals(0, fake.session.runCount); assertEquals(null, controller.state.value.result) }
+        } finally { compose.runOnIdle { controller.close() }; prefs.edit().clear().commit() }
+    }
+
     @Test fun importingOverScriptRequiresConfirmationAndCancelKeepsText() {
         val controller = WorkspaceController(false) { null }
         try {
