@@ -37,7 +37,7 @@ def validate(value):
         status = value['status']
         if status not in ('not_implemented', 'executed'):
             raise ValueError('unknown weight status')
-        names = ('initial', 'current') if status == 'not_implemented' else ('initial', 'applied', 'after_invalid', 'undone', 'redone')
+        names = ('initial', 'current') if status == 'not_implemented' else ('initial', 'applied', 'after_invalid', 'undone', 'redone', 'filtered_info')
         for name in names:
             errors.extend(f'{name}: {e.message[:200]}' for e in Draft202012Validator(SCHEMAS['dataset-info'], registry=REGISTRY).iter_errors(value[name]))
         for name in ('before', 'after'):
@@ -68,7 +68,14 @@ def validate(value):
                 errors.append(f'{name}: wrong revision or weight index')
         if value['invalid']['code'] != 'E_INVALID_REQUEST' or value['applied'] != value['after_invalid']:
             errors.append('fractional active weight not rejected atomically')
-        for name, method in (('summary','general.descriptives.summary'), ('ols','general.reg.ols')):
+        filtered_info = value['filtered_info']
+        if filtered_info['revision'] != 4 or filtered_info['weight_col'] != 2 or filtered_info['filter_active'] is not True:
+            errors.append('filtered weight metadata mismatch')
+        filtered_rows = value['filtered_rows']
+        errors.extend(f'filtered_rows: {e.message[:200]}' for e in Draft202012Validator(SCHEMAS['rows-window'], registry=REGISTRY).iter_errors(filtered_rows))
+        if filtered_rows.get('revision') != 4 or {k:v for k,v in before.items() if k != 'revision'} != {k:v for k,v in filtered_rows.items() if k != 'revision'}:
+            errors.append('filter changed raw row window')
+        for name, method in (('summary','general.descriptives.summary'), ('filtered','general.descriptives.summary'), ('ols','general.reg.ols')):
             poll = value[name]
             if poll['state'] != 'succeeded' or poll['result']['method_id'] != method:
                 raise ValueError(f'{name} did not succeed')
@@ -85,6 +92,17 @@ def validate(value):
         for key, reference in expected.items():
             if not number(summary[key], reference):
                 errors.append(f'summary {key}: expected {reference}, got {summary[key]}')
+        filtered_blocks = [b for b in value['filtered']['result']['blocks'] if b.get('id') == 'descriptives.summary']
+        if len(filtered_blocks) != 1:
+            raise ValueError('missing unique filtered summary table')
+        filtered = rows(filtered_blocks[0], 'variable')['y']
+        # Filter x > 0 leaves replicated y=[4,4,10], plus two missing raw cases.
+        filtered_expected = {'n':3, 'missing':2, 'mean':6, 'sample_std_dev':math.sqrt(12),
+                             'standard_error_mean':2, 'min':4, 'q1':4, 'median':4,
+                             'q3':7, 'max':10, 'iqr':3}
+        for key, reference in filtered_expected.items():
+            if not number(filtered[key], reference):
+                errors.append(f'filtered summary {key}: expected {reference}, got {filtered[key]}')
         tables = [b for b in value['ols']['result']['blocks'] if b.get('type') == 'table']
         by_id = {b['id']:b for b in tables}
         if len(by_id) != len(tables):
