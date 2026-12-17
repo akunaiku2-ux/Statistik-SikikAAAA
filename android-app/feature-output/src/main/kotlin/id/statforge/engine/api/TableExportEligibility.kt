@@ -15,19 +15,23 @@ fun canExportResultTable(block: JsonObject): Boolean {
         characters += value.length
         return value.length <= 32_768 && characters <= 4_000_000
     }
+    val numericColumns = ArrayList<Boolean>(columns.size)
     for (column in columns) {
         val spec = column as? JsonObject ?: return false
         val label = (spec["label"] as? JsonPrimitive)?.takeIf { it.isString }?.content
             ?: (spec["key"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return false
         if (!withinBudget(label)) return false
+        val format = (spec["format"] as? JsonPrimitive)?.content
+        numericColumns.add(format in setOf("num", "int", "p"))
     }
     for (row in rows) {
         val cells = row as? JsonArray ?: return false
         if (cells.size != columns.size) return false
-        for (cell in cells) {
+        for ((index, cell) in cells.withIndex()) {
             if (cell is JsonNull) continue
             val primitive = cell as? JsonPrimitive ?: return false
             if (!withinBudget(primitive.content)) return false
+            if (numericColumns[index] && !primitive.isString && !isRepresentableResultNumber(primitive)) return false
         }
     }
     return true

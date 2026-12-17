@@ -54,7 +54,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
-import java.security.MessageDigest
 
 @Composable
 fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean,
@@ -1027,7 +1026,7 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
         tableDigest = null
         val block = index?.let { state.result?.blocks?.getOrNull(it) }
         if (uri != null) {
-            if (block != null && digest != null && blockDigest(block) == digest) controller.exportTableDocument(context.contentResolver, uri, block.toString(), format)
+            if (block != null && resultBlockSnapshotMatches(digest, block)) controller.exportTableDocument(context.contentResolver, uri, block.toString(), format)
             else controller.reportStaleOutputExport()
         }
     }
@@ -1040,7 +1039,7 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
         chartDigest = null
         val block = index?.let { state.result?.blocks?.getOrNull(it) }
         if (uri != null) {
-            if (block != null && digest != null && blockDigest(block) == digest) {
+            if (block != null && resultBlockSnapshotMatches(digest, block)) {
                 if (format == "png") controller.exportChartPng(context.contentResolver, uri, block.toString())
                 else controller.exportChartSvg(context.contentResolver, uri, block.toString())
             } else controller.reportStaleOutputExport()
@@ -1065,7 +1064,7 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
         confirmButton = { TextButton(onClick = {
             confirmTableCsv = false
             val current = tableIndex?.let { state.result?.blocks?.getOrNull(it) }
-            if (current != null && tableDigest != null && blockDigest(current) == tableDigest && canExportResultTable(current)) {
+            if (current != null && resultBlockSnapshotMatches(tableDigest, current) && canExportResultTable(current)) {
                 csv.launch("statforge-table.csv")
             } else { tableIndex = null; tableDigest = null; controller.reportStaleOutputExport() }
         }, enabled = !state.busy, modifier = Modifier.testTag("confirm_table_csv")) { Text(stringResource(R.string.csv_export_continue)) } },
@@ -1089,11 +1088,11 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
         itemsIndexed(result.blocks) { index, block ->
             ResultBlock(block, state.busy, onChartExport = { format ->
                 chartIndex = index
-                chartDigest = blockDigest(block)
+                chartDigest = resultBlockDigest(block)
                 if (format == "png") png.launch("statforge-chart.png") else svg.launch("statforge-chart.svg")
             }) { format ->
                 tableIndex = index
-                tableDigest = blockDigest(block)
+                tableDigest = resultBlockDigest(block)
                 when (format) {
                     "csv" -> confirmTableCsv = true
                     "html" -> html.launch("statforge-table.html")
@@ -1319,8 +1318,3 @@ private fun cellText(value: kotlinx.serialization.json.JsonElement?): String = w
     is JsonPrimitive -> value.content
     else -> "—"
 }
-
-private fun blockDigest(block: JsonObject): String = textDigest(block.toString())
-
-private fun textDigest(text: String): String = MessageDigest.getInstance("SHA-256")
-    .digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }

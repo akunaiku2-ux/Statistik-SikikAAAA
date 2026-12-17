@@ -22,6 +22,16 @@ class TableExportEligibilityTest {
         assertFalse(allowed("""{"columns":[{"label":"A"}],"rows":[[[1,2]]]}"""))
     }
 
+    @Test fun refusesNumbersThatCannotBeDisplayedAsNumbers() {
+        fun table(value: String) = """{"columns":[{"label":"P","format":"p"}],"rows":[[$value]]}"""
+        assertTrue(allowed(table("0.001")))
+        assertTrue(allowed(table("null")))
+        assertTrue(allowed(table("\"not numeric\"")))
+        assertFalse(allowed(table("true")))
+        assertFalse(allowed(table("1e9999")))
+        assertFalse(allowed(table("1e-9999")))
+    }
+
     @Test fun limitsRowsColumnsCellsAndText() {
         val column = """{"label":"A"}"""
         assertFalse(allowed("""{"columns":[${List(201) { column }.joinToString(",")}],"rows":[]}"""))
