@@ -1204,7 +1204,10 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: (String
                 }
                 (block["notes"] as? JsonArray)?.forEach { note -> Text(cellText(note), style = MaterialTheme.typography.bodySmall) }
                 if (!exportable) Text(stringResource(R.string.table_export_unavailable), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                else Text(stringResource(R.string.csv_formula_warning), style = MaterialTheme.typography.bodySmall)
+                else {
+                    Text(stringResource(R.string.table_export_notice), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.csv_formula_warning), style = MaterialTheme.typography.bodySmall)
+                }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { onExport("csv") }, enabled = !busy && exportable) { Text(stringResource(R.string.export_table_csv)) }
                     OutlinedButton(onClick = { onExport("html") }, enabled = !busy && exportable) { Text(stringResource(R.string.export_table_html)) }

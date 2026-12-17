@@ -193,5 +193,6 @@
     <string name="variable_draft_restore_failed">Dataset, pilihan, atau operasi telah berubah. Ulangi pemulihan.</string>
     <string name="chart_svg_unavailable">Ekspor SVG tidak tersedia untuk grafik yang tidak didukung, beranotasi atau sangat padat, maupun label yang kompleks.</string>
     <string name="table_export_unavailable">Ekspor tidak tersedia untuk isi tabel yang tidak didukung atau terlalu besar.</string>
-    <string name="csv_formula_warning">Ekspor tabel mencakup header dan sel, bukan catatan. Aplikasi spreadsheet dapat menafsirkan teks CSV sebagai rumus; periksa file sebelum membukanya.</string>
+    <string name="csv_formula_warning">Aplikasi spreadsheet dapat menafsirkan teks CSV sebagai rumus. Periksa file sebelum membukanya.</string>
+    <string name="table_export_notice">Ekspor tabel berisi header dan nilai sel, bukan catatan atau format di layar. Nilai hilang menjadi sel kosong.</string>
 </resources>

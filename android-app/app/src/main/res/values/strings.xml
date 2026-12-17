@@ -193,5 +193,6 @@
     <string name="variable_draft_restore_failed">The dataset, selection or operation changed. Start restoring again.</string>
     <string name="chart_svg_unavailable">SVG export is unavailable for unsupported, annotated or very dense charts, or complex labels.</string>
     <string name="table_export_unavailable">Export is unavailable for unsupported or oversized table content.</string>
-    <string name="csv_formula_warning">Table export includes headers and cells, not notes. Spreadsheet apps may interpret CSV text as formulas; review the file before opening it.</string>
+    <string name="csv_formula_warning">Spreadsheet apps may interpret CSV text as formulas. Review the file before opening it.</string>
+    <string name="table_export_notice">Table export contains headers and cell values, not notes or on-screen formatting. Missing values become empty cells.</string>
 </resources>
