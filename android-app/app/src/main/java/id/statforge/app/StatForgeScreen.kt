@@ -33,6 +33,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
@@ -56,6 +58,14 @@ import java.security.MessageDigest
 @Composable
 fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean,
                     pureBlack: Boolean = false, onPureBlackChange: ((Boolean) -> Unit)? = null) {
+    val haptic = LocalHapticFeedback.current
+    var acknowledgedRuns by remember(controller) { mutableLongStateOf(state.completedRuns) }
+    LaunchedEffect(state.completedRuns) {
+        if (state.completedRuns != acknowledgedRuns) {
+            acknowledgedRuns = state.completedRuns
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
     var appearanceOpen by rememberSaveable { mutableStateOf(false) }
     if (appearanceOpen && onPureBlackChange != null) {
         AlertDialog(
@@ -635,6 +645,7 @@ private fun AnalyzeScreen(state: WorkspaceState, controller: WorkspaceController
 
 @Composable
 private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
+    val haptic = LocalHapticFeedback.current
     var query by rememberSaveable { mutableStateOf("") }
     var expert by rememberSaveable { mutableStateOf(false) }
     val dataset = state.dataset
@@ -676,7 +687,12 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
             Text(stringResource(R.string.profile))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 form.method.profilesSupported.forEach { profile ->
-                    FilterChip(selected = profile == form.profile, onClick = { controller.selectProfile(profile) }, label = { Text(profile) }, enabled = !state.busy)
+                    FilterChip(selected = profile == form.profile, onClick = {
+                        if (profile != form.profile) {
+                            controller.selectProfile(profile)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    }, label = { Text(profile) }, enabled = !state.busy)
                 }
             }
             form.method.slots.forEach { slot ->

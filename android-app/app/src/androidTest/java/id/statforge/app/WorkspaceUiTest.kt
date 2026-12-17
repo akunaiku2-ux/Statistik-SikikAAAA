@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,6 +70,26 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class WorkspaceUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun completedAnalysisTriggersHapticOnlyOncePerNewResult() {
+        val controller = WorkspaceController(false) { null }
+        val events = mutableListOf<HapticFeedbackType>()
+        val haptic = object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { events.add(hapticFeedbackType) }
+        }
+        var state by mutableStateOf(WorkspaceState(connection = Connection.Missing))
+        try {
+            compose.setContent {
+                CompositionLocalProvider(LocalHapticFeedback provides haptic) {
+                    StatForgeTheme { StatForgeScreen(state, controller, false) }
+                }
+            }
+            compose.runOnIdle { assertTrue(events.isEmpty()); state = state.copy(completedRuns = 1) }
+            compose.runOnIdle { assertEquals(1, events.size); state = state.copy(notice = "Updated") }
+            compose.runOnIdle { assertEquals(1, events.size); state = state.copy(completedRuns = 2) }
+            compose.runOnIdle { assertEquals(2, events.size) }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
 
     @Test fun appearanceToggleChangesDarkBackgroundWithoutHidingControls() {
         val controller = WorkspaceController(false) { null }

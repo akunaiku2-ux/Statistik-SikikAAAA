@@ -35,6 +35,7 @@ class FakeGatewayFlowTest {
             assertEquals(Workspace.Output, output.workspace)
             assertEquals("general.example.summary", output.result?.methodId)
             assertEquals(1, gateway.session.runCount)
+            assertEquals(1L, output.completedRuns)
         } finally {
             withContext(dispatcher) { controller.close() }
             withTimeout(5000) { while (!gateway.session.closed) delay(10) }

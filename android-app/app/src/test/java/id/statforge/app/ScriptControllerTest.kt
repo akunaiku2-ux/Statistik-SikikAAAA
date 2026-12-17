@@ -44,6 +44,7 @@ class ScriptControllerTest {
             assertNull(output.form)
             assertNotNull(output.notice)
             assertEquals(Workspace.Output, output.workspace)
+            assertEquals(1L, output.completedRuns)
         } finally {
             withContext(dispatcher) { controller.close() }
             withTimeout(5000) { while (!fake.session.closed) delay(10) }
@@ -74,6 +75,7 @@ class ScriptControllerTest {
             assertNull(failed.rows)
             assertNotNull(failed.notice)
             assertFalse(failed.error!!.contains("private diagnostic"))
+            assertEquals(0L, failed.completedRuns)
         } finally {
             withContext(dispatcher) { controller.close() }
             withTimeout(5000) { while (!fake.session.closed) delay(10) }

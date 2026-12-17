@@ -55,7 +55,7 @@ class WorkspaceController(
         if (closing || mutable.value.busy || mutable.value.connection == Connection.Ready) return
         // A linkage failure can occur after a session is already open. Invalidate
         // all session-bound metadata before reconnecting, never retain stale results.
-        mutable.update { WorkspaceState(connection = Connection.Loading) }
+        mutable.update { WorkspaceState(connection = Connection.Loading, completedRuns = it.completedRuns) }
         perform {
             val previous = session
             session = null
@@ -682,7 +682,7 @@ class WorkspaceController(
                 if (closing || cancelRequested.get()) runner.cancel()
                 val outcome = runner.run { progress -> mutable.update { it.copy(progress = progress.progress.coerceIn(0, 100)) } }
                 when (outcome) {
-                    is AnalysisOutcome.Success -> mutable.update { it.copy(result = outcome.result, workspace = Workspace.Output) }
+                    is AnalysisOutcome.Success -> mutable.update { it.copy(result = outcome.result, workspace = Workspace.Output, completedRuns = it.completedRuns + 1) }
                     is AnalysisOutcome.Invalid -> mutable.update { it.copy(validation = outcome.validation) }
                     is AnalysisOutcome.Failed -> reportJobError(outcome.error)
                     AnalysisOutcome.Cancelled -> Unit
@@ -706,7 +706,7 @@ class WorkspaceController(
             try {
                 if (closing || cancelRequested.get()) runner.cancel()
                 when (val outcome = runner.run { progress -> mutable.update { it.copy(progress = progress.progress.coerceIn(0, 100)) } }) {
-                    is AnalysisOutcome.Success -> mutable.update { it.copy(result = outcome.result, workspace = Workspace.Output) }
+                    is AnalysisOutcome.Success -> mutable.update { it.copy(result = outcome.result, workspace = Workspace.Output, completedRuns = it.completedRuns + 1) }
                     is AnalysisOutcome.Failed -> reportJobError(outcome.error)
                     is AnalysisOutcome.Invalid -> mutable.update { it.copy(validation = outcome.validation) }
                     AnalysisOutcome.Cancelled -> Unit
@@ -821,6 +821,7 @@ data class WorkspaceState(
     val workspace: Workspace = Workspace.Data,
     val busy: Boolean = false,
     val jobActive: Boolean = false,
+    val completedRuns: Long = 0,
     val progress: Int? = null,
     val error: String? = null,
     val errorActions: List<String> = emptyList(),
