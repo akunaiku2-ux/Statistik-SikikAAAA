@@ -1,10 +1,10 @@
 # ADR CORE-0013: bounded SEM model-request and project capability contract
 
-**Status:** accepted for the structural request-validation slice; model estimation, model-file import, and project-file support remain unimplemented.
+**Status:** The validation-only `request.model` contract is accepted. The bounded `.splsm` structural importer v1.0 is host-validated as a `supported_subset` on CORE SHA `9b27bc80076eccbdf86a80d7daa2874665449a57`. SEM estimation, full SmartPLS interoperability, `.wf1`, and project-file interoperability remain unavailable. A separate local `.sforge` v1 candidate is not covered by that evidence and remains unverified.
 
 ## Context
 
-Charter A.7.3 gives `request.model` a SEM graph shape, while Issue #55 asks for dataset binding, accepted IDs, supported methods, and explicit model/project capabilities. At this revision all SEM registry methods remain `planned`; `model_import` (`splsm`/`wf1`) and `.sforge` project read/write are also explicit `E_METHOD_NOT_IMPLEMENTED` paths. Reporting a valid graph as a computed model or representing JSON as a `.sforge` archive would be misleading.
+Charter A.7.3 gives `request.model` a SEM graph shape, while Issue #55 asks for dataset binding, accepted IDs, supported methods, and explicit model/project capabilities. All SEM registry methods remain `planned`; importing a model graph does not implement estimation, and a partial `.splsm` parse is not full SmartPLS interoperability. A local `.sforge` candidate must not be presented as supported until its Rust formatting, compilation, tests, and hosted validation pass.
 
 ## Decision: model request v1.0 is validation-only
 
@@ -24,22 +24,25 @@ Parser bounds: 256 constructs/layout entries, 4,096 total indicators, 4,096 path
 `engine_info()` adds the optional `model_project_capabilities` object:
 
 - `request_model.spec_version = "1.0"`, `validation = "structural_only"`, `estimation_supported = false`, and an empty `method_ids_supported` array;
-- `model_import.splsm` and `.wf1` are `not_implemented`;
-- `project.format = "sforge"`, `read`/`write` are `not_implemented`, and `format_version = null` because no archive format version has been published.
+- `model_import.splsm = "supported_subset"`, `splsm_importer_version = "1.0"`, and `splsm_max_file_bytes = 16777216`; `model_import.wf1 = "not_implemented"`;
+- In the verified source target `9b27bc8`, `.sforge` read/write were still `not_implemented` with no archive version. The adjacent local `.sforge` candidate has not passed Rust formatting, compilation, tests, or hosted validation and must not be treated as a supported capability.
 
-This is additive to `engine_info`; v1 consumers must ignore unknown fields. The fixture at `rust-core/stat-ffi/tests/fixtures/model-project-contract-v1.json` pins the capability object, a valid structural request, and invalid graph/dataset mutations.
+This is additive to `engine_info`; v1 consumers must ignore unknown fields. The fixture `rust-core/stat-ffi/tests/fixtures/model-project-contract-v1.json` pins the capability object, a valid structural request, invalid graph/dataset mutations, and the bounded `.splsm` result.
 
-## Decision: do not claim file interoperability yet
+## Decision: `.splsm` imports only a strict structural subset
 
-`model_import` for `splsm` and `wf1`, plus `project_save`/`project_open` for `sforge`, remain explicit non-implemented paths. These calls do not open, create, or mutate files or session datasets. Their capability status is machine-readable. No ZIP/Parquet archive layout, model-import success JSON, dataset identity/revision persistence semantics, or file-size limits are promised yet.
+The v1.0 importer accepts a bounded XML shape with an attribute-free `<model>` root and direct child `<manifest>`, `<latent>`, and `<connection>` elements. It maps latent-to-manifest edges to reflective indicators, manifest-to-latent edges to formative indicators, and latent-to-latent edges to directed structural paths. Every imported latent construct needs one unambiguous indicator direction and at least one direct indicator; duplicate IDs/indicator bindings/paths, unknown endpoints, self paths, and invalid model graphs are rejected.
 
-Implementing `.sforge` requires a tested ZIP + Parquet + JSON format, atomic writes/loads, and hostile-archive protections (entry count, total uncompressed size, compression ratio, path traversal, duplicate entries, unsupported versions, and no-mutation-on-failure). Model import additionally needs representative format fixtures and a non-guessing policy for legacy/binary `.wf1`. Until compatible codecs and independent round-trip fixtures can be verified, returning honest `E_METHOD_NOT_IMPLEMENTED` is safer than a nonconforming format or partial archive parser.
+The importer returns `status: "partial"`, importer version `1.0`, an unbound dataset binding, the imported graph, and a `W_MODEL_IMPORT_PARTIAL` warning. Dataset binding, estimator settings, and manifest layout are omitted. The 16 MiB file bound is enforced. Unsupported elements or attributes, malformed XML, text content, DTD/entity declarations, unsupported encodings, and invalid graph structure are rejected; the importer does not execute XML declarations, resolve entities, mutate a Session, or estimate a model. `format_version` remains `null`: importer version does not claim a SmartPLS file-format version.
+
+This strict subset is not full SmartPLS compatibility and does not promise preservation of arbitrary project metadata, measurement options, layouts, estimator settings, dataset identity, or binary/legacy content.
+
+## Decision: do not claim `.wf1` or `.sforge` interoperability
+
+`.wf1` model import remains unimplemented. `.sforge` save/open are not supported by the verified target recorded here. The local `.sforge` v1 workstream is explicitly unverified until its code passes Rust formatting, compilation, unit/workspace tests, and hosted CORE validation; its current capability diff is not validation evidence. No `.wf1` import, SEM estimation, Android/JNI runtime, or full project-interoperability claim follows from the `.splsm` importer.
+
+A future `.sforge` implementation needs a versioned and independently testable archive contract, dataset identity/revision semantics, bounded parsing, atomic writes, failure nonmutation, and hostile-archive protection. `.wf1` additionally needs representative licensed fixtures and a non-guessing policy for legacy/binary variants. Issue #55 remains open.
 
 ## Verification and remaining work
 
-The host regression fixture exercises valid graph structure, forward-compatible unknown fields, duplicate IDs/paths, unknown references, invalid moderation, numeric layout, dataset association/type, method gating, and explicit no-file/no-session-mutation behavior. This bounded increment does **not** close Issue #55, C1/C2, or B.11: SEM methods, `.splsm`/`.wf1` import, and `.sforge` project read/write remain open.
-
-
-## Exact-target evidence
-
-The candidate at `ec971c7a9f3c8a39e6595758e368ea2c1a637513` first failed run [50088571343](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50088571343) on Rust formatting and on the planned-method contract, because profile rejection preceded the planned-method status. Commit `a515211` fixed those regressions; follow-up commit `c663c5b` added direct typed-engine protection against silently ignoring a model plus unknown-method handling. Exact-target CORE run [50089478943](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50089478943), dispatched with immutable target SHA `c663c5b15f55293922c3b62adda2dd65006679d5`, passed `core-integration` (rustfmt, Clippy, workspace tests), `core-contract`, and `core-oracle-ols`, including the optional polynomial NIST diagnostic. APP jobs were skipped. The evidence is host-only and does not establish JNI/device execution, model/project file support, or distribution-license acceptance.
+The `.splsm` golden fixture and regression tests exercise supported graph mapping, unsupported/malformed/oversized/missing input, encoding/declaration/entity handling, graph validation, FFI behavior, and no-session-mutation guarantees. Exact-target CORE run [50112916990](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50112916990), targeting immutable source SHA `9b27bc80076eccbdf86a80d7daa2874665449a57`, passed all three CORE jobs: `core-integration` (rustfmt, Clippy, workspace tests), `core-contract`, and `core-oracle-ols`, including the optional polynomial NIST diagnostic. APP jobs were skipped. This host evidence validates only the bounded importer and existing CORE contracts; it is not Android/JNI/device evidence and does not close Issue #55, C1/C2, or B.11.
