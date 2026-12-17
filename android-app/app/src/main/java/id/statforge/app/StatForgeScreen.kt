@@ -183,6 +183,7 @@ private data class DataCellDetail(val datasetId: String, val revision: Long, val
 private data class PendingCellEdit(val detail: DataCellDetail, val input: String, val missing: Boolean)
 private data class MeasureChange(val datasetId: String, val revision: Long, val column: String, val measure: String)
 private data class ColumnRename(val datasetId: String, val revision: Long, val oldName: String, val newName: String)
+private data class ColumnDrop(val datasetId: String, val revision: Long, val column: String)
 
 @Composable
 private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
@@ -244,6 +245,19 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     var pendingSample by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingMeasure by remember { mutableStateOf<MeasureChange?>(null) }
     var pendingRename by remember { mutableStateOf<ColumnRename?>(null) }
+    var pendingDrop by remember { mutableStateOf<ColumnDrop?>(null) }
+    pendingDrop?.let { change ->
+        AlertDialog(
+            onDismissRequest = { pendingDrop = null },
+            title = { Text(stringResource(R.string.confirm_drop_title)) },
+            text = { Text(stringResource(R.string.confirm_drop_description, change.column)) },
+            confirmButton = { TextButton(onClick = {
+                pendingDrop = null
+                controller.dropColumn(change.datasetId, change.revision, change.column)
+            }, enabled = !state.busy, modifier = Modifier.testTag("confirm_drop_column")) { Text(stringResource(R.string.confirm_drop_action)) } },
+            dismissButton = { TextButton(onClick = { pendingDrop = null }, modifier = Modifier.testTag("cancel_drop_column")) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     pendingRename?.let { change ->
         AlertDialog(
             onDismissRequest = { pendingRename = null },
@@ -358,7 +372,9 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
             }, busy = state.busy, existingNames = dataset?.columns?.map { it.name }.orEmpty(),
             onRename = { newName ->
                 dataset?.let { pendingRename = ColumnRename(it.datasetId, it.revision, inspected.column.name, newName) }
-            })
+            }, onDrop = {
+                dataset?.let { pendingDrop = ColumnDrop(it.datasetId, it.revision, inspected.column.name) }
+            }, canDrop = (dataset?.columns?.size ?: 0) > 1)
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.data), style = MaterialTheme.typography.headlineSmall) }

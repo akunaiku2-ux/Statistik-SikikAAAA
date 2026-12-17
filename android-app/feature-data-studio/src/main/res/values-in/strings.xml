@@ -33,4 +33,6 @@
     <string name="new_column_name">Nama kolom baru</string>
     <string name="rename_name_help">Gunakan nama unik tanpa spasi awal atau akhir, maksimal 120 karakter.</string>
     <string name="review_rename">Tinjau nama baru</string>
+    <string name="drop_column">Hapus kolom</string>
+    <string name="keep_last_column">Setidaknya satu kolom harus tetap ada.</string>
 </resources>

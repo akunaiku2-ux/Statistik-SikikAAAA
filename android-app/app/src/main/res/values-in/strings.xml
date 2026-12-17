@@ -149,4 +149,7 @@
     <string name="confirm_cell_edit_description">Ubah %1$s, baris %2$d? Form analisis dan output saat ini akan dikosongkan. Perubahan dapat dibatalkan jika mesin mengizinkan.</string>
     <string name="cell_edit_filtered">Edit sel tidak tersedia saat filter aktif.</string>
     <string name="cell_edit_unsupported">Pengeditan tipe sel ini belum didukung.</string>
+    <string name="confirm_drop_title">Hapus kolom dan datanya?</string>
+    <string name="confirm_drop_description">Hapus %1$s beserta seluruh nilainya dari dataset ini? Form analisis dan output saat ini akan dikosongkan. Undo bergantung pada riwayat mesin; simpan salinan terlebih dahulu.</string>
+    <string name="confirm_drop_action">Hapus kolom</string>
 </resources>
