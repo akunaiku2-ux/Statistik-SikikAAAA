@@ -107,6 +107,15 @@
         "value": 3.0
       },
       "revision": 11
+    },
+    {
+      "request": {
+        "op": "make_dummies",
+        "column": "group_code",
+        "prefix": "group_code",
+        "include_missing": true
+      },
+      "revision": 12
     }
   ],
   "recognized_not_implemented": [
@@ -119,12 +128,6 @@
     {
       "request": {
         "op": "weight"
-      },
-      "error_code": "E_METHOD_NOT_IMPLEMENTED"
-    },
-    {
-      "request": {
-        "op": "make_dummies"
       },
       "error_code": "E_METHOD_NOT_IMPLEMENTED"
     }

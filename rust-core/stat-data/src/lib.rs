@@ -624,6 +624,10 @@ pub enum DatasetOperation {
     AddColumn {
         column: Column,
     },
+    /// Appends a non-empty set of columns atomically as one history action.
+    AddColumns {
+        columns: Vec<Column>,
+    },
     SetMeasure {
         column: String,
         measure: Measure,
@@ -1170,8 +1174,16 @@ enum HistoryPatch {
         index: usize,
         column: Column,
     },
+    RestoreColumns {
+        index: usize,
+        columns: Vec<Column>,
+    },
     DropColumnAt {
         index: usize,
+    },
+    DropColumnsAt {
+        index: usize,
+        count: usize,
     },
     ReorderRows {
         permutation: Vec<usize>,
@@ -1221,6 +1233,47 @@ impl Dataset {
                 let index = self.columns.len();
                 self.columns.push(column);
                 Ok(HistoryPatch::DropColumnAt { index })
+            }
+            DatasetOperation::AddColumns { columns } => {
+                if columns.is_empty() {
+                    return Err(DataError::EmptyColumnBatch);
+                }
+                let resulting_count = self
+                    .columns
+                    .len()
+                    .checked_add(columns.len())
+                    .ok_or(DataError::TooManyColumns)?;
+                if resulting_count > u32::MAX as usize {
+                    return Err(DataError::TooManyColumns);
+                }
+                {
+                    let mut names = HashSet::new();
+                    names
+                        .try_reserve(resulting_count)
+                        .map_err(|_| DataError::AllocationFailed)?;
+                    for existing in &self.columns {
+                        names.insert(existing.name.as_str());
+                    }
+                    for column in &columns {
+                        if column.data.len() != self.row_count {
+                            return Err(DataError::InconsistentRowCount {
+                                column: column.name.clone(),
+                                expected: self.row_count,
+                                actual: column.data.len(),
+                            });
+                        }
+                        if !names.insert(column.name.as_str()) {
+                            return Err(DataError::DuplicateColumnName(column.name.clone()));
+                        }
+                    }
+                }
+                self.columns
+                    .try_reserve_exact(columns.len())
+                    .map_err(|_| DataError::AllocationFailed)?;
+                let index = self.columns.len();
+                let count = columns.len();
+                self.columns.extend(columns);
+                Ok(HistoryPatch::DropColumnsAt { index, count })
             }
             DatasetOperation::SetMeasure { column, measure } => {
                 let index = self.named_column_index(&column)?;
@@ -1496,6 +1549,105 @@ impl Dataset {
                 self.columns.insert(index, column);
                 Ok(HistoryPatch::DropColumnAt { index })
             }
+            HistoryPatch::RestoreColumns { index, columns } => {
+                if index > self.columns.len() {
+                    let error = DataError::InvalidColumnPosition {
+                        index,
+                        column_count: self.columns.len(),
+                    };
+                    return Err((
+                        Box::new(HistoryPatch::RestoreColumns { index, columns }),
+                        error,
+                    ));
+                }
+                if columns.is_empty() {
+                    return Err((
+                        Box::new(HistoryPatch::RestoreColumns { index, columns }),
+                        DataError::EmptyColumnBatch,
+                    ));
+                }
+                let resulting_count = match self.columns.len().checked_add(columns.len()) {
+                    Some(count) if count <= u32::MAX as usize => count,
+                    _ => {
+                        return Err((
+                            Box::new(HistoryPatch::RestoreColumns { index, columns }),
+                            DataError::TooManyColumns,
+                        ));
+                    }
+                };
+                let validation = (|| {
+                    let mut names = HashSet::new();
+                    names
+                        .try_reserve(resulting_count)
+                        .map_err(|_| DataError::AllocationFailed)?;
+                    for existing in &self.columns {
+                        names.insert(existing.name.as_str());
+                    }
+                    for column in &columns {
+                        if column.data.len() != self.row_count {
+                            return Err(DataError::InconsistentRowCount {
+                                column: column.name.clone(),
+                                expected: self.row_count,
+                                actual: column.data.len(),
+                            });
+                        }
+                        if !names.insert(column.name.as_str()) {
+                            return Err(DataError::DuplicateColumnName(column.name.clone()));
+                        }
+                    }
+                    Ok(())
+                })();
+                if let Err(error) = validation {
+                    return Err((
+                        Box::new(HistoryPatch::RestoreColumns { index, columns }),
+                        error,
+                    ));
+                }
+                if self.columns.try_reserve_exact(columns.len()).is_err() {
+                    return Err((
+                        Box::new(HistoryPatch::RestoreColumns { index, columns }),
+                        DataError::AllocationFailed,
+                    ));
+                }
+                let count = columns.len();
+                for (offset, column) in columns.into_iter().enumerate() {
+                    self.columns.insert(index + offset, column);
+                }
+                Ok(HistoryPatch::DropColumnsAt { index, count })
+            }
+            HistoryPatch::DropColumnsAt { index, count } => {
+                let Some(end) = index.checked_add(count) else {
+                    return Err((
+                        Box::new(HistoryPatch::DropColumnsAt { index, count }),
+                        DataError::TooManyColumns,
+                    ));
+                };
+                if count == 0 {
+                    return Err((
+                        Box::new(HistoryPatch::DropColumnsAt { index, count }),
+                        DataError::EmptyColumnBatch,
+                    ));
+                }
+                if end > self.columns.len() {
+                    let error = DataError::InvalidColumnPosition {
+                        index: end,
+                        column_count: self.columns.len(),
+                    };
+                    return Err((
+                        Box::new(HistoryPatch::DropColumnsAt { index, count }),
+                        error,
+                    ));
+                }
+                let mut columns = Vec::new();
+                if columns.try_reserve_exact(count).is_err() {
+                    return Err((
+                        Box::new(HistoryPatch::DropColumnsAt { index, count }),
+                        DataError::AllocationFailed,
+                    ));
+                }
+                columns.extend(self.columns.drain(index..end));
+                Ok(HistoryPatch::RestoreColumns { index, columns })
+            }
             HistoryPatch::DropColumnAt { index } => {
                 if index >= self.columns.len() {
                     let error = DataError::InvalidColumnPosition {
@@ -1739,6 +1891,7 @@ pub enum DataError {
         reason: &'static str,
     },
     TooManyColumns,
+    EmptyColumnBatch,
     OffsetTooLarge,
     LimitTooLarge,
     EmptyDelimitedInput,
@@ -1831,6 +1984,7 @@ impl Display for DataError {
                 write!(f, "invalid row permutation for {row_count} rows: {reason}")
             }
             Self::TooManyColumns => f.write_str("column count exceeds the v1 index range"),
+            Self::EmptyColumnBatch => f.write_str("an atomic column batch must not be empty"),
             Self::OffsetTooLarge => f.write_str("row-window offset exceeds platform range"),
             Self::LimitTooLarge => f.write_str("row-window limit exceeds platform range"),
             Self::EmptyDelimitedInput => f.write_str("delimited input is empty"),
@@ -2418,6 +2572,74 @@ mod tests {
         ));
         assert_eq!(history.info(), before_invalid);
         assert!(history.current_dataset().column("short").is_none());
+    }
+
+    #[test]
+    fn add_columns_is_atomic_as_one_history_entry_and_round_trips_in_order() {
+        let mut history = DatasetHistory::new(sample_dataset());
+        let added_columns = vec![
+            Column::new(
+                "flag",
+                ColumnData::Bool(vec![Some(true), Some(false), None, Some(true)]),
+            )
+            .unwrap(),
+            Column::new("code", ColumnData::I64(vec![Some(1), Some(2), Some(3), None])).unwrap(),
+        ];
+        let added = history
+            .apply(DatasetOperation::AddColumns {
+                columns: added_columns.clone(),
+            })
+            .unwrap();
+        assert_eq!(added.revision, 1);
+        assert_eq!(added.n_cols, 4);
+        assert!(added.can_undo);
+        assert_eq!(history.current_dataset().columns()[2], added_columns[0]);
+        assert_eq!(history.current_dataset().columns()[3], added_columns[1]);
+
+        let undone = history.undo().unwrap();
+        assert_eq!(undone.revision, 2);
+        assert_eq!(undone.n_cols, 2);
+        assert!(undone.can_redo);
+        assert!(history.current_dataset().column("flag").is_none());
+        assert!(history.current_dataset().column("code").is_none());
+
+        let redone = history.redo().unwrap();
+        assert_eq!(redone.revision, 3);
+        assert_eq!(redone.n_cols, 4);
+        assert_eq!(history.current_dataset().columns()[2], added_columns[0]);
+        assert_eq!(history.current_dataset().columns()[3], added_columns[1]);
+
+        let before_invalid = history.info();
+        assert!(matches!(
+            history.apply(DatasetOperation::AddColumns {
+                columns: vec![
+                    Column::new("would_be_added", ColumnData::Bool(vec![Some(true); 4]))
+                        .unwrap(),
+                    Column::new("score", ColumnData::Bool(vec![Some(false); 4])).unwrap(),
+                ],
+            }),
+            Err(DataError::DuplicateColumnName(_))
+        ));
+        assert_eq!(history.info(), before_invalid);
+        assert!(history.current_dataset().column("would_be_added").is_none());
+
+        assert!(matches!(
+            history.apply(DatasetOperation::AddColumns {
+                columns: vec![
+                    Column::new("valid_first", ColumnData::Bool(vec![Some(true); 4])).unwrap(),
+                    Column::new("short", ColumnData::Bool(vec![Some(false); 3])).unwrap(),
+                ],
+            }),
+            Err(DataError::InconsistentRowCount { .. })
+        ));
+        assert_eq!(history.info(), before_invalid);
+        assert!(history.current_dataset().column("valid_first").is_none());
+
+        assert!(matches!(
+            history.apply(DatasetOperation::AddColumns { columns: Vec::new() }),
+            Err(DataError::EmptyColumnBatch)
+        ));
+        assert_eq!(history.info(), before_invalid);
     }
 
     #[test]

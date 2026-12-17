@@ -2449,6 +2449,191 @@ fn parse_compute_operation(
 }
 
 const MAX_RECODE_RULES: usize = 256;
+const MAX_DUMMY_LEVELS: usize = 256;
+const MAX_DUMMY_OUTPUT_COLUMNS: usize = 256;
+
+fn parse_make_dummies_operation(
+    fields: &BTreeMap<String, JsonValue>,
+    dataset: &Dataset,
+) -> Result<DatasetOperation, BridgeError> {
+    validate_operation_fields(
+        fields,
+        &["op", "column", "prefix", "drop_first", "include_missing"],
+    )?;
+    let source_name = required_operation_string(fields, "column")?;
+    let source = dataset
+        .column(source_name)
+        .ok_or_else(|| BridgeError::from(DataError::UnknownColumnName(source_name.to_owned())))?;
+    let prefix = match fields.get("prefix") {
+        Some(JsonValue::String(prefix)) => prefix.as_str(),
+        Some(_) => {
+            return Err(invalid_dataset_operation_error(
+                "prefix must be a string when present",
+            ));
+        }
+        None => source_name,
+    };
+    if prefix.trim().is_empty() {
+        return Err(invalid_dataset_operation_error(
+            "prefix must not be blank",
+        ));
+    }
+    let drop_first = match fields.get("drop_first") {
+        Some(value) => value
+            .as_bool()
+            .ok_or_else(|| invalid_dataset_operation_error("drop_first must be a boolean"))?,
+        None => false,
+    };
+    let include_missing = match fields.get("include_missing") {
+        Some(value) => value.as_bool().ok_or_else(|| {
+            invalid_dataset_operation_error("include_missing must be a boolean")
+        })?,
+        None => false,
+    };
+
+    let mut categories = Vec::new();
+    categories
+        .try_reserve(MAX_DUMMY_LEVELS)
+        .map_err(|_| allocation_error())?;
+    let mut category_positions = HashMap::new();
+    category_positions
+        .try_reserve(MAX_DUMMY_LEVELS)
+        .map_err(|_| allocation_error())?;
+    let mut row_levels = Vec::new();
+    row_levels
+        .try_reserve_exact(dataset.row_count())
+        .map_err(|_| allocation_error())?;
+    for row in 0..dataset.row_count() {
+        let Some(value) = dataset.value(source_name, row) else {
+            row_levels.push(None);
+            continue;
+        };
+        if source.user_missing().contains(&value) {
+            row_levels.push(None);
+            continue;
+        }
+        let value = match value {
+            Value::F64(number) if number == 0.0 => Value::F64(0.0),
+            value => value,
+        };
+        let key = value_key(&value);
+        let level = match category_positions.get(&key).copied() {
+            Some(level) => level,
+            None => {
+                if categories.len() == MAX_DUMMY_LEVELS {
+                    return Err(invalid_dataset_operation_error(&format!(
+                        "make_dummies supports at most {MAX_DUMMY_LEVELS} observed levels"
+                    )));
+                }
+                let level = categories.len();
+                categories.push(value);
+                category_positions.insert(key, level);
+                level
+            }
+        };
+        row_levels.push(Some(level));
+    }
+
+    let mut indexed_categories = Vec::new();
+    indexed_categories
+        .try_reserve_exact(categories.len())
+        .map_err(|_| allocation_error())?;
+    indexed_categories.extend(categories.into_iter().enumerate());
+    indexed_categories.sort_unstable_by(|(_, left), (_, right)| {
+        compare_dummy_values(left, right)
+    });
+
+    let mut old_to_sorted = Vec::new();
+    old_to_sorted
+        .try_reserve_exact(indexed_categories.len())
+        .map_err(|_| allocation_error())?;
+    old_to_sorted.resize(indexed_categories.len(), 0);
+    let mut sorted_categories = Vec::new();
+    sorted_categories
+        .try_reserve_exact(indexed_categories.len())
+        .map_err(|_| allocation_error())?;
+    for (sorted_index, (original_index, value)) in indexed_categories.into_iter().enumerate() {
+        old_to_sorted[original_index] = sorted_index;
+        sorted_categories.push(value);
+    }
+    for level in row_levels.iter_mut().flatten() {
+        *level = old_to_sorted[*level];
+    }
+
+    let dropped_reference = if drop_first && !sorted_categories.is_empty() {
+        1
+    } else {
+        0
+    };
+    let output_level_count = sorted_categories.len() - dropped_reference;
+    let output_count = output_level_count
+        .checked_add(if include_missing { 1 } else { 0 })
+        .ok_or_else(|| invalid_dataset_operation_error("dummy output count overflowed"))?;
+    if output_count == 0 {
+        return Err(invalid_dataset_operation_error(
+            "make_dummies would not create any output columns",
+        ));
+    }
+    if output_count > MAX_DUMMY_OUTPUT_COLUMNS {
+        return Err(invalid_dataset_operation_error(&format!(
+            "make_dummies supports at most {MAX_DUMMY_OUTPUT_COLUMNS} output columns"
+        )));
+    }
+
+    let mut columns = Vec::new();
+    columns
+        .try_reserve_exact(output_count)
+        .map_err(|_| allocation_error())?;
+    for (level_index, category) in sorted_categories.iter().enumerate() {
+        if drop_first && level_index == 0 {
+            continue;
+        }
+        let mut values = Vec::new();
+        values
+            .try_reserve_exact(dataset.row_count())
+            .map_err(|_| allocation_error())?;
+        for row_level in &row_levels {
+            values.push(Some(*row_level == Some(level_index)));
+        }
+        let column_name = format!("{prefix}_level_{}", level_index + 1);
+        let label = format!("{source_name} = {category:?}");
+        columns.push(
+            Column::new(column_name, ColumnData::Bool(values))
+                .map_err(BridgeError::from)?
+                .with_label(label),
+        );
+    }
+    if include_missing {
+        let mut values = Vec::new();
+        values
+            .try_reserve_exact(dataset.row_count())
+            .map_err(|_| allocation_error())?;
+        values.extend(row_levels.iter().map(|level| Some(level.is_none())));
+        columns.push(
+            Column::new(
+                format!("{prefix}_missing"),
+                ColumnData::Bool(values),
+            )
+            .map_err(BridgeError::from)?
+            .with_label(format!("{source_name} = missing")),
+        );
+    }
+    Ok(DatasetOperation::AddColumns { columns })
+}
+
+fn compare_dummy_values(left: &Value, right: &Value) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+
+    match (left, right) {
+        (Value::F64(left), Value::F64(right)) => left.total_cmp(right),
+        (Value::I64(left), Value::I64(right)) => left.cmp(right),
+        (Value::Str(left), Value::Str(right)) => left.cmp(right),
+        (Value::Bool(left), Value::Bool(right)) => left.cmp(right),
+        (Value::Date(left), Value::Date(right)) => left.cmp(right),
+        (Value::DateTime(left), Value::DateTime(right)) => left.cmp(right),
+        _ => Ordering::Equal,
+    }
+}
 
 fn parse_filter_operation(
     fields: &BTreeMap<String, JsonValue>,
@@ -3125,7 +3310,8 @@ fn parse_dataset_operation(
             Ok(DatasetOperation::SortRows { column, descending })
         }
         "filter" => parse_filter_operation(fields, dataset),
-        "split" | "weight" | "make_dummies" => Err(unsupported_dataset_operation(operation)),
+        "make_dummies" => parse_make_dummies_operation(fields, dataset),
+        "split" | "weight" => Err(unsupported_dataset_operation(operation)),
         other => Err(invalid_dataset_operation_error(&format!(
             "unknown dataset operation: {other}"
         ))),
@@ -3252,7 +3438,7 @@ mod tests {
         engine_info, ffi_boundary, ffi_engine_info, ffi_job_poll_boundary, ffi_json_boundary,
         ffi_list_methods, ffi_list_sample_datasets, ffi_new_session, list_methods,
         list_sample_datasets, new_session, parse_json, spawn_job, BridgeError, Job, JsonValue,
-        UniFfiBridgeError, MAX_RECODE_RULES,
+        UniFfiBridgeError, MAX_DUMMY_LEVELS, MAX_RECODE_RULES,
     };
     use stat_data::{Column, ColumnData, Dataset, Value};
     use stat_engine::EngineError;
@@ -5353,6 +5539,411 @@ mod tests {
     }
 
     #[test]
+    fn make_dummies_generates_ordered_boolean_columns_for_every_storage_type() {
+        let cases = vec![
+            (
+                "f64",
+                ColumnData::F64(vec![Some(2.0), Some(1.0), Some(-0.0), Some(0.0), None]),
+                vec![
+                    vec![false, false, true, true, false],
+                    vec![false, true, false, false, false],
+                    vec![true, false, false, false, false],
+                    vec![false, false, false, false, true],
+                ],
+            ),
+            (
+                "i64",
+                ColumnData::I64(vec![Some(2), Some(1), Some(1), None]),
+                vec![
+                    vec![false, true, true, false],
+                    vec![true, false, false, false],
+                    vec![false, false, false, true],
+                ],
+            ),
+            (
+                "str",
+                ColumnData::Str(vec![
+                    Some("b".to_owned()),
+                    Some("a".to_owned()),
+                    Some("b".to_owned()),
+                    None,
+                ]),
+                vec![
+                    vec![false, true, false, false],
+                    vec![true, false, true, false],
+                    vec![false, false, false, true],
+                ],
+            ),
+            (
+                "bool",
+                ColumnData::Bool(vec![Some(true), Some(false), Some(true), None]),
+                vec![
+                    vec![false, true, false, false],
+                    vec![true, false, true, false],
+                    vec![false, false, false, true],
+                ],
+            ),
+            (
+                "date",
+                ColumnData::Date(vec![Some(2), Some(1), None]),
+                vec![
+                    vec![false, true, false],
+                    vec![true, false, false],
+                    vec![false, false, true],
+                ],
+            ),
+            (
+                "datetime",
+                ColumnData::DateTime(vec![Some(2), Some(1), None]),
+                vec![
+                    vec![false, true, false],
+                    vec![true, false, false],
+                    vec![false, false, true],
+                ],
+            ),
+        ];
+
+        for (name, data, expected_columns) in cases {
+            let dataset_id = format!("dummy.{name}");
+            let row_count = data.len();
+            let dataset = Dataset::new(
+                dataset_id.clone(),
+                "Dummy type coverage",
+                row_count,
+                vec![Column::new("key", data).unwrap()],
+            )
+            .unwrap();
+            let session = new_session();
+            session.register_dataset(dataset).unwrap();
+            let info = parse_json(
+                &session
+                    .dataset_apply(
+                        &dataset_id,
+                        r#"{"op":"make_dummies","column":"key","prefix":"dummy","include_missing":true}"#,
+                    )
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(
+                info.get("revision").and_then(JsonValue::as_u64),
+                Some(1),
+                "wrong revision for {name}"
+            );
+            assert_eq!(
+                info.get("n_cols").and_then(JsonValue::as_u64),
+                Some((expected_columns.len() + 1) as u64),
+                "wrong output-column count for {name}"
+            );
+            let info_columns = info.get("columns").and_then(JsonValue::as_array).unwrap();
+            for index in 1..info_columns.len() {
+                assert_eq!(
+                    info_columns[index].get("dtype").and_then(JsonValue::as_str),
+                    Some("bool"),
+                    "wrong dummy dtype for {name}"
+                );
+                assert_eq!(
+                    info_columns[index].get("measure").and_then(JsonValue::as_str),
+                    Some("nominal"),
+                    "wrong dummy measure for {name}"
+                );
+                let expected_name = if index == info_columns.len() - 1 {
+                    "dummy_missing".to_owned()
+                } else {
+                    format!("dummy_level_{index}")
+                };
+                assert_eq!(
+                    info_columns[index].get("name").and_then(JsonValue::as_str),
+                    Some(expected_name.as_str()),
+                    "wrong dummy name for {name}"
+                );
+            }
+            let selected_columns = (1..=expected_columns.len() as u32).collect::<Vec<_>>();
+            let window = parse_json(
+                &session
+                    .dataset_rows(&dataset_id, 0, row_count as u32, &selected_columns)
+                    .unwrap(),
+            )
+            .unwrap();
+            let output_columns = window.get("columns").and_then(JsonValue::as_array).unwrap();
+            assert_eq!(output_columns.len(), expected_columns.len());
+            for (actual, expected) in output_columns.iter().zip(expected_columns) {
+                let actual_values = actual
+                    .get("values")
+                    .and_then(JsonValue::as_array)
+                    .unwrap()
+                    .iter()
+                    .map(JsonValue::as_bool)
+                    .collect::<Vec<_>>();
+                assert_eq!(
+                    actual_values,
+                    expected.into_iter().map(Some).collect::<Vec<_>>(),
+                    "wrong dummy values for {name}"
+                );
+                assert_eq!(
+                    actual
+                        .get("user_missing_flags")
+                        .and_then(JsonValue::as_array)
+                        .unwrap()
+                        .iter()
+                        .map(JsonValue::as_bool)
+                        .collect::<Vec<_>>(),
+                    vec![Some(false); row_count],
+                    "dummy columns must not carry user-missing metadata for {name}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn make_dummies_excludes_user_missing_and_round_trips_as_one_history_action() {
+        let group = Column::new(
+            "group",
+            ColumnData::Str(vec![
+                Some("B".to_owned()),
+                Some("A".to_owned()),
+                Some("C".to_owned()),
+                Some("B".to_owned()),
+                None,
+            ]),
+        )
+        .unwrap()
+        .with_user_missing(vec![Value::Str("C".to_owned())])
+        .unwrap();
+        let dataset = Dataset::new("dummy.group", "Dummy groups", 5, vec![group]).unwrap();
+        let session = new_session();
+        session.register_dataset(dataset).unwrap();
+
+        let first = parse_json(
+            &session
+                .dataset_apply(
+                    "dummy.group",
+                    r#"{"op":"make_dummies","column":"group","prefix":"grp","include_missing":true}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(first.get("revision").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(first.get("n_cols").and_then(JsonValue::as_u64), Some(4));
+        let info_columns = first.get("columns").and_then(JsonValue::as_array).unwrap();
+        assert_eq!(
+            info_columns[1].get("label").and_then(JsonValue::as_str),
+            Some("group = Str(\"A\")")
+        );
+        assert_eq!(
+            info_columns[3].get("label").and_then(JsonValue::as_str),
+            Some("group = missing")
+        );
+        let window = parse_json(
+            &session
+                .dataset_rows("dummy.group", 0, 5, &[1, 2, 3])
+                .unwrap(),
+        )
+        .unwrap();
+        let values = window.get("columns").and_then(JsonValue::as_array).unwrap();
+        let expected = [
+            vec![Some(false), Some(true), Some(false), Some(false), Some(false)],
+            vec![Some(true), Some(false), Some(false), Some(true), Some(false)],
+            vec![Some(false), Some(false), Some(true), Some(false), Some(true)],
+        ];
+        for (column, expected_values) in values.iter().zip(expected) {
+            assert_eq!(
+                column
+                    .get("values")
+                    .and_then(JsonValue::as_array)
+                    .unwrap()
+                    .iter()
+                    .map(JsonValue::as_bool)
+                    .collect::<Vec<_>>(),
+                expected_values
+            );
+        }
+
+        let undone = parse_json(&session.dataset_undo("dummy.group").unwrap()).unwrap();
+        assert_eq!(undone.get("revision").and_then(JsonValue::as_u64), Some(2));
+        assert_eq!(undone.get("n_cols").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(undone.get("can_redo").and_then(JsonValue::as_bool), Some(true));
+        let redone = parse_json(&session.dataset_redo("dummy.group").unwrap()).unwrap();
+        assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(redone.get("n_cols").and_then(JsonValue::as_u64), Some(4));
+        let undone_again = parse_json(&session.dataset_undo("dummy.group").unwrap()).unwrap();
+        assert_eq!(
+            undone_again.get("revision").and_then(JsonValue::as_u64),
+            Some(4)
+        );
+        let reduced = parse_json(
+            &session
+                .dataset_apply(
+                    "dummy.group",
+                    r#"{"op":"make_dummies","column":"group","prefix":"ref","drop_first":true,"include_missing":true}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(reduced.get("revision").and_then(JsonValue::as_u64), Some(5));
+        assert_eq!(reduced.get("n_cols").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(reduced.get("can_redo").and_then(JsonValue::as_bool), Some(false));
+        let reduced_columns = reduced.get("columns").and_then(JsonValue::as_array).unwrap();
+        assert_eq!(
+            reduced_columns[1].get("name").and_then(JsonValue::as_str),
+            Some("ref_level_2")
+        );
+        assert_eq!(
+            reduced_columns[2].get("name").and_then(JsonValue::as_str),
+            Some("ref_missing")
+        );
+        let reduced_window = parse_json(
+            &session
+                .dataset_rows("dummy.group", 0, 5, &[1, 2])
+                .unwrap(),
+        )
+        .unwrap();
+        let reduced_values = reduced_window
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        assert_eq!(
+            reduced_values[0]
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_bool)
+                .collect::<Vec<_>>(),
+            vec![Some(true), Some(false), Some(false), Some(true), Some(false)]
+        );
+        assert_eq!(
+            reduced_values[1]
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_bool)
+                .collect::<Vec<_>>(),
+            vec![Some(false), Some(false), Some(true), Some(false), Some(true)]
+        );
+    }
+
+    #[test]
+    fn make_dummies_rejects_invalid_shapes_collisions_and_level_overflow_atomically() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let before_info = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
+        let before_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[]).unwrap()).unwrap();
+        let requests = [
+            (
+                r#"{"op":"make_dummies","column":"group","prefix":" "}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"make_dummies","column":"group","prefix":"dummy","drop_first":"true"}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"make_dummies","column":"group","prefix":"dummy","include_missing":null}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"make_dummies","column":"group","prefix":"dummy","unexpected":1}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"make_dummies","column":"absent"}"#,
+                "E_INVALID_REQUEST",
+            ),
+        ];
+        for (request, expected_code) in requests {
+            let error = session.dataset_apply("d1", request).unwrap_err();
+            assert_eq!(
+                parse_json(&error.error_json)
+                    .unwrap()
+                    .get("code")
+                    .and_then(JsonValue::as_str),
+                Some(expected_code)
+            );
+            assert_eq!(
+                parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+                before_info
+            );
+            assert_eq!(
+                parse_json(&session.dataset_rows("d1", 0, 4, &[]).unwrap()).unwrap(),
+                before_rows
+            );
+        }
+
+        let collision_session = new_session();
+        let source = Column::new(
+            "group",
+            ColumnData::Str(vec![Some("A".to_owned()), Some("B".to_owned())]),
+        )
+        .unwrap();
+        let existing = Column::new(
+            "dummy_level_1",
+            ColumnData::Bool(vec![Some(false), Some(false)]),
+        )
+        .unwrap();
+        collision_session
+            .register_dataset(
+                Dataset::new("dummy.collision", "Collision", 2, vec![source, existing]).unwrap(),
+            )
+            .unwrap();
+        let collision_info =
+            parse_json(&collision_session.dataset_info("dummy.collision").unwrap()).unwrap();
+        let collision_error = collision_session
+            .dataset_apply(
+                "dummy.collision",
+                r#"{"op":"make_dummies","column":"group","prefix":"dummy"}"#,
+            )
+            .unwrap_err();
+        assert_eq!(
+            parse_json(&collision_error.error_json)
+                .unwrap()
+                .get("code")
+                .and_then(JsonValue::as_str),
+            Some("E_INVALID_REQUEST")
+        );
+        assert_eq!(
+            parse_json(&collision_session.dataset_info("dummy.collision").unwrap()).unwrap(),
+            collision_info
+        );
+
+        let level_count = MAX_DUMMY_LEVELS + 1;
+        let values = (0..level_count)
+            .map(|level| Some(level as i64))
+            .collect::<Vec<_>>();
+        let too_many_session = new_session();
+        too_many_session
+            .register_dataset(
+                Dataset::new(
+                    "dummy.too_many",
+                    "Too many levels",
+                    level_count,
+                    vec![Column::new("key", ColumnData::I64(values)).unwrap()],
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        let too_many_info =
+            parse_json(&too_many_session.dataset_info("dummy.too_many").unwrap()).unwrap();
+        let too_many_error = too_many_session
+            .dataset_apply(
+                "dummy.too_many",
+                r#"{"op":"make_dummies","column":"key"}"#,
+            )
+            .unwrap_err();
+        assert_eq!(
+            parse_json(&too_many_error.error_json)
+                .unwrap()
+                .get("code")
+                .and_then(JsonValue::as_str),
+            Some("E_INVALID_REQUEST")
+        );
+        assert_eq!(
+            parse_json(&too_many_session.dataset_info("dummy.too_many").unwrap()).unwrap(),
+            too_many_info
+        );
+    }
+
+    #[test]
     fn dataset_operation_and_fix_contract_fixture_is_enforced() {
         let fixture = parse_json(include_str!(
             "../tests/fixtures/dataset-operation-fix-contract.json"
@@ -5388,7 +5979,7 @@ mod tests {
             info_after_supported
                 .get("n_cols")
                 .and_then(JsonValue::as_u64),
-            Some(4)
+            Some(7)
         );
         assert_eq!(
             info_after_supported
@@ -5426,6 +6017,28 @@ mod tests {
             info_columns[3].get("n_missing").and_then(JsonValue::as_u64),
             Some(1)
         );
+        for (index, expected_name) in [
+            (4, "group_code_level_1"),
+            (5, "group_code_level_2"),
+            (6, "group_code_missing"),
+        ] {
+            assert_eq!(
+                info_columns[index].get("name").and_then(JsonValue::as_str),
+                Some(expected_name)
+            );
+            assert_eq!(
+                info_columns[index].get("dtype").and_then(JsonValue::as_str),
+                Some("bool")
+            );
+            assert_eq!(
+                info_columns[index].get("measure").and_then(JsonValue::as_str),
+                Some("nominal")
+            );
+            assert_eq!(
+                info_columns[index].get("n_missing").and_then(JsonValue::as_u64),
+                Some(0)
+            );
+        }
         let rows_after_supported =
             parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1, 2]).unwrap()).unwrap();
         let x_window = &rows_after_supported
@@ -5515,6 +6128,29 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![Some(false); 4]
         );
+        let dummy_window =
+            parse_json(&session.dataset_rows("d1", 0, 4, &[4, 5, 6]).unwrap()).unwrap();
+        let dummy_columns = dummy_window
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        let dummy_expected = [
+            vec![Some(false), Some(true), Some(true), Some(false)],
+            vec![Some(true), Some(false), Some(false), Some(false)],
+            vec![Some(false), Some(false), Some(false), Some(true)],
+        ];
+        for (column, expected_values) in dummy_columns.iter().zip(dummy_expected) {
+            assert_eq!(
+                column
+                    .get("values")
+                    .and_then(JsonValue::as_array)
+                    .unwrap()
+                    .iter()
+                    .map(JsonValue::as_bool)
+                    .collect::<Vec<_>>(),
+                expected_values
+            );
+        }
 
         let fix_contract = fixture.get("validation_fix").unwrap();
         assert!(fix_contract
