@@ -1569,12 +1569,11 @@ fn validate_weight_column_in_restored_columns(
     let Some(weight_index) = weight_column else {
         return Ok(());
     };
-    let weight_index_usize = usize::try_from(weight_index).map_err(|_| {
-        DataError::InvalidWeightColumnIndex {
+    let weight_index_usize =
+        usize::try_from(weight_index).map_err(|_| DataError::InvalidWeightColumnIndex {
             index: weight_index,
             column_count: resulting_column_count,
-        }
-    })?;
+        })?;
     if weight_index_usize >= resulting_column_count {
         return Err(DataError::InvalidWeightColumnIndex {
             index: weight_index,
@@ -2089,10 +2088,8 @@ impl Dataset {
                 let previous = std::mem::replace(&mut self.columns[index].user_missing, values);
                 if self.weight_column == u32::try_from(index).ok() {
                     if let Err(error) = validate_frequency_weight_column(&self.columns[index]) {
-                        let rejected_values = std::mem::replace(
-                            &mut self.columns[index].user_missing,
-                            previous,
-                        );
+                        let rejected_values =
+                            std::mem::replace(&mut self.columns[index].user_missing, previous);
                         return Err((
                             Box::new(HistoryPatch::SetUserMissing {
                                 column,
@@ -2558,11 +2555,9 @@ impl Dataset {
                             ));
                         }
                     };
-                    if let Err(error) = validate_frequency_weight_column(&self.columns[index_usize]) {
-                        return Err((
-                            Box::new(HistoryPatch::SetWeightColumn { column }),
-                            error,
-                        ));
+                    if let Err(error) = validate_frequency_weight_column(&self.columns[index_usize])
+                    {
+                        return Err((Box::new(HistoryPatch::SetWeightColumn { column }), error));
                     }
                 }
                 let previous = std::mem::replace(&mut self.weight_column, column);
@@ -3464,7 +3459,7 @@ mod tests {
 
     use super::{
         Column, ColumnData, DataError, Dataset, DatasetHistory, DatasetOperation, FilterComparison,
-        Measure, Value, MAX_SPLIT_COLUMNS, MAX_SPLIT_GROUPS,
+        Measure, Value, MAX_FREQUENCY_WEIGHT_TOTAL, MAX_SPLIT_COLUMNS, MAX_SPLIT_GROUPS,
     };
 
     fn sample_dataset() -> Dataset {
@@ -4959,9 +4954,10 @@ mod tests {
             "Frequency weight history",
             4,
             vec![
-                Column::new("score", ColumnData::F64(vec![
-                    Some(4.0), Some(1.0), Some(3.0), Some(2.0),
-                ]))
+                Column::new(
+                    "score",
+                    ColumnData::F64(vec![Some(4.0), Some(1.0), Some(3.0), Some(2.0)]),
+                )
                 .unwrap(),
                 Column::new(
                     "group",
@@ -4973,8 +4969,11 @@ mod tests {
                     ]),
                 )
                 .unwrap(),
-                Column::new("freq", ColumnData::I64(vec![Some(4), Some(1), Some(3), Some(2)]))
-                    .unwrap(),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(vec![Some(4), Some(1), Some(3), Some(2)]),
+                )
+                .unwrap(),
             ],
         )
         .unwrap();
@@ -5134,13 +5133,8 @@ mod tests {
             ),
         ];
         for (dataset_id, frequency, kind) in cases {
-            let dataset = Dataset::new(
-                dataset_id,
-                "Invalid frequency weight",
-                1,
-                vec![frequency],
-            )
-            .unwrap();
+            let dataset =
+                Dataset::new(dataset_id, "Invalid frequency weight", 1, vec![frequency]).unwrap();
             let mut history = DatasetHistory::new(dataset);
             let before = history.info();
             let result = history.apply(DatasetOperation::SetWeightColumn {

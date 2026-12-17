@@ -1169,7 +1169,7 @@ fn frequency_weighted_ols_diagnostics(
     let df_residual = usize::try_from(df_residual_u64).map_err(|_| {
         EngineError::InvalidRequest("residual degrees of freedom exceed this platform's range".to_owned())
     })?;
-    let sse = frequency_weighted_sum_squares(residuals, sqrt_weights, 0.0, cancelled)?;
+    let sse = frequency_weighted_sum_squares(&residuals, sqrt_weights, 0.0, cancelled)?;
     let weighted_mean = if include_intercept {
         Some(weighted_online_mean(response, weights, effective_n, cancelled)?)
     } else {
