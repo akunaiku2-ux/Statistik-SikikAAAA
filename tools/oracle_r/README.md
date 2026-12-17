@@ -34,3 +34,7 @@ wasm setara. Referensi planned ini belum membuktikan implementasi engine,
 validitas roles/options kontrak final, p-value melalui checker Python, cakupan
 profil, atau perilaku JNI. Alpha dan PCA juga bukan pengganti pengujian semua
 varian dan kasus tepi.
+
+Validasi native R dan perbandingan reproducibility 204 fixture lulus pada CI
+main `50037459290` (merge `a67b1bf`); harness yang sama menunjukkan 24 pass
+numerik dan 180 planned, bukan 204 pass numerik.
