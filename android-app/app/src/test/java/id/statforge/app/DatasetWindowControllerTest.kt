@@ -412,4 +412,97 @@ class DatasetWindowControllerTest {
         }
     }
 
+    @Test fun addMissingCodePreservesDefinitionsAndChecksEngineReply() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        var calls = 0
+        var edited = false
+        var badResponse = false
+        val session = object : EngineSession by fake.session {
+            override fun datasetApply(datasetId: String, opJson: String): String {
+                calls++; val op = Json.parseToJsonElement(opJson).jsonObject
+                assertEquals("set_user_missing", op.getValue("op").jsonPrimitive.content)
+                assertEquals("score", op.getValue("column").jsonPrimitive.content)
+                assertEquals(listOf("99"), op.getValue("values").jsonArray.map { it.jsonPrimitive.content })
+                edited = true
+                return fake.session.loadSampleDataset("sample.test").replace("\"revision\":1", "\"revision\":2")
+                    .replace("\"can_undo\":false", "\"can_undo\":true")
+                    .replace("\"user_missing\":[]", if (badResponse) "\"user_missing\":[100]" else "\"user_missing\":[99.0]")
+            }
+            override fun datasetRows(datasetId: String, offset: Long, limit: Int, cols: IntArray): String {
+                val original = fake.session.datasetRows(datasetId, offset, limit, cols)
+                return if (edited) original.replace("\"revision\":1", "\"revision\":2") else original
+            }
+        }
+        val gateway = object : EngineGateway by fake { override fun newSession() = session }
+        val c = WorkspaceController(false, dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { c.start() }; withTimeout(5000) { c.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { c.loadSample("sample.test") }; withTimeout(5000) { c.state.first { it.rows != null && !it.busy } }
+            withContext(dispatcher) { c.addMissingCode("test-dataset", 0, "score", "99") }
+            withTimeout(5000) { c.state.first { it.error != null && !it.busy } }; assertEquals(0, calls)
+            withContext(dispatcher) { c.addMissingCode("test-dataset", 1, "score", "99") }
+            val changed = withTimeout(5000) { c.state.first { it.dataset?.revision == 2L && !it.busy } }
+            assertEquals(1, calls); assertEquals("99.0", changed.dataset?.columns?.single()?.userMissing?.single()?.jsonPrimitive?.content)
+            assertTrue(changed.dataset!!.canUndo); assertNull(changed.form); assertNull(changed.result)
+            withContext(dispatcher) { c.addMissingCode("test-dataset", 2, "score", "99.0") }
+            withTimeout(5000) { c.state.first { it.error != null && !it.busy } }; assertEquals(1, calls)
+            edited = false
+            withContext(dispatcher) { c.loadSample("sample.test") }; withTimeout(5000) { c.state.first { it.dataset?.revision == 1L && !it.busy } }
+            badResponse = true
+            withContext(dispatcher) { c.addMissingCode("test-dataset", 1, "score", "99") }
+            val failed = withTimeout(5000) { c.state.first { it.error != null && !it.busy } }
+            assertEquals(2, calls); assertNull(failed.dataset); assertNull(failed.rows)
+        } finally {
+            withContext(dispatcher) { c.close() }; withTimeout(5000) { while (!fake.session.closed) delay(10) }; dispatcher.close()
+        }
+    }
+
+    @Test fun addValueLabelPreservesExistingLabelsAndChecksResponse() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        var calls = 0; var edited = false; var badResponse = false
+        val session = object : EngineSession by fake.session {
+            override fun loadSampleDataset(sampleId: String) = fake.session.loadSampleDataset(sampleId)
+                .replace("\"value_labels\":{}", "\"value_labels\":{\"1\":\"One\"}")
+            override fun datasetApply(datasetId: String, opJson: String): String {
+                calls++; val op = Json.parseToJsonElement(opJson).jsonObject
+                assertEquals("set_value_labels", op.getValue("op").jsonPrimitive.content)
+                assertEquals("score", op.getValue("column").jsonPrimitive.content)
+                assertEquals("One", op.getValue("labels").jsonObject.getValue("1").jsonPrimitive.content)
+                assertEquals("Two", op.getValue("labels").jsonObject.getValue("2").jsonPrimitive.content)
+                edited = true
+                return loadSampleDataset("sample.test").replace("\"revision\":1", "\"revision\":2")
+                    .replace("\"can_undo\":false", "\"can_undo\":true")
+                    .replace("\"value_labels\":{\"1\":\"One\"}", if (badResponse) "\"value_labels\":{}" else "\"value_labels\":{\"1\":\"One\",\"2\":\"Two\"}")
+            }
+            override fun datasetRows(datasetId: String, offset: Long, limit: Int, cols: IntArray): String {
+                val original = fake.session.datasetRows(datasetId, offset, limit, cols)
+                return if (edited) original.replace("\"revision\":1", "\"revision\":2") else original
+            }
+        }
+        val gateway = object : EngineGateway by fake { override fun newSession() = session }
+        val c = WorkspaceController(false, dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { c.start() }; withTimeout(5000) { c.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { c.loadSample("sample.test") }; withTimeout(5000) { c.state.first { it.rows != null && !it.busy } }
+            withContext(dispatcher) { c.addValueLabel("test-dataset", 0, "score", "2", "Two") }
+            withTimeout(5000) { c.state.first { it.error != null && !it.busy } }; assertEquals(0, calls)
+            withContext(dispatcher) { c.addValueLabel("test-dataset", 1, "score", "2", "Two") }
+            val changed = withTimeout(5000) { c.state.first { it.dataset?.revision == 2L && !it.busy } }
+            assertEquals(1, calls); assertEquals(mapOf("1" to "One", "2" to "Two"), changed.dataset?.columns?.single()?.valueLabels)
+            assertTrue(changed.dataset!!.canUndo); assertNull(changed.form); assertNull(changed.result)
+            withContext(dispatcher) { c.addValueLabel("test-dataset", 2, "score", "1", "Other") }
+            withTimeout(5000) { c.state.first { it.error != null && !it.busy } }; assertEquals(1, calls)
+            edited = false
+            withContext(dispatcher) { c.loadSample("sample.test") }; withTimeout(5000) { c.state.first { it.dataset?.revision == 1L && !it.busy } }
+            badResponse = true
+            withContext(dispatcher) { c.addValueLabel("test-dataset", 1, "score", "2", "Two") }
+            val failed = withTimeout(5000) { c.state.first { it.error != null && !it.busy } }
+            assertEquals(2, calls); assertNull(failed.dataset); assertNull(failed.rows)
+        } finally {
+            withContext(dispatcher) { c.close() }; withTimeout(5000) { while (!fake.session.closed) delay(10) }; dispatcher.close()
+        }
+    }
+
 }
