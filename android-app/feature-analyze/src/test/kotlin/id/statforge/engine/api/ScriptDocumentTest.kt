@@ -5,6 +5,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ScriptDocumentTest {
+    @Test fun rejectedEditPreservesTextAndRequiresAnActualCorrection() {
+        val initial = ScriptEdit("describe", false)
+        val rejected = applyScriptEdit(initial, "x".repeat(MAX_SCRIPT_CHARS + 1))
+        assertEquals(ScriptEdit("describe", true), rejected)
+        assertEquals(rejected, applyScriptEdit(rejected, "describe"))
+        assertEquals(ScriptEdit("summarize", false), applyScriptEdit(rejected, "summarize"))
+        assertEquals(ScriptEdit("x".repeat(MAX_SCRIPT_CHARS), false), applyScriptEdit(rejected, "x".repeat(MAX_SCRIPT_CHARS)))
+    }
+
     @Test fun snapshotRejectsChangedOrMissingDraftIncludingUnpairedSurrogates() {
         val text = "describe α 家庭"
         val digest = scriptTextDigest(text)

@@ -48,3 +48,12 @@ fun scriptTextDigest(text: String): String {
 
 fun scriptSnapshotMatches(expectedDigest: String?, current: String): Boolean =
     expectedDigest != null && expectedDigest == scriptTextDigest(current)
+
+/** Keep the last accepted text and require a real correction after rejecting an oversized edit. */
+data class ScriptEdit(val text: String, val rejectedTooLong: Boolean)
+
+fun applyScriptEdit(previous: ScriptEdit, proposed: String): ScriptEdit = when {
+    proposed.length > MAX_SCRIPT_CHARS -> previous.copy(rejectedTooLong = true)
+    proposed == previous.text -> previous
+    else -> ScriptEdit(proposed, rejectedTooLong = false)
+}

@@ -979,11 +979,12 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
     val source = when (language) { "stata" -> stataSource; "spss" -> spssSource; else -> eviewsSource }
     val sourceTooLong = when (language) { "stata" -> stataTooLong; "spss" -> spssTooLong; else -> eviewsTooLong }
     fun updateSource(value: String) {
-        setTooLong(language, value.length > MAX_SCRIPT_CHARS)
-        if (value.length <= MAX_SCRIPT_CHARS) when (language) {
-            "stata" -> stataSource = value
-            "spss" -> spssSource = value
-            else -> eviewsSource = value
+        val edit = applyScriptEdit(ScriptEdit(source, sourceTooLong), value)
+        setTooLong(language, edit.rejectedTooLong)
+        when (language) {
+            "stata" -> stataSource = edit.text
+            "spss" -> spssSource = edit.text
+            else -> eviewsSource = edit.text
         }
     }
     val available = state.methods.any { it.id == "script.run.$language" && it.status == "implemented" }
