@@ -12,6 +12,10 @@ on:
         description: 'Expose temporary Cargo.lock via numbered, checksum-verified check annotations'
         type: boolean
         default: false
+      transfer_bindgen_lock:
+        description: 'Expose the generated isolated bindgen Cargo.lock via verified check annotations'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -58,6 +62,12 @@ jobs:
         run: |
           cargo build --locked --manifest-path rust-core/Cargo.toml -p stat-ffi
           cargo build --manifest-path qa/bridge-bindgen/Cargo.toml
+      - name: Publish bindgen lockfile as verifiable annotations
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.transfer_bindgen_lock && !inputs.transfer_lock }}
+        run: |
+          python3 -m unittest discover -s qa/lock-transfer -v
+          python3 scripts/encode_lock_evidence.py qa/bridge-bindgen/Cargo.lock
+          echo 'Isolated generator lock transfer is diagnostic evidence, not distribution approval.' >> "$GITHUB_STEP_SUMMARY"
       - name: Generate Kotlin from host library metadata
         working-directory: rust-core
         run: |
