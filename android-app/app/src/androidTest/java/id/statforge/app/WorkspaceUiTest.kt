@@ -704,6 +704,14 @@ class WorkspaceUiTest {
         compose.onNodeWithText(context.getString(id.statforge.feature.output.R.string.chart_invalid_coordinates)).assertExists()
     }
 
+    @Test fun chartDisclosesMalformedFieldsEvenWithoutDisplayablePoints() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val block = Json.parseToJsonElement("""{"type":"chart","series":[{"kind":"line","x":["invalid"],"y":[3]}]}""").jsonObject
+        compose.setContent { StatForgeTheme { ResultChart(block) } }
+        compose.onNodeWithText(context.getString(id.statforge.feature.output.R.string.chart_invalid_coordinates)).assertExists()
+        compose.onNodeWithText(context.getString(id.statforge.feature.output.R.string.chart_unavailable)).assertExists()
+    }
+
     @Test fun resultTableExplainsUnsupportedShapesAndValues() {
         val controller = WorkspaceController(false) { null }
         val context = InstrumentationRegistry.getInstrumentation().targetContext

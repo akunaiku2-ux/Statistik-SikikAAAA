@@ -38,9 +38,14 @@ internal fun parseChart(block: JsonObject): ChartData {
     val series = (block["series"] as? JsonArray).orEmpty().mapNotNull { raw ->
         val item = raw as? JsonObject ?: return@mapNotNull null
         val xs = item["x"] as? JsonArray ?: return@mapNotNull null
-        val ys = item["y"] as? JsonArray
-        val low = item["lo"] as? JsonArray
-        val high = item["hi"] as? JsonArray
+        fun coordinates(key: String): JsonArray? {
+            val value = item[key]
+            if (value != null && value !is JsonNull && value !is JsonArray) invalidCoordinates = true
+            return value as? JsonArray
+        }
+        val ys = coordinates("y")
+        val low = coordinates("lo")
+        val high = coordinates("hi")
         val kind = (item["kind"] as? JsonPrimitive)?.content.orEmpty()
         // Empty optional arrays are common, but nonempty arrays must correspond to x.
         if (listOfNotNull(ys, low, high).any { it.isNotEmpty() && it.size != xs.size }) invalidCoordinates = true

@@ -12,6 +12,7 @@ class ChartPngEligibilityTest {
         assertTrue(canExportChartPng(parse("""{"series":[{"kind":"line","x":[1,2],"y":[2,3]}]}""")))
         assertFalse(canExportChartPng(parse("""{"series":[{"kind":"future","x":[1],"y":[2]}]}""")))
         assertFalse(canExportChartPng(parse("""{"series":[{"kind":"line","x":[1,2],"y":[2]}]}""")))
+        assertFalse(canExportChartPng(parse("""{"series":[{"kind":"line","x":[1,2],"y":[2,3],"lo":42,"hi":42}]}""")))
         assertFalse(canExportChartPng(parse("""{"series":[{"kind":"line","x":[1],"y":[2]}],"annotations":[{}]}""")))
     }
 

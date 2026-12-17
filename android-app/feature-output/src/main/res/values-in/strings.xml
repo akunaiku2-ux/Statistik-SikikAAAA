@@ -8,8 +8,8 @@
     <string name="chart_next">Nilai berikutnya</string>
     <string name="chart_value_range">Nilai %1$d–%2$d dari %3$d</string>
     <string name="chart_unsupported">Grafik ini berisi seri yang tidak didukung dan tidak dapat ditampilkan dengan aman.</string>
-    <string name="chart_annotations_omitted">Anotasi grafik tidak ditampilkan. Ekspor SVG tidak tersedia untuk grafik ini.</string>
-    <string name="chart_invalid_coordinates">Sebagian koordinat grafik tidak dapat direpresentasikan dan tidak ditampilkan. Ekspor SVG tidak tersedia.</string>
+    <string name="chart_annotations_omitted">Anotasi grafik tidak ditampilkan. Ekspor SVG dan PNG tidak tersedia untuk grafik ini.</string>
+    <string name="chart_invalid_coordinates">Sebagian koordinat grafik tidak dapat direpresentasikan dan tidak ditampilkan. Ekspor SVG dan PNG tidak tersedia.</string>
     <string name="chart_too_dense">Grafik terlalu padat untuk digambar dengan jelas. Periksa nilainya di bawah.</string>
     <string name="chart_previous_point">Titik sebelumnya</string>
     <string name="chart_next_point">Titik berikutnya</string>

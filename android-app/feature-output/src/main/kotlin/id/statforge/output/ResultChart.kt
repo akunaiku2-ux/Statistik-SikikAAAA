@@ -37,7 +37,11 @@ fun ResultChart(block: JsonObject) {
     }
     val bounds = chart.bounds
     if (bounds == null) {
-        Text(stringResource(R.string.chart_unavailable))
+        Column {
+            if (chart.hasInvalidCoordinates) Text(stringResource(R.string.chart_invalid_coordinates), color = MaterialTheme.colorScheme.error)
+            if (chart.hasAnnotations) Text(stringResource(R.string.chart_annotations_omitted), color = MaterialTheme.colorScheme.error)
+            Text(stringResource(R.string.chart_unavailable))
+        }
         return
     }
     var selectedIndex by remember(block) { mutableIntStateOf(-1) }
