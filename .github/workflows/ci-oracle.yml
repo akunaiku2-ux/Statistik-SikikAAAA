@@ -53,12 +53,8 @@ jobs:
         run: cargo build --manifest-path qa/engine-probe/Cargo.toml
       - name: Run independent Rust fixture harness through engine JSON facade
         run: |
-          cargo test --manifest-path qa/oracle-harness/Cargo.toml
-          if ! git ls-files --error-unmatch qa/oracle-harness/Cargo.lock >/dev/null 2>&1; then
-            echo '::notice::Harness lockfile is temporary and not reproducible evidence.'
-            python3 scripts/encode_lock_evidence.py qa/oracle-harness/Cargo.lock
-          fi
-          cargo run --quiet --manifest-path qa/oracle-harness/Cargo.toml -- \
+          cargo test --locked --manifest-path qa/oracle-harness/Cargo.toml
+          cargo run --locked --quiet --manifest-path qa/oracle-harness/Cargo.toml -- \
             tools/oracle_r/fixtures "$RUNNER_TEMP/rust-oracle-report.json" "$RUNNER_TEMP/rust-oracle-report.md"
           cat "$RUNNER_TEMP/rust-oracle-report.md" >> "$GITHUB_STEP_SUMMARY"
           qa/engine-probe/target/debug/statforge-catalog-probe > "$RUNNER_TEMP/rust-oracle-catalog.json"
