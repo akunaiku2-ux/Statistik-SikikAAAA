@@ -128,4 +128,13 @@
     <string name="replace_dataset_title">Ganti dataset saat ini?</string>
     <string name="replace_dataset_description">Mengimpor file akan mengganti dataset, form analisis, dan output saat ini. Simpan pekerjaan terlebih dahulu.</string>
     <string name="sample_template_action">%1$s · isi awal untuk ditinjau</string>
+    <string name="confirm_measure_title">Ubah tingkat pengukuran?</string>
+    <string name="confirm_measure_description">Ubah %1$s menjadi %2$s? Ini mengubah metadata, bukan nilai data. Form analisis dan output saat ini akan dikosongkan; perubahan dapat dibatalkan jika mesin mengizinkan.</string>
+    <string name="confirm_measure_action">Ubah tingkat</string>
+    <string name="measure_nominal">Nominal</string>
+    <string name="measure_ordinal">Ordinal</string>
+    <string name="measure_scale">Skala</string>
+    <string name="confirm_rename_title">Ubah nama kolom?</string>
+    <string name="confirm_rename_description">Ubah nama %1$s menjadi %2$s? Form analisis dan output saat ini akan dikosongkan. Perubahan dapat dibatalkan jika mesin mengizinkan.</string>
+    <string name="confirm_rename_action">Ubah nama</string>
 </resources>

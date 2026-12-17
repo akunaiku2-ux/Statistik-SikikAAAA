@@ -22,4 +22,15 @@
     <string name="next_metadata">Next entries</string>
     <string name="distribution_too_dense">Too many bins to draw clearly; the values are available below.</string>
     <string name="statistics_unsupported">Some engine-provided column statistics cannot be displayed.</string>
+    <string name="change_measure">Change measurement level</string>
+    <string name="hide_measure_options">Hide measurement options</string>
+    <string name="measure_not_conversion">This changes metadata, not the data values.</string>
+    <string name="measure_nominal">Nominal</string>
+    <string name="measure_ordinal">Ordinal</string>
+    <string name="measure_scale">Scale</string>
+    <string name="rename_column">Rename column</string>
+    <string name="hide_rename">Hide rename</string>
+    <string name="new_column_name">New column name</string>
+    <string name="rename_name_help">Use a unique name without leading or trailing spaces, up to 120 characters.</string>
+    <string name="review_rename">Review rename</string>
 </resources>

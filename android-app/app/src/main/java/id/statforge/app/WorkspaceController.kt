@@ -218,8 +218,8 @@ class WorkspaceController(
     }
 
     /** A failed mutation may have committed before the response was lost or malformed. */
-    private fun mutationResult(call: () -> String): DatasetInfo = try {
-        ContractJson.dataset(call())
+    private fun mutationResult(verify: (DatasetInfo) -> Unit = {}, call: () -> String): DatasetInfo = try {
+        ContractJson.dataset(call()).also(verify)
     } catch (failure: Exception) {
         invalidateUncertainDataset()
         throw failure
@@ -241,6 +241,60 @@ class WorkspaceController(
         val column = requireNotNull(dataset.columns.firstOrNull { it.index == index })
         val profile = parseColumnProfile(requireNotNull(session).datasetColumnProfile(dataset.datasetId, index))
         mutable.update { it.copy(inspectedColumn = InspectedColumn(column, profile)) }
+    }
+
+    /** Only the documented CORE v1 operation is sent; a stale dialog cannot mutate a new revision. */
+    fun changeMeasure(expectedId: String, expectedRevision: Long, columnName: String, measure: String) {
+        if (closing || mutable.value.busy || measure !in setOf("nominal", "ordinal", "scale")) return
+        perform {
+            val current = mutable.value
+            val dataset = current.dataset
+            if (!datasetSnapshotMatches(dataset, expectedId, expectedRevision)) {
+                throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang tingkat pengukuran." else "The dataset changed; choose the measurement level again.")
+            }
+            val selected = requireNotNull(dataset)
+            val column = selected.columns.firstOrNull { it.name == columnName } ?: throw InputProblem(genericError())
+            if (column.measure == measure) return@perform
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("set_measure"))
+                put("column", kotlinx.serialization.json.JsonPrimitive(columnName))
+                put("measure", kotlinx.serialization.json.JsonPrimitive(measure))
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                require(info.datasetId == selected.datasetId && info.revision > selected.revision &&
+                    info.columns.firstOrNull { it.index == column.index && it.name == columnName }?.measure == measure) {
+                    "Unexpected dataset mutation response"
+                }
+            }) { requireNotNull(session).datasetApply(selected.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == selected.datasetId })
+        }
+    }
+
+    fun renameColumn(expectedId: String, expectedRevision: Long, oldName: String, newName: String) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) {
+                throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang kolom untuk diubah." else "The dataset changed; choose the column again.")
+            }
+            val dataset = requireNotNull(selected)
+            val column = dataset.columns.firstOrNull { it.name == oldName } ?: throw InputProblem(genericError())
+            if (!isValidColumnRename(oldName, newName, dataset.columns.map { it.name })) {
+                throw InputProblem(if (indonesian) "Nama kolom tidak valid atau sudah digunakan." else "The column name is invalid or already in use.")
+            }
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("rename"))
+                put("column", kotlinx.serialization.json.JsonPrimitive(oldName))
+                put("new_name", kotlinx.serialization.json.JsonPrimitive(newName))
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.columns.firstOrNull { it.index == column.index }?.name == newName &&
+                    info.columns.none { it.name == oldName }) { "Unexpected dataset rename response" }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
     }
 
     fun closeInspector() { mutable.update { it.copy(inspectedColumn = null) } }

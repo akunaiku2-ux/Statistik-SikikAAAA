@@ -22,4 +22,15 @@
     <string name="next_metadata">Entri berikutnya</string>
     <string name="distribution_too_dense">Terlalu banyak bin untuk digambar dengan jelas; nilainya tersedia di bawah.</string>
     <string name="statistics_unsupported">Sebagian statistik kolom dari mesin belum dapat ditampilkan.</string>
+    <string name="change_measure">Ubah tingkat pengukuran</string>
+    <string name="hide_measure_options">Sembunyikan pilihan pengukuran</string>
+    <string name="measure_not_conversion">Ini mengubah metadata, bukan nilai data.</string>
+    <string name="measure_nominal">Nominal</string>
+    <string name="measure_ordinal">Ordinal</string>
+    <string name="measure_scale">Skala</string>
+    <string name="rename_column">Ubah nama kolom</string>
+    <string name="hide_rename">Sembunyikan ubah nama</string>
+    <string name="new_column_name">Nama kolom baru</string>
+    <string name="rename_name_help">Gunakan nama unik tanpa spasi awal atau akhir, maksimal 120 karakter.</string>
+    <string name="review_rename">Tinjau nama baru</string>
 </resources>

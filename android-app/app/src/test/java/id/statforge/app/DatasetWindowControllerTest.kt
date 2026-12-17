@@ -140,4 +140,106 @@ class DatasetWindowControllerTest {
         }
     }
 
+    @Test fun changeMeasureUsesSnapshotAndRefreshesOnlyAfterVerifiedMutation() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        var calls = 0
+        var revision = 1
+        var mode = "ok"
+        val session = object : EngineSession by fake.session {
+            override fun datasetApply(datasetId: String, opJson: String): String {
+                calls++
+                val operation = Json.parseToJsonElement(opJson).jsonObject
+                assertEquals("set_measure", operation.getValue("op").jsonPrimitive.content)
+                assertEquals("score", operation.getValue("column").jsonPrimitive.content)
+                assertEquals("ordinal", operation.getValue("measure").jsonPrimitive.content)
+                if (mode == "malformed") return "{}"
+                revision = 2
+                return fake.session.loadSampleDataset("sample.test")
+                    .replace("\"revision\":1", "\"revision\":2")
+                    .replace("\"can_undo\":false", "\"can_undo\":true")
+                    .replace("\"measure\":\"scale\"", "\"measure\":\"ordinal\"")
+            }
+            override fun datasetRows(datasetId: String, offset: Long, limit: Int, cols: IntArray): String =
+                fake.session.datasetRows(datasetId, offset, limit, cols).replace("\"revision\":1", "\"revision\":$revision")
+        }
+        val gateway = object : EngineGateway by fake { override fun newSession() = session }
+        val c = WorkspaceController(false, dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { c.start() }; withTimeout(5000) { c.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { c.loadSample("sample.test") }; withTimeout(5000) { c.state.first { it.rows != null && !it.busy } }
+            withContext(dispatcher) { c.changeMeasure("test-dataset", 0, "score", "ordinal") }
+            val stale = withTimeout(5000) { c.state.first { it.error != null && !it.busy } }
+            assertEquals(0, calls); assertEquals(1L, stale.dataset?.revision)
+            withContext(dispatcher) { c.changeMeasure("test-dataset", 1, "score", "ordinal") }
+            val changed = withTimeout(5000) { c.state.first { it.dataset?.revision == 2L && !it.busy } }
+            assertEquals(1, calls); assertEquals("ordinal", changed.dataset?.columns?.single()?.measure)
+            assertTrue(changed.dataset!!.canUndo); assertEquals(2L, changed.rows?.revision)
+            assertNull(changed.form); assertNull(changed.result)
+            // Another attempt is allowed only against the new snapshot; malformed replies invalidate it.
+            revision = 1
+            withContext(dispatcher) { c.loadSample("sample.test") }; withTimeout(5000) { c.state.first { it.dataset?.revision == 1L && !it.busy } }
+            mode = "malformed"
+            withContext(dispatcher) { c.changeMeasure("test-dataset", 1, "score", "ordinal") }
+            val failed = withTimeout(5000) { c.state.first { it.error != null && !it.busy } }
+            assertEquals(2, calls); assertNull(failed.dataset); assertNull(failed.rows)
+        } finally {
+            withContext(dispatcher) { c.close() }; withTimeout(5000) { while (!fake.session.closed) delay(10) }; dispatcher.close()
+        }
+    }
+
+    @Test fun renameRequiresValidNameAndSnapshotAndChecksEngineResponse() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        var calls = 0
+        var renamed = false
+        var wrongRevision = false
+        val session = object : EngineSession by fake.session {
+            override fun datasetApply(datasetId: String, opJson: String): String {
+                calls++
+                val operation = Json.parseToJsonElement(opJson).jsonObject
+                assertEquals("rename", operation.getValue("op").jsonPrimitive.content)
+                assertEquals("score", operation.getValue("column").jsonPrimitive.content)
+                assertEquals("new score", operation.getValue("new_name").jsonPrimitive.content)
+                renamed = true
+                if (wrongRevision) return fake.session.loadSampleDataset("sample.test")
+                return fake.session.loadSampleDataset("sample.test")
+                    .replace("\"revision\":1", "\"revision\":2")
+                    .replace("\"can_undo\":false", "\"can_undo\":true")
+                    .replace("\"name\":\"score\"", "\"name\":\"new score\"")
+            }
+            override fun datasetRows(datasetId: String, offset: Long, limit: Int, cols: IntArray): String {
+                val original = fake.session.datasetRows(datasetId, offset, limit, cols)
+                return if (!renamed) original else original.replace("\"revision\":1", "\"revision\":2")
+                    .replace("\"name\":\"score\"", "\"name\":\"new score\"")
+            }
+        }
+        val gateway = object : EngineGateway by fake { override fun newSession() = session }
+        val c = WorkspaceController(false, dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { c.start() }; withTimeout(5000) { c.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { c.loadSample("sample.test") }; withTimeout(5000) { c.state.first { it.rows != null && !it.busy } }
+            withContext(dispatcher) { c.renameColumn("test-dataset", 0, "score", "new score") }
+            withTimeout(5000) { c.state.first { it.error != null && !it.busy } }
+            assertEquals(0, calls); assertEquals("score", c.state.value.dataset?.columns?.single()?.name)
+            withContext(dispatcher) { c.renameColumn("test-dataset", 1, "score", " score ") }
+            withTimeout(5000) { c.state.first { it.error != null && !it.busy } }
+            assertEquals(0, calls)
+            withContext(dispatcher) { c.renameColumn("test-dataset", 1, "score", "new score") }
+            val changed = withTimeout(5000) { c.state.first { it.dataset?.revision == 2L && !it.busy } }
+            assertEquals(1, calls); assertEquals("new score", changed.dataset?.columns?.single()?.name)
+            assertEquals("new score", changed.rows?.columns?.single()?.name)
+            assertTrue(changed.dataset!!.canUndo); assertNull(changed.result); assertNull(changed.form)
+            renamed = false
+            withContext(dispatcher) { c.loadSample("sample.test") }
+            withTimeout(5000) { c.state.first { it.dataset?.revision == 1L && !it.busy } }
+            wrongRevision = true
+            withContext(dispatcher) { c.renameColumn("test-dataset", 1, "score", "new score") }
+            val failed = withTimeout(5000) { c.state.first { it.error != null && !it.busy } }
+            assertEquals(2, calls); assertNull(failed.dataset); assertNull(failed.rows)
+        } finally {
+            withContext(dispatcher) { c.close() }; withTimeout(5000) { while (!fake.session.closed) delay(10) }; dispatcher.close()
+        }
+    }
+
 }
