@@ -49,6 +49,14 @@ class EvidenceTest(unittest.TestCase):
         self.assertTrue(report['components'][0]['warnings'])
         self.assertEqual(list((self.output / 'files').iterdir()), [])
 
+    def test_authors_is_evidence_but_not_a_complete_license(self):
+        (self.crate / 'AUTHORS').write_text('Attribution, possibly license text')
+        report = evidence.collect(self.data, self.output, self.home)
+        component = report['components'][0]
+        self.assertEqual(component['files'][0]['kind'], 'authors')
+        self.assertTrue(component['warnings'])
+        self.assertEqual(report['components_with_warnings'], 1)
+
     def test_policy_and_untrusted_roots_fail_closed(self):
         self.data['packages'][1]['license'] = 'GPL-3.0-only'
         with self.assertRaises(ValueError):

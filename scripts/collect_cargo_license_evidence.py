@@ -13,7 +13,7 @@ from check_cargo_licenses import audit, owned_package
 MAX_FILE = 2_000_000
 MAX_TOTAL = 32_000_000
 MAX_CANDIDATES = 100
-NAME = re.compile(r'^(?:licen[cs]e|copying|notice)(?:$|[._-])', re.IGNORECASE)
+NAME = re.compile(r'^(?:licen[cs]e|copying|notice|authors)(?:$|[._-])', re.IGNORECASE)
 
 
 def inside(path, root):
@@ -73,10 +73,12 @@ def collect(metadata, output, cargo_home):
             blobs[digest] = data
             if sum(len(blob) for blob in blobs.values()) > MAX_TOTAL:
                 raise ValueError('license evidence exceeds total size limit')
-            entry['files'].append({'source_path': resolved.relative_to(root).as_posix(),
+            original_name = path.name.casefold()
+            kind = 'notice' if original_name.startswith('notice') else ('authors' if original_name.startswith('authors') else 'license-candidate')
+            entry['files'].append({'source_path': resolved.relative_to(root).as_posix(), 'kind': kind,
                                    'sha256': digest, 'size': len(data), 'evidence_file': f'files/{digest}.txt'})
-        if not entry['files']:
-            entry['warnings'].append('no source license/notice file collected')
+        if not any(item['kind'] == 'license-candidate' for item in entry['files']):
+            entry['warnings'].append('no license-like file collected; notice/authors alone require review')
         components.append(entry)
     if not components:
         raise ValueError('no external Cargo packages in metadata')
