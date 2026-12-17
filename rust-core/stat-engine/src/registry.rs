@@ -291,14 +291,14 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let description_id = if is_descriptives {
         "Ringkasan numerik dengan simpangan baku sampel dan kuantil tipe 7.".to_owned()
     } else if is_ols {
-        "Estimasi koefisien OLS ber-rank penuh dan statistik kecocokan; galat baku dan uji inferensial belum tersedia.".to_owned()
+        "Estimasi koefisien OLS ber-rank penuh, statistik kecocokan, dan galat baku klasik koefisien; nilai-p, interval kepercayaan, dan kovarians robust belum tersedia.".to_owned()
     } else {
         "Metode tercatat dalam registri dan belum tersedia.".to_owned()
     };
     let description_en = if is_descriptives {
         "Numeric summary with sample standard deviation and type-7 quantiles.".to_owned()
     } else if is_ols {
-        "Full-rank OLS coefficient estimates and fit statistics; standard errors and inferential tests are not yet available.".to_owned()
+        "Full-rank OLS coefficient estimates, fit statistics, and classical coefficient standard errors; p-values, confidence intervals, and robust covariance are not yet available.".to_owned()
     } else {
         "This method is registered but not yet implemented.".to_owned()
     };
@@ -412,10 +412,22 @@ mod tests {
     }
 
     #[test]
-    fn ols_catalog_descriptor_exposes_the_actual_intercept_option() {
+    fn ols_catalog_descriptor_matches_the_implemented_output() {
         let descriptor = method_descriptor(OLS_ID).unwrap();
         assert_eq!(descriptor.status, MethodStatus::Implemented);
         assert_eq!(descriptor.options.len(), 1);
         assert_eq!(descriptor.options[0].key, "include_intercept");
+        assert!(descriptor
+            .description_en
+            .contains("classical coefficient standard errors"));
+        assert!(descriptor
+            .description_en
+            .contains("p-values, confidence intervals, and robust covariance are not yet available"));
+        assert!(descriptor
+            .description_id
+            .contains("galat baku klasik koefisien"));
+        assert!(descriptor
+            .description_id
+            .contains("nilai-p, interval kepercayaan, dan kovarians robust belum tersedia"));
     }
 }
