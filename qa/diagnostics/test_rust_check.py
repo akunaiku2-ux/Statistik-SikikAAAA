@@ -13,6 +13,24 @@ class RustCheckSummaryTest(unittest.TestCase):
         self.assertIn('error: this is wrong', text)
         self.assertIn('src/lib.rs:3', text)
         self.assertNotIn('checking crate', text)
+    def test_ignores_source_variable_and_finds_compiler_error(self):
+        log = ("   Compiling stat-ffi v0.1.0\n"
+               "error[E0308]: mismatched types\n"
+               " --> stat-ffi/src/lib.rs:3748:5\n"
+               "     | fn ffi_error_code(error: &UniFfiBridgeError) -> String {\n"
+               "error: could not compile `stat-ffi` (lib test) due to 1 previous error\n")
+        result = rustcheck.extract(log)
+        self.assertIn('error[E0308]: mismatched types', result)
+        self.assertIn('stat-ffi/src/lib.rs:3748:5', result)
+        self.assertNotIn('fn ffi_error_code', result)
+
+    def test_cargo_short_and_panic(self):
+        log = ('stat-data/src/lib.rs:476:10: error: use of deprecated method\n'
+               "thread 'tests::foo' panicked at stat-data/src/lib.rs:42:9:\n")
+        result = rustcheck.extract(log)
+        self.assertIn('stat-data/src/lib.rs:476:10: error:', result)
+        self.assertIn('panicked at', result)
+
     def test_three_annotation_limit(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             rustcheck.annotations('error: ' + 'x%' * 3000, 'clippy')

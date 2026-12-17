@@ -60,6 +60,22 @@ class WorkflowValidationTest(unittest.TestCase):
         self.assertIn('--require-draft', steps[finalize]['run'])
         self.assertIn('sha256sum --check', steps[finalize]['run'])
 
+    def test_rust_diagnostics_preserve_failure_and_run_independently(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-rust.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        self.assertEqual(data['on']['push']['paths'], data['on']['pull_request']['paths'])
+        self.assertIn('scripts/summarize_rust_check.py', data['on']['push']['paths'])
+        steps = {step.get('name'): step for step in data['jobs']['rust']['steps']}
+        for name, command in [('Run clippy', 'cargo clippy --workspace --all-targets'),
+                              ('Test workspace', 'cargo test --workspace')]:
+            step = steps[name]
+            self.assertIn(command, step['run'])
+            self.assertIn('summarize_rust_check.py', step['run'])
+            self.assertIn('status=$?', step['run'])
+            self.assertIn('exit "$status"', step['run'])
+            self.assertNotEqual(step.get('continue-on-error'), 'true')
+            self.assertIn('!cancelled()', step['if'])
+
     def test_cross_agent_uses_immutable_pr_base_and_never_publishes_to_base(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'
         data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
