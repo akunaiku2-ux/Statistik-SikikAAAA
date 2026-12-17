@@ -4411,7 +4411,10 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(undefined.get("revision").and_then(JsonValue::as_u64), Some(2));
+        assert_eq!(
+            undefined.get("revision").and_then(JsonValue::as_u64),
+            Some(2)
+        );
         let undefined_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[4]).unwrap()).unwrap();
         assert_eq!(
             undefined_rows
@@ -4436,7 +4439,10 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(overflow.get("revision").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(
+            overflow.get("revision").and_then(JsonValue::as_u64),
+            Some(3)
+        );
         let overflow_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[5]).unwrap()).unwrap();
         assert_eq!(
             overflow_rows
@@ -4478,11 +4484,8 @@ mod tests {
             );
         }
 
-        let large_integer = Column::new(
-            "wide",
-            ColumnData::I64(vec![Some(9_007_199_254_740_993)]),
-        )
-        .unwrap();
+        let large_integer =
+            Column::new("wide", ColumnData::I64(vec![Some(9_007_199_254_740_993)])).unwrap();
         session
             .register_dataset(Dataset::new("wide", "Wide integer", 1, vec![large_integer]).unwrap())
             .unwrap();
@@ -4515,13 +4518,34 @@ mod tests {
         let before_info = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
         let before_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[]).unwrap()).unwrap();
         let requests = [
-            (r#"{"op":"compute","new_column":"broken","expression":"x +"}"#, "E_INVALID_REQUEST"),
-            (r#"{"op":"compute","new_column":"unknown","expression":"missing + 1"}"#, "E_INVALID_REQUEST"),
-            (r#"{"op":"compute","new_column":"nonnumeric","expression":"group + 1"}"#, "E_TYPE_MISMATCH"),
-            (r#"{"op":"compute","new_column":"unsupported","expression":"lag(x)"}"#, "E_INVALID_REQUEST"),
-            (r#"{"op":"compute","new_column":"extra_field","expression":"x","extra":true}"#, "E_INVALID_REQUEST"),
-            (r#"{"op":"compute","new_column":"x","expression":"x + 1"}"#, "E_INVALID_REQUEST"),
-            (r#"{"op":"compute","new_column":"malicious","expression":"x); panic!()"}"#, "E_INVALID_REQUEST"),
+            (
+                r#"{"op":"compute","new_column":"broken","expression":"x +"}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"compute","new_column":"unknown","expression":"missing + 1"}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"compute","new_column":"nonnumeric","expression":"group + 1"}"#,
+                "E_TYPE_MISMATCH",
+            ),
+            (
+                r#"{"op":"compute","new_column":"unsupported","expression":"lag(x)"}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"compute","new_column":"extra_field","expression":"x","extra":true}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"compute","new_column":"x","expression":"x + 1"}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"compute","new_column":"malicious","expression":"x); panic!()"}"#,
+                "E_INVALID_REQUEST",
+            ),
         ];
         for (request, expected_code) in requests {
             let error = session.dataset_apply("d1", request).unwrap_err();
