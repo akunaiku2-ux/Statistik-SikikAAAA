@@ -45,3 +45,7 @@ Ini keputusan desain APP, **bukan** pernyataan bahwa semuanya telah diimplementa
 ### Motion dan state kosong
 
 Animasi adalah umpan balik sekunder, bukan syarat memahami operasi. Target implementasi adalah menghormati preferensi pengurangan gerak, mempertahankan label dan status ketika motion dimatikan, serta menghindari progress palsu. Inspirasi pilihan motion instan dicatat di referensi Orion. Untuk state kosong dan loading, ikon dekoratif tidak boleh menjadi satu-satunya penjelasan; teks menyatakan konteks dan aksi berikutnya. Inspirasi contoh Rhythm/Jetcaster dicatat beserta lisensinya. Pengujian reduced motion dan pembaca layar APP masih terbuka.
+
+### Inspector kolom: hirarki tindakan metadata
+
+Inspector memprioritaskan identitas, profil dan metadata untuk dibaca. Tindakan mutasi dikelompokkan di bawah pengungkapan eksplisit **Edit pengaturan kolom**, bukan seluruhnya ditampilkan sebagai deretan tombol sejak awal. Aksi label/kode missing pada daftar hanya muncul ketika kelompok ini dibuka; pembacaan metadata tetap tersedia tanpa masuk mode edit. Ini keputusan hierarki, bukan bukti uji TalkBack, ukuran font, atau ergonomi perangkat; semua perubahan tetap memerlukan tinjauan/konfirmasi terpisah.

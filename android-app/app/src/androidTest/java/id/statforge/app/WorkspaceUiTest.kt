@@ -134,6 +134,7 @@ class WorkspaceUiTest {
                 StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset,
                     inspectedColumn = InspectedColumn(dataset.columns.first(), parseColumnProfile("{}"))), controller, false) }
             }
+            compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
             compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.show_value_labels, 1)).performScrollTo().performClick()
             compose.onNodeWithTag("edit_value_label_0").performScrollTo().performClick()
             compose.onNodeWithTag("edit_value_label_input").performScrollTo().performTextReplacement("First")
@@ -156,6 +157,7 @@ class WorkspaceUiTest {
                 StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset,
                     inspectedColumn = InspectedColumn(dataset.columns.first(), parseColumnProfile("{}"))), controller, false) }
             }
+            compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
             compose.onNodeWithText(context.getString(id.statforge.feature.data.studio.R.string.show_user_missing, 2)).performScrollTo().performClick()
             compose.onNodeWithTag("remove_missing_0").performScrollTo().performClick()
             compose.onNodeWithTag("confirm_missing_removal").assertExists()
@@ -178,6 +180,7 @@ class WorkspaceUiTest {
             compose.waitUntil(10_000) { controller.state.value.rows != null && !controller.state.value.busy }
             compose.onNodeWithTag("column_header_0").performScrollTo().performClick()
             compose.waitUntil(10_000) { controller.state.value.inspectedColumn != null && !controller.state.value.busy }
+            compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
             compose.onNodeWithTag("add_label_options").performScrollTo().performClick()
             compose.onNodeWithTag("value_label_code").performScrollTo().performTextInput("1")
             compose.onNodeWithTag("value_label_text").performScrollTo().performTextInput("One")
@@ -203,6 +206,7 @@ class WorkspaceUiTest {
             compose.waitUntil(10_000) { controller.state.value.rows != null && !controller.state.value.busy }
             compose.onNodeWithTag("column_header_0").performScrollTo().performClick()
             compose.waitUntil(10_000) { controller.state.value.inspectedColumn != null && !controller.state.value.busy }
+            compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
             compose.onNodeWithTag("add_missing_options").performScrollTo().performClick()
             compose.onNodeWithTag("missing_code_input").performScrollTo().performTextInput("99")
             compose.onNodeWithTag("review_missing_code").performScrollTo().performClick()
@@ -227,8 +231,9 @@ class WorkspaceUiTest {
             compose.waitUntil(10_000) { controller.state.value.rows != null && !controller.state.value.busy }
             compose.onNodeWithTag("column_header_0").performScrollTo().performClick()
             compose.waitUntil(10_000) { controller.state.value.inspectedColumn != null && !controller.state.value.busy }
-            compose.onNodeWithTag("sort_options").performClick()
-            compose.onNodeWithTag("sort_asc").performClick()
+            compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
+            compose.onNodeWithTag("sort_options").performScrollTo().performClick()
+            compose.onNodeWithTag("sort_asc").performScrollTo().performClick()
             compose.onNodeWithTag("confirm_sort").assertExists()
             compose.onNodeWithTag("cancel_sort").performClick()
             compose.onNodeWithTag("confirm_sort").assertDoesNotExist()
@@ -244,7 +249,8 @@ class WorkspaceUiTest {
                 StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset,
                     inspectedColumn = InspectedColumn(dataset.columns.first(), parseColumnProfile("{}"))), controller, false) }
             }
-            compose.onNodeWithTag("drop_column").performClick()
+            compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
+            compose.onNodeWithTag("drop_column").performScrollTo().performClick()
             compose.onNodeWithTag("confirm_drop_column").assertExists()
             compose.onNodeWithTag("cancel_drop_column").performClick()
             compose.onNodeWithTag("confirm_drop_column").assertDoesNotExist()
@@ -265,7 +271,8 @@ class WorkspaceUiTest {
             compose.waitUntil(10_000) { controller.state.value.rows != null && !controller.state.value.busy }
             compose.onNodeWithTag("column_header_0").performScrollTo().performClick()
             compose.waitUntil(10_000) { controller.state.value.inspectedColumn != null && !controller.state.value.busy }
-            compose.onNodeWithTag("drop_column").assertIsNotEnabled()
+            compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
+            compose.onNodeWithTag("drop_column").performScrollTo().assertIsNotEnabled()
         } finally { compose.runOnIdle { controller.close() } }
     }
 
@@ -306,7 +313,8 @@ class WorkspaceUiTest {
             compose.waitUntil(10_000) { controller.state.value.rows != null && !controller.state.value.busy }
             compose.onNodeWithTag("column_header_0").performScrollTo().performClick()
             compose.waitUntil(10_000) { controller.state.value.inspectedColumn != null && !controller.state.value.busy }
-            compose.onNodeWithTag("rename_options").performClick()
+            compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
+            compose.onNodeWithTag("rename_options").performScrollTo().performClick()
             compose.onNodeWithTag("rename_input").performTextReplacement("new score")
             compose.onNodeWithTag("rename_review").performClick()
             compose.onNodeWithTag("confirm_rename").assertExists()
@@ -330,8 +338,9 @@ class WorkspaceUiTest {
             compose.waitUntil(10_000) { controller.state.value.rows != null && !controller.state.value.busy }
             compose.onNodeWithTag("column_header_0").performScrollTo().performClick()
             compose.waitUntil(10_000) { controller.state.value.inspectedColumn != null && !controller.state.value.busy }
-            compose.onNodeWithTag("measure_options").performClick()
-            compose.onNodeWithTag("measure_ordinal").performClick()
+            compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
+            compose.onNodeWithTag("measure_options").performScrollTo().performClick()
+            compose.onNodeWithTag("measure_ordinal").performScrollTo().performClick()
             compose.onNodeWithTag("confirm_measure").assertExists()
             compose.onNodeWithTag("cancel_measure").performClick()
             compose.onNodeWithTag("confirm_measure").assertDoesNotExist()
