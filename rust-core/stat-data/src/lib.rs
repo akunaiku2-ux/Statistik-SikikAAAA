@@ -4374,6 +4374,12 @@ mod tests {
                 .split_groups_cancellable(&cancelled),
             Err(DataError::Cancelled)
         );
+        assert_eq!(
+            history
+                .current_dataset()
+                .materialize_split_group(&filtered, 0, &cancelled),
+            Err(DataError::Cancelled)
+        );
 
         let before_invalid = history.info();
         assert!(matches!(

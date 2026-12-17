@@ -6837,7 +6837,10 @@ mod tests {
             Some("succeeded")
         );
         let script_result = script_poll.get("result").unwrap();
-        let script_blocks = script_result.get("blocks").and_then(JsonValue::as_array).unwrap();
+        let script_blocks = script_result
+            .get("blocks")
+            .and_then(JsonValue::as_array)
+            .unwrap();
         assert_eq!(script_blocks.len(), 3);
         assert!(script_blocks[0]
             .get("id")
@@ -6852,7 +6855,12 @@ mod tests {
             Some(1)
         );
         let before_clear_split = parse_json(&session.dataset_info("split.ols").unwrap()).unwrap();
-        assert_eq!(before_clear_split.get("revision").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(
+            before_clear_split
+                .get("revision")
+                .and_then(JsonValue::as_u64),
+            Some(3)
+        );
         let cleared_split = parse_json(
             &session
                 .dataset_apply("split.ols", r#"{"op":"split","columns":[]}"#)
@@ -6894,11 +6902,7 @@ mod tests {
                     ]),
                 )
                 .unwrap(),
-                Column::new(
-                    "x",
-                    ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0)]),
-                )
-                .unwrap(),
+                Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0)])).unwrap(),
             ],
         )
         .unwrap();
@@ -6918,7 +6922,10 @@ mod tests {
             .unwrap();
         let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"split.empty_filter","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":1}"#;
         let poll = await_job(session.run_method(request).unwrap().as_ref());
-        assert_eq!(poll.get("state").and_then(JsonValue::as_str), Some("failed"));
+        assert_eq!(
+            poll.get("state").and_then(JsonValue::as_str),
+            Some("failed")
+        );
         assert_eq!(
             poll.get("error")
                 .and_then(|error| error.get("code"))
@@ -6927,8 +6934,14 @@ mod tests {
         );
         assert!(poll.get("result").is_none());
         let info = parse_json(&session.dataset_info("split.empty_filter").unwrap()).unwrap();
-        assert_eq!(info.get("revision").and_then(JsonValue::as_u64), Some(2));
-        assert_eq!(info.get("filter_active").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            info.get("revision").and_then(JsonValue::as_u64),
+            Some(2)
+        );
+        assert_eq!(
+            info.get("filter_active").and_then(JsonValue::as_bool),
+            Some(true)
+        );
     }
 
     #[test]
@@ -6962,7 +6975,10 @@ mod tests {
             .unwrap();
         let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"split.partial_failure","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":1}"#;
         let poll = await_job(session.run_method(request).unwrap().as_ref());
-        assert_eq!(poll.get("state").and_then(JsonValue::as_str), Some("failed"));
+        assert_eq!(
+            poll.get("state").and_then(JsonValue::as_str),
+            Some("failed")
+        );
         assert_eq!(
             poll.get("error")
                 .and_then(|error| error.get("code"))
@@ -7005,7 +7021,10 @@ mod tests {
             .unwrap();
         let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"split.too_many","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":1}"#;
         let poll = await_job(session.run_method(request).unwrap().as_ref());
-        assert_eq!(poll.get("state").and_then(JsonValue::as_str), Some("failed"));
+        assert_eq!(
+            poll.get("state").and_then(JsonValue::as_str),
+            Some("failed")
+        );
         assert_eq!(
             poll.get("error")
                 .and_then(|error| error.get("code"))
@@ -7838,16 +7857,27 @@ mod tests {
     }
 
     #[test]
-    fn cancelling_a_running_summary_job_returns_e_cancelled_within_one_second() {
+    fn cancelling_a_running_split_summary_job_returns_e_cancelled_within_one_second() {
         let row_count = 1_000_000;
         let values = (0..row_count)
             .rev()
             .map(|value| Some(value as f64))
             .collect::<Vec<_>>();
         let column = Column::new("x", ColumnData::F64(values)).unwrap();
-        let dataset = Dataset::new("large", "Cancellation test", row_count, vec![column]).unwrap();
+        let groups = vec![Some(1_i64); row_count];
+        let group_column = Column::new("group", ColumnData::I64(groups)).unwrap();
+        let dataset = Dataset::new(
+            "large",
+            "Grouped cancellation test",
+            row_count,
+            vec![column, group_column],
+        )
+        .unwrap();
         let session = new_session();
         session.register_dataset(dataset).unwrap();
+        session
+            .dataset_apply("large", r#"{"op":"split","columns":["group"]}"#)
+            .unwrap();
         let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"large","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
         let job = session.run_method(request).unwrap();
 
@@ -7897,6 +7927,7 @@ mod tests {
                 }
             }
         }
+        assert!(parse_json(&job.poll()).unwrap().get("result").is_none());
     }
 
     #[test]
