@@ -269,8 +269,11 @@ class WorkspaceUiTest {
             compose.setContent {
                 StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Output, result = result), controller, indonesian = false) }
             }
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            compose.onNodeWithContentDescription(context.getString(R.string.result_table_cell, 1, "Value", "1")).performScrollTo().assertExists()
             compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("50")
             compose.onNodeWithTag("result_next_many").performScrollTo().performClick()
+            compose.onNodeWithContentDescription(context.getString(R.string.result_table_cell, 51, "Value", "51")).performScrollTo().assertExists()
             compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("51").assertTextContains("60")
             compose.onNodeWithTag("result_previous_many").performScrollTo().performClick()
             compose.onNodeWithTag("result_row_range_many").performScrollTo().assertTextContains("50")

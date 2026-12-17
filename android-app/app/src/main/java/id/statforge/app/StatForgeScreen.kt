@@ -771,7 +771,11 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
                                 val spec = columns?.getOrNull(index) as? JsonObject
                                 val format = (spec?.get("format") as? JsonPrimitive)?.content
                                 val decimals = (spec?.get("decimals") as? JsonPrimitive)?.intOrNull
-                                Text(formatResultCell(cell, format, decimals, locale, stringResource(R.string.result_cell_unsupported)), Modifier.width(120.dp), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
+                                val rendered = formatResultCell(cell, format, decimals, locale, stringResource(R.string.result_cell_unsupported))
+                                val label = (spec?.get("label") as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+                                    ?: stringResource(R.string.result_column_number, index + 1)
+                                val description = stringResource(R.string.result_table_cell, rowIndex + 1, label, rendered)
+                                Text(rendered, Modifier.width(120.dp).semantics { contentDescription = description }, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
                             }
                         }
                     }

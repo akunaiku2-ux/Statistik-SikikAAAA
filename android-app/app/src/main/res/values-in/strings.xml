@@ -118,4 +118,6 @@
     <string name="slot_selection_limit">Batalkan pilihan kolom sebelum memilih yang lain.</string>
     <string name="method_no_profile">Tidak ada profil yang didukung</string>
     <string name="retry_engine">Coba hubungkan lagi</string>
+    <string name="result_column_number">Kolom %1$d</string>
+    <string name="result_table_cell">Baris %1$d, %2$s: %3$s</string>
 </resources>
