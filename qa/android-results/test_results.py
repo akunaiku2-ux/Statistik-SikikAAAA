@@ -15,6 +15,8 @@ class ResultsTest(unittest.TestCase):
             result = mod.summarize(tmp)
             self.assertEqual([v['state'] for v in result], ['passed', 'failure', 'skipped'])
             self.assertEqual(result[1]['message'], 'bad')
+            p.write_text('<testsuite><testcase name="notrun" status="notrun"/><testcase name="suppressed" result="suppressed"/><testcase name="ok" status="run"/></testsuite>')
+            self.assertEqual([v['state'] for v in mod.summarize(tmp)], ['skipped', 'skipped', 'passed'])
             p.write_text('not xml')
             with self.assertRaises(ValueError): mod.summarize(tmp)
 if __name__ == '__main__': unittest.main()

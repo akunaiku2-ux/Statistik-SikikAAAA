@@ -22,6 +22,9 @@ class NativeE2eEvidenceTest(unittest.TestCase):
     def test_exact_executed_test_is_required(self):
         self.write(self.case())
         self.assertEqual(verifier.verify(self.root)['state'], 'passed')
+        self.write(self.case().replace('name="' + verifier.METHOD + '"', 'name="' + verifier.METHOD + '" status="notrun"'))
+        with self.assertRaises(ValueError):
+            verifier.verify(self.root)
         for content in ('', self.case(cls='Fake'), self.case(name='different'),
                         self.case('<skipped/>'), self.case('<failure/>'),
                         self.case('<error/>'), self.case() * 2,

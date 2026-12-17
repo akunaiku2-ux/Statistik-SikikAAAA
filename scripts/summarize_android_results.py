@@ -16,8 +16,14 @@ def summarize(directory):
             raise ValueError(f'unreadable result {path}: {exc}') from exc
         for case in root.iter('testcase'):
             failure = next((child for child in case if child.tag in {'failure', 'error', 'skipped'}), None)
+            # Some JUnit producers record a test as not run in attributes
+            # rather than a <skipped> element. Never turn that into a pass.
+            status = case.get('status', '').strip().lower()
+            result = case.get('result', '').strip().lower()
+            not_run = status in {'notrun', 'not_run', 'skipped', 'disabled'} or result in {'skipped', 'suppressed', 'notrun'}
+            state = failure.tag if failure is not None else ('skipped' if not_run else 'passed')
             cases.append({'class': case.get('classname', ''), 'name': case.get('name', ''),
-                          'state': failure.tag if failure is not None else 'passed',
+                          'state': state,
                           'message': ((failure.get('message') or failure.text or '')[:600] if failure is not None else '')})
     return cases
 
