@@ -413,6 +413,9 @@ pub struct OlsResult {
 
 /// Fits OLS to a predictor matrix. If `include_intercept` is true, a leading
 /// constant column is added; callers must not add a second intercept themselves.
+/// Consecutive power columns `x, x², …, xᵈ` are solved in a centered/scaled
+/// polynomial basis and their estimates and standard errors are transformed
+/// back to the requested raw-power basis.
 pub fn fit_ols(
     predictors: &Matrix,
     response: &[f64],
@@ -468,72 +471,81 @@ fn fit_ols_inner(
             parameters: n_parameters,
         });
     }
-    let design_len = nobs
-        .checked_mul(n_parameters)
-        .ok_or(EngineError::AllocationFailed)?;
-    let mut design_values = Vec::new();
-    design_values
-        .try_reserve_exact(design_len)
-        .map_err(|_| EngineError::AllocationFailed)?;
+    let (coefficients, standard_error_factors, fitted_values, residuals) =
+        if let Some(basis) = centered_polynomial_basis(predictors, include_intercept, cancelled)? {
+            let (basis_coefficients, standard_error_factors) = match cancelled {
+                Some(flag) => basis
+                    .design
+                    .solve_least_squares_with_standard_error_factors_for_transform_cancellable(
+                        response,
+                        &basis.coefficient_transform,
+                        flag,
+                    )?,
+                None => basis
+                    .design
+                    .solve_least_squares_with_standard_error_factors_for_transform(
+                        response,
+                        &basis.coefficient_transform,
+                    )?,
+            };
+            let coefficients = transform_coefficients(
+                &basis.coefficient_transform,
+                &basis_coefficients,
+                cancelled,
+            )?;
+            let (fitted_values, residuals) =
+                fitted_and_residuals(&basis.design, &basis_coefficients, response, cancelled)?;
+            (
+                coefficients,
+                standard_error_factors,
+                fitted_values,
+                residuals,
+            )
+        } else {
+            let design_len = nobs
+                .checked_mul(n_parameters)
+                .ok_or(EngineError::AllocationFailed)?;
+            let mut design_values = Vec::new();
+            design_values
+                .try_reserve_exact(design_len)
+                .map_err(|_| EngineError::AllocationFailed)?;
 
-    for row in 0..nobs {
-        if row & 1023 == 0 {
-            check_cancelled(cancelled)?;
-        }
-        if include_intercept {
-            design_values.push(1.0);
-        }
-        for col in 0..predictors.cols() {
-            if col & 1023 == 0 {
-                check_cancelled(cancelled)?;
+            for row in 0..nobs {
+                if row & 1023 == 0 {
+                    check_cancelled(cancelled)?;
+                }
+                if include_intercept {
+                    design_values.push(1.0);
+                }
+                for col in 0..predictors.cols() {
+                    if col & 1023 == 0 {
+                        check_cancelled(cancelled)?;
+                    }
+                    let value = predictors.as_slice()[row * predictors.cols() + col];
+                    if !value.is_finite() {
+                        return Err(EngineError::NonFiniteInput { index: row });
+                    }
+                    design_values.push(value);
+                }
             }
-            let value = predictors.as_slice()[row * predictors.cols() + col];
-            if !value.is_finite() {
-                return Err(EngineError::NonFiniteInput { index: row });
-            }
-            design_values.push(value);
-        }
-    }
 
-    let design = Matrix::new(nobs, n_parameters, design_values)?;
-    let (coefficients, standard_error_factors) = match cancelled {
-        Some(flag) => {
-            design.solve_least_squares_with_standard_error_factors_cancellable(response, flag)?
-        }
-        None => design.solve_least_squares_with_standard_error_factors(response)?,
-    };
-    let mut fitted_values = Vec::new();
-    let mut residuals = Vec::new();
-    fitted_values
-        .try_reserve_exact(nobs)
-        .map_err(|_| EngineError::AllocationFailed)?;
-    residuals
-        .try_reserve_exact(nobs)
-        .map_err(|_| EngineError::AllocationFailed)?;
-
-    for (row, response_value) in response.iter().enumerate() {
-        if row & 1023 == 0 {
-            check_cancelled(cancelled)?;
-        }
-        let mut fitted = 0.0_f64;
-        let mut compensation = 0.0_f64;
-        for (col, coefficient) in coefficients.iter().enumerate() {
-            if col & 1023 == 0 {
-                check_cancelled(cancelled)?;
-            }
-            let value = design.as_slice()[row * n_parameters + col] * coefficient;
-            let adjusted = value - compensation;
-            let next = fitted + adjusted;
-            compensation = (next - fitted) - adjusted;
-            fitted = next;
-        }
-        let residual = *response_value - fitted;
-        if !fitted.is_finite() || !residual.is_finite() {
-            return Err(EngineError::NonFiniteIntermediate { index: row });
-        }
-        fitted_values.push(fitted);
-        residuals.push(residual);
-    }
+            let design = Matrix::new(nobs, n_parameters, design_values)?;
+            let (coefficients, standard_error_factors) = match cancelled {
+                Some(flag) => design
+                    .solve_least_squares_with_standard_error_factors_cancellable(
+                        response, flag,
+                    )?,
+                None => design.solve_least_squares_with_standard_error_factors(response)?,
+            };
+            let (fitted_values, residuals) =
+                fitted_and_residuals(&design, &coefficients, response, cancelled)?;
+            (
+                coefficients,
+                standard_error_factors,
+                fitted_values,
+                residuals,
+            )
+        };
 
     let sse = sum_squares(residuals.iter().copied(), cancelled)?;
     let tss = if include_intercept {
@@ -597,6 +609,258 @@ fn fit_ols_inner(
         adjusted_r_squared,
         residual_std_error,
     })
+}
+
+struct CenteredPolynomialBasis {
+    design: Matrix,
+    coefficient_transform: Matrix,
+}
+
+/// Builds a centered/scaled polynomial basis only when the supplied columns
+/// are the consecutive raw powers x, x², …, xᵈ. This narrowly scoped
+/// reparameterization avoids changing ordinary multivariate OLS behavior.
+fn centered_polynomial_basis(
+    predictors: &Matrix,
+    include_intercept: bool,
+    cancelled: Option<&AtomicBool>,
+) -> Result<Option<CenteredPolynomialBasis>, EngineError> {
+    let degree = predictors.cols();
+    if !include_intercept || degree < 2 {
+        return Ok(None);
+    }
+
+    let mut minimum = f64::INFINITY;
+    let mut maximum = f64::NEG_INFINITY;
+    for row in 0..predictors.rows() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let value = predictors.as_slice()[row * degree];
+        if !value.is_finite() {
+            return Ok(None);
+        }
+        minimum = minimum.min(value);
+        maximum = maximum.max(value);
+    }
+
+    // Confirm that every later column is the corresponding power of x. The
+    // relative allowance covers the few ulps that differ between power
+    // evaluation strategies (for example, repeated multiplication and pow).
+    for row in 0..predictors.rows() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let base = predictors.as_slice()[row * degree];
+        let mut expected = base;
+        for power in 0..degree {
+            if power & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            let actual = predictors.as_slice()[row * degree + power];
+            if !actual.is_finite() || !expected.is_finite() {
+                return Ok(None);
+            }
+            let magnitude = actual.abs().max(expected.abs());
+            let tolerance = magnitude * (16.0 * f64::EPSILON * (power + 1) as f64);
+            if (actual - expected).abs() > tolerance {
+                return Ok(None);
+            }
+            if power + 1 < degree {
+                expected *= base;
+            }
+        }
+    }
+
+    let center = minimum * 0.5 + maximum * 0.5;
+    if !center.is_finite() {
+        return Ok(None);
+    }
+    let mut maximum_distance = 0.0_f64;
+    for row in 0..predictors.rows() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let distance = (predictors.as_slice()[row * degree] - center).abs();
+        if !distance.is_finite() {
+            return Ok(None);
+        }
+        maximum_distance = maximum_distance.max(distance);
+    }
+    if maximum_distance == 0.0 {
+        return Ok(None);
+    }
+
+    // Keep the transformed powers in a safe range without needlessly
+    // rescaling the common low-degree case. A unit scale is important for
+    // retaining precision when mapping the fitted basis back to raw powers.
+    let safe_radius = (f64::MAX.ln() / (degree as f64 + 1.0)).exp().min(10.0);
+    let scale = if maximum_distance < 1.0 {
+        maximum_distance
+    } else if maximum_distance > safe_radius {
+        maximum_distance / safe_radius
+    } else {
+        1.0
+    };
+    if !scale.is_finite() || scale <= 0.0 {
+        return Ok(None);
+    }
+
+    let parameter_count = degree
+        .checked_add(1)
+        .ok_or(EngineError::AllocationFailed)?;
+    let design_len = predictors
+        .rows()
+        .checked_mul(parameter_count)
+        .ok_or(EngineError::AllocationFailed)?;
+    let mut design_values = Vec::new();
+    design_values
+        .try_reserve_exact(design_len)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for row in 0..predictors.rows() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let base = predictors.as_slice()[row * degree];
+        let standardized = (base - center) / scale;
+        if !standardized.is_finite() {
+            return Ok(None);
+        }
+        let mut value = 1.0_f64;
+        for power in 0..parameter_count {
+            if power & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            design_values.push(value);
+            if power + 1 < parameter_count {
+                value *= standardized;
+                if !value.is_finite() {
+                    return Ok(None);
+                }
+            }
+        }
+    }
+
+    let transform_len = parameter_count
+        .checked_mul(parameter_count)
+        .ok_or(EngineError::AllocationFailed)?;
+    let mut transform_values = Vec::new();
+    transform_values
+        .try_reserve_exact(transform_len)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for index in 0..transform_len {
+        if index & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        transform_values.push(0.0);
+    }
+    transform_values[0] = 1.0;
+    for basis_power in 1..parameter_count {
+        check_cancelled(cancelled)?;
+        for raw_power in 0..=basis_power {
+            if raw_power & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            let previous_lower = if raw_power == 0 {
+                0.0
+            } else {
+                transform_values[(raw_power - 1) * parameter_count + basis_power - 1]
+            };
+            let previous_same = if raw_power == basis_power {
+                0.0
+            } else {
+                transform_values[raw_power * parameter_count + basis_power - 1]
+            };
+            let value = (previous_lower - center * previous_same) / scale;
+            if !value.is_finite() {
+                return Ok(None);
+            }
+            transform_values[raw_power * parameter_count + basis_power] = value;
+        }
+    }
+
+    Ok(Some(CenteredPolynomialBasis {
+        design: Matrix::new(predictors.rows(), parameter_count, design_values)?,
+        coefficient_transform: Matrix::new(
+            parameter_count,
+            parameter_count,
+            transform_values,
+        )?,
+    }))
+}
+
+fn transform_coefficients(
+    transform: &Matrix,
+    basis_coefficients: &[f64],
+    cancelled: Option<&AtomicBool>,
+) -> Result<Vec<f64>, EngineError> {
+    let mut coefficients = Vec::new();
+    coefficients
+        .try_reserve_exact(transform.rows())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for row in 0..transform.rows() {
+        check_cancelled(cancelled)?;
+        let mut value = 0.0_f64;
+        let mut compensation = 0.0_f64;
+        for (column, coefficient) in basis_coefficients.iter().enumerate() {
+            if column & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            let product = transform.as_slice()[row * transform.cols() + column] * coefficient;
+            if !product.is_finite() {
+                return Err(EngineError::NonFiniteIntermediate { index: row });
+            }
+            let adjusted = product - compensation;
+            let next = value + adjusted;
+            compensation = (next - value) - adjusted;
+            value = next;
+        }
+        if !value.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: row });
+        }
+        coefficients.push(value);
+    }
+    Ok(coefficients)
+}
+
+fn fitted_and_residuals(
+    design: &Matrix,
+    coefficients: &[f64],
+    response: &[f64],
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<f64>, Vec<f64>), EngineError> {
+    let mut fitted_values = Vec::new();
+    let mut residuals = Vec::new();
+    fitted_values
+        .try_reserve_exact(response.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    residuals
+        .try_reserve_exact(response.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+
+    for (row, response_value) in response.iter().enumerate() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let mut fitted = 0.0_f64;
+        let mut compensation = 0.0_f64;
+        for (col, coefficient) in coefficients.iter().enumerate() {
+            if col & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            let product = design.as_slice()[row * design.cols() + col] * coefficient;
+            let adjusted = product - compensation;
+            let next = fitted + adjusted;
+            compensation = (next - fitted) - adjusted;
+            fitted = next;
+        }
+        let residual = *response_value - fitted;
+        if !fitted.is_finite() || !residual.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: row });
+        }
+        fitted_values.push(fitted);
+        residuals.push(residual);
+    }
+    Ok((fitted_values, residuals))
 }
 
 fn online_mean(values: &[f64], cancelled: Option<&AtomicBool>) -> Result<f64, EngineError> {
@@ -1402,6 +1666,20 @@ mod tests {
         let result = fit_ols(&predictors, &[2.0, 4.0, 6.0], false).unwrap();
         assert_close(result.coefficients[0], 2.0, 1.0e-12);
         assert_close(result.r_squared.unwrap(), 1.0, 1.0e-12);
+    }
+
+    #[test]
+    fn polynomial_basis_is_not_centered_when_intercept_is_omitted() {
+        let predictors = Matrix::new(
+            5,
+            2,
+            vec![-2.0, 4.0, -1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 2.0, 4.0],
+        )
+        .unwrap();
+        let result = fit_ols(&predictors, &[8.0, 1.0, 0.0, 5.0, 16.0], false).unwrap();
+        assert_close(result.coefficients[0], 2.0, 1.0e-12);
+        assert_close(result.coefficients[1], 3.0, 1.0e-12);
+        assert!(!result.include_intercept);
     }
 
     #[test]

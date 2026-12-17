@@ -498,6 +498,41 @@ impl Matrix {
         self.solve_least_squares_with_standard_error_factors_inner(rhs, Some(cancelled))
     }
 
+    /// Solves a least-squares system and returns standard-error factors after
+    /// a linear change of coefficient basis.
+    ///
+    /// The first returned vector contains coefficients in this matrix's
+    /// original column basis. `coefficient_transform` maps those coefficients
+    /// to the reported basis; the second vector contains the corresponding
+    /// factors `sqrt(diag(T (AᵀA)⁻¹ Tᵀ))`. Two residual-correction steps are
+    /// applied in the matrix's basis before returning the coefficients.
+    pub fn solve_least_squares_with_standard_error_factors_for_transform(
+        &self,
+        rhs: &[f64],
+        coefficient_transform: &Self,
+    ) -> Result<(Vec<f64>, Vec<f64>), LinalgError> {
+        self.solve_least_squares_with_standard_error_factors_for_transform_inner(
+            rhs,
+            coefficient_transform,
+            None,
+        )
+    }
+
+    /// Cancellable version of
+    /// [`solve_least_squares_with_standard_error_factors_for_transform`].
+    pub fn solve_least_squares_with_standard_error_factors_for_transform_cancellable(
+        &self,
+        rhs: &[f64],
+        coefficient_transform: &Self,
+        cancelled: &AtomicBool,
+    ) -> Result<(Vec<f64>, Vec<f64>), LinalgError> {
+        self.solve_least_squares_with_standard_error_factors_for_transform_inner(
+            rhs,
+            coefficient_transform,
+            Some(cancelled),
+        )
+    }
+
     fn solve_least_squares_inner(
         &self,
         rhs: &[f64],
@@ -517,6 +552,81 @@ impl Matrix {
         let qr = self.qr_decompose_inner(cancelled)?;
         let coefficients = Self::solve_from_qr(&qr, rhs, cancelled)?;
         let standard_error_factors = Self::standard_error_factors(&qr.r, cancelled)?;
+        Ok((coefficients, standard_error_factors))
+    }
+
+    fn solve_least_squares_with_standard_error_factors_for_transform_inner(
+        &self,
+        rhs: &[f64],
+        coefficient_transform: &Self,
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<(Vec<f64>, Vec<f64>), LinalgError> {
+        self.validate_rhs(rhs, cancelled)?;
+        if coefficient_transform.cols != self.cols {
+            return Err(LinalgError::DimensionMismatch {
+                left_cols: coefficient_transform.cols,
+                right_rows: self.cols,
+            });
+        }
+        coefficient_transform.validate_finite(cancelled)?;
+
+        let qr = self.qr_decompose_inner(cancelled)?;
+        let mut coefficients = Self::solve_from_qr(&qr, rhs, cancelled)?;
+        let mut residual = zero_vector(self.rows, cancelled)?;
+
+        // Residual corrections recover digits lost when the design is
+        // moderately ill-conditioned, without changing the factorization or
+        // forming normal equations. The correction is solved in the same
+        // centered/scaled column basis as the initial estimate.
+        for _ in 0..2 {
+            check_cancellation(cancelled)?;
+            for row in 0..self.rows {
+                if row & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
+                let mut fitted = 0.0_f64;
+                let mut compensation = 0.0_f64;
+                for col in 0..self.cols {
+                    if col & 1023 == 0 {
+                        check_cancellation(cancelled)?;
+                    }
+                    let product = self.data[row * self.cols + col] * coefficients[col];
+                    if !product.is_finite() {
+                        return Err(LinalgError::NonFiniteIntermediate { row, col });
+                    }
+                    let adjusted = product - compensation;
+                    let next = fitted + adjusted;
+                    compensation = (next - fitted) - adjusted;
+                    fitted = next;
+                }
+                let value = rhs[row] - fitted;
+                if !value.is_finite() {
+                    return Err(LinalgError::NonFiniteIntermediate { row, col: 0 });
+                }
+                residual[row] = value;
+            }
+
+            let correction = Self::solve_from_qr(&qr, &residual, cancelled)?;
+            for (column, (coefficient, correction)) in
+                coefficients.iter_mut().zip(correction).enumerate()
+            {
+                if column & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
+                *coefficient += correction;
+                if !coefficient.is_finite() {
+                    return Err(LinalgError::NonFiniteIntermediate { row: column, col: 0 });
+                }
+            }
+        }
+
+        let inverse_r = Self::inverse_upper_triangular(&qr.r, cancelled)?;
+        let standard_error_factors = Self::standard_error_factors_for_transform(
+            coefficient_transform,
+            &inverse_r,
+            cancelled,
+        )?;
+        check_cancellation(cancelled)?;
         Ok((coefficients, standard_error_factors))
     }
 
@@ -591,6 +701,29 @@ impl Matrix {
         r: &Self,
         cancelled: Option<&AtomicBool>,
     ) -> Result<Vec<f64>, LinalgError> {
+        let inverse_r = Self::inverse_upper_triangular(r, cancelled)?;
+        let mut factors = zero_vector(r.rows, cancelled)?;
+        for (row, factor) in factors.iter_mut().enumerate() {
+            check_cancellation(cancelled)?;
+            let mut row_norm = 0.0_f64;
+            for col in 0..r.cols {
+                if col & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
+                row_norm = row_norm.hypot(inverse_r.data[row * r.cols + col]);
+            }
+            if !row_norm.is_finite() {
+                return Err(LinalgError::NonFiniteIntermediate { row, col: 0 });
+            }
+            *factor = row_norm;
+        }
+        Ok(factors)
+    }
+
+    fn inverse_upper_triangular(
+        r: &Self,
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<Self, LinalgError> {
         let order = r.rows;
         let mut inverse_r = Self::zeros_cancellable(order, order, cancelled)?;
         for column in 0..order {
@@ -619,21 +752,57 @@ impl Matrix {
                 inverse_r.data[row * order + column] = inverse_value;
             }
         }
+        Ok(inverse_r)
+    }
 
-        let mut factors = zero_vector(order, cancelled)?;
-        for (row, factor) in factors.iter_mut().enumerate() {
+    fn standard_error_factors_for_transform(
+        coefficient_transform: &Self,
+        inverse_r: &Self,
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<Vec<f64>, LinalgError> {
+        let mut factors = zero_vector(coefficient_transform.rows, cancelled)?;
+        for (output_row, factor) in factors.iter_mut().enumerate() {
             check_cancellation(cancelled)?;
-            let mut row_norm = 0.0_f64;
-            for col in 0..order {
-                if col & 1023 == 0 {
+            let mut transformed_row_norm = 0.0_f64;
+            for inverse_col in 0..inverse_r.cols {
+                if inverse_col & 1023 == 0 {
                     check_cancellation(cancelled)?;
                 }
-                row_norm = row_norm.hypot(inverse_r.data[row * order + col]);
+                let mut value = 0.0_f64;
+                let mut compensation = 0.0_f64;
+                for basis_row in 0..coefficient_transform.cols {
+                    if basis_row & 1023 == 0 {
+                        check_cancellation(cancelled)?;
+                    }
+                    let product = coefficient_transform.data
+                        [output_row * coefficient_transform.cols + basis_row]
+                        * inverse_r.data[basis_row * inverse_r.cols + inverse_col];
+                    if !product.is_finite() {
+                        return Err(LinalgError::NonFiniteIntermediate {
+                            row: output_row,
+                            col: inverse_col,
+                        });
+                    }
+                    let adjusted = product - compensation;
+                    let next = value + adjusted;
+                    compensation = (next - value) - adjusted;
+                    value = next;
+                }
+                if !value.is_finite() {
+                    return Err(LinalgError::NonFiniteIntermediate {
+                        row: output_row,
+                        col: inverse_col,
+                    });
+                }
+                transformed_row_norm = transformed_row_norm.hypot(value);
             }
-            if !row_norm.is_finite() {
-                return Err(LinalgError::NonFiniteIntermediate { row, col: 0 });
+            if !transformed_row_norm.is_finite() {
+                return Err(LinalgError::NonFiniteIntermediate {
+                    row: output_row,
+                    col: 0,
+                });
             }
-            *factor = row_norm;
+            *factor = transformed_row_norm;
         }
         Ok(factors)
     }
@@ -757,6 +926,23 @@ mod tests {
     }
 
     #[test]
+    fn transformed_standard_error_factors_match_linear_contrasts() {
+        let design = Matrix::new(4, 2, vec![1.0, 1.0, 1.0, 2.0, 1.0, 3.0, 1.0, 4.0]).unwrap();
+        let transform = Matrix::new(2, 2, vec![1.0, -2.0, 0.0, 3.0]).unwrap();
+        let (basis_coefficients, factors) = design
+            .solve_least_squares_with_standard_error_factors_for_transform(
+                &[6.0, 6.5, 7.0, 7.5],
+                &transform,
+            )
+            .unwrap();
+
+        assert_close(basis_coefficients[0], 5.5, 1.0e-12);
+        assert_close(basis_coefficients[1], 0.5, 1.0e-12);
+        assert_close(factors[0], 4.3_f64.sqrt(), 1.0e-12);
+        assert_close(factors[1], 1.8_f64.sqrt(), 1.0e-12);
+    }
+
+    #[test]
     fn solves_predictors_with_very_different_units() {
         let design = Matrix::new(
             4,
@@ -824,6 +1010,15 @@ mod tests {
         assert!(matches!(
             design.solve_least_squares_with_standard_error_factors_cancellable(
                 &[2.0, 4.0, 6.0],
+                &cancellation,
+            ),
+            Err(LinalgError::Cancelled)
+        ));
+        let identity = Matrix::identity(1).unwrap();
+        assert!(matches!(
+            design.solve_least_squares_with_standard_error_factors_for_transform_cancellable(
+                &[2.0, 4.0, 6.0],
+                &identity,
                 &cancellation,
             ),
             Err(LinalgError::Cancelled)
