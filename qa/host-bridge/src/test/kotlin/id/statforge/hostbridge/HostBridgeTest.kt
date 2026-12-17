@@ -1,5 +1,7 @@
 package id.statforge.hostbridge
 
+import id.statforge.bridge.BridgeException
+import id.statforge.bridge.newSession
 import id.statforge.engine.api.EngineException
 import id.statforge.engine.api.EngineGatewayLoader
 import org.json.JSONArray
@@ -15,13 +17,22 @@ class HostBridgeTest {
         assertEquals("1.0", JSONObject(gateway.engineInfo()).getString("contract_version"))
         val samples = JSONArray(gateway.listSampleDatasets())
         assertTrue((0 until samples.length()).any { samples.getJSONObject(it).optString("id") == "sample.survey_likert_pls" })
+        val directError = newSession().use { direct ->
+            try {
+                direct.loadSampleDataset("sample.does.not.exist")
+                throw AssertionError("direct native sample lookup must fail")
+            } catch (error: BridgeException.Json) {
+                error.errorJson
+            }
+        }
         gateway.newSession().use { session ->
             try {
                 session.loadSampleDataset("sample.does.not.exist")
                 fail("missing sample must fail")
             } catch (error: EngineException) {
                 val json = JSONObject(error.errorJson)
-                assertTrue("native error payload missing code", json.getString("code").startsWith("E_"))
+                assertEquals("E_INVALID_REQUEST", json.getString("code"))
+                assertEquals("gateway must forward the exact native JSON", directError, error.errorJson)
                 assertFalse(error.errorJson.contains("panicked at", ignoreCase = true))
             }
             val dataset = JSONObject(session.loadSampleDataset("sample.survey_likert_pls"))
