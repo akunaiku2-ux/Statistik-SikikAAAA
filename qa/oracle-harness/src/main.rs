@@ -201,14 +201,15 @@ fn execute(root: &Path, output: &Path, markdown: &Path) -> Res<bool> {
         if status == "implemented" && !per_method.contains_key(id) { failures.push(format!("{id}: implemented without fixture")); }
     }
     let mut rows = Vec::new();
-    let mut lines = vec!["# Host Rust oracle harness".to_owned(), "".into(), "Real Rust JSON facade; planned means observed E_METHOD_NOT_IMPLEMENTED. Not JNI or all profiles.".into(), "".into(), "| Method | Pass | Fail | Not implemented |".into(), "|---|---:|---:|---:|".into()];
+    let mut lines = vec!["# Host Rust oracle harness".to_owned(), "".into(), "Real Rust JSON facade; planned means observed E_METHOD_NOT_IMPLEMENTED. Not JNI or all profiles.".into(), "".into(), "| Method | Status | Pass | Fail | Not implemented |".into(), "|---|---|---:|---:|---:|".into()];
     for (method, counts) in &per_method {
         let pass = *counts.get("pass").unwrap_or(&0);
         let fail = *counts.get("fail").unwrap_or(&0);
         let planned = *counts.get("not_implemented").unwrap_or(&0);
-        if fail > 0 { failures.push(format!("{method}: {fail} cases failed")); }
-        lines.push(format!("| {} | {pass} | {fail} | {planned} |", method.replace('|', "\\|").replace(['\n', '\r'], " ")));
-        rows.push((method.clone(), obj([("pass".into(), J::number_usize(pass)), ("fail".into(), J::number_usize(fail)), ("not_implemented".into(), J::number_usize(planned))])));
+        let status = if fail > 0 || (pass > 0 && planned > 0) { "fail" } else if pass > 0 { "pass" } else { "not_implemented" };
+        if status == "fail" { failures.push(format!("{method}: {fail} cases failed or inconsistent statuses")); }
+        lines.push(format!("| {} | {status} | {pass} | {fail} | {planned} |", method.replace('|', "\\|").replace(['\n', '\r'], " ")));
+        rows.push((method.clone(), obj([("status".into(), J::string(status)), ("pass".into(), J::number_usize(pass)), ("fail".into(), J::number_usize(fail)), ("not_implemented".into(), J::number_usize(planned))])));
     }
     let report = obj([("schema".into(), J::string("statforge.rust-oracle-report.v1")), ("scope".into(), J::string("Real Rust facade and selected R fixtures; not Android JNI or full profile coverage")), ("cases".into(), J::array_from(cases)), ("methods".into(), obj(rows)), ("errors".into(), J::array_from(failures.iter().map(J::string)))]);
     fs::write(output, format!("{}\n", report.to_json()))?;

@@ -44,7 +44,11 @@ def validate(fixtures, catalog, report):
         if case.get('status') != state or case.get('differences') != [] or 'error' in case:
             raise ValueError(f'{path}: failed, incomplete or inconsistent result')
         counted.setdefault(method, {'pass': 0, 'fail': 0, 'not_implemented': 0})[state] += 1
-    if seen != set(expected) or methods != counted:
+    for method, counts in counted.items():
+        counts['status'] = 'pass' if statuses[method] == 'implemented' else 'not_implemented'
+    if (seen != set(expected) or methods != counted or
+            any(type(row.get(key)) is not int for row in methods.values() if isinstance(row, dict)
+                for key in ('pass', 'fail', 'not_implemented'))):
         raise ValueError('missing fixture cases or inconsistent summary counts')
     if any(status == 'implemented' and method not in counted for method, status in statuses.items()):
         raise ValueError('implemented method without fixtures')

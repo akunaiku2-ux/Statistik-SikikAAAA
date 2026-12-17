@@ -19,20 +19,22 @@ class VerifyRustReportTest(unittest.TestCase):
         self.report = {'schema': 'statforge.rust-oracle-report.v1', 'errors': [], 'cases': [
             {'fixture': 'implemented/test.json', 'method_id': 'implemented', 'status': 'pass', 'differences': []},
             {'fixture': 'planned/test.json', 'method_id': 'planned', 'status': 'not_implemented', 'differences': []}],
-            'methods': {'implemented': {'pass': 1, 'fail': 0, 'not_implemented': 0},
-                        'planned': {'pass': 0, 'fail': 0, 'not_implemented': 1}}}
+            'methods': {'implemented': {'status': 'pass', 'pass': 1, 'fail': 0, 'not_implemented': 0},
+                        'planned': {'status': 'not_implemented', 'pass': 0, 'fail': 0, 'not_implemented': 1}}}
 
     def test_real_shape(self):
         self.assertEqual(checker.validate(self.root, self.catalog, self.report), {'pass': 1, 'not_implemented': 1, 'methods': 2})
 
     def test_missing_duplicate_failed_and_bad_counts_rejected(self):
-        for kind in ('missing', 'duplicate', 'planned_pass', 'error', 'counts', 'uncovered'):
+        for kind in ('missing', 'duplicate', 'planned_pass', 'error', 'counts', 'boolean_count', 'method_status', 'uncovered'):
             report, catalog = copy.deepcopy(self.report), copy.deepcopy(self.catalog)
             if kind == 'missing': report['cases'].pop()
             if kind == 'duplicate': report['cases'].append(report['cases'][0])
             if kind == 'planned_pass': report['cases'][1]['status'] = 'pass'
             if kind == 'error': report['cases'][0]['error'] = 'failed'
             if kind == 'counts': report['methods']['planned']['not_implemented'] = 9
+            if kind == 'boolean_count': report['methods']['planned']['not_implemented'] = True
+            if kind == 'method_status': report['methods']['planned']['status'] = 'pass'
             if kind == 'uncovered': catalog['methods'].append({'id': 'new', 'status': 'implemented'})
             with self.subTest(kind=kind), self.assertRaises(ValueError): checker.validate(self.root, catalog, report)
 
