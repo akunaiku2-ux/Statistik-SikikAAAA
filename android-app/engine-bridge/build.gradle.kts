@@ -45,7 +45,7 @@ if (nativeEnabled) {
         dependsOn(hostLibrary)
         workingDir(coreDir.asFile)
         doFirst { generatedKotlin.get().asFile.mkdirs() }
-        commandLine("cargo", "run", "--manifest-path", "../qa/bridge-bindgen/Cargo.toml", "--",
+        commandLine("cargo", "run", "--locked", "--manifest-path", "../qa/bridge-bindgen/Cargo.toml", "--",
             "generate", "--library", "target/debug/libstatforge.so", "--language", "kotlin",
             "--no-format", "--out-dir", generatedKotlin.get().asFile.absolutePath)
     }

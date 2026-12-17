@@ -61,7 +61,7 @@ jobs:
         id: host
         run: |
           cargo build --locked --manifest-path rust-core/Cargo.toml -p stat-ffi
-          cargo build --manifest-path qa/bridge-bindgen/Cargo.toml
+          cargo build --locked --manifest-path qa/bridge-bindgen/Cargo.toml
       - name: Publish bindgen lockfile as verifiable annotations
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.transfer_bindgen_lock && !inputs.transfer_lock }}
         run: |
