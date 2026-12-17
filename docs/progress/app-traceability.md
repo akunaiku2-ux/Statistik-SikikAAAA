@@ -23,5 +23,8 @@ Pada kode `76ff3fb`, 135 tes lintas modul/controller lulus melalui `kotlinc` dan
 
 ## Bukti emulator terbaru (bukan completion audit)
 
+- Exact merge head `0f5d5d1` lulus UI emulator x86_64 dengan KVM (50157832257: 69 rekaman XML, nol gagal/error/skipped), Android unit/lint/debug + audit runtime (50157848442), native prerequisites (50157848485) dan kompilasi APK tes (50157848469). UI mencakup gateway palsu, dataset sintetis besar, satu kasus locale Indonesia/font Compose 2×, ActivityScenario.recreate dan dispatcher predictive-back. Ini bukan pengukuran FPS/memori, audit TalkBack, uji semua bahasa/ukuran, atau proses mati.
+- Independent JNI smoke exact merge head `0f5d5d1` lulus pada x86_64 KVM (50157837180, satu rekaman sample/summary). Uji perangkat fisik arm64 dan interoperabilitas yang lebih luas tetap terbuka.
+
 - UI gateway palsu: run 50111799556 pada `df090cc` lulus dengan 62 rekaman XML, nol gagal/error/skipped. Rekaman tidak dideduplikasi. Ini mencakup alur Review inspector dengan `LocalDensity` fontScale 2, bukan audit font sistem, semua workspace atau TalkBack.
 - Smoke bridge independen: run 50111728765 pada `14302ee` lulus satu kasus `NativeEngineSmokeTest.realBridgeLoadsSampleAndRunsSummary` pada emulator x86_64 menggunakan bridge nyata. Bukan bukti seluruh metode, arm64, UI end-to-end, perangkat fisik, atau rilis.
