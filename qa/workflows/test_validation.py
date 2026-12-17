@@ -70,6 +70,17 @@ class WorkflowValidationTest(unittest.TestCase):
         for job in data['jobs'].values():
             self.assertNotEqual(job.get('permissions', {}).get('checks'), 'write')
 
+    def test_oracle_issue_writer_only_runs_on_failed_main_push(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-oracle.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        writer = data['jobs']['report-numeric-regression']
+        self.assertIn("github.event_name == 'push'", writer['if'])
+        self.assertIn("needs.summary-engine.result == 'failure'", writer['if'])
+        self.assertEqual(writer['permissions']['issues'], 'write')
+        self.assertEqual(writer['needs'], ['summary-engine'])
+        self.assertNotIn('issues', data['permissions'])
+        self.assertEqual(writer['steps'][0]['with']['persist-credentials'], 'false')
+
     def test_bridge_rechecks_native_audit_dependencies(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-bridge.yml'
         data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
