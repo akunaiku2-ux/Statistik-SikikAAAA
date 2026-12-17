@@ -737,7 +737,7 @@ class WorkspaceController(
     fun runScript(language: String, source: String) {
         val current = mutable.value
         if (current.busy || language !in setOf("stata", "spss", "eviews") || source.isBlank() || source.length > MAX_SCRIPT_CHARS ||
-            current.methods.none { it.id == "script.run.$language" && it.status == "implemented" }) return
+            !isValidScriptUnicode(source) || current.methods.none { it.id == "script.run.$language" && it.status == "implemented" }) return
         val datasetId = current.dataset?.datasetId
         val cancelRequested = AtomicBoolean(false)
         perform(cancelRequested) {

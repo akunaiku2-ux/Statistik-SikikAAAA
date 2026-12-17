@@ -31,6 +31,13 @@ class ScriptDocumentTest {
         assertNull(appendScriptSnippet("x".repeat(MAX_SCRIPT_CHARS - 1), "z"))
     }
 
+    @Test fun unicodeValidationRejectsUnpairedSurrogates() {
+        assertTrue(isValidScriptUnicode("describe α 家庭 😀"))
+        assertFalse(isValidScriptUnicode("bad\uD800"))
+        assertFalse(isValidScriptUnicode("bad\uDC00"))
+        assertTrue(isValidScriptUnicode("\uD83D\uDE00"))
+    }
+
     @Test fun readsUtf8AndStripsOptionalBom() {
         val bytes = "\uFEFF* komentar: α 家庭\n".toByteArray(Charsets.UTF_8)
         assertEquals("* komentar: α 家庭\n", readScriptDocument(ByteArrayInputStream(bytes)))

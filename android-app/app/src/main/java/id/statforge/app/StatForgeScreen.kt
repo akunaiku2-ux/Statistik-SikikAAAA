@@ -1010,6 +1010,7 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
     }
     val source = when (language) { "stata" -> stataSource; "spss" -> spssSource; else -> eviewsSource }
     val sourceTooLong = when (language) { "stata" -> stataTooLong; "spss" -> spssTooLong; else -> eviewsTooLong }
+    val invalidUnicode = remember(source) { !isValidScriptUnicode(source) }
     fun updateSource(value: String) {
         val edit = applyScriptEdit(ScriptEdit(source, sourceTooLong), value)
         setTooLong(language, edit.rejectedTooLong)
@@ -1048,16 +1049,17 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
         if (importStale) Text(stringResource(R.string.script_import_stale), color = MaterialTheme.colorScheme.error)
         val snippet = when (language) { "stata" -> "describe"; "spss" -> "DISPLAY DICTIONARY."; else -> "' EViews" }
         val withSnippet = remember(source, snippet) { appendScriptSnippet(source, snippet) }
-        OutlinedButton(onClick = { withSnippet?.let(::updateSource) }, enabled = !state.busy && !importing && !sourceTooLong && withSnippet != null,
+        OutlinedButton(onClick = { withSnippet?.let(::updateSource) }, enabled = !state.busy && !importing && !sourceTooLong && !invalidUnicode && withSnippet != null,
             modifier = Modifier.testTag("insert_script_snippet")) {
             Text(stringResource(R.string.insert_snippet, snippet))
         }
         if (withSnippet == null) Text(stringResource(R.string.script_snippet_limit), style = MaterialTheme.typography.bodySmall)
         if (sourceTooLong) Text(stringResource(R.string.script_edit_too_long), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("script_edit_too_long"))
+        if (invalidUnicode) Text(stringResource(R.string.script_invalid_unicode), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("script_invalid_unicode"))
         OutlinedTextField(value = source, onValueChange = ::updateSource,
             label = { Text(stringResource(R.string.script_source)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp).testTag("script_source"),
-            isError = sourceTooLong, enabled = !state.busy && !importing)
-        Button(onClick = { controller.runScript(language, source) }, enabled = !state.busy && !importing && !sourceTooLong && available && source.isNotBlank(),
+            isError = sourceTooLong || invalidUnicode, enabled = !state.busy && !importing)
+        Button(onClick = { controller.runScript(language, source) }, enabled = !state.busy && !importing && !sourceTooLong && !invalidUnicode && available && source.isNotBlank(),
             modifier = Modifier.testTag("run_script")) {
             Text(stringResource(R.string.run))
         }

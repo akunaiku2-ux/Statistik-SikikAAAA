@@ -57,3 +57,6 @@ fun applyScriptEdit(previous: ScriptEdit, proposed: String): ScriptEdit = when {
     proposed == previous.text -> previous
     else -> ScriptEdit(proposed, rejectedTooLong = false)
 }
+
+/** Reject malformed UTF-16 before handing a script to a UTF-8 native bridge. */
+fun isValidScriptUnicode(text: String): Boolean = Charsets.UTF_8.newEncoder().canEncode(text)

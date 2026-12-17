@@ -36,6 +36,9 @@ class ScriptControllerTest {
             withTimeout(5000) { controller.state.first { it.dataset != null && !it.busy } }
             withContext(dispatcher) { controller.runScript("spss", "DISPLAY DICTIONARY.") }
             assertNull(input)
+            withContext(dispatcher) { controller.runScript("stata", "describe \uD800") }
+            assertNull(input)
+            assertNotNull(controller.state.value.dataset)
             withContext(dispatcher) { controller.runScript("stata", "describe") }
             val output = withTimeout(5000) { controller.state.first { it.result != null && !it.busy } }
             assertEquals(Triple("stata", "describe", "test-dataset"), input)

@@ -180,6 +180,7 @@
     <string name="script_replace_title">Replace the current script?</string>
     <string name="script_replace_description">Importing a file replaces the current script for this language. Cancel to keep your text.</string>
     <string name="script_import_stale">The script changed while the file was being selected or read. Import it again.</string>
+    <string name="script_invalid_unicode">The script contains invalid Unicode. Correct the text before running.</string>
     <string name="script_edit_too_long">The edit exceeds the script limit. The previous text was kept; edit it before running.</string>
     <string name="script_snippet_limit">This snippet would exceed the script size limit.</string>
     <string name="variable_draft_restore_title">Restore variable selection?</string>
