@@ -62,6 +62,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,6 +72,15 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class WorkspaceUiTest {
     @get:Rule val compose = createComposeRule()
+
+    private fun clearVariableDraftPreferences() {
+        InstrumentationRegistry.getInstrumentation().targetContext
+            .getSharedPreferences("statforge_variable_draft", android.content.Context.MODE_PRIVATE)
+            .edit().clear().commit()
+    }
+
+    @Before fun isolateVariableDraftBeforeTest() = clearVariableDraftPreferences()
+    @After fun isolateVariableDraftAfterTest() = clearVariableDraftPreferences()
 
     @Test fun completedAnalysisTriggersHapticOnlyOncePerNewResult() {
         val controller = WorkspaceController(false) { null }
