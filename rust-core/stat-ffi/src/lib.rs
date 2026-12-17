@@ -5,6 +5,7 @@
 //! Kotlin/JNI binding generation and Android binary checks are downstream gates.
 
 mod json;
+mod samples;
 
 uniffi::setup_scaffolding!("statforge");
 
@@ -18,6 +19,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 
 use json::{parse_json, JsonError, JsonValue};
+use samples::{
+    find_sample_dataset, EmbeddedSampleDataset, SampleQuickTemplate, SAMPLE_DATASETS,
+    QUICK_TEMPLATE_VERSION,
+};
 use stat_data::{
     Column, ColumnData, DataError, DataType, Dataset, DatasetHistory, DatasetInfo,
     DatasetOperation, Measure, RowsWindow, Value,
@@ -336,9 +341,74 @@ pub fn list_methods() -> String {
     .to_json()
 }
 
-/// Sample data are not listed until their deterministic embedded fixtures exist.
+/// Lists the deterministic sample fixtures compiled into the native library.
+/// Optional quick templates map directly to v1 roles and must still pass
+/// `validate_request` after the caller binds the loaded session dataset ID.
 pub fn list_sample_datasets() -> String {
-    JsonValue::array().to_json()
+    JsonValue::array_from(SAMPLE_DATASETS.iter().map(sample_dataset_value)).to_json()
+}
+
+fn sample_dataset_value(sample: &EmbeddedSampleDataset) -> JsonValue {
+    object(vec![
+        ("id", JsonValue::string(sample.id)),
+        ("title_id", JsonValue::string(sample.title_id)),
+        ("title_en", JsonValue::string(sample.title_en)),
+        ("description_id", JsonValue::string(sample.description_id)),
+        ("description_en", JsonValue::string(sample.description_en)),
+        (
+            "suitable_for",
+            JsonValue::array_from(
+                sample
+                    .suitable_for
+                    .iter()
+                    .map(|method_id| JsonValue::string(*method_id)),
+            ),
+        ),
+        (
+            "quick_templates",
+            JsonValue::array_from(
+                sample
+                    .quick_templates
+                    .iter()
+                    .map(|template| sample_quick_template_value(sample.id, template)),
+            ),
+        ),
+    ])
+}
+
+fn sample_quick_template_value(sample_id: &str, template: &SampleQuickTemplate) -> JsonValue {
+    let roles = object(
+        template
+            .roles
+            .iter()
+            .map(|role| {
+                (
+                    role.key,
+                    JsonValue::array_from(
+                        role.columns
+                            .iter()
+                            .map(|column| JsonValue::string(*column)),
+                    ),
+                )
+            })
+            .collect(),
+    );
+    let mut options = JsonValue::object();
+    if let Some(include_intercept) = template.include_intercept {
+        options.insert("include_intercept", JsonValue::Boolean(include_intercept));
+    }
+    object(vec![
+        ("sample_id", JsonValue::string(sample_id)),
+        ("template_id", JsonValue::string(template.template_id)),
+        (
+            "template_version",
+            JsonValue::number_u64(QUICK_TEMPLATE_VERSION),
+        ),
+        ("method_id", JsonValue::string(template.method_id)),
+        ("profile", JsonValue::string(template.profile)),
+        ("roles", roles),
+        ("options", options),
+    ])
 }
 
 #[uniffi::export(name = "engine_info")]
@@ -447,24 +517,32 @@ impl Session {
     }
 
     pub fn load_sample_dataset(&self, sample_id: &str) -> Result<String, BridgeError> {
-        let known_sample = sample_id == "sample.survey_likert_pls"
-            || sample_id == "sample.panel_econ_did"
-            || sample_id == "sample.timeseries_finance"
-            || sample_id == "sample.clinical_experiment";
-        let (code, message_id, message_en) = if known_sample {
-            (
-                "E_METHOD_NOT_IMPLEMENTED",
-                "Dataset contoh ini belum tertanam pada build saat ini.",
-                "This sample dataset is not embedded in the current build.",
-            )
-        } else {
-            (
+        let sample = find_sample_dataset(sample_id).ok_or_else(|| {
+            BridgeError::new(
                 "E_INVALID_REQUEST",
                 "ID dataset contoh tidak dikenal.",
                 "The sample dataset ID is not recognized.",
+                sample_id,
             )
-        };
-        Err(BridgeError::new(code, message_id, message_en, sample_id))
+        })?;
+        let contents = std::str::from_utf8(sample.data).map_err(|error| {
+            BridgeError::new(
+                "E_INTERNAL",
+                "Data contoh tertanam tidak dapat dibaca.",
+                "The embedded sample data could not be read.",
+                &error.to_string(),
+            )
+        })?;
+        let dataset_id = self.allocate_dataset_id()?;
+        let dataset = Dataset::from_delimited_text(
+            dataset_id,
+            sample.dataset_name,
+            contents,
+            ',',
+            true,
+        )
+        .map_err(BridgeError::from)?;
+        self.register_dataset(dataset)
     }
 
     pub fn dataset_rows(
@@ -2544,13 +2622,183 @@ mod tests {
                 .len(),
             121
         );
+        let samples = parse_json(&list_sample_datasets()).unwrap();
+        assert_eq!(samples.as_array().unwrap().len(), 4);
         assert_eq!(
-            parse_json(&list_sample_datasets())
+            samples,
+            parse_json(include_str!("../tests/fixtures/sample-catalog-v1.json")).unwrap()
+        );
+    }
+
+    #[test]
+    fn embedded_samples_are_loaded_and_every_versioned_template_is_executable() {
+        let catalog = parse_json(&list_sample_datasets()).unwrap();
+        let samples = catalog.as_array().unwrap();
+        let method_catalog = parse_json(&list_methods()).unwrap();
+        let methods = method_catalog
+            .get("methods")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        let session = new_session();
+        let mut sample_ids = HashSet::new();
+        let mut dataset_ids = HashSet::new();
+        let mut template_ids = HashSet::new();
+
+        for sample in samples {
+            let sample_id = sample.get("id").and_then(JsonValue::as_str).unwrap();
+            assert!(sample_ids.insert(sample_id.to_owned()));
+            let suitable_for = sample
+                .get("suitable_for")
+                .and_then(JsonValue::as_array)
+                .unwrap();
+            let suitable_for = suitable_for
+                .iter()
+                .map(|method| method.as_str().unwrap())
+                .collect::<HashSet<_>>();
+            for method_id in &suitable_for {
+                assert!(
+                    methods.iter().any(|method| {
+                        method.get("id").and_then(JsonValue::as_str) == Some(*method_id)
+                    }),
+                    "sample {sample_id} references unknown method {method_id}"
+                );
+            }
+            let loaded = parse_json(&session.load_sample_dataset(sample_id).unwrap()).unwrap();
+            let dataset_id = loaded
+                .get("dataset_id")
+                .and_then(JsonValue::as_str)
                 .unwrap()
-                .as_array()
-                .unwrap()
-                .len(),
-            0
+                .to_owned();
+            assert!(dataset_ids.insert(dataset_id.clone()));
+            assert_eq!(loaded.get("revision").and_then(JsonValue::as_u64), Some(0));
+            assert_eq!(loaded.get("can_undo").and_then(JsonValue::as_bool), Some(false));
+            assert_eq!(loaded.get("can_redo").and_then(JsonValue::as_bool), Some(false));
+            let expected_rows = match sample_id {
+                "sample.survey_likert_pls" => 32,
+                "sample.panel_econ_did" => 48,
+                "sample.timeseries_finance" => 36,
+                "sample.clinical_experiment" => 30,
+                _ => panic!("unregistered sample appeared in the catalog: {sample_id}"),
+            };
+            assert_eq!(
+                loaded.get("n_rows").and_then(JsonValue::as_u64),
+                Some(expected_rows)
+            );
+            assert!(loaded.get("n_cols").and_then(JsonValue::as_u64).unwrap() >= 5);
+
+            let templates = sample
+                .get("quick_templates")
+                .and_then(JsonValue::as_array)
+                .unwrap();
+            assert!(!templates.is_empty());
+            for template in templates {
+                assert_eq!(
+                    template.get("sample_id").and_then(JsonValue::as_str),
+                    Some(sample_id)
+                );
+                assert_eq!(
+                    template
+                        .get("template_version")
+                        .and_then(JsonValue::as_u64),
+                    Some(1)
+                );
+                let template_id = template
+                    .get("template_id")
+                    .and_then(JsonValue::as_str)
+                    .unwrap();
+                assert!(template_ids.insert(template_id));
+                let method_id = template
+                    .get("method_id")
+                    .and_then(JsonValue::as_str)
+                    .unwrap();
+                assert!(suitable_for.contains(method_id));
+                let descriptor = methods
+                    .iter()
+                    .find(|method| method.get("id").and_then(JsonValue::as_str) == Some(method_id))
+                    .unwrap_or_else(|| panic!("template references unknown method {method_id}"));
+                assert_eq!(
+                    descriptor.get("status").and_then(JsonValue::as_str),
+                    Some("implemented"),
+                    "quick templates must only target executable methods"
+                );
+
+                let request = super::object(vec![
+                    ("contract", JsonValue::string("1.0")),
+                    ("method_id", JsonValue::string(method_id)),
+                    ("dataset_id", JsonValue::string(dataset_id.as_str())),
+                    (
+                        "profile",
+                        template
+                            .get("profile")
+                            .expect("template profile is required")
+                            .clone(),
+                    ),
+                    (
+                        "roles",
+                        template
+                            .get("roles")
+                            .expect("template roles are required")
+                            .clone(),
+                    ),
+                    (
+                        "options",
+                        template
+                            .get("options")
+                            .expect("template options are required")
+                            .clone(),
+                    ),
+                    ("seed", JsonValue::number_u64(20_261_216)),
+                ])
+                .to_json();
+                let validation = parse_json(&session.validate_request(&request)).unwrap();
+                assert_eq!(
+                    validation.get("ok").and_then(JsonValue::as_bool),
+                    Some(true),
+                    "quick template {template_id} must validate after loading its sample"
+                );
+                let job = session.run_method(&request).unwrap();
+                let poll = await_job(job.as_ref());
+                assert_eq!(
+                    poll.get("state").and_then(JsonValue::as_str),
+                    Some("succeeded"),
+                    "quick template {template_id} must execute"
+                );
+                let result = poll.get("result").expect("successful job has a result");
+                assert_eq!(
+                    result.get("method_id").and_then(JsonValue::as_str),
+                    Some(method_id)
+                );
+                assert!(!result
+                    .get("blocks")
+                    .and_then(JsonValue::as_array)
+                    .unwrap()
+                    .is_empty());
+            }
+        }
+
+        let expected_sample_ids = [
+            "sample.survey_likert_pls",
+            "sample.panel_econ_did",
+            "sample.timeseries_finance",
+            "sample.clinical_experiment",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect::<HashSet<_>>();
+        assert_eq!(sample_ids, expected_sample_ids);
+        assert_eq!(dataset_ids.len(), 4);
+        assert_eq!(template_ids.len(), 7);
+        assert_eq!(
+            parse_json(
+                &session
+                    .load_sample_dataset("sample.not_registered")
+                    .unwrap_err()
+                    .error_json,
+            )
+            .unwrap()
+            .get("code")
+            .and_then(JsonValue::as_str),
+            Some("E_INVALID_REQUEST")
         );
     }
 
@@ -2571,12 +2819,8 @@ mod tests {
             121
         );
         assert_eq!(
-            parse_json(&ffi_list_sample_datasets())
-                .unwrap()
-                .as_array()
-                .unwrap()
-                .len(),
-            0
+            parse_json(&ffi_list_sample_datasets()).unwrap(),
+            parse_json(&list_sample_datasets()).unwrap()
         );
 
         let session = ffi_new_session().unwrap();
@@ -2765,14 +3009,17 @@ mod tests {
             ),
             "E_FILE_IO"
         );
+        let sample = parse_json(
+            &session
+                .ffi_load_sample_dataset("sample.survey_likert_pls".to_owned())
+                .unwrap(),
+        )
+        .unwrap();
         assert_eq!(
-            ffi_error_code(
-                &session
-                    .ffi_load_sample_dataset("sample.survey_likert_pls".to_owned())
-                    .unwrap_err()
-            ),
-            "E_METHOD_NOT_IMPLEMENTED"
+            sample.get("n_rows").and_then(JsonValue::as_u64),
+            Some(32)
         );
+        assert_eq!(sample.get("revision").and_then(JsonValue::as_u64), Some(0));
         std::fs::remove_file(input_path).unwrap();
         std::fs::remove_file(output_path).unwrap();
         let rows = parse_json(
@@ -4218,14 +4465,14 @@ mod tests {
         assert_eq!(
             parse_json(
                 &session
-                    .load_sample_dataset("sample.survey_likert_pls")
+                    .load_sample_dataset("sample.unknown")
                     .unwrap_err()
                     .error_json,
             )
             .unwrap()
             .get("code")
             .and_then(JsonValue::as_str),
-            Some("E_METHOD_NOT_IMPLEMENTED")
+            Some("E_INVALID_REQUEST")
         );
     }
 }

@@ -1,0 +1,105 @@
+[
+  {
+    "id": "sample.survey_likert_pls",
+    "title_id": "Survei Likert sintetis",
+    "title_en": "Synthetic Likert survey",
+    "description_id": "32 respon sintetis dengan sembilan indikator Likert untuk latihan konstruk layanan, kepercayaan, dan loyalitas.",
+    "description_en": "32 synthetic responses with nine Likert indicators for service, trust, and loyalty constructs.",
+    "suitable_for": ["general.descriptives.summary", "sem.pls.pls_sem", "sem.pls.plsc", "sem.eval.htmt"],
+    "quick_templates": [
+      {
+        "sample_id": "sample.survey_likert_pls",
+        "template_id": "sample.survey_likert_pls.summary.v1",
+        "template_version": 1,
+        "method_id": "general.descriptives.summary",
+        "profile": "neutral",
+        "roles": {"variables": ["service_1", "service_2", "service_3", "trust_1", "trust_2", "trust_3", "loyalty_1", "loyalty_2", "loyalty_3"]},
+        "options": {}
+      }
+    ]
+  },
+  {
+    "id": "sample.panel_econ_did",
+    "title_id": "Panel sintetis dengan perlakuan bertahap",
+    "title_en": "Synthetic staggered-treatment panel",
+    "description_id": "Panel seimbang delapan unit selama enam tahun, dengan dua kohor adopsi perlakuan dan empat unit pembanding.",
+    "description_en": "A balanced panel of eight units over six years, with two treatment-adoption cohorts and four comparison units.",
+    "suitable_for": ["general.descriptives.summary", "general.reg.ols", "econ.panel.pooled_ols", "causal.did.callaway_santanna", "causal.did.sun_abraham"],
+    "quick_templates": [
+      {
+        "sample_id": "sample.panel_econ_did",
+        "template_id": "sample.panel_econ_did.summary.v1",
+        "template_version": 1,
+        "method_id": "general.descriptives.summary",
+        "profile": "neutral",
+        "roles": {"variables": ["outcome", "treatment"]},
+        "options": {}
+      },
+      {
+        "sample_id": "sample.panel_econ_did",
+        "template_id": "sample.panel_econ_did.ols.v1",
+        "template_version": 1,
+        "method_id": "general.reg.ols",
+        "profile": "neutral",
+        "roles": {"dependent": ["outcome"], "predictors": ["treatment", "year"]},
+        "options": {"include_intercept": true}
+      }
+    ]
+  },
+  {
+    "id": "sample.timeseries_finance",
+    "title_id": "Imbal hasil keuangan sintetis dengan volatilitas berkelompok",
+    "title_en": "Synthetic clustered-volatility returns",
+    "description_id": "36 observasi imbal hasil bulanan sintetis dengan episode volatilitas rendah dan tinggi yang berkelompok.",
+    "description_en": "36 synthetic monthly return observations with clustered low- and high-volatility episodes.",
+    "suitable_for": ["general.descriptives.summary", "general.reg.ols", "econ.ts.garch", "econ.ts.egarch", "econ.ts.gjr_garch", "econ.ts.forecast_eval"],
+    "quick_templates": [
+      {
+        "sample_id": "sample.timeseries_finance",
+        "template_id": "sample.timeseries_finance.summary.v1",
+        "template_version": 1,
+        "method_id": "general.descriptives.summary",
+        "profile": "neutral",
+        "roles": {"variables": ["market_return", "asset_return", "price"]},
+        "options": {}
+      },
+      {
+        "sample_id": "sample.timeseries_finance",
+        "template_id": "sample.timeseries_finance.ols.v1",
+        "template_version": 1,
+        "method_id": "general.reg.ols",
+        "profile": "neutral",
+        "roles": {"dependent": ["asset_return"], "predictors": ["market_return"]},
+        "options": {"include_intercept": true}
+      }
+    ]
+  },
+  {
+    "id": "sample.clinical_experiment",
+    "title_id": "Eksperimen klinis sintetis",
+    "title_en": "Synthetic clinical experiment",
+    "description_id": "30 peserta sintetis dengan kelompok kontrol/perlakuan, ukuran sebelum-sesudah, waktu-ke-kejadian, dan indikator kejadian.",
+    "description_en": "30 synthetic participants with control/treatment groups, baseline/follow-up measures, time-to-event, and event status.",
+    "suitable_for": ["general.descriptives.summary", "general.reg.ols", "general.anova.oneway", "general.survival.kaplan_meier", "general.survival.cox"],
+    "quick_templates": [
+      {
+        "sample_id": "sample.clinical_experiment",
+        "template_id": "sample.clinical_experiment.summary.v1",
+        "template_version": 1,
+        "method_id": "general.descriptives.summary",
+        "profile": "neutral",
+        "roles": {"variables": ["baseline", "followup", "time_to_event"]},
+        "options": {}
+      },
+      {
+        "sample_id": "sample.clinical_experiment",
+        "template_id": "sample.clinical_experiment.ols.v1",
+        "template_version": 1,
+        "method_id": "general.reg.ols",
+        "profile": "neutral",
+        "roles": {"dependent": ["followup"], "predictors": ["baseline", "treatment"]},
+        "options": {"include_intercept": true}
+      }
+    ]
+  }
+]
