@@ -57,3 +57,9 @@ Untuk batch skrip terbatas tersebut, checker juga menguji empat nilai referensi
 independen: `n=4`, mean x `2.5`, OLS intercept `1.0` dan slope `1.9`, dengan
 batas absolut 1e-10. Ini menguji isi dua tabel aktual, bukan semua sel/statistik
 atau keseluruhan bahasa skrip; tidak menggantikan oracle R maupun tes JNI.
+
+Probe `dataset-split-weight-smoke` menguji interaksi grup dan bobot frekuensi
+bersamaan melalui tiga grup (A, B, missing); referensi eksplisitnya A=[1,3,3],
+B=[10,20], missing=[4,4,8] dan cek count/mean absolut 1e-10. Split atau bobot
+yang planned wajib menolak secara atomik dan tidak dianggap numerical pass.
+Fixture ini tidak membuktikan semua jenis bobot, semua interaksi atau JNI.

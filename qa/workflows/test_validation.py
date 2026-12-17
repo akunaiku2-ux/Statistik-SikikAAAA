@@ -121,6 +121,18 @@ class WorkflowValidationTest(unittest.TestCase):
             self.assertNotEqual(step.get('continue-on-error'), 'true')
             self.assertNotIn('always()', step.get('if', ''))
 
+    def test_combined_split_weight_uses_independent_checker(self):
+        root = Path(__file__).resolve().parents[2] / '.github/workflows'
+        for filename, job in (('ci-contract.yml', 'schema'), ('ci-cross-agent.yml', 'core-contract')):
+            data = module.yaml.load((root / filename).read_text(), Loader=module.yaml.BaseLoader)
+            steps = {step.get('name'): step for step in data['jobs'][job]['steps']}
+            run = steps['Check combined split and frequency weight host behavior']['run']
+            self.assertIn('dataset-split-weight-smoke', run)
+            self.assertIn('check_dataset_split_weight.py', run)
+            self.assertIn('exit 1', run)
+            self.assertNotIn('check_dataset_split.py', run)
+            self.assertNotIn('check_dataset_weight.py', run)
+
     def test_weight_probe_uses_weight_checker(self):
         root = Path(__file__).resolve().parents[2] / '.github/workflows'
         for filename, job in (('ci-contract.yml','schema'), ('ci-cross-agent.yml','core-contract')):

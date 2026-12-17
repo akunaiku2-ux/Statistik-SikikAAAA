@@ -556,6 +556,21 @@ jobs:
             python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/dataset-weight.log" CORE-dataset-weight
             exit 1
           fi
+      - name: Check combined split and frequency weight host behavior
+        run: |
+          if ! cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- dataset-split-weight-smoke > "$RUNNER_TEMP/split-weight.json" 2> "$RUNNER_TEMP/split-weight-probe.log"; then
+            cat "$RUNNER_TEMP/split-weight-probe.log"
+            python3 control/scripts/summarize_rust_check.py "$RUNNER_TEMP/split-weight-probe.log" CORE-split-weight-probe
+            exit 1
+          fi
+          if python3 control/qa/contract-tests/check_dataset_split_weight.py "$RUNNER_TEMP/split-weight.json" > "$RUNNER_TEMP/split-weight-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/split-weight-check.log"
+            cat "$RUNNER_TEMP/split-weight-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/split-weight-check.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/split-weight-check.log" CORE-split-weight
+            exit 1
+          fi
       - name: Check every planned method on the real CORE
         run: |
           cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- planned-smoke > "$RUNNER_TEMP/planned-smoke.json"
