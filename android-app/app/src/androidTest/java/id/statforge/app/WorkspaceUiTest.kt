@@ -690,6 +690,23 @@ class WorkspaceUiTest {
         } finally { preferences.edit().clear().commit() }
     }
 
+    @Test fun canvasPathStatusDescribesOnlyIncomingConnections() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        try {
+            compose.setContent { StatForgeTheme { ModelSketch() } }
+            compose.onNodeWithTag("construct_name_input").performTextInput("A")
+            compose.onNodeWithTag("add_construct").performClick()
+            compose.onNodeWithTag("construct_name_input").performTextInput("B")
+            compose.onNodeWithTag("add_construct").performClick()
+            compose.onNodeWithTag("sketch_node_0").performScrollTo().performClick()
+            compose.onNodeWithTag("sketch_node_1").performScrollTo().performClick()
+            compose.onNodeWithTag("sketch_path_status_0").performScrollTo().assertTextContains(context.getString(id.statforge.canvas.R.string.sketch_no_incoming))
+            compose.onNodeWithTag("sketch_path_status_1").performScrollTo().assertTextContains(context.getString(id.statforge.canvas.R.string.sketch_has_incoming))
+        } finally { prefs.edit().clear().commit() }
+    }
+
     @Test fun canvasZoomCanBeAdjustedAndResetWithoutChangingDraft() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)

@@ -81,6 +81,9 @@ fun ModelSketch() {
     }
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val incomingColor = MaterialTheme.colorScheme.tertiary
+    val onIncoming = MaterialTheme.colorScheme.onTertiary
+    val incoming = remember(model) { nodesWithIncomingPaths(model) }
     val description = stringResource(R.string.diagram_description)
     if (replaceDraftRequested && recoveryNeeded) {
         AlertDialog(
@@ -148,7 +151,7 @@ fun ModelSketch() {
             Text(stringResource(R.string.connect_help))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 model.nodes.forEachIndexed { index, label ->
-                    FilterChip(selected = selected == index, enabled = !recoveryNeeded, onClick = {
+                    FilterChip(selected = selected == index, enabled = !recoveryNeeded, modifier = Modifier.testTag("sketch_node_$index"), onClick = {
                         val from = selected
                         if (from == null) selected = index
                         else if (from == index) selected = null
@@ -159,7 +162,10 @@ fun ModelSketch() {
             }
             if (selected != null) TextButton(onClick = { selected = null }) { Text(stringResource(R.string.clear_selection)) }
         }
-        if (model.nodes.isNotEmpty()) Text(stringResource(R.string.sketch_move_help), style = MaterialTheme.typography.bodySmall)
+        if (model.nodes.isNotEmpty()) {
+            Text(stringResource(R.string.sketch_path_color_key), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.sketch_move_help), style = MaterialTheme.typography.bodySmall)
+        }
         if (moveBlocked) Text(stringResource(R.string.sketch_move_blocked), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("sketch_move_blocked"))
         if (model.nodes.isNotEmpty()) {
             Text(stringResource(R.string.sketch_zoom, (zoom * 100).roundToInt()), modifier = Modifier.testTag("sketch_zoom_value"), style = MaterialTheme.typography.bodySmall)
@@ -230,9 +236,10 @@ fun ModelSketch() {
                     }
                     model.nodes.forEachIndexed { index, _ ->
                         val center = position(index)
-                        drawCircle(primary, radius, center)
+                        val hasIncoming = index in incoming
+                        drawCircle(if (hasIncoming) incomingColor else primary, radius, center)
                         drawContext.canvas.nativeCanvas.drawText((index + 1).toString(), center.x, center.y + 5.dp.toPx(), Paint().apply {
-                            color = onPrimary.toArgb(); textAlign = Paint.Align.CENTER; textSize = 16.dp.toPx(); isAntiAlias = true
+                            color = (if (hasIncoming) onIncoming else onPrimary).toArgb(); textAlign = Paint.Align.CENTER; textSize = 16.dp.toPx(); isAntiAlias = true
                         })
                     }
                 }
@@ -241,6 +248,8 @@ fun ModelSketch() {
         model.nodes.forEachIndexed { index, label ->
             Column(Modifier.fillMaxWidth()) {
                 Text("${index + 1}. $label")
+                Text(stringResource(if (index in incoming) R.string.sketch_has_incoming else R.string.sketch_no_incoming),
+                    modifier = Modifier.testTag("sketch_path_status_$index"), style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
                     TextButton(onClick = { renameIndex = index; renameInput = label }, enabled = !recoveryNeeded,
                         modifier = Modifier.testTag("rename_construct_$index")) { Text(stringResource(R.string.rename_construct)) }

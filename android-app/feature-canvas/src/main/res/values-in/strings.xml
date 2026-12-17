@@ -39,4 +39,7 @@
     <string name="sketch_zoom">Perbesaran diagram: %1$d%%</string>
     <string name="sketch_zoom_label">Perbesaran diagram</string>
     <string name="sketch_zoom_reset">Atur ulang perbesaran</string>
+    <string name="sketch_path_color_key">Warna konstruk membedakan ada atau tidaknya jalur masuk. Ini hanya menjelaskan sketsa, bukan validasi statistik.</string>
+    <string name="sketch_has_incoming">Memiliki jalur masuk</string>
+    <string name="sketch_no_incoming">Tidak memiliki jalur masuk</string>
 </resources>
