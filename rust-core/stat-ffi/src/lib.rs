@@ -837,6 +837,14 @@ impl Session {
     pub fn run_method(&self, request_json: &str) -> Result<Arc<Job>, BridgeError> {
         let request = parse_method_request(request_json)?;
         if request.model.is_some() {
+            if method_descriptor(&request.method_id).is_none() {
+                return Err(BridgeError::new(
+                    "E_UNKNOWN_METHOD",
+                    "Metode analisis tidak dikenal.",
+                    "The analysis method is not recognized.",
+                    &request.method_id,
+                ));
+            }
             if request.method_id.starts_with("sem.") {
                 return Err(BridgeError::new(
                     "E_METHOD_NOT_IMPLEMENTED",
@@ -7869,6 +7877,11 @@ mod tests {
         assert_eq!(
             bridge_error_code(&session.run_method(&non_sem_request).err().unwrap()),
             "E_INVALID_REQUEST"
+        );
+        let unknown_method_request = sem_model_request("sem.unknown.method", profile, model);
+        assert_eq!(
+            bridge_error_code(&session.run_method(&unknown_method_request).err().unwrap()),
+            "E_UNKNOWN_METHOD"
         );
 
         for format in ["splsm", "wf1"] {

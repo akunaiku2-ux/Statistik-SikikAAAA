@@ -2309,7 +2309,7 @@ mod tests {
         fit_frequency_weighted_ols, fit_frequency_weighted_ols_cancellable, fit_ols,
         fit_ols_cancellable, run_method, summarize_column, summarize_column_frequency_weighted,
         summarize_numeric, summarize_numeric_cancellable, CompatibilityProfile, EngineError,
-        MethodOptionValue, MethodRequest, ResultBlock,
+        MethodOptionValue, MethodRequest, ResultBlock, SemModelSpecification,
     };
     use stat_data::{Column, ColumnData, Dataset, DatasetHistory, DatasetOperation, Value};
     use stat_linalg::{LinalgError, Matrix};
@@ -2761,6 +2761,30 @@ mod tests {
         assert!(matches!(
             run_method(&dataset, &planned),
             Err(EngineError::MethodNotImplemented(_))
+        ));
+    }
+
+    #[test]
+    fn engine_never_silently_ignores_a_sem_model_payload() {
+        let column = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0)])).unwrap();
+        let dataset = Dataset::new("d", "Model guard", 2, vec![column]).unwrap();
+        let mut request = MethodRequest::new(
+            super::DESCRIPTIVES_SUMMARY_ID,
+            "d",
+            CompatibilityProfile::Neutral,
+        );
+        request
+            .roles
+            .insert("variables".to_owned(), vec!["x".to_owned()]);
+        request.model = Some(SemModelSpecification {
+            constructs: Vec::new(),
+            paths: Vec::new(),
+            moderations: Vec::new(),
+            layout: BTreeMap::new(),
+        });
+        assert!(matches!(
+            run_method(&dataset, &request),
+            Err(EngineError::InvalidRequest(_))
         ));
     }
 
