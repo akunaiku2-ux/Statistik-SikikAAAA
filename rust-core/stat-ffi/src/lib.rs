@@ -5958,10 +5958,7 @@ mod tests {
         let too_many_info =
             parse_json(&too_many_session.dataset_info("dummy.too_many").unwrap()).unwrap();
         let too_many_error = too_many_session
-            .dataset_apply(
-                "dummy.too_many",
-                r#"{"op":"make_dummies","column":"key"}"#,
-            )
+            .dataset_apply("dummy.too_many", r#"{"op":"make_dummies","column":"key"}"#)
             .unwrap_err();
         assert_eq!(
             parse_json(&too_many_error.error_json)
@@ -6064,11 +6061,15 @@ mod tests {
                 Some("bool")
             );
             assert_eq!(
-                info_columns[index].get("measure").and_then(JsonValue::as_str),
+                info_columns[index]
+                    .get("measure")
+                    .and_then(JsonValue::as_str),
                 Some("nominal")
             );
             assert_eq!(
-                info_columns[index].get("n_missing").and_then(JsonValue::as_u64),
+                info_columns[index]
+                    .get("n_missing")
+                    .and_then(JsonValue::as_u64),
                 Some(0)
             );
         }
