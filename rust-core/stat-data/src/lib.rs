@@ -690,12 +690,24 @@ impl Dataset {
         for column in &mut self.columns {
             visited.fill(false);
             match &mut column.data {
-                ColumnData::F64(values) => apply_permutation_to_slice(values, permutation, &mut visited),
-                ColumnData::I64(values) => apply_permutation_to_slice(values, permutation, &mut visited),
-                ColumnData::Str(values) => apply_permutation_to_slice(values, permutation, &mut visited),
-                ColumnData::Bool(values) => apply_permutation_to_slice(values, permutation, &mut visited),
-                ColumnData::Date(values) => apply_permutation_to_slice(values, permutation, &mut visited),
-                ColumnData::DateTime(values) => apply_permutation_to_slice(values, permutation, &mut visited),
+                ColumnData::F64(values) => {
+                    apply_permutation_to_slice(values, permutation, &mut visited)
+                }
+                ColumnData::I64(values) => {
+                    apply_permutation_to_slice(values, permutation, &mut visited)
+                }
+                ColumnData::Str(values) => {
+                    apply_permutation_to_slice(values, permutation, &mut visited)
+                }
+                ColumnData::Bool(values) => {
+                    apply_permutation_to_slice(values, permutation, &mut visited)
+                }
+                ColumnData::Date(values) => {
+                    apply_permutation_to_slice(values, permutation, &mut visited)
+                }
+                ColumnData::DateTime(values) => {
+                    apply_permutation_to_slice(values, permutation, &mut visited)
+                }
             }
         }
         Ok(())
@@ -916,7 +928,10 @@ fn apply_permutation_to_slice<T>(values: &mut [T], permutation: &[usize], visite
     }
 }
 
-fn invert_row_permutation(permutation: &[usize], row_count: usize) -> Result<Vec<usize>, DataError> {
+fn invert_row_permutation(
+    permutation: &[usize],
+    row_count: usize,
+) -> Result<Vec<usize>, DataError> {
     if permutation.len() != row_count {
         return Err(DataError::InvalidRowPermutation {
             row_count,
@@ -1058,10 +1073,7 @@ impl Dataset {
                     column: removed,
                 })
             }
-            DatasetOperation::SortRows {
-                column,
-                descending,
-            } => {
+            DatasetOperation::SortRows { column, descending } => {
                 let permutation = self.sorted_row_permutation(&column, descending)?;
                 let inverse = invert_row_permutation(&permutation, self.row_count)?;
                 self.apply_row_permutation(&permutation)?;
@@ -1242,17 +1254,11 @@ impl Dataset {
                 let inverse = match invert_row_permutation(&permutation, self.row_count) {
                     Ok(inverse) => inverse,
                     Err(error) => {
-                        return Err((
-                            Box::new(HistoryPatch::ReorderRows { permutation }),
-                            error,
-                        ));
+                        return Err((Box::new(HistoryPatch::ReorderRows { permutation }), error));
                     }
                 };
                 if let Err(error) = self.apply_row_permutation(&permutation) {
-                    return Err((
-                        Box::new(HistoryPatch::ReorderRows { permutation }),
-                        error,
-                    ));
+                    return Err((Box::new(HistoryPatch::ReorderRows { permutation }), error));
                 }
                 Ok(HistoryPatch::ReorderRows {
                     permutation: inverse,
