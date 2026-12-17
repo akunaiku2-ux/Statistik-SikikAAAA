@@ -54,9 +54,15 @@ jobs:
       - name: Run independent Rust fixture harness through engine JSON facade
         run: |
           cargo test --manifest-path qa/oracle-harness/Cargo.toml
+          if ! git ls-files --error-unmatch qa/oracle-harness/Cargo.lock >/dev/null 2>&1; then
+            echo '::notice::Harness lockfile is temporary and not reproducible evidence.'
+            python3 scripts/encode_lock_evidence.py qa/oracle-harness/Cargo.lock
+          fi
           cargo run --quiet --manifest-path qa/oracle-harness/Cargo.toml -- \
             tools/oracle_r/fixtures "$RUNNER_TEMP/rust-oracle-report.json" "$RUNNER_TEMP/rust-oracle-report.md"
           cat "$RUNNER_TEMP/rust-oracle-report.md" >> "$GITHUB_STEP_SUMMARY"
+          qa/engine-probe/target/debug/statforge-catalog-probe > "$RUNNER_TEMP/rust-oracle-catalog.json"
+          python3 qa/oracle-harness/verify_rust_report.py tools/oracle_r/fixtures "$RUNNER_TEMP/rust-oracle-catalog.json" "$RUNNER_TEMP/rust-oracle-report.json"
       - name: Compare real OLS jobs to R references
         run: |
           if python3 qa/engine-probe/check_ols.py qa/engine-probe/target/debug/statforge-catalog-probe tools/oracle_r/fixtures/general.reg.ols --output "$RUNNER_TEMP/ols-report.json" > "$RUNNER_TEMP/ols-log.txt" 2>&1; then
