@@ -229,4 +229,17 @@
     <string name="weight_explanation">Bobot harus berupa jumlah bulat tidak negatif. Bobot missing atau nol mengecualikan kasus. CORE memeriksa semua nilai; perubahan memengaruhi analisis yang didukung, bukan baris mentah atau CSV. Perubahan dapat diurungkan selama sesi ini.</string>
     <string name="weight_apply">Terapkan</string>
     <string name="weight_clear">Hapus bobot</string>
+    <string name="split_configure">Grup terpisah</string>
+    <string name="split_clear">Hapus grup</string>
+    <string name="split_setup_title">Pilih kolom grup</string>
+    <string name="split_setup_help">Pilih maksimal delapan kolom sesuai urutan pengelompokan. Ketuk kolom terpilih untuk menghapus; hapus dan tambahkan lagi untuk mengubah urutannya.</string>
+    <string name="split_setup_unknown">Konfigurasi grup lama tidak dapat dibaca. Batalkan dan gunakan Hapus grup untuk meresetnya.</string>
+    <string name="split_selected_count">Dipilih: %1$d dari %2$d</string>
+    <string name="split_remove_selected">%1$d. %2$s — hapus</string>
+    <string name="split_page">Halaman %1$d dari %2$d</string>
+    <string name="split_review">Tinjau</string>
+    <string name="split_confirmation_title">Tinjau grup terpisah</string>
+    <string name="split_confirm_clear">Hapus konfigurasi grup aktif?</string>
+    <string name="split_confirm_set">Kelompokkan analisis berdasarkan kolom berikut secara berurutan:</string>
+    <string name="split_confirmation_help">Pengelompokan memengaruhi analisis yang didukung, bukan baris mentah atau CSV. Maksimal 1.024 grup didukung; kegagalan satu grup menggagalkan seluruh analisis. Pengaturan dapat diurungkan selama sesi ini.</string>
 </resources>

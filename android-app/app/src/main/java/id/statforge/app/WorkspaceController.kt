@@ -420,6 +420,34 @@ class WorkspaceController(
         }
     }
 
+    /** Change ordered group keys atomically; a stale review must never mutate another revision. */
+    fun setSplit(expectedId: String, expectedRevision: Long, names: List<String>) {
+        if (closing || mutable.value.busy) return
+        val requested = names.toList()
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) throw InputProblem(
+                if (indonesian) "Dataset berubah; pilih ulang grup." else "The dataset changed; choose groups again.")
+            val dataset = requireNotNull(selected)
+            if (!validSplitNames(dataset, requested)) throw InputProblem(
+                if (indonesian) "Kolom grup tidak valid atau terlalu banyak." else "Group columns are invalid or exceed the limit.")
+            val indices = requested.map { name -> dataset.columns.single { it.name == name }.index }
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("split"))
+                put("columns", kotlinx.serialization.json.JsonArray(requested.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && info.columnCount == dataset.columnCount &&
+                    info.columns.map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) } &&
+                    info.filterActive == dataset.filterActive && info.weightColumn == dataset.weightColumn &&
+                    info.splitColumns == indices.map { kotlinx.serialization.json.JsonPrimitive(it) }) { "Unexpected split response" }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
     /** CORE sorts whole rows stably; the engine owns ordering and missing-value semantics. */
     fun sortRows(expectedId: String, expectedRevision: Long, columnName: String, direction: String) {
         if (closing || mutable.value.busy || direction !in setOf("asc", "desc")) return

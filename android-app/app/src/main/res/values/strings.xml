@@ -229,4 +229,17 @@
     <string name="weight_explanation">Weights must be nonnegative whole counts. Missing or zero weights exclude cases. CORE validates all values; this affects supported analyses, not raw rows or CSV. The change is undoable within this session.</string>
     <string name="weight_apply">Apply</string>
     <string name="weight_clear">Clear weight</string>
+    <string name="split_configure">Split groups</string>
+    <string name="split_clear">Clear split</string>
+    <string name="split_setup_title">Choose split columns</string>
+    <string name="split_setup_help">Choose up to eight columns in grouping order. Tap a selected column to remove it; removing and adding it again changes its order.</string>
+    <string name="split_setup_unknown">The existing split configuration cannot be read. Cancel and use Clear split to reset it.</string>
+    <string name="split_selected_count">Selected: %1$d of %2$d</string>
+    <string name="split_remove_selected">%1$d. %2$s — remove</string>
+    <string name="split_page">Page %1$d of %2$d</string>
+    <string name="split_review">Review</string>
+    <string name="split_confirmation_title">Review split groups</string>
+    <string name="split_confirm_clear">Clear the active split configuration?</string>
+    <string name="split_confirm_set">Group analyses by these columns in order:</string>
+    <string name="split_confirmation_help">Grouping affects supported analyses, not raw rows or CSV. Up to 1,024 groups are supported; a group failure fails the full analysis. This setting is undoable during the session.</string>
 </resources>

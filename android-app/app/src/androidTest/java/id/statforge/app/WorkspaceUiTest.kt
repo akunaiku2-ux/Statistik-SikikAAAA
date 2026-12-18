@@ -918,6 +918,26 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun splitGroupsPreserveSelectionOrderAndCanBeCancelled() {
+        val controller = WorkspaceController(false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dataset = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":0,"n_cols":2,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"region","dtype":"str","measure":"nominal","n_missing":0},{"index":1,"name":"year","dtype":"i64","measure":"scale","n_missing":0}]}""")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset), controller, false) } }
+            compose.onNodeWithTag("configure_split").performScrollTo().performClick()
+            compose.onNodeWithTag("split_column_1").performScrollTo().performClick()
+            compose.onNodeWithTag("split_column_0").performScrollTo().performClick()
+            compose.onNodeWithText(context.getString(R.string.split_remove_selected, 1, "year")).assertExists()
+            compose.onNodeWithText(context.getString(R.string.split_remove_selected, 2, "region")).assertExists()
+            compose.onNodeWithTag("split_review").performClick()
+            compose.onNodeWithTag("confirm_split").assertExists()
+            compose.onNodeWithText("1. year").assertExists()
+            compose.onNodeWithText("2. region").assertExists()
+            compose.onNodeWithTag("cancel_split").performClick()
+            compose.onNodeWithTag("confirm_split").assertDoesNotExist()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun numericColumnWeightSelectionRequiresReview() {
         val controller = WorkspaceController(false) { null }
         val context = InstrumentationRegistry.getInstrumentation().targetContext

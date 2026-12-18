@@ -247,6 +247,7 @@ private data class PendingCellEdit(val detail: DataCellDetail, val input: String
 private data class MeasureChange(val datasetId: String, val revision: Long, val column: String, val measure: String)
 private data class ColumnRename(val datasetId: String, val revision: Long, val oldName: String, val newName: String)
 private data class ColumnDrop(val datasetId: String, val revision: Long, val column: String)
+private data class SplitChange(val datasetId: String, val revision: Long, val names: List<String>)
 private data class WeightChange(val datasetId: String, val revision: Long, val column: String?)
 private data class RowSort(val datasetId: String, val revision: Long, val column: String, val direction: String)
 private data class MissingCodeAddition(val datasetId: String, val revision: Long, val column: String, val input: String)
@@ -262,6 +263,25 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     var cellDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
     var editDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
     var pendingCellEdit by remember { mutableStateOf<PendingCellEdit?>(null) }
+    var splitSetup by remember { mutableStateOf<DatasetInfo?>(null) }
+    var pendingSplit by remember { mutableStateOf<SplitChange?>(null) }
+    splitSetup?.let { snapshot ->
+        SplitGroupDialog(snapshot, state.busy, onDismiss = { splitSetup = null }, onReview = { names ->
+            splitSetup = null
+            pendingSplit = SplitChange(snapshot.datasetId, snapshot.revision, names.toList())
+        })
+    }
+    pendingSplit?.let { change ->
+        AlertDialog(onDismissRequest = { pendingSplit = null }, title = { Text(stringResource(R.string.split_confirmation_title)) },
+            text = { Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                Text(stringResource(if (change.names.isEmpty()) R.string.split_confirm_clear else R.string.split_confirm_set))
+                change.names.forEachIndexed { index, name -> Text("${index + 1}. $name") }
+                Text(stringResource(R.string.split_confirmation_help), style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { TextButton(onClick = { pendingSplit = null; controller.setSplit(change.datasetId, change.revision, change.names) },
+                enabled = !state.busy, modifier = Modifier.testTag("confirm_split")) { Text(stringResource(R.string.weight_apply)) } },
+            dismissButton = { TextButton(onClick = { pendingSplit = null }, modifier = Modifier.testTag("cancel_split")) { Text(stringResource(R.string.cancel)) } })
+    }
     var pendingWeight by remember { mutableStateOf<WeightChange?>(null) }
     pendingWeight?.let { change ->
         AlertDialog(onDismissRequest = { pendingWeight = null },
@@ -606,6 +626,11 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = controller::undo, enabled = !state.busy && dataset.canUndo) { Text(stringResource(R.string.undo)) }
                     OutlinedButton(onClick = controller::redo, enabled = !state.busy && dataset.canRedo) { Text(stringResource(R.string.redo)) }
+                    OutlinedButton(onClick = { splitSetup = dataset }, enabled = !state.busy,
+                        modifier = Modifier.testTag("configure_split")) { Text(stringResource(R.string.split_configure)) }
+                    if (dataset.splitColumns.isNotEmpty()) OutlinedButton(onClick = {
+                        pendingSplit = SplitChange(dataset.datasetId, dataset.revision, emptyList())
+                    }, enabled = !state.busy, modifier = Modifier.testTag("clear_split")) { Text(stringResource(R.string.split_clear)) }
                     if (dataset.weightColumn != null && dataset.weightColumn !is JsonNull)
                         OutlinedButton(onClick = { pendingWeight = WeightChange(dataset.datasetId, dataset.revision, null) },
                             enabled = !state.busy, modifier = Modifier.testTag("clear_weight")) { Text(stringResource(R.string.weight_clear)) }
