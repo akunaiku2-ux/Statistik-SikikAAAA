@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `6711fdb7571d88d1d0ff7fd47901536ce2d706fe`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `cd380a6c065a45aee19228f326e512655b5cc514`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `6711fdb7571d88d1d0ff7fd47901536ce2d706fe`;
 
 [Progres lengkap](progress/platform.md)
 
-- Menambah probe host independen ekspor CSV/TSV untuk fixture terbatas: byte CRLF dengan koma/newline/missing/string kosong, penggantian file, respons metadata, serta kegagalan menulis ke direktori berisi marker dan ketiadaan file sementara tersisa. Fixture memakai direktori runner terisolasi, bukan pengujian crash-atomicity/konkurensi/JNI. 42 tes kontrak sintetis dan 19 tes workflow lulus lokal; perlu build dan run CORE nyata di CI.
-- Run pertama PR ekspor `50211386485` gagal karena fixture PLATFORM memakai `f64` tetapi ekspektasi byte mengasumsikan representasi integer; CORE mengekspor nilai bulat `f64` dengan `.0`. Ini kesalahan ekspektasi probe, bukan temuan CORE. Fixture numerik diganti `i64` agar referensi byte integer tidak bergantung konvensi formatting float; rerun CI diperlukan.
-- PR #115 merge `a860314c5be4d53b617a51c8f0caeed480f9912a`: host CSV/TSV fixture integer/text lulus pada kontrak `50211661190` dan exact CORE `6711fdb7571d88d1d0ff7fd47901536ce2d706fe` `50211667426`; memeriksa byte, penggantian file, kegagalan tujuan direktori dan cleanup sempit. Tidak membuktikan crash-atomicity, pembaca bersamaan, semua codec atau JNI; #111 diinformasikan. Kegagalan run pertama disebabkan ekspektasi f64 PLATFORM yang salah dan diperbaiki pada PR yang sama.
-- APP `87aa9b9a828e380fe37ca483e9c8298c3c93890c` dan `3780f4f47491701bed1875ea3bf8943fced75efd` masing-masing lulus UI 75 XML records / 0 failure/error/skipped serta satu smoke JNI hardware KVM (`50210459283`/`50210462435`, `50211690205`/`50211693557`); #99 diinformasikan. Head berikutnya `88df6077f038396c406826e655dd5f4a259374af` sedang diuji oleh `50212723175` dan `50212726396`; hasil belum diketahui.
+- Setelah CORE #116 merge, memperluas probe compute host agar `lag(x,2)` dicek terhadap `[null,null,-2,0]` dan `lag(x,0)` ditolak atomik tanpa perubahan info/baris. 42 tes kontrak sintetis lokal lulus; build/run engine nyata menunggu CI. Tidak menguji semua offset, filter, kelompok, bobot atau JNI.
+- PR #118 merge `a2ff3feb7a062f23b897768ee92757a81e5a72d6`: independent host fixture `lag(x,2)=[null,null,-2,0]` dan penolakan atomik `lag(x,0)` lulus terhadap main exact `cd380a6c065a45aee19228f326e512655b5cc514` pada `50214092504` dan dispatch `50214098519`; tidak membuktikan seluruh offset, interaksi atau JNI. #116 diinformasikan.
+- Main `cd380a6c065a45aee19228f326e512655b5cc514`: E2E push `50213550526` attempt 1 gagal KVM sebelum eksekusi device; retry attempt 2 run yang sama lulus strict smoke JNI pada hardware KVM. Oracle push `50213550429` lulus dengan 24 numeric fixture/180 not_implemented. Ini tidak menutupi kegagalan attempt pertama atau membuktikan semua metode/perangkat fisik.
+- APP `0cd64c6750cfd4373216d800365dc6eaf822de49` UI `50213989960` lulus 77 XML records / 0 failure/error/skipped dan JNI `50213992743` lulus satu smoke, hardware KVM; #99 diinformasikan. Ini bukti kandidat bukan kelayakan distribusi.
 
 ## Katalog
 
