@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `ab4207253084d236a38ebd92cb17ded6099927d3`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `8bd3e831a1c59fb91f752a47c6d352f6e4f1a8d4`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `ab4207253084d236a38ebd92cb17ded6099927d3`;
 
 [Progres lengkap](progress/platform.md)
 
-- P7: untuk main exact `e25bd45e0f5faa92300793636e9d17391bf3c4b5`, direct dispatch oracle `50236850588` lulus 24 fixture numerik / 180 not_implemented pada 17 metode; planned bukan pass. Performance `50236853127` lulus batas regresi 25% relatif baseline `3b5fe5f4e536c8da4df2d3c7950ede0efd710076`: median kandidat 244.595 ms / 101072 KiB vs baseline 242.797 ms / 101044 KiB, cancel 5.099 / 5.103 ms. Engine sama, ini bukan bukti speedup; bootstrap 5000× belum dijalankan. E2E main `50236856232` masih berjalan ketika dicatat.
-- Menambahkan fixture JNI recode untuk nilai string/numerik, fallback keep/missing, user/system missing, rejection tipe dan signed-zero, undo/redo. Verifier kini mensyaratkan lima kasus; 10 tes verifier lokal lulus. Kompilasi dan eksekusi Android belum diverifikasi, sehingga belum diklaim pass.
 - PR #151 merge `ab4207253084d236a38ebd92cb17ded6099927d3`: fixture recode JNI memeriksa string/numerik, fallback keep/missing, system/user missing, galat tipe dan signed-zero atomik, serta undo/redo. Kompilasi PR `50237054194` dan kandidat APP exact `fbe21b056b21e74902cb4ca70dc79921d182ee19` JNI `50237073621` lulus (5 XML records, 0 failure/error/skipped, x86_64 hardware KVM); ini bukan seluruh recode atau perangkat fisik. UI kandidat sama `50237076215` dan kandidat `482c037c98eb55dbbf59f9aa09b52b18a50c79b4` JNI `50237677651` / UI `50237680354` masih berjalan saat dicatat. #99 diinformasikan.
 - Main exact `e25bd45e0f5faa92300793636e9d17391bf3c4b5`: E2E `50236856232` lulus pada KVM dengan empat tes JNI yang diwajibkan saat itu, sementara oracle `50236850588` dan baseline performance `50236853127` sesuai angka pada catatan sebelumnya. Ini belum membuktikan fixture recode pada main terbaru atau release produksi.
+- APP exact `fbe21b056b21e74902cb4ca70dc79921d182ee19` UI `50237076215` gagal 1 dari 88 XML records pada `dataGridDistinguishesUserAndSystemMissing`: `performScrollTo` tidak menemukan content description `score, row 2: system missing`. Hardware KVM x86_64; akar penyebab belum diketahui. JNI exact `50237073621` lulus 5 kasus tetapi bukan bukti UI. Issue #154 dibuat, #99 diinformasikan, retry exact `50238239071` sedang berjalan; jangan menganggap retry lulus atau penyebab terdiagnosis.
+- APP exact `7954a4bdb96643f54cdb1a062cb89361af833692` UI `50236533860` lulus 87 XML records dan JNI `50236530884` lulus 4, tanpa failure/error/skipped pada KVM; #99 diinformasikan. Hasil lain untuk APP `482c037c98eb55dbbf59f9aa09b52b18a50c79b4` `50237677651`/`50237680354` masih berjalan saat dicatat.
 
 ## Katalog
 
@@ -44,7 +44,8 @@ Laporan pembanding mesin aktual tidak tersedia.
 - for:core: 2 (maksimum 100 issue terbaru diperiksa)
   - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
-- for:app: 5 (maksimum 100 issue terbaru diperiksa)
+- for:app: 6 (maksimum 100 issue terbaru diperiksa)
+  - [\[APP\] Grid system-missing UI test cannot find row semantics on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/154)
   - [\[APP\] Back-dismiss script import UI assertion fails on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/130)
   - [\[APP\] Recode type confirmation UI test cannot find cancel control](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/127)
   - [\[APP\] WeightControllerTest fails on candidate adb0ce2](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/106)
