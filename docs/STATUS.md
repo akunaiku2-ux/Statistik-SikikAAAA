@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `6686f04b1b25a412463cbf84458e092700f764a1`;
 
 [Progres lengkap](progress/platform.md)
 
-- APP `5dc0d21506cd81862b35cc16e473eb317090e29f`: UI `50217155327` 78 records dan JNI `50217158359` satu smoke lulus. APP `8fb28e298cf9ea282a1a60482d035ed639920812`: UI `50218475152` 79 records dan JNI `50218478279` satu smoke lulus. APP `a656c5099c2bdeebe29ce85ce993ae951372d667`: UI `50218921643` 79 records dan JNI `50218924784` satu smoke lulus. Semua UI tanpa failure/error/skipped dan semua run hardware KVM; XML records bukan identitas unik. Kandidat berikutnya `7b4a65a88720ee75e118cb3f170b9c146d923ca4` sedang diuji terpisah `50219922306`/`50219925403`; #99 diinformasikan.
-- Siklus P7: stack tetap Rust/Cargo, Android/Gradle, R dan alat QA Python; workflow cache Cargo/Gradle dan stack yang digunakan ditinjau ulang. Tidak ada perubahan main baru setelah `6686f04` saat awal siklus; guard prefix tetap tidak menegakkan branch `arena/`, sehingga diff CORE/PLATFORM ditinjau manual.
-- Kandidat CORE #125 exact `55a84ee73eecf9ddd4b9acf0eb0a3b2445d46b95` lulus probe independen compound-filter host `50221144471`: ringkasan AND/OR dengan n/missing/mean hitungan manual, penggantian mask, input invalid tanpa perubahan info/baris/seleksi, serta undo/redo. Ini bukan semua tipe, semantik missing, script, atau JNI. Probe berada pada branch PLATFORM dan belum digabung karena membutuhkan #125 di main; #125 diinformasikan.
 - APP `8135c25d4e19f5261884b1f81a2818da51596a47`: UI `50220490004` 80 XML records dan JNI `50220492963` satu smoke lulus. APP `f958464e399b9a244591ff1cb35f89b53db75dec`: UI `50221161974` 81 records dan JNI `50221164675` satu smoke lulus. Semua UI tanpa failure/error/skipped dan semua hardware KVM; XML records bukan identitas unik. Head APP selanjutnya `e1acf90337e07e6c138737a0339951418ad65827` sedang diuji; #99 diinformasikan.
+- Kandidat #125 kemudian maju ke exact `98faa479d8f7be5e3862ad971672f0abdd204c03` dan lulus ulang probe independen yang sama serta Rust/kontrak/R/NIST polynomial pada `50222513246`; #125 diinformasikan. Probe di branch PLATFORM belum siap digabung sebelum kemampuan tersebut hadir di main.
+- #125 `6c64c740bd528981df9cc840cc3b7df9a5702bf2` gagal fmt dan kompilasi E0308 `stat-data/src/lib.rs:4271`; `81dd99e8a9d40a04da0b7e248fa5692a48dba9da` gagal fmt dan dua tes sort; hasil aktual/ekspektasi salah satu tes dicatat pada #125 menggunakan ringkasan assertion yang diperbaiki. Kandidat kemudian `0657faca62a9c5c5aa3797381e33a1b5578cd1d8` lulus ulang Rust/kontrak compound-filter/R-NIST polynomial `50224411544`; ini bukti kandidat host, bukan JNI.
+- APP exact `e1acf90337e07e6c138737a0339951418ad65827` lulus UI `50222043663` 81 XML records tanpa gagal/error/skip serta JNI `50222046792` satu smoke, hardware KVM. Kandidat `342930abcc1fb74addc6bf3fa7e499baf6823cce` gagal UI `50223110187` (81 pass, satu fail: tag `recode_cancel_type` tidak ditemukan), sementara JNI `50223113200` satu smoke lulus pada KVM; penyebab tidak diketahui, issue #127 dibuka dan retry exact SHA `50224421336` sedang berjalan. Head APP telah berubah; run baru `50224414990`/`50224417967` sedang berjalan. XML records bukan identitas unik.
 
 ## Katalog
 
@@ -44,7 +44,8 @@ Laporan pembanding mesin aktual tidak tersedia.
 - for:core: 2 (maksimum 100 issue terbaru diperiksa)
   - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
-- for:app: 3 (maksimum 100 issue terbaru diperiksa)
+- for:app: 4 (maksimum 100 issue terbaru diperiksa)
+  - [\[APP\] Recode type confirmation UI test cannot find cancel control](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/127)
   - [\[APP\] WeightControllerTest fails on candidate adb0ce2](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/106)
   - [\[APP\] Emulator measurement confirmation test missing confirm_measure](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/104)
   - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)
