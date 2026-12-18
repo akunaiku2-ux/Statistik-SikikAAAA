@@ -504,3 +504,10 @@ Main kemudian maju ke `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd` melalui PR #168
 - Exact-main push guard `50250613366`, Rust `50250613308`, native E2E push `50250613331` sebelumnya juga success pada code SHA yang sama. Guard ownership skipped untuk push-main; native push annotation hardware-KVM, tanpa physical ARM64 proof.
 
 Kesimpulan P7 siklus ini: sementara API sudah mengizinkan dispatch; tak ada dasar menutup #22/#87/#158, UI #154, physical ARM64, ownership violating-PR atau CORE/APP DoD. Completion Audit final tetap pending.
+
+## 2026-12-18 — PR #168 merge and exact-main release evidence
+
+- PR #168 (`platform: verify upstream license source evidence`) telah di-merge dengan squash sebagai `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`; bukti source-license UniFFI/r-efi kini berada di main, sedangkan issue #87 tetap terbuka untuk audit distribusi lengkap.
+- Main exact `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`: Guard push `50251685779`, native-prerequisites `50251685807`, dan release candidate `50251685818` SUCCESS. Release menjalankan audit POM/Cargo, draft lisensi, build ARM64, bukti byte native, dan binding checksum; ini bukan bukti signing produksi atau approval distribusi.
+- Artifact `statforge-android-candidate` (`17206946850`) dan artefak audit lisensi tersedia secara metadata, tetapi unduhan kandidat kembali EOF. Anotasi mencatat 55 archive Cargo cocok/0 unverified, tujuh peringatan source-license, dan tiga library native; isi APK dan hash tidak diperiksa langsung di sandbox.
+- Issue #87 dikomentari dengan bukti exact-SHA dan acceptance yang tersisa: pemetaan seluruh dependensi ke APK/variant, NOTICE lengkap, resolusi GPL-3.0/A.9 dengan approval akuntabel, serta signing produksi dan verifikasi hash. Gap #22/#158/UI #154, ownership negative-PR, physical ARM64, bootstrap 5.000×, dan Completion Audit/DoD lintas-agen tetap terbuka.
