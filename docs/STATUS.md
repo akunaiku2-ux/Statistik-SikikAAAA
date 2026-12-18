@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `5afb826bb5dcec9327c2249fc33ccca3375731c2`;
 
 [Progres lengkap](progress/platform.md)
 
-- Dedicated main E2E `50199833326` pada `5afb826bb5dcec9327c2249fc33ccca3375731c2` lulus pemeriksaan APK x86_64, boot hardware KVM, dan verifier smoke JNI independen. Main release candidate `50199833392` lulus gate; 55 arsip Cargo cocok, tujuh komponen masih diperingatkan tanpa berkas license-like dan atribusi/signing produksi belum dibuktikan (#87). Ini bukan persetujuan distribusi atau bukti arm64/perangkat fisik.
-- Main exact `5afb826bb5dcec9327c2249fc33ccca3375731c2` UI `50200294720` lulus 69 XML records tanpa failure/error/skipped pada hardware KVM; JNI terpisah `50200298018` juga lulus tepat satu smoke. Issue #69 diperbarui tanpa menyatakan aksesibilitas sistem/perangkat fisik terbukti.
-- PR APP #99: kandidat `4340f378ef280dc84aa6a527f8a142fbc59aaffb` gagal kompilasi Kotlin di `StatForgeScreen.kt:1285` pada `50200622690` dan `50200626033`, tanpa eksekusi device; kandidat berikutnya `301f689bc4b55340067831a1a4d888003f3b4518` lulus UI `50201243812` (71 passed/0 failure/error/skipped XML records, tidak dideduplikasi) dan JNI `50201247125` (satu smoke), keduanya hardware KVM; #99 diinformasikan. Bukan bukti semua metode atau distribusi.
-- Audit path pasca-merge PR #58 menemukan perubahan `docs/STATUS.md` yang dimiliki PLATFORM. Issue #101 meminta CORE memakai jalur progres sendiri; branch `arena/` ditetapkan platform sesi dan guard prefix `agent-core/` tidak mengenalinya, sehingga tidak boleh menyimpulkan guard tersebut menegakkan kepemilikan pada branch Arena. Snapshot telah diregenerasi PLATFORM di #100; tidak mengubah riwayat.
+- APP `adb0ce26938b31f7ba0b1f28fb82fe511a02cf2d`: UI `50203154280` gagal 1/72 XML records (TestTag `confirm_measure` tidak ditemukan) dan kedua run `50203154280`/`50203157760` juga gagal job unit test APP; detail nama tes belum tersedia pada anotasi. JNI `50203157760` sendiri lulus satu smoke hardware KVM meski keseluruhan run gagal. Issue #104 dan PR #99 diinformasikan; retry exact SHA `50203953667` berjalan, penyebab belum diketahui.
+- Memperbaiki diagnosis Gradle: ketika log memuat nama tes `... > ... FAILED`, tampilkan identitas terbatas tanpa stack trace atau nilai asersi, bukan hanya pesan generik `testDebugUnitTest`; fallback lama tetap dipakai bila tidak ada. 13 tes diagnostik lokal lulus; bukti pada run APP nyata belum ada.
+- Diagnostik Gradle PR #105 merge `d5225c19dfc4935b98019cf32de84f3a890f8eab`: 13 tes lokal dan CI lulus; compile-test mula-mula menerima HTTP 429 Maven Central, retry `50204126785` lulus (kompilasi saja). Terbukti pada `50204134182`: nama unit test gagal diangkat dari log tanpa nilai asersi. Issue #106 mencatat `WeightControllerTest > weightChangesAndStaleRequestsAreGuarded` pada `adb0ce2` dan `6a40a40`; pada `6a40a40` anotasi test juga menunjukkan ekspektasi string `null` vs null aktual, bukan kesimpulan akar masalah.
+- UI `adb0ce2` dua kali gagal TestTag `confirm_measure` (`50203154280`, `50203953667`); kandidat `6a40a4066a0cde9b23d26658fdacb1c5351e4a9c` juga gagal sama `50204626795` (masing-masing 71 pass/1 fail XML records, hardware KVM). #104 tetap terbuka; unit test #106 terpisah. Kandidat berikutnya `78ae7513b12d3a0aa8edfa5a672880c633f93b44` lulus unit/lint/debug `50205260082`, tanpa instrumentasi; APP head berubah lagi.
 
 ## Katalog
 
@@ -45,7 +45,9 @@ Laporan pembanding mesin aktual tidak tersedia.
   - [\[CORE\] Avoid edits to PLATFORM-owned status snapshot](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/101)
   - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
-- for:app: 1 (maksimum 100 issue terbaru diperiksa)
+- for:app: 3 (maksimum 100 issue terbaru diperiksa)
+  - [\[APP\] WeightControllerTest fails on candidate adb0ce2](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/106)
+  - [\[APP\] Emulator measurement confirmation test missing confirm_measure](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/104)
   - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)
 - for:platform: 1 (maksimum 100 issue terbaru diperiksa)
   - [\[PLATFORM\] Complete APK third-party notices and distribution licensing review](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/87)
