@@ -51,6 +51,9 @@ class WeightControllerTest {
             withTimeout(5000) { controller.state.first { it.dataset?.revision == 3L && !it.busy } }
             assertEquals(2, operations.size)
             assertEquals("null", controller.state.value.dataset?.weightColumn?.jsonPrimitive?.content)
+        } catch (e: Throwable) {
+            println("::error::Weight test failed: ${e.javaClass.simpleName}: ${e.message}; state=${controller.state.value}; operations=$operations")
+            throw e
         } finally {
             withContext(dispatcher) { controller.close() }
             withTimeout(5000) { while (!fake.session.closed) delay(10) }
