@@ -603,6 +603,21 @@ jobs:
             python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/export-check.log" CORE-export
             exit 1
           fi
+      - name: Check candidate host column profiles and table exports
+        run: |
+          if ! cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- profile-export-smoke > "$RUNNER_TEMP/profile-export.json" 2> "$RUNNER_TEMP/profile-export-probe.log"; then
+            cat "$RUNNER_TEMP/profile-export-probe.log"
+            python3 control/scripts/summarize_rust_check.py "$RUNNER_TEMP/profile-export-probe.log" CORE-profile-export-probe
+            exit 1
+          fi
+          if python3 control/qa/contract-tests/check_profile_export.py "$RUNNER_TEMP/profile-export.json" > "$RUNNER_TEMP/profile-export-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/profile-export-check.log"
+            cat "$RUNNER_TEMP/profile-export-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/profile-export-check.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/profile-export-check.log" CORE-profile-export
+            exit 1
+          fi
       - name: Check bounded host compute expressions and history
         run: |
           if ! cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- dataset-compute-smoke > "$RUNNER_TEMP/compute.json" 2> "$RUNNER_TEMP/compute-probe.log"; then

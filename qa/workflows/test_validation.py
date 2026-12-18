@@ -143,6 +143,23 @@ class WorkflowValidationTest(unittest.TestCase):
                 self.assertIn(token, step['run'])
             self.assertNotEqual(step.get('continue-on-error'), 'true')
 
+    def test_profile_export_probe_uses_independent_checker(self):
+        root = Path(__file__).resolve().parents[2] / '.github/workflows'
+        for filename, job in (('ci-contract.yml', 'schema'), ('ci-cross-agent.yml', 'core-contract')):
+            data = module.yaml.load((root / filename).read_text(), Loader=module.yaml.BaseLoader)
+            steps = {step.get('name'): step for step in data['jobs'][job]['steps']}
+            step_name = ('Check real column profiles and table exports'
+                         if filename == 'ci-contract.yml'
+                         else 'Check candidate host column profiles and table exports')
+            run = steps[step_name]['run']
+            self.assertIn('profile-export-smoke', run)
+            self.assertIn('check_profile_export.py', run)
+            self.assertIn('exit 1', run)
+            self.assertNotEqual(steps[step_name].get('continue-on-error'), 'true')
+            if filename == 'ci-cross-agent.yml':
+                self.assertIn('candidate/qa/engine-probe/Cargo.toml', run)
+                self.assertIn('control/qa/contract-tests/check_profile_export.py', run)
+
     def test_compute_probe_uses_independent_checker(self):
         root = Path(__file__).resolve().parents[2] / '.github/workflows'
         for filename, job in (('ci-contract.yml', 'schema'), ('ci-cross-agent.yml', 'core-contract')):
