@@ -549,3 +549,11 @@ Kesimpulan P7 siklus ini: sementara API sudah mengizinkan dispatch; tak ada dasa
 - Negative preflight dispatch `50256000829` with all-zero SHA failed the `validate-target` job with message that target was inaccessible and all downstream candidate jobs skipped; this is expected fail-closed behavior, not a product/test failure.
 - Main `28d60e6` includes PR #173 workflow fix and #175 documentation. Push guard `50257251651` passes guard/actionlint; ownership is skipped on push-main. B.3 violating-PR/root ruleset and full ownership protection are not demonstrated by this positive/negative target preflight test.
 - Gaps remain: #87, #22, #158, physical ARM64, production signing/distribution and APP/CORE DoD; Completion Audit final is not claimed.
+
+### P7 exact-current-main rerun — `ae03624f7761991e0c99a5d769571b7aa8d914ee`
+
+- Guard push `50258624340` completed success; ownership skipped for push-main.
+- Oracle `50258818322`: `summary-engine` and `generate` jobs success. Annotation: 17 methods, 24 numerical passes, 180 `not_implemented`; regression reporter jobs skipped.
+- Performance `50258820085`: candidate 100,000×30 = 236.377 ms, peak RSS 101,000 KiB, cancellation 5.090 ms; no baseline, regression comparison `not_run`; bootstrap 5,000× not run.
+- Native E2E `50258818252`: `native-engine` job success, real bridge/test APK and strict verifier passed; annotation says `hardware-kvm`. XML count was not surfaced; compile-test skipped on dispatch. Emulator evidence is not physical ARM64.
+- Exact code remains bounded by no bootstrap implementation/evidence, no baseline regression comparison, no production signing/distribution approval, incomplete #22 ABI, and upstream APP/CORE DoD. Final Completion Audit remains blocked.

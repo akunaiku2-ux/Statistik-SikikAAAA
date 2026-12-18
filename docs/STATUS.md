@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `28d60e633c48432492990bf6cba35ca279709554` (exact latest main; P7 code tests at `627be92`, subsequent PR #173/#175 add cross-agent preflight and docs).
+SHA sumber yang diberikan pemanggil: `ae03624f7761991e0c99a5d769571b7aa8d914ee` (exact latest main; current P7 rerun results below).
 
 ## CORE
 
@@ -38,6 +38,8 @@ SHA sumber yang diberikan pemanggil: `28d60e633c48432492990bf6cba35ca279709554` 
 - Cross-agent target preflight (PR #173, merged as `cfc57e6`): rebased head `455d20d` passed hosted APP/CORE integration, package audit, Guard, Rust, and actionlint; negative dispatch `50256000829` rejected an all-zero target before checkout and skipped every candidate job. Push-main Guard `50256880104` passed. This is CI fail-closed evidence only; no APP/CORE source change, physical ARM64, distribution approval, bootstrap 5,000×, or global Completion Audit is claimed.
 
 - Cross-agent preflight update on workflow SHA `cfc57e6080d9be1f0a2093083f38d48fd01296c1`: positive dispatches `50257003715`/`50257003745` passed target validation and all APP jobs, including app/package audit. Native smoke emitted 8/0/0/0 XML records with `hardware-kvm`; full UI emitted 92/0/0/0 with `hardware-kvm`. Dispatch APP target SHA is not exposed by run metadata, so no target commit is inferred. Negative zero-SHA run `50256000829` failed only at preflight and skipped candidate jobs, as intended. Latest main Guard `50257251651` passed guard/actionlint; ownership skipped on push-main. None closes ARM64, GPL/distribution, signing, bootstrap or upstream DoD gaps.
+
+- Exact-main P7 at `ae03624`: Guard push `50258624340` success; oracle dispatch `50258818322` success (17 methods, 24 numeric passes, 180 `not_implemented`); performance `50258820085` success, 100k×30 = 236.377 ms / 101,000 KiB / cancel 5.090 ms, no baseline; native E2E `50258818252` success, strict verifier and hardware-KVM annotation, XML count not surfaced. Bootstrap 5,000× unrun; no physical ARM64/distribution claim.
 
 ## Katalog
 
