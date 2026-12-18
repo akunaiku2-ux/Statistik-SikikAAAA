@@ -212,6 +212,20 @@ Prompt source identity SHA-256 (uploaded file, `docs/progress/platform-master-pr
 
 This traceability refresh does **not** close the mandated final Completion Audit: it is deliberately non-final while Definition of Done items and upstream APP/CORE acceptance are outstanding. When those gates become evidenced, repeat both passes against the then-current prompt/head.
 
+## Post-#192 merge traceability refresh — exact main `8bcef254`
+
+| Requirement | Exact main evidence after revised workflow merge | Result/boundary |
+|---|---|---|
+| B.2 full-oracle event separation (issue #189) | PR #192 merged `8bcef2545d48c1a971726e4e74a3fa7faf5fefeb`; push Oracle `50279990230` (`summary-engine` + `generate` SUCCESS), separate `ci-oracle-pr.yml` bounded subset; docs-only license workflow `50279990266` SUCCESS | The revised full push path ran on main; 17 methods / 24 numerical passes / 180 not_implemented. Planned cases are not numeric passes. Issue #189 closed after exact run. Weekly schedule remains configured; no need to claim scheduled event already occurred. |
+| B.2 cross-stack CI/release checks | Same SHA Rust `50279990241`, contract `50279990178`, Guard `50279990225`, release `50279990306`, native prerequisites `50279990182` | All observed job conclusions SUCCESS. Push-main ownership was SKIPPED by design. Release built candidate and incomplete license draft; no production release approval. |
+| B.3 ownership | PR #198 Guard on exact PR head `0b3e13e`: guard/ownership/actionlint all SUCCESS (`50279606710`); main Guard `50279990225` guard/actionlint SUCCESS, ownership skipped | Label path works; destructive violating PR/trusted external ruleset not verified. |
+| B.4 bridge | Native prerequisites `50279990182`: generated Kotlin, host JNA/JVM, Android ARM64 16 KiB `.so`, bridge/JVM tests, native debug APK ABI/ELF/ZIP checks all passed; E2E `50280666126` strict KVM smoke passed | Stronger hosted chain, still not a physical ARM64 device or complete all-method interface acceptance; #22 remains open. |
+| B.5 oracle | Full revised main push run `50279990230`: generation, R reproducibility, Rust facade harness, coverage and selected reference comparisons passed; 17/24/180 annotation | Partial implementation breadth, not all profiles/all method IDs numerically passing. |
+| B.6 performance, E2E, licensing | `50279990327`: baseline/candidate 100k×30 comparison PASS; E2E `50280666126`: strict native emulator smoke; release `50279990306` produced incomplete license draft and candidate | Bootstrap 5000× remains unrun (#158); no physical ARM64; #87 unresolved despite successful candidate/audit workflow. |
+| B.7 status/progress | `docs/STATUS.md`, this matrix, `platform.md`, exact-source audit and blockers point to main `8bcef254` | Exact source reflected. Full automatic issue/catalog reporting beyond recorded evidence is not claimed. |
+| A.3/B.10 completion | CORE #22/#158, PLATFORM #87, and global APP/CORE DoD remain outstanding | Final Completion Audit is still not closable; the two-pass review above is interim, not the required final approval. |
+
+Issue #189 acceptance is specifically complete: merge plus exact full push-main run. Its closure does not close broad oracle coverage or B.10.
 ### Explore oracle prerequisite increment — 2026-12-18 (interim, not completion)
 
 | Requirement | PLATFORM implementation | Evidence and boundary |
@@ -220,3 +234,14 @@ This traceability refresh does **not** close the mandated final Completion Audit
 | Real-engine comparator and honest planned status | `qa/engine-probe/check_explore.py`, `check_explore_edges.py`, catalog/coverage/subset changes and oracle-workflow wiring | 51 local engine-probe tests passed, including fail-closed catalog and boundary-validation tests. Explore remains `planned`; no numerical engine result is claimed. |
 | Independent Rust harness support | `qa/oracle-harness/src/main.rs` explore request/extraction/comparison keys | Source inspection only locally; Cargo/Rust compilation and execution are **NOT RUN** locally and require the hosted PR/main checks. |
 | Ownership and follow-through | PR #192 merged as `for:platform`; this increment is limited to PLATFORM paths | Explore implementation must be a separate CORE PR. Quick PR subset, exact-main/scheduled oracle, E2E/license gates, and final Completion Audit remain separate requirements. |
+
+## PR #199 Explore increment — exact main `833fe712`
+
+| Requirement | Implementation/evidence | Status |
+|---|---|---|
+| B.5 R independent Explore references | `tools/oracle_r/generate.R`, 12 fixtures under `tools/oracle_r/fixtures/general.descriptives.explore/`; exact-main Oracle `50281495833` generated/validated fixtures on native R and passed reproducibility | Reference generation is hosted/verified; method itself remains planned in CORE. |
+| B.5 real Rust facade comparison when implemented | `qa/engine-probe/check_explore.py`, `check_explore_edges.py`, `qa/oracle-harness/src/main.rs`, workflow coverage integration | Harness/coverage checks pass, but this exact oracle summary has 192 `not_implemented` and 24 numeric passes across 18 methods. No Explore numerical engine pass is implied. |
+| B.2 new full-main workflow and same-head checks | Main `833fe712d7395518b4670964349712bf7a931c69`: Oracle `50281495833`; performance `50281495965`; contract `50281495837`; Rust `50281496207`; Guard `50281496060`; E2E `50281704297` | All these runs passed; main ownership skipped as configured. Performance comparison pass; E2E is strict hardware-KVM emulator smoke only, no XML count surfaced. |
+| P7 APP exact head | APP target `b451998b048ad6f420a7e7b6317f406cd9dce337`, cross-agent run `50281756654` | Successful target preflight + APP integration/release-flow/instrumentation/package audit; 96/0/0/0 XML records, hardware-KVM. Exact target is workflow input; run head remains control SHA. No physical ARM64/TalkBack. |
+| B.6/bootstrap and release | `qa/perf`, `release.yml`, issue #158/#87 | 100k×30 regression comparison passed, but 5000× bootstrap not measured. Previously successful ARM64 candidate/draft at `8bcef` is not a production legal/signing approval. #87/#158 remain open. |
+| B.10 / final completion | CORE #22/#158, PLATFORM #87/#191 and broader CORE/APP acceptance remain | Not complete. This is an incremental P7 traceability refresh, not the final two-round closure audit. |
