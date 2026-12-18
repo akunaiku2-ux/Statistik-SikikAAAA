@@ -18,7 +18,7 @@ def error(code):
 
 def fixture():
     info = copy.deepcopy(export_fixture()['before'])
-    info.update(dataset_id='profile-v1', name='Profile probe')
+    info.update(dataset_id='profile-v1', name='Profile probe', revision=2)
     info['columns'][0].update(name='score', n_missing=2)
     info['columns'][1].update(name='group', n_missing=2)
     value = {
@@ -26,6 +26,8 @@ def fixture():
         'group': copy.deepcopy(checker.EXPECTED_PROFILES['group']),
         'before': info,
         'after': copy.deepcopy(info),
+        'before_rows': copy.deepcopy(checker.EXPECTED_ROWS),
+        'after_rows': copy.deepcopy(checker.EXPECTED_ROWS),
     }
     for name, code in checker.ERROR_CODES.items():
         value[name] = error(code)
@@ -42,7 +44,7 @@ class ProfileExportContractTest(unittest.TestCase):
         changes = (
             'score_missing', 'group_unique', 'score_mean', 'bins', 'csv',
             'html', 'latex', 'invalid_column', 'unsupported', 'invalid_table',
-            'after', 'before', 'boolean_number', 'panic',
+            'after', 'before', 'after_rows', 'boolean_number', 'panic',
         )
         for change in changes:
             value = fixture()
@@ -66,6 +68,8 @@ class ProfileExportContractTest(unittest.TestCase):
                 value['after']['revision'] += 1
             elif change == 'before':
                 value['before']['dataset_id'] = 'other'
+            elif change == 'after_rows':
+                value['after_rows']['columns'][0]['values'][0] = 999
             elif change == 'boolean_number':
                 value['group']['n_unique'] = True
             elif change == 'panic':
