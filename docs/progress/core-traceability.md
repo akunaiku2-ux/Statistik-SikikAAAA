@@ -4,8 +4,9 @@
 
 | Persyaratan | Pewujud | Tes/bukti saat ini |
 |---|---|---|
-| B.6 deskriptif: mean, SD/SE, median, IQR, skewness/kurtosis + SE, CI mean | `rust-core/stat-engine/src/lib.rs` (`OnlineMoments`, `DescriptiveSummary`, `mean_confidence_interval`, `run_summary`) | Tes ditambahkan: central-moment known-answer, kurtosis correction, SE values, Student-t quantile known answers, small-n undefined cases, constant sample, and frequency-weight equivalence. Exact-head `cargo fmt`, clippy, workspace tests still pending GitHub; local parser+diff checks are not runtime evidence. |
-| A.7.3 tabel output siap dikonsumsi | `run_summary` columns appended with skewness/excess-kurtosis/SE/CI columns | Dispatch test checks 18 cells/columns, old field positions, new column keys; hosted FFI contract check pending. |
+| B.6 deskriptif: mean, SD/SE, median, IQR, skewness/kurtosis + SE, CI mean | `rust-core/stat-engine/src/lib.rs` (`OnlineMoments`, `DescriptiveSummary`, `mean_confidence_interval`, `run_summary`) | Unit tests cover central-moment known answers, kurtosis correction, SE values, Student-t critical values, small-n undefined cases, constant samples, and exact frequency-weight equivalence. GitHub exact target [`50286164361`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50286164361), SHA `e7ed2e0447226682f136292394b3c8d1526b94b6`: `core-integration` including rustfmt, Clippy `-D warnings`, and workspace tests passed. |
+| A.7.3 tabel output siap dikonsumsi | `run_summary` columns appended with skewness/excess-kurtosis/SE/CI columns | Dispatch test checks 18 cells/columns and stable prior field positions; exact-target `core-contract` passed in run `50286164361`. |
+
 | B.7 no invented bibliographic verification | `docs/literature/descriptives.md`; registry reference in `registry.rs`; ADR CORE-0016 | Citation is explicitly `verified:false`, without DOI/URL. No DOI verification was possible. |
 | Master prompt memory persistence | `docs/progress/core-master-prompt.md` | Local `cmp` against attached Agen-1 prompt returned 0; file tracked in Git. |
 
