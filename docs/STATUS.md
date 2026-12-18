@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `16afa60e2430e3506653eaabf29b53128b96b417`; verifikasi run CI exact-SHA di ringkasan PLATFORM.
+SHA sumber yang diberikan pemanggil: `c6d6830` (main saat audit); exact CI runs below target `16afa60` before the documentation-only follow-up.
 
 ## CORE
 
@@ -26,12 +26,12 @@ SHA sumber yang diberikan pemanggil: `16afa60e2430e3506653eaabf29b53128b96b417`;
 
 [Progres lengkap](progress/platform.md)
 
-- Branch `arena/74b6ba6f-statistik-sikikaaaa` disiapkan di atas main `d97850948e2be2c8e5a991c05f9050efc2c9d7ad` untuk PR lisensi terpisah. `docs/licenses/README.md` mencatat hash tarball, manifest, dan byte salinan UniFFI `39baae76c21fc47603f890d702072254592f7dd8` serta `r-efi` `c0371abfefa6e779867c378f62f750747e320ca9`; pilihan awal r-efi adalah MIT dan UniFFI tetap MPL-2.0. Ini bukan pemetaan dependensi-ke-APK, notice lengkap, penyelesaian GPL-3.0 versus A.9, signing, atau approval distribusi; issue #87 tetap terbuka.
-- Main exact `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`: Guard push `50250613308` dan Rust push `50250613366` SUCCESS; native E2E push `50250613331` SUCCESS dengan anotasi `hardware-kvm` dan strict verifier delapan metode. `ownership` di-skip pada push-main; Rust juga mencatat tujuh peringatan source-license, bukan audit distribusi.
-- Oracle dispatch `50250652975` SUCCESS (`summary-engine`, `generate`; anotasi 17 metode, 24 pass, 180 `not_implemented`). Performance dispatch `50250659996` SUCCESS dengan baseline `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc`: kandidat 100.000×30 median 196.832 ms/101.040 KiB, baseline 198.512 ms/101.172 KiB, cancel 5.114 ms vs 5.237 ms, `regression_comparison=pass`. Angka berasal dari anotasi run, bukan artifact yang diunduh; planned bukan pass numerik dan bootstrap 5.000× tetap NOT RUN.
-- Validasi lokal tree hasil gabungan: 19 suite/271 tes Python, 12 YAML, repository check 668 tracked files, hash tarball/manifest/byte lisensi, dan `git diff --check` lulus. Tidak ada bukti lokal Cargo/R/JNI; #22/#87/#158/UI #154, ownership negative-PR, physical ARM64, signing/distribusi, serta Completion Audit/DoD tetap terbuka.
+- Issue #87 dikomentari dengan bukti exact-SHA dan acceptance yang tersisa: pemetaan seluruh dependensi ke APK/variant, NOTICE lengkap, resolusi GPL-3.0/A.9 dengan approval akuntabel, serta signing produksi dan verifikasi hash. Gap #22/#158/UI #154, ownership negative-PR, physical ARM64, bootstrap 5.000×, dan Completion Audit/DoD lintas-agen tetap terbuka.
+- PR #170 (`PLATFORM: record exact-main release evidence`) telah di-merge dengan squash sebagai `16afa60e2430e3506653eaabf29b53128b96b417`; push-main Guard `50252451135` SUCCESS untuk `guard` dan `actionlint`, sedangkan `ownership` di-skip pada push-main. Diff PR #170 hanya empat dokumen PLATFORM. Diff dari code SHA `d97850948e2be2c8e5a991c05f9050efc2c9d7ad` sampai `16afa60…` juga hanya dokumen, sehingga tidak ada bukti uji kode baru yang diklaim.
+- Pada 2026-12-18 08:00 UTC, artefak exact-main `statforge-android-candidate` `17206946850` dicoba melalui `gh api .../actions/artifacts/17206946850/zip` dan `gh run download 50251685818 --name statforge-android-candidate`. Keduanya redirect ke `productionresultssa15.blob.core.windows.net` dan berakhir EOF. Artefak terpisah `17206619015` juga gagal melalui `productionresultssa10.blob.core.windows.net`. Sandbox egress allowlist tidak mencakup host Azure Blob tersebut; tidak ada byte artefak, isi APK, hash, atau NOTICE yang diperiksa langsung.
+- Run cross-agent `50251893672` dan `50251893853` (workflow head `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`) akhirnya SUCCESS; keduanya juga lulus `app-package-audit`. Anotasi run pertama mencatat 8 native smoke records passed pada `hardware-kvm`; run kedua 91 XML case records passed pada `hardware-kvm`. Input `commit_sha` kandidat tidak terekspos oleh API/halaman yang dibaca, sehingga hasil ini dibatasi pada kandidat emulator yang checkout berhasil dan bukan bukti physical ARM64, full UI, varian release exact, atau approval distribusi. Komentar issue #87 `7834272278` mencatat batas akses artefak; issue tetap OPEN.
 
-- Exact latest main `16afa60e`: Guard `50252451135` pass; oracle `50253012978` jobs pass (17 methods, 24 numeric passes, 180 not implemented); performance `50253012928` pass at 237.552 ms/101,188 KiB/cancel 5.089 ms with no baseline comparison; native E2E `50253012916` job pass through strict JNI verifier, but no XML count or emulator mode annotation. Separate exact candidate `9460b5c`, run `50251893853`, UI 91/0/0/0 on hardware KVM; system-missing grid assertion passed. Do not infer physical ARM64, bootstrap 5,000×, release compliance, or prior-failure root cause. Issues #87/#22/#158 and upstream DoD remain open.
+- P7 rerun code SHA `16afa60e2430e3506653eaabf29b53128b96b417` (main is now `c6d6830`, documentation-only follow-up): Guard `50252451135` passed; oracle `50253012978` passed (17 methods, 24 numerical passes, 180 not implemented); performance `50253012928` passed with 100k×30 at 237.552 ms/101,188 KiB/cancel 5.089 ms, no baseline; native E2E `50253012916` passed the strict required-result verifier but no XML count or acceleration annotation. Separate cross-agent UI run `50251893853` reported 91/0/0/0 on hardware KVM; workflow control SHA `9460b5c`, but dispatch APP SHA not exposed in available metadata, so do not infer it. #87/#22/#158, physical ARM64 and full Completion DoD remain open.
 
 ## Katalog
 
@@ -55,5 +55,3 @@ Laporan pembanding mesin aktual tidak tersedia.
   - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)
 - for:platform: 1 (maksimum 100 issue terbaru diperiksa)
   - [\[PLATFORM\] Complete APK third-party notices and distribution licensing review](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/87)
-
-- P7 rerun pada tree kode main `d97850948e2be2c8e5a991c05f9050efc2c9d7ad` (tetap tree kode yang diuji sebelum dokumentasi #168): oracle `50250886899` lulus (17 metode, 24 numerical pass, 180 `not_implemented`); performance `50250934027` lulus tetapi tanpa baseline, NOT RUN comparison; native E2E `50250937484` lulus strict verifier 8 metode di x86_64 emulator. Tidak ada angka XML/performance tambahan yang diklaim; bootstrap 5.000×, physical ARM64, signing dan distribusi tetap terbuka.
