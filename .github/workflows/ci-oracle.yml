@@ -71,7 +71,19 @@ jobs:
       - name: Write direct engine catalog for conditional explore checks
         run: qa/engine-probe/target/debug/statforge-catalog-probe > "$RUNNER_TEMP/oracle-catalog.json"
       - name: Check independent Rust harness formatting
-        run: cargo fmt --manifest-path qa/oracle-harness/Cargo.toml -- --check
+        run: |
+          if cargo fmt --manifest-path qa/oracle-harness/Cargo.toml -- --check; then
+            exit 0
+          fi
+          rustfmt --edition 2021 --emit stdout qa/oracle-harness/src/main.rs > "$RUNNER_TEMP/oracle-harness-formatted.rs"
+          diff -u qa/oracle-harness/src/main.rs "$RUNNER_TEMP/oracle-harness-formatted.rs" > "$RUNNER_TEMP/oracle-harness-rustfmt.diff" || true
+          while IFS= read -r line; do
+            escaped=${line//'%'/'%25'}
+            escaped=${escaped//$'\r'/'%0D'}
+            escaped=${escaped//$'\n'/'%0A'}
+            echo "::error title=Rustfmt required change::$escaped"
+          done < "$RUNNER_TEMP/oracle-harness-rustfmt.diff"
+          exit 1
       - name: Run independent Rust fixture harness through engine JSON facade
         run: |
           python3 qa/oracle-harness/check_lock_consistency.py rust-core/Cargo.lock qa/oracle-harness/Cargo.lock

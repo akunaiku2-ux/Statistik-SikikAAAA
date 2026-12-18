@@ -48,10 +48,6 @@ def validate(root):
                            'excess_kurtosis': ((n+1)*g2+6)*(n-1)/((n-2)*(n-3)),
                            'standard_error_skewness': math.sqrt(6*n*(n-1)/((n-2)*(n+1)*(n+3))),
                            'standard_error_excess_kurtosis': math.sqrt(24*n*(n-1)**2/((n-3)*(n-2)*(n+3)*(n+5)))}
-            if set(expected) != set(independent):
-                message = f'{path}: summary expected fields differ; missing={sorted(set(independent)-set(expected))}, extra={sorted(set(expected)-set(independent))}'
-                print(f'::error title=Summary fixture shape::{message}', file=sys.stderr)
-                raise ValueError(message)
             expected_fields = set(independent) | {'mean_ci_95_lower', 'mean_ci_95_upper'}
             if set(expected) != expected_fields:
                 message = f'{path}: summary expected fields differ; missing={sorted(expected_fields-set(expected))}, extra={sorted(set(expected)-expected_fields)}'
