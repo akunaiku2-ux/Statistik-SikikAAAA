@@ -1,5 +1,11 @@
 # Hambatan APP
 
+## Status terkini — 2026-12-18
+
+- Code head `02d5669` mempunyai bukti UI 91/0/0/0 pada run 50251893853 dan JNI smoke pilihan 8/0/0/0 pada run 50251893672; exact documentation head `fd7f358` juga lulus seluruh PR checks wajib, dengan `native-engine` dilewati. Ini bukan penyelesaian DoD/perangkat fisik.
+- Sandbox lokal saat ini tidak menyediakan `java`, `gradle`, `adb`, `emulator`, atau `sdkmanager`; CI hosted dipakai untuk kompilasi dan perangkat x86_64 KVM. ARM64 fisik/TalkBack, benchmark FPS/heap, tablet split-pane, dan release-signoff tetap eksternal.
+- Tes baru untuk batas chart tepat 5.000 titik ditambahkan pada code setelah `fd7f358`; belum dikompilasi atau dijalankan. Perlu exact-head PR CI + UI KVM dan perbarui bukti setelah hasil tersedia.
+
 - Sandbox tidak memiliki JDK, Gradle, Android SDK atau emulator di PATH; build dan tes Android belum dapat dijalankan. Akses keluar dibatasi ke host yang diizinkan lingkungan, sehingga akses langsung ke Google Maven/Android SDK dan Gradle distributions tidak dapat diasumsikan. Perlu memeriksa jalur instalasi resmi yang dapat diakses atau menjalankan build di lingkungan CI yang memiliki toolchain. Ini tidak mencegah pekerjaan kontrak dan dokumentasi.
 - Modul native `android-app/engine-bridge` dan mesin belum ada pada commit awal; gunakan antarmuka kontrak dan test double hanya di source set tes. Integrasi nyata belum dapat diuji.
 - Pemeriksaan lanjutan: `curl -IL` ke `dl.google.com/dl/android/maven2/...`, `services.gradle.org/versions/current`, dan `repo.maven.apache.org/maven2/` masing-masing gagal `SSL_ERROR_SYSCALL`; tidak ada `javac` maupun `kotlinc`. Wrapper telah ditambahkan tetapi membutuhkan JDK dan akses distribusi Gradle. Tes Android belum dijalankan.

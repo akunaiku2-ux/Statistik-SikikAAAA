@@ -958,6 +958,17 @@ class WorkspaceUiTest {
         compose.onNodeWithText("x=1 · y=1").assertExists()
     }
 
+    @Test fun fiveThousandPointChartRendersAtBoundAndRetainsAccessibleValues() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val numbers = (1..5_000).joinToString(",")
+        val block = Json.parseToJsonElement("""{"series":[{"kind":"points","x":[$numbers],"y":[$numbers]}]}""").jsonObject
+        compose.setContent { StatForgeTheme { ResultChart(block) } }
+        compose.onNodeWithContentDescription(context.getString(id.statforge.feature.output.R.string.chart_description)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(id.statforge.feature.output.R.string.chart_too_dense)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(id.statforge.feature.output.R.string.show_chart_values)).performClick()
+        compose.onNodeWithText("x=1 · y=1").assertExists()
+    }
+
     @Test fun unscalableChartStillOffersExactValues() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val block = Json.parseToJsonElement("""{"series":[{"kind":"points","x":[-1e308,1e308],"y":[0,1]}]}""").jsonObject
