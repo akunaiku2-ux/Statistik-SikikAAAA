@@ -558,6 +558,20 @@ Kesimpulan P7 siklus ini: sementara API sudah mengizinkan dispatch; tak ada dasa
 - Native E2E `50258818252`: `native-engine` job success, real bridge/test APK and strict verifier passed; annotation says `hardware-kvm`. XML count was not surfaced; compile-test skipped on dispatch. Emulator evidence is not physical ARM64.
 - Exact code remains bounded by no bootstrap implementation/evidence, no baseline regression comparison, no production signing/distribution approval, incomplete #22 ABI, and upstream APP/CORE DoD. Final Completion Audit remains blocked.
 
+## Cross-agent UI failure follow-up — run `50258516545`
+
+- Cross-agent run `50258516545` on workflow head `28d60e633c48432492990bf6cba35ca279709554` (target APP with instrumentation) failed in `app-instrumentation`; target validation, APP integration, APP release-flow, and package audit passed, while CORE jobs were skipped.
+- `WorkspaceUiTest.visibleWorkspaceActionsMeetFortyEightDpTouchTargetAtCompactAndWideWidths` failed because the **Import file** action was `116.0x40.0 dp` at `320.0.dp`, below the 48 dp requirement. The XML summary was **92 passed / 1 failure / 0 error / 0 skipped** on x86_64 hardware-KVM; these are records, not deduplicated test identities.
+- APP issue [#178](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/178) was opened with the run and assertion, and cross-linked from issue #69. The run API did not expose the dispatch `commit_sha`, so no exact APP source SHA or root cause is inferred.
+- Fallback: APP must reproduce and fix the issue on an immutable candidate, then rerun the exact candidate and full instrumentation suite. PLATFORM will use the target preflight for an exact rerun when that candidate SHA is available. This is emulator evidence only, not physical ARM64, release approval, or Completion Audit evidence.
+
+## Cross-agent instrumentation compile failure — run `50259906325`
+
+- Run `50259906325` on workflow head `5d8fe70a706646a7af3f7415113cb3b748f86c82` failed in `app-instrumentation` while assembling the instrumentation APK; target validation, APP integration, APP release-flow, and package audit passed, while CORE jobs were skipped.
+- `:app:compileDebugAndroidTestKotlin` failed with `UNRESOLVED_IMPORT` for `ExperimentalComposeUiHostApi` at candidate `WorkspaceUiTest.kt:20`. The annotation states that no instrumentation test cases were found and device execution is not proven.
+- APP issue [#180](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/180) was opened with the compiler annotation. The run API did not expose the dispatch `commit_sha`, so no exact APP source SHA or root cause is inferred.
+- Fallback: APP must inspect the test import, required opt-in/API level, and resolved Compose dependencies, correct the issue without weakening assertions, and rerun the exact candidate compile plus full instrumentation suite. This run did not reach emulator execution and provides no physical ARM64 or release evidence.
+
 ## 2026-12-18 — P7 after #181 and APP compile follow-up
 
 - Repeated tech-stack/workflow inventory: Rust/Cargo, Android Gradle/Kotlin, R oracle, and Python QA remain present on `main`; workflows exist for Rust, Android, oracle, bridge, contract, E2E, performance, guard, release, and cross-agent checks. No newly introduced stack/cache need identified.
