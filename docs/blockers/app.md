@@ -1,5 +1,16 @@
 # Hambatan APP
 
+## Catatan blocker terkini — 2026-12-18 (code/test candidate b451998)
+
+- PR #99 tetap OPEN pada branch Arena tetap `arena/45b7c666-statistik-sikikaaaa`; source/test SHA `b451998b048ad6f420a7e7b6317f406cd9dce337`; dokumen progres/traceability sesi ini mencatat evidence candidate tersebut. PR checks exact source lulus Android 50279977540, compile-test 50279977468, native-prerequisites 50279977377, guard/actionlint/ownership 50279977315, runtime-license-audit 50279977540; `native-engine` skipped; latest `gh pr view` returned merge state UNKNOWN while GitHub recalculates; no merge was attempted.
+- Full exact-target run 50279977101 sukses, 96/0/0/0 XML records hardware-KVM; annotations menamai quick-sample load/target-confirmation test dan beberapa baseline UI test. Candidate test sebelumnya `5a295f7` gagal 50278574528 (94 pass / 2 fail): test baru menangkap target trailing menu 48×40dp, dan missing-code dialog test timeout. Target dipaksa minimum 48×48dp di b451998 dan suite lulus. Missing-code timeout lulus pada rerun; penyebabnya belum ditentukan, jadi risiko flakiness tetap tercatat.
+- Exact real JNI smoke b451998 run 50281108813 sukses; check 155087596588 memverifikasi bridge smoke, 8/0/0/0 XML, hardware-KVM dengan delapan test operasi terpilih. Ini bukan cakupan semua metode, ARM64 fisik, atau benchmark. Artifact XML sebelumnya gagal EOF.
+
+- Perintah/alat lokal build masih tidak tersedia dari audit sebelumnya; source build dan instrumentation dilakukan runner hosted GitHub. Semua perubahan source/docs yang dilaporkan sudah di-commit/push ke GitHub. Agent tetap menggunakan checkout Git untuk membuat dan menguji perubahan sebagaimana disediakan lingkungan.
+- `git fetch --all` menunjukkan `origin/main=475b7f2`, bukan ancestor HEAD. Perbandingan branch menghasilkan diff besar termasuk banyak file APP serta PLATFORM/CORE; tidak melakukan merge/rebase membabi-buta ke PR yang sedang aktif. Nama branch Arena bersifat tetap pada sesi ini dan tidak dapat diganti ke prefix `agent-app/`.
+- Isu regresi APP #193/#186/#180/#154/#69/#130/#104/#106 ditutup dengan exact/latest-suite atau unit evidence yang batasnya dicatat pada komentar issue; untuk test histories #69/#130/#104 tidak menyatakan root cause dibuktikan. Isu amendment lintas-agen #191 tetap terbuka dan telah mendapat review APP; UI saat ini tidak bergantung pada metode additive tersebut.
+- DoD tetap belum selesai: uji perangkat fisik ARM64 dan TalkBack, audit aksesibilitas lintas kontrol/font/locale, benchmark FPS/heap, split-pane tablet/lifecycle menyeluruh, kesiapan rilis/signing/distribusi, review A0, beberapa fitur penuh dari prompt dan dua putaran completion audit final belum terpenuhi. Audit sesi ini merinci gap; hosted build/release-flow tidak sama dengan release sign-off.
+
 ## Status terkini — 2026-12-18
 
 - Sync sesi: `git fetch --all` membawa main `97b8e54`; merge commit `86d32ca` sudah dipush ke branch aktif. PR checks untuk merge-head lulus (Android, compile-test, guard, prerequisites, runtime audit, ownership, actionlint; native-engine skipped). Source/test APP identik dengan code head `95a6ac1`; exact-candidate instrumentation dispatch kembali terkena HTTP 403 GitHub API rate limit, sehingga tidak ada hasil emulator baru. Issue #180 diberi pembaruan dan tetap terbuka.
