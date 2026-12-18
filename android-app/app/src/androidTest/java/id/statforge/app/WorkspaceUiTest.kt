@@ -451,6 +451,8 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("value_label_actions_0").performScrollTo()
             compose.onNodeWithTag("edit_value_label_0").performScrollTo().performClick()
             compose.onNodeWithTag("edit_value_label_input").performScrollTo().performTextReplacement("First")
+            compose.onNodeWithTag("edit_value_label_input").performImeAction()
+            compose.onNodeWithTag("edit_value_label_input").assertIsNotFocused()
             compose.onNodeWithTag("review_value_label_change").performScrollTo().performClick()
             compose.onNodeWithTag("confirm_label_change").assertExists()
             compose.onNodeWithTag("cancel_label_change").performClick()

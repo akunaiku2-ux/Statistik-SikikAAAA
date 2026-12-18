@@ -3,10 +3,14 @@ package id.statforge.app
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import id.statforge.engine.api.DatasetInfo
@@ -34,6 +38,7 @@ fun SplitGroupDialog(dataset: DatasetInfo, busy: Boolean, onDismiss: () -> Unit,
     val safePage = page.coerceIn(0, maxPage)
     AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.split_setup_title)) },
         text = {
+            val focusManager = LocalFocusManager.current
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.split_setup_help), style = MaterialTheme.typography.bodySmall)
                 if (initial == null) Text(stringResource(R.string.split_setup_unknown), color = MaterialTheme.colorScheme.error)
@@ -47,6 +52,8 @@ fun SplitGroupDialog(dataset: DatasetInfo, busy: Boolean, onDismiss: () -> Unit,
                     }
                     OutlinedTextField(value = query, onValueChange = { if (it.length <= 256) { query = it; page = 0 } },
                         label = { Text(stringResource(R.string.search)) }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                         modifier = Modifier.fillMaxWidth().testTag("split_search"), enabled = !busy)
                     matches.drop(safePage * 20).take(20).forEach { column ->
                         val chosen = column.name in selected

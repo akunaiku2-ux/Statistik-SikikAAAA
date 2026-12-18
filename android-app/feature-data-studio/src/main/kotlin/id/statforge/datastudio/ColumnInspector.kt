@@ -215,6 +215,8 @@ fun ColumnInspector(
                                 Text(stringResource(R.string.editing_value_label_code, code), style = MaterialTheme.typography.bodySmall)
                                 OutlinedTextField(value = editingLabelValue, onValueChange = { if (it.length <= 1024) editingLabelValue = it },
                                     label = { Text(stringResource(R.string.label_text)) }, enabled = !busy,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                                     modifier = Modifier.fillMaxWidth().testTag("edit_value_label_input"))
                                 OutlinedButton(onClick = { onUpdateValueLabel(code, editingLabelValue) },
                                     enabled = !busy && updateValueLabel(column.valueLabels, code, editingLabelValue) != null,
