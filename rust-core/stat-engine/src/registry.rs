@@ -735,11 +735,14 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         } else if is_anova_twoway {
             vec![MethodReferenceDescriptor {
                 id: "fisher-1935-design-experiments".to_owned(),
-                citation_text: "Fisher, R. A. (1935). The Design of Experiments. Oliver and Boyd.".to_owned(),
+                citation_text: "Fisher, R. A. (1935). The Design of Experiments. Oliver and Boyd."
+                    .to_owned(),
                 doi: None,
                 url: None,
-                why_id: "Rujukan desain faktorial dan analisis efek utama serta interaksi.".to_owned(),
-                why_en: "Reference for factorial designs and analysis of main and interaction effects.".to_owned(),
+                why_id: "Rujukan desain faktorial dan analisis efek utama serta interaksi."
+                    .to_owned(),
+                why_en: "Reference for factorial designs and analysis of main and interaction effects."
+                    .to_owned(),
                 verified: false,
             }]
         } else if is_anova_oneway {
@@ -845,9 +848,8 @@ fn humanize(value: &str) -> String {
 mod tests {
     use super::{
         method_catalog, method_descriptor, method_ids, MethodStatus, ANOVA_ONEWAY_ID,
-        ANOVA_TWOWAY_ID, BARTLETT_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
-        LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID,
-        TTEST_PAIRED_ID,
+        ANOVA_TWOWAY_ID, BARTLETT_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, LEVENE_ID,
+        OLS_ID, SHAPIRO_WILK_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
     };
 
     #[test]

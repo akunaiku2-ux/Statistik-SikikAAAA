@@ -7504,17 +7504,22 @@ mod tests {
             "two-way-anova-missing",
             CompatibilityProfile::Neutral,
         );
-        missing_request.roles.insert("dependent".into(), vec!["value".into()]);
-        missing_request.roles.insert("factor_a".into(), vec!["factor_a".into()]);
-        missing_request.roles.insert("factor_b".into(), vec!["factor_b".into()]);
+        missing_request
+            .roles
+            .insert("dependent".into(), vec!["value".into()]);
+        missing_request
+            .roles
+            .insert("factor_a".into(), vec!["factor_a".into()]);
+        missing_request
+            .roles
+            .insert("factor_b".into(), vec!["factor_b".into()]);
         assert!(matches!(
             run_method(&missing_dataset, &missing_request),
             Err(EngineError::InvalidRequest(_))
         ));
-        missing_request.options.insert(
-            "na_action".into(),
-            MethodOptionValue::String("omit".into()),
-        );
+        missing_request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("omit".into()));
         let omitted = run_method(&missing_dataset, &missing_request).unwrap();
         let ResultBlock::Table(omitted_table) = &omitted.blocks[0] else {
             panic!("table expected");
