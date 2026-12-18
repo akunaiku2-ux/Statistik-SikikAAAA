@@ -259,7 +259,8 @@ fn mean_confidence_interval(
     let half_width = critical * std_dev / (n as f64).sqrt();
     let lower = mean - half_width;
     let upper = mean + half_width;
-    if !critical.is_finite() || !half_width.is_finite() || !lower.is_finite() || !upper.is_finite() {
+    if !critical.is_finite() || !half_width.is_finite() || !lower.is_finite() || !upper.is_finite()
+    {
         return Err(EngineError::NonFiniteIntermediate { index: n });
     }
     Ok(Some((lower, upper)))
@@ -2697,9 +2698,21 @@ mod tests {
 
     #[test]
     fn student_t_quantile_handles_small_and_moderate_degrees_of_freedom() {
-        assert_close(super::student_t_quantile(0.975, 1.0), 12.706_204_736_432, 5.0e-10);
-        assert_close(super::student_t_quantile(0.975, 9.0), 2.262_157_162_741, 1.0e-10);
-        assert_close(super::student_t_quantile(0.975, 30.0), 2.042_272_456_301, 2.0e-11);
+        assert_close(
+            super::student_t_quantile(0.975, 1.0),
+            12.706_204_736_432,
+            5.0e-10,
+        );
+        assert_close(
+            super::student_t_quantile(0.975, 9.0),
+            2.262_157_162_741,
+            1.0e-10,
+        );
+        assert_close(
+            super::student_t_quantile(0.975, 30.0),
+            2.042_272_456_301,
+            2.0e-11,
+        );
     }
 
     #[test]
