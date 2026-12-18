@@ -10,6 +10,7 @@ from check_dataset_weight import number, rows
 GROUP = ['B','A','A','B',None,'A','A',None]
 SCORE = [4,2,2,None,3,99,5,None]
 ORDER = [6,1,2,5,0,3,4,7]
+REVERSE_ORDER = [0,3,1,2,6,5,4,7]
 
 
 def validate(value):
@@ -17,20 +18,20 @@ def validate(value):
     try:
         if 'panicked at' in json.dumps(value, allow_nan=False).casefold():
             raise ValueError('panic in response')
-        for name in ('initial','after_invalid_info','sorted_info','undo_info','redo_info'):
+        for name in ('initial','after_invalid_info','sorted_info','undo_info','redo_info','reverse_info'):
             errors.extend(f'{name}: {e.message[:200]}' for e in Draft202012Validator(SCHEMAS['dataset-info'], registry=REGISTRY).iter_errors(value[name]))
-        for name in ('before','after_invalid','sorted','undone','redone'):
+        for name in ('before','after_invalid','sorted','undone','redone','reverse'):
             errors.extend(f'{name}: {e.message[:200]}' for e in Draft202012Validator(SCHEMAS['rows-window'], registry=REGISTRY).iter_errors(value[name]))
         errors.extend(e.message[:200] for e in Draft202012Validator(SCHEMAS['error'], registry=REGISTRY).iter_errors(value['invalid']))
         if errors:
             return errors
-        for name, revision in (('initial',3), ('after_invalid_info',3), ('sorted_info',4), ('undo_info',5), ('redo_info',6)):
+        for name, revision in (('initial',3), ('after_invalid_info',3), ('sorted_info',4), ('undo_info',5), ('redo_info',6), ('reverse_info',7)):
             info = value[name]
             if (info['dataset_id'],info['n_rows'],info['n_cols'],info['revision'],info['filter_active'],info['weight_col']) != ('fixture',8,4,revision,True,3):
                 errors.append(f'{name}: wrong metadata')
         if value['invalid']['code'] != 'E_INVALID_REQUEST' or value['initial'] != value['after_invalid_info'] or value['before'] != value['after_invalid']:
             errors.append('duplicate key did not reject atomically')
-        for name, revision, order in (('before',3,list(range(8))), ('after_invalid',3,list(range(8))), ('sorted',4,ORDER), ('undone',5,list(range(8))), ('redone',6,ORDER)):
+        for name, revision, order in (('before',3,list(range(8))), ('after_invalid',3,list(range(8))), ('sorted',4,ORDER), ('undone',5,list(range(8))), ('redone',6,ORDER), ('reverse',7,REVERSE_ORDER)):
             window = value[name]
             if (window['dataset_id'],window['revision'],window['offset'],window['row_count']) != ('fixture',revision,0,8):
                 errors.append(f'{name}: wrong window metadata')
@@ -47,7 +48,7 @@ def validate(value):
         # Filter marker>=2 selects raw IDs 2..7; frequency weights are ID+1.
         # n=3+4+5+6+7+8=33, weighted sum=166. A moved mask or
         # misaligned weight changes the summary despite unchanged raw rows.
-        for name in ('before_poll','sorted_poll','undone_poll','redone_poll'):
+        for name in ('before_poll','sorted_poll','undone_poll','redone_poll','reverse_poll'):
             poll = value[name]
             if poll['state'] != 'succeeded' or poll['result']['method_id'] != 'general.descriptives.summary':
                 raise ValueError(f'{name}: summary did not succeed')
@@ -72,7 +73,7 @@ def main():
     if errors:
         print('\n'.join(errors), file=sys.stderr)
         return 1
-    print('::notice::Host multi-key sort: bounded order, ties, missing, mask/weight alignment and undo/redo passed; not JNI.')
+    print('::notice::Host multi-key sort: two directions, ties, missing, mask/weight alignment and undo/redo passed; not JNI.')
     return 0
 
 

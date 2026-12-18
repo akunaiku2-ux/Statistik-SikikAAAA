@@ -157,7 +157,10 @@ fn dataset_multi_sort_smoke() -> Result<(), Box<dyn Error>> {
     let redo_info = session.dataset_redo("fixture")?;
     let redone = session.dataset_rows("fixture", 0, 8, &[0, 1, 2, 3])?;
     let redone_poll = await_job(session.run_method(request)?.as_ref())?;
-    println!(r#"{{"initial":{initial},"before":{before},"before_poll":{before_poll},"invalid":{invalid},"after_invalid_info":{after_invalid_info},"after_invalid":{after_invalid},"sorted_info":{sorted_info},"sorted":{sorted},"sorted_poll":{sorted_poll},"undo_info":{undo_info},"undone":{undone},"undone_poll":{undone_poll},"redo_info":{redo_info},"redone":{redone},"redone_poll":{redone_poll}}}"#);
+    let reverse_info = session.dataset_apply("fixture", r#"{"op":"sort_by","keys":[{"column":"group","direction":"desc"},{"column":"score","direction":"asc"}]}"#)?;
+    let reverse = session.dataset_rows("fixture", 0, 8, &[0, 1, 2, 3])?;
+    let reverse_poll = await_job(session.run_method(request)?.as_ref())?;
+    println!(r#"{{"initial":{initial},"before":{before},"before_poll":{before_poll},"invalid":{invalid},"after_invalid_info":{after_invalid_info},"after_invalid":{after_invalid},"sorted_info":{sorted_info},"sorted":{sorted},"sorted_poll":{sorted_poll},"undo_info":{undo_info},"undone":{undone},"undone_poll":{undone_poll},"redo_info":{redo_info},"redone":{redone},"redone_poll":{redone_poll},"reverse_info":{reverse_info},"reverse":{reverse},"reverse_poll":{reverse_poll}}}"#);
     Ok(())
 }
 
