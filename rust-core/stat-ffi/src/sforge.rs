@@ -800,7 +800,11 @@ pub(super) fn write_bytes_atomically(
             }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(error) => {
-                return Err(file_io_error(path, &format!("create temporary {subject}"), &error));
+                return Err(file_io_error(
+                    path,
+                    &format!("create temporary {subject}"),
+                    &error,
+                ));
             }
         }
     }
@@ -817,12 +821,20 @@ pub(super) fn write_bytes_atomically(
     if let Err(error) = file.write_all(bytes) {
         drop(file);
         let _ = fs::remove_file(&temporary_path);
-        return Err(file_io_error(path, &format!("write temporary {subject}"), &error));
+        return Err(file_io_error(
+            path,
+            &format!("write temporary {subject}"),
+            &error,
+        ));
     }
     if let Err(error) = file.sync_all() {
         drop(file);
         let _ = fs::remove_file(&temporary_path);
-        return Err(file_io_error(path, &format!("sync temporary {subject}"), &error));
+        return Err(file_io_error(
+            path,
+            &format!("sync temporary {subject}"),
+            &error,
+        ));
     }
     drop(file);
     if let Err(error) = fs::rename(&temporary_path, destination) {
