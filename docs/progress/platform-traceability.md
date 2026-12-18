@@ -211,3 +211,12 @@ Prompt source identity SHA-256 (uploaded file, `docs/progress/platform-master-pr
 2. Pass 2 checked run head equality, skipped vs passed jobs, exact instrumentation count availability, baseline nullness, bootstrap not-run status, emulator vs physical-device boundary, and current owner issue state. No claim was upgraded solely from documentation or a green workflow containing conditional skips.
 
 This traceability refresh does **not** close the mandated final Completion Audit: it is deliberately non-final while Definition of Done items and upstream APP/CORE acceptance are outstanding. When those gates become evidenced, repeat both passes against the then-current prompt/head.
+
+### Explore oracle prerequisite increment — 2026-12-18 (interim, not completion)
+
+| Requirement | PLATFORM implementation | Evidence and boundary |
+|---|---|---|
+| B.5 independent R references for the next method | `tools/oracle_r/generate.R`, 12 `general.descriptives.explore` fixtures, `qa/oracle/test_fixtures.py` | Local WebR generated 216 references; local validator and drift check passed. Native GitHub-hosted R confirmation remains required. |
+| Real-engine comparator and honest planned status | `qa/engine-probe/check_explore.py`, `check_explore_edges.py`, catalog/coverage/subset changes and oracle-workflow wiring | 51 local engine-probe tests passed, including fail-closed catalog and boundary-validation tests. Explore remains `planned`; no numerical engine result is claimed. |
+| Independent Rust harness support | `qa/oracle-harness/src/main.rs` explore request/extraction/comparison keys | Source inspection only locally; Cargo/Rust compilation and execution are **NOT RUN** locally and require the hosted PR/main checks. |
+| Ownership and follow-through | PR #192 merged as `for:platform`; this increment is limited to PLATFORM paths | Explore implementation must be a separate CORE PR. Quick PR subset, exact-main/scheduled oracle, E2E/license gates, and final Completion Audit remain separate requirements. |

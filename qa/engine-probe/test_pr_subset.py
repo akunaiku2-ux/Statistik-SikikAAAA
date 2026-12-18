@@ -16,6 +16,7 @@ def load(name):
 
 ols = load('check_ols')
 summary = load('check_summary')
+explore = load('check_explore')
 coverage = load('check_coverage')
 
 
@@ -23,7 +24,7 @@ class QuickPrSubsetTest(unittest.TestCase):
     def test_explicit_case_selection_is_bounded_and_validated(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for module, prefix in ((ols, 'ols'), (summary, 'summary')):
+            for module, prefix in ((ols, 'ols'), (summary, 'summary'), (explore, 'explore')):
                 for number in (1, 2):
                     (root / f'{prefix}_{number:02d}.json').write_text('{}')
                 self.assertEqual([p.name for p in module.select_cases(root, None)],
@@ -57,6 +58,22 @@ class QuickPrSubsetTest(unittest.TestCase):
         self.assertTrue(any('exact selected fixture set' in error
                             for error in coverage.validate(catalog, fixtures, reports,
                                                            subset=coverage.PR_SUBSET_CASES)))
+
+    def test_implemented_explore_requires_its_selected_report(self):
+        reports = Path(self.temp.name) / 'reports'
+        reports.mkdir()
+        for name in ('ols', 'summary'):
+            (reports / f'{name}-report.json').write_text(json.dumps({f'{name}_01.json': {'status': 'pass'}}))
+        catalog = {'methods': [
+            {'id': 'general.reg.ols', 'status': 'implemented'},
+            {'id': 'general.descriptives.summary', 'status': 'implemented'},
+            {'id': 'general.descriptives.explore', 'status': 'implemented'},
+        ]}
+        fixtures = ROOT / 'tools/oracle_r/fixtures'
+        errors = coverage.validate(catalog, fixtures, reports, subset=coverage.PR_SUBSET_CASES)
+        self.assertTrue(any('explore-report.json' in error for error in errors))
+        (reports / 'explore-report.json').write_text(json.dumps({'explore_01.json': {'status': 'pass'}}))
+        self.assertEqual(coverage.validate(catalog, fixtures, reports, subset=coverage.PR_SUBSET_CASES), [])
 
     def test_subset_rejects_new_implemented_method_and_missing_fixture(self):
         with tempfile.TemporaryDirectory() as tmp:
