@@ -3891,7 +3891,9 @@ fn run_kendall_correlation(
         vec![ResultWarning {
             code: "W_LISTWISE_DELETION".to_owned(),
             message_id: format!("{missing_rows} baris tidak lengkap dikeluarkan dari korelasi."),
-            message_en: format!("{missing_rows} incomplete rows were omitted from the correlation."),
+            message_en: format!(
+                "{missing_rows} incomplete rows were omitted from the correlation."
+            ),
         }]
     } else {
         Vec::new()
@@ -7163,7 +7165,9 @@ mod tests {
     #[test]
     fn kendall_tau_b_matches_saved_tied_rank_fixtures() {
         let x = [1_i64, 2, 2, 4, 5, 6, 7, 7, 9, 10, 11, 12];
-        let base_y = [2.0, 1.0, 3.0, 5.0, 4.0, 7.0, 6.0, 8.0, 10.0, 9.0, 12.0, 11.0];
+        let base_y = [
+            2.0, 1.0, 3.0, 5.0, 4.0, 7.0, 6.0, 8.0, 10.0, 9.0, 12.0, 11.0,
+        ];
         for case in 1..=12 {
             let last_value = [11.4, 11.8, 12.2, 11.0][(case - 1) % 4];
             let mut y = base_y;
@@ -7181,11 +7185,8 @@ mod tests {
                 ],
             )
             .unwrap();
-            let mut request = MethodRequest::new(
-                super::KENDALL_ID,
-                dataset_id,
-                CompatibilityProfile::Neutral,
-            );
+            let mut request =
+                MethodRequest::new(super::KENDALL_ID, dataset_id, CompatibilityProfile::Neutral);
             request
                 .roles
                 .insert("variables".into(), vec!["x".into(), "y".into()]);
