@@ -172,8 +172,23 @@ class WorkspaceUiTest {
             compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
             compose.onNodeWithTag("import_sample_split_button").assertExists()
             compose.onNodeWithTag("import_data").assertExists()
-            compose.onNodeWithTag("sample_menu_toggle").assertContentDescriptionEquals("Choose sample").performClick()
+            val menuNode = compose.onNodeWithTag("sample_menu_toggle").assertContentDescriptionEquals("Choose sample")
+            val menuBounds = menuNode.fetchSemanticsNode().boundsInRoot
+            val minimumTargetPx = with(compose.density) { 48.dp.toPx() }
+            assertTrue("Sample menu touch target is smaller than 48dp: $menuBounds",
+                menuBounds.width >= minimumTargetPx && menuBounds.height >= minimumTargetPx)
+            menuNode.performClick()
             compose.onNodeWithTag("quick_sample_sample.test").assertExists().performClick()
+            compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
+            compose.runOnIdle { assertEquals("Example", controller.state.value.dataset?.name) }
+
+            // With a dataset already open, selecting a quick sample must use the existing review flow.
+            compose.onNodeWithTag("sample_menu_toggle").performClick()
+            compose.onNodeWithTag("quick_sample_sample.test").performClick()
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(hasTestTag("confirm_switch_sample")).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("confirm_switch_sample").performClick()
             compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
             compose.runOnIdle { assertEquals("Example", controller.state.value.dataset?.name) }
         } finally { compose.runOnIdle { controller.close() } }
