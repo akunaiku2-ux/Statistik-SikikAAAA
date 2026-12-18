@@ -4665,7 +4665,7 @@ mod tests {
                 .and_then(JsonValue::as_array)
                 .unwrap()
                 .len(),
-            2
+            3
         );
         let catalog = parse_json(&list_methods()).unwrap();
         assert_eq!(
@@ -5310,7 +5310,9 @@ mod tests {
             Some("descriptives.explore.histogram.0")
         );
         assert_eq!(
-            explore_blocks[2].get("chart_kind").and_then(JsonValue::as_str),
+            explore_blocks[2]
+                .get("chart_kind")
+                .and_then(JsonValue::as_str),
             Some("qq")
         );
         assert_eq!(
@@ -5434,8 +5436,8 @@ mod tests {
         }
         assert_eq!(methods.len(), 121);
         assert_eq!(ids.len(), 121);
-        assert_eq!(implemented, 2);
-        assert_eq!(planned, 119);
+        assert_eq!(implemented, 3);
+        assert_eq!(planned, 118);
     }
 
     #[test]
