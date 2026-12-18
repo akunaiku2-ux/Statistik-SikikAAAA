@@ -504,6 +504,7 @@ fn profile_export_smoke() -> Result<(), Box<dyn Error>> {
         r#"{"op":"set_user_missing","column":"group","values":["blue"]}"#,
     )?;
     let before = session.dataset_info("profile-v1")?;
+    let before_rows = session.dataset_rows("profile-v1", 0, 4, &[0, 1])?;
     let score_profile = session.dataset_column_profile("profile-v1", 0)?;
     let group_profile = session.dataset_column_profile("profile-v1", 1)?;
     let invalid_column = match session.dataset_column_profile("profile-v1", 99) {
@@ -532,7 +533,8 @@ fn profile_export_smoke() -> Result<(), Box<dyn Error>> {
         Err(error) => error.error_json,
     };
     let after = session.dataset_info("profile-v1")?;
-    println!(r#"{{"score":{score_profile},"group":{group_profile},"invalid_column":{invalid_column},"csv":{csv},"html":{html},"latex_booktabs":{latex_booktabs},"unsupported":{unsupported},"invalid_table":{invalid_table},"before":{before},"after":{after}}}"#);
+    let after_rows = session.dataset_rows("profile-v1", 0, 4, &[0, 1])?;
+    println!(r#"{{"score":{score_profile},"group":{group_profile},"invalid_column":{invalid_column},"csv":{csv},"html":{html},"latex_booktabs":{latex_booktabs},"unsupported":{unsupported},"invalid_table":{invalid_table},"before":{before},"after":{after},"before_rows":{before_rows},"after_rows":{after_rows}}}"#);
     Ok(())
 }
 
