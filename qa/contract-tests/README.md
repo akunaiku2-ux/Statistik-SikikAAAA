@@ -75,3 +75,12 @@ membandingkan byte CSV/TSV CRLF (koma, newline, missing, string kosong),
 metadata, penggantian file lama, dan kegagalan pada direktori tujuan berisi
 marker dengan pemeriksaan sisa file sementara. Tidak membuktikan crash
 atomicity, konkurensi pembaca, semua codec atau ekspor melalui JNI.
+
+Probe kandidat `project-archive-smoke` menguji subset arsip `.sforge` v1
+session-bound: produser ZIP Python membangun satu `project.json` regular Unix,
+dan dua arsip dengan metadata symlink/nama traversal yang harus ditolak. Isi
+proyek yang dibuka dibandingkan dengan keluaran pembukaan arsip asli, sedangkan
+identitas dan binding diperiksa tersendiri. Ini bukan bukti interoperabilitas
+umum, Parquet, persistensi lintas sesi, pemeriksaan semua arsip berbahaya, atau
+JNI. Jalur ini digunakan pada CI kontrak dan dispatch lintas agen; hasil CI nyata harus
+diperiksa sebelum menyatakan lulus.
