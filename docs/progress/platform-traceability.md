@@ -76,3 +76,14 @@ PR #151 merged `ab4207253084d236a38ebd92cb17ded6099927d3`. Exact APP `fbe21b056b
 ### P7 indicator JNI increment
 
 PR #157 merged `c68f29baadeaa3ad7e363ad0dc46a982fa362f8b`. Independent JNI `50238805142` on APP `9f9ddd930d4728710f34c1a59c4207552c1d6b15` passed six cases on x86_64 KVM, including bounded indicators under filter/weight and missing/reference/history. Its UI run `50238807988` separately failed #154. This fixture is not physical ARM64, all indicator combinations, or distribution proof; completion criteria remain open.
+
+### Exact-main P7 refresh — `7f4182eb41d9db507ff89e0adce3b4a831a75bc6`
+
+| Requirement / gate | Exact evidence | Bounded result and remaining gap |
+|---|---|---|
+| B.2 workflow guard | Push-main Guard run `50240095959`; `actionlint` and `guard` succeeded. | Passed for this SHA; `ownership` was skipped for push-main, so it is not branch-ownership enforcement evidence. |
+| Local QA and YAML | 19 unittest suites / 268 tests passed with pinned PyYAML/jsonschema/license-expression; `scripts/validate_workflows.py` accepted all 12 YAML files. | Synthetic/local support only; no local Cargo, R, Android, JNI, or distribution claim. |
+| B.5 oracle and harness | Dispatch run `50240383012` on the exact SHA; `generate` and `summary-engine` succeeded, including R reproducibility, host OLS/multivariate/NIST/summary comparisons, and coverage gate. | Job-level pass only. Regression reporters were conditionally skipped and detailed artifact totals were not retrieved; no fixture count or all-method/profile coverage is inferred. |
+| B.6 performance and bootstrap readiness | Dispatch run `50240383283` on the exact SHA; `performance` and `Report bootstrap benchmark readiness honestly` succeeded. | No baseline was supplied, so regression comparison is NOT RUN. Registry source still marks `sem.pls.bootstrap` planned; the readiness step is not a 5,000-replicate benchmark. |
+| B.4/B.6 native bridge smoke | Dispatch run `50240383137` on the exact SHA; `native-engine` compiled APK/test APK, verified x86_64 engine, ran the real native bridge test, and passed the required result verifier. | `compile-test` was skipped for dispatch and the annotation step was skipped. This is bounded x86_64 emulator evidence, not physical ARM64, exhaustive API coverage, production signing, or distribution approval. |
+| B.3/B.6/B.7/B.10 remaining | Issues #87, #22, and #158 remain open; ownership negative-PR exercise and upstream APP/CORE DoD remain unresolved. | Final Completion Audit and global DoD are not claimed. Continue P7 with exact-current SHA checks and do not merge unrelated open PRs. |
