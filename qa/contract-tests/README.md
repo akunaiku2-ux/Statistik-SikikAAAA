@@ -82,5 +82,5 @@ dan dua arsip dengan metadata symlink/nama traversal yang harus ditolak. Isi
 proyek yang dibuka dibandingkan dengan keluaran pembukaan arsip asli, sedangkan
 identitas dan binding diperiksa tersendiri. Ini bukan bukti interoperabilitas
 umum, Parquet, persistensi lintas sesi, pemeriksaan semua arsip berbahaya, atau
-JNI. Jalur ini digunakan pada dispatch lintas agen untuk kandidat yang telah
-mendukung metadata Unix; hasil CI nyata harus diperiksa sebelum menyatakan lulus.
+JNI. Jalur ini digunakan pada CI kontrak dan dispatch lintas agen; hasil CI nyata harus
+diperiksa sebelum menyatakan lulus.
