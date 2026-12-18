@@ -943,6 +943,22 @@ class WorkspaceUiTest {
         compose.runOnIdle { assertEquals(1, count) }
     }
 
+    @Test fun filterSecondConditionRequiresValidValueAndReview() {
+        val column = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":0,"n_cols":1,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"score","dtype":"i64","measure":"scale","n_missing":0}]}""").columns.first()
+        var result: List<String>? = null
+        compose.setContent { StatForgeTheme { CaseFilterDialog(column, false, false, onDismiss = {},
+            onReview = { op, value, second, value2, logic -> result = listOf(op, value, second.orEmpty(), value2, logic) }) } }
+        compose.onNodeWithTag("filter_value").performScrollTo().performTextInput("1")
+        compose.onNodeWithTag("filter_value").performImeAction()
+        compose.onNodeWithTag("filter_second_toggle").performScrollTo().performClick()
+        compose.onNodeWithTag("filter_review").assertIsNotEnabled()
+        compose.onNodeWithTag("filter_logic_or").performScrollTo().performClick()
+        compose.onNodeWithTag("filter_second_value").performScrollTo().performTextInput("5")
+        compose.onNodeWithTag("filter_second_value").performImeAction()
+        compose.onNodeWithTag("filter_review").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf("eq", "1", "eq", "5", "or"), result) }
+    }
+
     @Test fun recodeTypeCannotChangeWhileRulesWouldBeLost() {
         val dataset = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":0,"n_cols":1,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"x","dtype":"str","measure":"nominal","n_missing":0}]}""")
         compose.setContent { StatForgeTheme { RecodeColumnDialog(dataset, dataset.columns.first(), false,
@@ -1026,7 +1042,7 @@ class WorkspaceUiTest {
     @Test fun missingCaseFilterNeedsNoValue() {
         val column = DatasetColumn(0, "score", dtype = "i64", measure = "scale", missingCount = 0)
         var reviewed: Pair<String, String>? = null
-        compose.setContent { StatForgeTheme { CaseFilterDialog(column, true, false, onDismiss = {}, onReview = { op, input -> reviewed = op to input }) } }
+        compose.setContent { StatForgeTheme { CaseFilterDialog(column, true, false, onDismiss = {}, onReview = { op, input, _, _, _ -> reviewed = op to input }) } }
         compose.onNodeWithTag("filter_op_is_missing").performScrollTo().performClick()
         compose.onNodeWithTag("filter_value").assertDoesNotExist()
         compose.onNodeWithTag("filter_review").assertIsEnabled().performClick()

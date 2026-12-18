@@ -255,7 +255,8 @@ private data class DummyChange(val datasetId: String, val revision: Long, val co
     val dropFirst: Boolean, val includeMissing: Boolean)
 private data class ComputeChange(val datasetId: String, val revision: Long, val name: String, val expression: String)
 private data class FilterTarget(val datasetId: String, val revision: Long, val column: DatasetColumn, val active: Boolean)
-private data class FilterChange(val datasetId: String, val revision: Long, val column: DatasetColumn?, val comparison: String, val input: String)
+private data class FilterChange(val datasetId: String, val revision: Long, val column: DatasetColumn?, val comparison: String, val input: String,
+    val secondComparison: String? = null, val secondInput: String = "", val logic: String = "and")
 private data class SplitChange(val datasetId: String, val revision: Long, val names: List<String>)
 private data class WeightChange(val datasetId: String, val revision: Long, val column: String?)
 private data class RowSort(val datasetId: String, val revision: Long, val column: String, val direction: String)
@@ -344,9 +345,9 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     var filterSetup by remember { mutableStateOf<FilterTarget?>(null) }
     var pendingFilter by remember { mutableStateOf<FilterChange?>(null) }
     filterSetup?.let { target ->
-        CaseFilterDialog(target.column, target.active, state.busy, onDismiss = { filterSetup = null }, onReview = { comparison, input ->
+        CaseFilterDialog(target.column, target.active, state.busy, onDismiss = { filterSetup = null }, onReview = { comparison, input, secondComparison, secondInput, logic ->
             filterSetup = null
-            pendingFilter = FilterChange(target.datasetId, target.revision, target.column, comparison, input)
+            pendingFilter = FilterChange(target.datasetId, target.revision, target.column, comparison, input, secondComparison, secondInput, logic)
         })
     }
     pendingFilter?.let { change ->
@@ -358,11 +359,22 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                     Text(stringResource(R.string.filter_confirm_set, column.name, stringResource(filterOperatorLabel(change.comparison))))
                     val operation = caseFilterOperation(column, change.comparison, change.input) as? JsonObject
                     operation?.get("value")?.let { Text(it.toString()) }
+                    change.secondComparison?.let { second ->
+                        Text(stringResource(if (change.logic == "and") R.string.filter_logic_and else R.string.filter_logic_or))
+                        Text(stringResource(R.string.filter_confirm_set, column.name, stringResource(filterOperatorLabel(second))))
+                        (caseFilterOperation(column, second, change.secondInput) as? JsonObject)?.get("value")?.let { Text(it.toString()) }
+                    }
                 }
                 Text(stringResource(R.string.filter_confirmation_help), style = MaterialTheme.typography.bodySmall)
             } },
-            confirmButton = { TextButton(onClick = { pendingFilter = null; controller.setCaseFilter(change.datasetId, change.revision,
-                change.column?.name, change.comparison, change.input) }, enabled = !state.busy,
+            confirmButton = { TextButton(onClick = {
+                pendingFilter = null
+                val column = change.column
+                val second = change.secondComparison
+                if (column != null && second != null) controller.setCaseFilterGroup(change.datasetId, change.revision, change.logic,
+                    listOf(CaseFilterCondition(column.name, change.comparison, change.input), CaseFilterCondition(column.name, second, change.secondInput)))
+                else controller.setCaseFilter(change.datasetId, change.revision, column?.name, change.comparison, change.input)
+            }, enabled = !state.busy,
                 modifier = Modifier.testTag("confirm_filter")) { Text(stringResource(R.string.weight_apply)) } },
             dismissButton = { TextButton(onClick = { pendingFilter = null }, modifier = Modifier.testTag("cancel_filter")) { Text(stringResource(R.string.cancel)) } })
     }

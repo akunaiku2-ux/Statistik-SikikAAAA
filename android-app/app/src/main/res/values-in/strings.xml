@@ -312,4 +312,8 @@
     <string name="recode_pending_draft">Tambahkan atau buang aturan yang belum selesai sebelum meninjau.</string>
     <string name="recode_discard_draft">Buang aturan yang belum selesai</string>
     <string name="recode_type_locked">Untuk mengubah tipe hasil, hapus aturan yang ditambahkan dan buang aturan yang belum selesai terlebih dahulu.</string>
+    <string name="filter_add_second">Tambahkan kondisi kedua</string>
+    <string name="filter_second_help">Kedua kondisi menggunakan kolom ini; mask baru menggantikan filter yang ada.</string>
+    <string name="filter_logic_and">Semua kondisi (AND)</string>
+    <string name="filter_logic_or">Salah satu kondisi (OR)</string>
 </resources>

@@ -312,4 +312,8 @@
     <string name="recode_pending_draft">Add or discard the unfinished rule before review.</string>
     <string name="recode_discard_draft">Discard unfinished rule</string>
     <string name="recode_type_locked">To change output type, remove added rules and discard the unfinished rule first.</string>
+    <string name="filter_add_second">Add a second condition</string>
+    <string name="filter_second_help">Both conditions use this column; the new mask replaces any existing filter.</string>
+    <string name="filter_logic_and">All conditions (AND)</string>
+    <string name="filter_logic_or">Any condition (OR)</string>
 </resources>

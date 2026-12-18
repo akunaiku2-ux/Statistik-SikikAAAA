@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import id.statforge.engine.api.DatasetColumn
@@ -32,10 +34,15 @@ internal fun filterOperatorLabel(operator: String): Int = when (operator) {
 
 @Composable
 fun CaseFilterDialog(column: DatasetColumn, active: Boolean, busy: Boolean, onDismiss: () -> Unit,
-                     onReview: (String, String) -> Unit) {
+                     onReview: (String, String, String?, String, String) -> Unit) {
     var comparison by remember(column) { mutableStateOf("eq") }
     var input by remember(column) { mutableStateOf("") }
+    var secondEnabled by remember(column) { mutableStateOf(false) }
+    var secondComparison by remember(column) { mutableStateOf("eq") }
+    var secondInput by remember(column) { mutableStateOf("") }
+    var logic by remember(column) { mutableStateOf("and") }
     val valid = remember(column, comparison, input) { caseFilterOperation(column, comparison, input) != null }
+    val secondValid = remember(column, secondComparison, secondInput) { caseFilterOperation(column, secondComparison, secondInput) != null }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.filter_setup_title, column.name)) },
         text = {
             val focus = LocalFocusManager.current
@@ -66,9 +73,45 @@ fun CaseFilterDialog(column: DatasetColumn, active: Boolean, busy: Boolean, onDi
                     }
                     if (!valid) Text(stringResource(R.string.filter_invalid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
+                val secondLabel = stringResource(R.string.filter_add_second)
+                Row { Switch(checked = secondEnabled, onCheckedChange = { secondEnabled = it }, enabled = !busy,
+                    modifier = Modifier.semantics { contentDescription = secondLabel }.testTag("filter_second_toggle")); Text(secondLabel, Modifier.padding(start = 8.dp, top = 12.dp)) }
+                if (secondEnabled) {
+                    Text(stringResource(R.string.filter_second_help), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("and", "or").forEach { item ->
+                            FilterChip(selected = logic == item, onClick = { logic = item }, enabled = !busy,
+                                label = { Text(stringResource(if (item == "and") R.string.filter_logic_and else R.string.filter_logic_or)) },
+                                modifier = Modifier.testTag("filter_logic_$item"))
+                        }
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        operators.forEach { operator ->
+                            FilterChip(selected = secondComparison == operator, onClick = { secondComparison = operator }, enabled = !busy,
+                                label = { Text(stringResource(filterOperatorLabel(operator))) }, modifier = Modifier.testTag("filter_second_op_$operator"))
+                        }
+                    }
+                    if (secondComparison !in setOf("is_missing", "is_not_missing")) {
+                        if (column.dtype == "bool") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("true", "false").forEach { value ->
+                                    FilterChip(selected = secondInput == value, onClick = { secondInput = value }, enabled = !busy,
+                                        label = { Text(value) }, modifier = Modifier.testTag("filter_second_bool_$value"))
+                                }
+                            }
+                        } else {
+                            val hint = when (column.dtype) { "date" -> R.string.filter_date_hint; "datetime" -> R.string.filter_datetime_hint; else -> R.string.filter_value }
+                            OutlinedTextField(value = secondInput, onValueChange = { if (it.length <= 4096) secondInput = it },
+                                label = { Text(stringResource(hint)) }, enabled = !busy, singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+                                isError = !secondValid, modifier = Modifier.fillMaxWidth().testTag("filter_second_value"))
+                        }
+                        if (!secondValid) Text(stringResource(R.string.filter_invalid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         },
-        confirmButton = { TextButton(onClick = { onReview(comparison, input) }, enabled = !busy && valid,
+        confirmButton = { TextButton(onClick = { onReview(comparison, input, secondComparison.takeIf { secondEnabled }, secondInput, logic) }, enabled = !busy && valid && (!secondEnabled || secondValid),
             modifier = Modifier.testTag("filter_review")) { Text(stringResource(R.string.split_review)) } },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.testTag("filter_cancel")) { Text(stringResource(R.string.cancel)) } })
 }
