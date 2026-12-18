@@ -175,8 +175,8 @@ impl OnlineMoments {
         let old_m3 = self.m3;
         let ratio = n_a * n_b / n;
         let next_m2 = old_m2 + delta2 * ratio;
-        let next_m3 = old_m3 + delta3 * n_a * n_b * (n_a - n_b) / (n * n)
-            - 3.0 * delta * n_b * old_m2 / n;
+        let next_m3 =
+            old_m3 + delta3 * n_a * n_b * (n_a - n_b) / (n * n) - 3.0 * delta * n_b * old_m2 / n;
         let next_m4 = self.m4
             + delta4 * n_a * n_b * (n_a * n_a - n_a * n_b + n_b * n_b) / (n * n * n)
             + 6.0 * delta2 * n_b * n_b * old_m2 / (n * n)
@@ -203,8 +203,14 @@ impl OnlineMoments {
     }
 
     fn diagnostics(self) -> Result<MomentDiagnostics, EngineError> {
-        if !self.n.is_finite() || !self.m2.is_finite() || !self.m3.is_finite() || !self.m4.is_finite() {
-            return Err(EngineError::NonFiniteIntermediate { index: self.n as usize });
+        if !self.n.is_finite()
+            || !self.m2.is_finite()
+            || !self.m3.is_finite()
+            || !self.m4.is_finite()
+        {
+            return Err(EngineError::NonFiniteIntermediate {
+                index: self.n as usize,
+            });
         }
         let n = self.n;
         let (skewness, excess_kurtosis) = if self.m2 > 0.0 && n > 2.0 {
@@ -224,13 +230,10 @@ impl OnlineMoments {
         } else {
             (None, None)
         };
-        let standard_error_skewness = (n > 2.0).then(|| {
-            (6.0 * n * (n - 1.0) / ((n - 2.0) * (n + 1.0) * (n + 3.0))).sqrt()
-        });
+        let standard_error_skewness =
+            (n > 2.0).then(|| (6.0 * n * (n - 1.0) / ((n - 2.0) * (n + 1.0) * (n + 3.0))).sqrt());
         let standard_error_excess_kurtosis = (n > 3.0).then(|| {
-            (24.0 * n * (n - 1.0).powi(2)
-                / ((n - 3.0) * (n - 2.0) * (n + 3.0) * (n + 5.0)))
-                .sqrt()
+            (24.0 * n * (n - 1.0).powi(2) / ((n - 3.0) * (n - 2.0) * (n + 3.0) * (n + 5.0))).sqrt()
         });
         Ok(MomentDiagnostics {
             skewness,
@@ -256,7 +259,11 @@ fn mean_confidence_interval(
     let half_width = critical * std_dev / (n as f64).sqrt();
     let lower = mean - half_width;
     let upper = mean + half_width;
-    if !critical.is_finite() || !half_width.is_finite() || !lower.is_finite() || !upper.is_finite() {
+    if !critical.is_finite()
+        || !half_width.is_finite()
+        || !lower.is_finite()
+        || !upper.is_finite()
+    {
         return Err(EngineError::NonFiniteIntermediate { index: n });
     }
     Ok(Some((lower, upper)))
@@ -282,7 +289,11 @@ fn student_t_quantile(probability: f64, degrees_freedom: f64) -> f64 {
 fn student_t_cdf(value: f64, degrees_freedom: f64) -> f64 {
     let x = degrees_freedom / (degrees_freedom + value * value);
     let tail = 0.5 * regularized_incomplete_beta(x, degrees_freedom * 0.5, 0.5);
-    if value >= 0.0 { 1.0 - tail } else { tail }
+    if value >= 0.0 {
+        1.0 - tail
+    } else {
+        tail
+    }
 }
 
 fn regularized_incomplete_beta(x: f64, a: f64, b: f64) -> f64 {
@@ -292,10 +303,8 @@ fn regularized_incomplete_beta(x: f64, a: f64, b: f64) -> f64 {
     if x >= 1.0 {
         return 1.0;
     }
-    let front = (log_gamma(a + b) - log_gamma(a) - log_gamma(b)
-        + a * x.ln()
-        + b * (-x).ln_1p())
-        .exp();
+    let front =
+        (log_gamma(a + b) - log_gamma(a) - log_gamma(b) + a * x.ln() + b * (-x).ln_1p()).exp();
     if x < (a + 1.0) / (a + b + 2.0) {
         front * beta_continued_fraction(a, b, x) / a
     } else {
@@ -354,11 +363,11 @@ fn log_gamma(value: f64) -> f64 {
     const COEFFICIENTS: [f64; 8] = [
         676.5203681218851,
         -1259.1392167224028,
-        771.32342877765313,
-        -176.61502916214059,
+        771.3234287776531,
+        -176.6150291621406,
         12.507343278686905,
         -0.13857109526572012,
-        9.9843695780195716e-6,
+        9.984369578019572e-6,
         1.5056327351493116e-7,
     ];
     if value < 0.5 {
@@ -367,7 +376,7 @@ fn log_gamma(value: f64) -> f64 {
             - log_gamma(1.0 - value);
     }
     let z = value - 1.0;
-    let mut series = 0.99999999999980993;
+    let mut series = 0.9999999999998099;
     for (index, coefficient) in COEFFICIENTS.iter().enumerate() {
         series += coefficient / (z + index as f64 + 1.0);
     }
@@ -2607,7 +2616,7 @@ mod tests {
         let summary = summarize_numeric(&[Some(1.0), Some(2.0), Some(3.0), Some(4.0), Some(5.0)])
             .unwrap();
         assert_close(summary.mean, 3.0, 1.0e-14);
-        assert_close(summary.sample_std_dev.unwrap(), 2.0_f64.sqrt(), 1.0e-14);
+        assert_close(summary.sample_std_dev.unwrap(), 2.5_f64.sqrt(), 1.0e-14);
         assert_close(summary.skewness.unwrap(), 0.0, 1.0e-14);
         assert_close(summary.excess_kurtosis.unwrap(), -1.2, 1.0e-13);
         assert_close(
@@ -2617,7 +2626,7 @@ mod tests {
         );
         assert_close(summary.standard_error_excess_kurtosis.unwrap(), 2.0, 1.0e-14);
         let (lower, upper) = summary.mean_ci_95.unwrap();
-        let expected_half_width = 2.776_445_105_197_8 * (2.0_f64 / 5.0).sqrt();
+        let expected_half_width = 2.776_445_105_197_8 * (2.5_f64 / 5.0).sqrt();
         assert_close(lower, 3.0 - expected_half_width, 2.0e-12);
         assert_close(upper, 3.0 + expected_half_width, 2.0e-12);
     }
