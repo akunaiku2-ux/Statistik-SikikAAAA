@@ -141,7 +141,7 @@ pub(super) fn save_project(
         ));
     }
     let archive = encode_archive(payload.as_bytes())?;
-    write_archive_atomically(path, &archive)?;
+    write_bytes_atomically(path, &archive, "project archive")?;
     Ok(object(vec![
         ("contract", JsonValue::string("1.0")),
         ("format", JsonValue::string("sforge")),
@@ -759,12 +759,16 @@ fn read_archive_file(path: &str) -> Result<Vec<u8>, BridgeError> {
     Ok(bytes)
 }
 
-fn write_archive_atomically(path: &str, bytes: &[u8]) -> Result<(), BridgeError> {
+pub(super) fn write_bytes_atomically(
+    path: &str,
+    bytes: &[u8],
+    subject: &str,
+) -> Result<(), BridgeError> {
     let destination = Path::new(path);
     let file_name = destination.file_name().ok_or_else(|| {
         file_io_error(
             path,
-            "write",
+            &format!("write {subject}"),
             &std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
                 "destination path must name a file",
@@ -795,13 +799,19 @@ fn write_archive_atomically(path: &str, bytes: &[u8]) -> Result<(), BridgeError>
                 break;
             }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(file_io_error(path, "create temporary project", &error)),
+            Err(error) => {
+                return Err(file_io_error(
+                    path,
+                    &format!("create temporary {subject}"),
+                    &error,
+                ));
+            }
         }
     }
     let (temporary_path, mut file) = temporary.ok_or_else(|| {
         file_io_error(
             path,
-            "create temporary project",
+            &format!("create temporary {subject}"),
             &std::io::Error::new(
                 std::io::ErrorKind::AlreadyExists,
                 "unable to allocate a unique temporary file",
@@ -811,17 +821,29 @@ fn write_archive_atomically(path: &str, bytes: &[u8]) -> Result<(), BridgeError>
     if let Err(error) = file.write_all(bytes) {
         drop(file);
         let _ = fs::remove_file(&temporary_path);
-        return Err(file_io_error(path, "write temporary project", &error));
+        return Err(file_io_error(
+            path,
+            &format!("write temporary {subject}"),
+            &error,
+        ));
     }
     if let Err(error) = file.sync_all() {
         drop(file);
         let _ = fs::remove_file(&temporary_path);
-        return Err(file_io_error(path, "sync temporary project", &error));
+        return Err(file_io_error(
+            path,
+            &format!("sync temporary {subject}"),
+            &error,
+        ));
     }
     drop(file);
     if let Err(error) = fs::rename(&temporary_path, destination) {
         let _ = fs::remove_file(&temporary_path);
-        return Err(file_io_error(path, "publish project", &error));
+        return Err(file_io_error(
+            path,
+            &format!("publish {subject}"),
+            &error,
+        ));
     }
     Ok(())
 }
@@ -891,7 +913,61 @@ fn unsupported_archive_error(technical: &str) -> BridgeError {
 
 #[cfg(test)]
 mod tests {
-    use super::{crc32, decode_archive, encode_archive};
+    use super::{crc32, decode_archive, encode_archive, write_bytes_atomically};
+
+    fn temporary_test_path(extension: &str) -> std::path::PathBuf {
+        static NEXT_PATH: std::sync::atomic::AtomicU64 =
+            std::sync::atomic::AtomicU64::new(1);
+        let sequence = NEXT_PATH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        std::env::temp_dir().join(format!(
+            "statforge-atomic-write-{}-{sequence}.{extension}",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn atomic_file_publication_replaces_files_and_cleans_up_after_failure() {
+        let destination = temporary_test_path("txt");
+        std::fs::write(&destination, b"old contents").unwrap();
+        write_bytes_atomically(
+            destination.to_str().unwrap(),
+            b"new contents",
+            "test output",
+        )
+        .unwrap();
+        assert_eq!(std::fs::read(&destination).unwrap(), b"new contents");
+
+        let blocked_destination = temporary_test_path("directory");
+        std::fs::create_dir(&blocked_destination).unwrap();
+        let marker = blocked_destination.join("preserve.txt");
+        std::fs::write(&marker, b"existing destination must survive").unwrap();
+        let error = write_bytes_atomically(
+            blocked_destination.to_str().unwrap(),
+            b"replacement contents",
+            "test output",
+        )
+        .unwrap_err();
+        let error_json = super::parse_json(&error.error_json).unwrap();
+        assert_eq!(
+            error_json.get("code").and_then(super::JsonValue::as_str),
+            Some("E_FILE_IO")
+        );
+        assert_eq!(
+            std::fs::read(&marker).unwrap(),
+            b"existing destination must survive"
+        );
+
+        let filename = blocked_destination.file_name().unwrap().to_string_lossy();
+        let temporary_prefix = format!("{filename}.tmp-{}-", std::process::id());
+        assert!(!std::fs::read_dir(blocked_destination.parent().unwrap())
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|entry| entry.file_name().to_string_lossy().starts_with(&temporary_prefix)));
+
+        std::fs::remove_file(destination).unwrap();
+        std::fs::remove_file(marker).unwrap();
+        std::fs::remove_dir(blocked_destination).unwrap();
+    }
 
     #[test]
     fn zip_crc32_matches_the_standard_check_value() {
