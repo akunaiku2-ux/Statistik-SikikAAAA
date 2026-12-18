@@ -7,7 +7,6 @@ import id.statforge.engine.api.*
 import id.statforge.output.chartToSvg
 import id.statforge.output.chartToPng
 import java.io.File
-import java.util.Locale
 import kotlinx.serialization.json.JsonElement
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicBoolean
@@ -102,10 +101,10 @@ class WorkspaceController(
             val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getString(0) else null
             } ?: uri.lastPathSegment.orEmpty()
-            val format = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-            if (format !in setOf("csv", "tsv", "parquet", "sav", "zsav", "dta", "sforge")) {
-                throw InputProblem(if (indonesian) "Format file tidak didukung." else "This file format is not supported.")
-            }
+            // Reject unsupported codecs before copying or calling the mutating engine API.
+            val format = datasetImportFormat(name) ?: throw InputProblem(
+                if (indonesian) "Impor dataset pada build ini hanya mendukung file CSV atau TSV. File proyek belum dapat dibuka di sini."
+                else "Dataset import in this build supports CSV or TSV only. Project files cannot be opened here yet.")
             val file = File.createTempFile("statforge-import-", ".$format", cacheDir)
             var retained = false
             try {

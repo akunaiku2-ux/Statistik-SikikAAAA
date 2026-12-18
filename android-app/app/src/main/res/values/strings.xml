@@ -324,4 +324,5 @@
     <string name="filter_column_option">%1$s (%2$s)</string>
     <string name="filter_column_narrow">Showing first 20 matches. Refine your search for more.</string>
     <string name="filter_column_none">No matching supported columns.</string>
+    <string name="dataset_import_limit">Dataset import currently supports CSV and TSV. Project and other data formats are not available here.</string>
 </resources>

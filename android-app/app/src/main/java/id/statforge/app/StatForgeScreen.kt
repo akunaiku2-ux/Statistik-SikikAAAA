@@ -715,6 +715,7 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     }
     LazyColumn(state = listState, modifier = Modifier.testTag("data_list"), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.data), style = MaterialTheme.typography.headlineSmall) }
+        item { Text(stringResource(R.string.dataset_import_limit), style = MaterialTheme.typography.bodySmall) }
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { if (dataset == null) startImport() else confirmImport = true },
