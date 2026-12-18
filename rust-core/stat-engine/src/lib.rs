@@ -6513,34 +6513,33 @@ mod tests {
             "paired-t-edge",
             CompatibilityProfile::Neutral,
         );
-        request
-            .roles
-            .insert("first".into(), vec!["before".into()]);
-        request
-            .roles
-            .insert("second".into(), vec!["after".into()]);
+        request.roles.insert("first".into(), vec!["before".into()]);
+        request.roles.insert("second".into(), vec!["after".into()]);
         request
             .options
             .insert("na_action".into(), MethodOptionValue::String("fail".into()));
         assert!(matches!(
-            run_method(&dataset, &request),
+            run_method(dataset, &request),
             Err(EngineError::InvalidRequest(_))
         ));
         request
             .options
             .insert("na_action".into(), MethodOptionValue::String("omit".into()));
-        request
-            .options
-            .insert("alternative".into(), MethodOptionValue::String("greater".into()));
-        let result = run_method(&dataset, &request).unwrap();
-        let ResultBlock::Table(table) = &result.blocks[0] else { panic!("table expected") };
+        request.options.insert(
+            "alternative".into(),
+            MethodOptionValue::String("greater".into()),
+        );
+        let result = run_method(dataset, &request).unwrap();
+        let ResultBlock::Table(table) = &result.blocks[0] else {
+            panic!("table expected")
+        };
         assert_eq!(table.rows[0][2], super::TableCell::Integer(6));
         assert_eq!(table.rows[0][3], super::TableCell::Integer(1));
-        assert_eq!(table.rows[0][10], super::TableCell::Number(None));
         assert!(matches!(
-            table.rows[0][11],
+            table.rows[0][10],
             super::TableCell::Number(Some(_))
         ));
+        assert_eq!(table.rows[0][11], super::TableCell::Number(None));
         assert_eq!(result.warnings.len(), 1);
     }
 
