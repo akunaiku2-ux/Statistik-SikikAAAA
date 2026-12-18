@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `ae03624f7761991e0c99a5d769571b7aa8d914ee` (exact latest main; current P7 rerun results below).
+SHA sumber yang diberikan pemanggil: `37d575d47e4b9f2fa48cc68d4c94b3ba724cb4c0` (exact latest main at the 2026-12-18 post-#181 read-back; current P7 rerun results below).
 
 ## CORE
 
@@ -41,9 +41,11 @@ SHA sumber yang diberikan pemanggil: `ae03624f7761991e0c99a5d769571b7aa8d914ee` 
 
 - Exact-main P7 at `ae03624`: Guard push `50258624340` success; oracle dispatch `50258818322` success (17 methods, 24 numeric passes, 180 `not_implemented`); performance `50258820085` success, 100k×30 = 236.377 ms / 101,000 KiB / cancel 5.090 ms, no baseline; native E2E `50258818252` success, strict verifier and hardware-KVM annotation, XML count not surfaced. Bootstrap 5,000× unrun; no physical ARM64/distribution claim.
 
-- Cross-agent UI failure on workflow head `28d60e6`: run `50258516545` failed `app-instrumentation` because `WorkspaceUiTest.visibleWorkspaceActionsMeetFortyEightDpTouchTargetAtCompactAndWideWidths` reported Import file at 116×40 dp on a 320 dp screen, below 48 dp. XML summary: 92 passed / 1 failure / 0 error / 0 skipped on x86_64 hardware-KVM. APP issue **#178** is OPEN; dispatch candidate SHA and root cause are not established. APP must reproduce/fix and rerun the exact full suite; no physical ARM64, release approval, or Completion Audit is claimed.
+- Cross-agent UI failure on workflow head `28d60e6`: run `50258516545` failed `app-instrumentation` because `WorkspaceUiTest.visibleWorkspaceActionsMeetFortyEightDpTouchTargetAtCompactAndWideWidths` reported Import file at 116×40 dp on a 320 dp screen, below 48 dp. XML summary: 92 passed / 1 failure / 0 error / 0 skipped on x86_64 hardware-KVM. APP issue **#178** was opened for this failure and is now **CLOSED** (owner read-back `2026-12-18T08:48:51Z`); closure is not independent verification of a fix. Dispatch candidate SHA and root cause remain unestablished; no physical ARM64, release approval, or Completion Audit is claimed.
 
 - Cross-agent instrumentation compile failure on workflow head `5d8fe70`: run `50259906325` failed `:app:compileDebugAndroidTestKotlin` with `UNRESOLVED_IMPORT` for `ExperimentalComposeUiHostApi` at candidate `WorkspaceUiTest.kt:20`; no instrumentation cases or device execution were proven. APP issue **#180** is OPEN; dispatch candidate SHA and root cause are not established. APP must inspect the import/opt-in/dependencies and rerun the exact compile and full suite; no physical ARM64, release approval, or Completion Audit is claimed.
+- Post-#181 exact-main monitoring at `37d575d47e4b9f2fa48cc68d4c94b3ba724cb4c0`: PR #181 merged as `37d575d`; PR Guard `50260681552` and push-main Guard `50260833085` passed (push-main ownership skipped). Oracle `50261403834` passed with 17 methods / 24 numerical passes / 180 `not_implemented`; performance `50261403672` passed 100,000×30 at 188.904 ms / 101,124 KiB / cancel 5.082 ms with no baseline and regression `not_run`; native E2E `50261403632` passed on hardware-KVM with compile-test skipped and no XML count surfaced. Bootstrap 5,000×, physical ARM64, distribution approval, and Completion Audit remain unclaimed.
+- APP PR #99 exact head `95a6ac195bdf073629a8dccbde0b611bad098d98` passed Android checks `50261247476` and compile-test `50261247493` (PR `native-engine` skipped). This is compile-level evidence only, not full instrumentation or #178 verification. Issue **#178** is CLOSED by the owner without an attached closure verification; **#180** remains OPEN, with PLATFORM comment `7835762569` recording the exact-head compile result and the remaining full-suite request. Cross-agent run `50261237724` on workflow head `37d575d` completed SUCCESS with `app-instrumentation` and `app-package-audit`; annotations reported 93 passed / 0 failure / 0 error / 0 skipped XML case records on hardware-KVM. Its dispatch `commit_sha` was not exposed, so no exact APP candidate SHA is inferred; XML artifact `17209794721` download returned EOF, so no per-test touch-target result is claimed. PR #99 subsequently advanced to docs-only commit `b44b2a1044c91b0ce3382cd668da0b64fc0a0be3`; its checks were pending at the read-back, so no exact-head result is transferred to that SHA.
 
 ## Katalog
 
@@ -59,9 +61,8 @@ Laporan pembanding mesin aktual tidak tersedia.
   - [\[CORE\] Provide bootstrap implementation and 5000-replicate performance evidence](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/158)
   - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
-- for:app: 7 (maksimum 100 issue terbaru diperiksa)
+- for:app: 6 (maksimum 100 issue terbaru diperiksa)
   - [\[APP\] Instrumentation compile fails on ExperimentalComposeUiHostApi import](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/180)
-  - [\[APP\] Import file touch target is 40dp high at 320dp width](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/178)
   - [\[APP\] Grid system-missing UI test cannot find row semantics on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/154)
   - [\[APP\] Back-dismiss script import UI assertion fails on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/130)
   - [\[APP\] WeightControllerTest fails on candidate adb0ce2](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/106)
