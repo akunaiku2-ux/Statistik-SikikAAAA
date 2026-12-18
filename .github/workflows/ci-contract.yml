@@ -119,6 +119,24 @@ jobs:
             python3 scripts/annotate_failure.py "$RUNNER_TEMP/split-weight-check.log" CORE-split-weight
             exit 1
           fi
+      - name: Check bounded host CSV and TSV export
+        if: steps.engine.outputs.present == 'true'
+        run: |
+          workdir="$(mktemp -d "$RUNNER_TEMP/export-probe.XXXXXX")"
+          trap 'rm -rf -- "$workdir"' EXIT
+          if ! cargo run --quiet --manifest-path qa/engine-probe/Cargo.toml -- dataset-export-smoke "$workdir" > "$RUNNER_TEMP/export.json" 2> "$RUNNER_TEMP/export-probe.log"; then
+            cat "$RUNNER_TEMP/export-probe.log"
+            python3 scripts/summarize_rust_check.py "$RUNNER_TEMP/export-probe.log" CORE-export-probe
+            exit 1
+          fi
+          if python3 qa/contract-tests/check_dataset_export.py "$RUNNER_TEMP/export.json" > "$RUNNER_TEMP/export-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/export-check.log"
+            cat "$RUNNER_TEMP/export-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/export-check.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/export-check.log" CORE-export
+            exit 1
+          fi
       - name: Check bounded host compute expressions and history
         if: steps.engine.outputs.present == 'true'
         run: |

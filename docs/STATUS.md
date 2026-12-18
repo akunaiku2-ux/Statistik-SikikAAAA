@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `8daa2de718c98414551bfff7bf65dc1e1863b370`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `cd380a6c065a45aee19228f326e512655b5cc514`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `8daa2de718c98414551bfff7bf65dc1e1863b370`;
 
 [Progres lengkap](progress/platform.md)
 
-- P7 pasca CORE #108/#111: menambahkan probe host independen untuk ekspresi `zscore(x)` pada `[-2,0,2,null]`, `x^2`, dan right-associative `2^3^2`; checker juga menolak sintaks salah secara atomik serta memeriksa undo/redo dan output missing. Dua workflow kontrak memakai checker yang sama dan gagal tertutup. 40 tes kontrak sintetis dan 18 tes workflow lokal lulus; Rust/engine nyata belum diuji lokal dan bukti CI masih menunggu. Ini fixture terbatas, bukan seluruh compute/filter/bobot atau JNI.
-- PR #112 merge `387d882b1cb442b9069bb7806638cd7520c34b2d`: probe compute independen lulus pada CORE exact `8daa2de718c98414551bfff7bf65dc1e1863b370` dalam kontrak `50209207234` dan dispatch `50209213133`; zscore, kuadrat, asosiasi pangkat, missing, invalid atomik serta undo/redo diuji pada satu fixture host. Dispatch juga lulus Rust dan oracle polynomial; bukan JNI atau seluruh compute. #111 diinformasikan.
-- Main exact `8daa2de718c98414551bfff7bf65dc1e1863b370` lulus oracle push `50208648383` (24 numeric fixtures, 180 not_implemented, 17 metode) dan JNI `50208648180` (smoke x86_64 hardware KVM). Release candidate `50208648226` lulus gate dan membandingkan 55 arsip Cargo; 6 komponen tanpa file terkumpul dan 7 peringatan tanpa file license-like masih menuntut tinjauan (#87). Ini bukan persetujuan distribusi.
-- APP `8333e3cffe0cbad6e16f26ee1ec81d7a8bbf018b`: UI `50208774253` lulus 74 XML records / 0 failure/error/skipped, JNI `50208777666` lulus tepat satu smoke, keduanya hardware KVM. Head berubah ke `5b236c52a955962e6ded7b0b394408b880d84dde`; UI `50209419054` dan JNI `50209422313` masih berjalan. #99 diinformasikan. Catatan ini tidak membuktikan perangkat fisik atau semua metode.
+- Setelah CORE #116 merge, memperluas probe compute host agar `lag(x,2)` dicek terhadap `[null,null,-2,0]` dan `lag(x,0)` ditolak atomik tanpa perubahan info/baris. 42 tes kontrak sintetis lokal lulus; build/run engine nyata menunggu CI. Tidak menguji semua offset, filter, kelompok, bobot atau JNI.
+- PR #118 merge `a2ff3feb7a062f23b897768ee92757a81e5a72d6`: independent host fixture `lag(x,2)=[null,null,-2,0]` dan penolakan atomik `lag(x,0)` lulus terhadap main exact `cd380a6c065a45aee19228f326e512655b5cc514` pada `50214092504` dan dispatch `50214098519`; tidak membuktikan seluruh offset, interaksi atau JNI. #116 diinformasikan.
+- Main `cd380a6c065a45aee19228f326e512655b5cc514`: E2E push `50213550526` attempt 1 gagal KVM sebelum eksekusi device; retry attempt 2 run yang sama lulus strict smoke JNI pada hardware KVM. Oracle push `50213550429` lulus dengan 24 numeric fixture/180 not_implemented. Ini tidak menutupi kegagalan attempt pertama atau membuktikan semua metode/perangkat fisik.
+- APP `0cd64c6750cfd4373216d800365dc6eaf822de49` UI `50213989960` lulus 77 XML records / 0 failure/error/skipped dan JNI `50213992743` lulus satu smoke, hardware KVM; #99 diinformasikan. Ini bukti kandidat bukan kelayakan distribusi.
 
 ## Katalog
 
