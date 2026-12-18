@@ -27,8 +27,8 @@ use samples::{
 };
 use stat_data::{
     Column, ColumnData, DataError, DataType, Dataset, DatasetHistory, DatasetInfo,
-    DatasetOperation, FilterComparison, FilterLogic, FilterPredicate, Measure, RowsWindow,
-    SortKey, Value, MAX_FILTER_PREDICATES, MAX_SORT_KEYS, MAX_SPLIT_COLUMNS,
+    DatasetOperation, FilterComparison, FilterLogic, FilterPredicate, Measure, RowsWindow, SortKey,
+    Value, MAX_FILTER_PREDICATES, MAX_SORT_KEYS, MAX_SPLIT_COLUMNS,
 };
 use stat_engine::{
     method_catalog, method_descriptor, run_method_cancellable as execute_method_cancellable,

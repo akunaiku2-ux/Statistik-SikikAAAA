@@ -4245,19 +4245,16 @@ mod tests {
         .unwrap()
         .with_user_missing(vec![Value::F64(99.0)])
         .unwrap();
-        let marker = Column::new(
-            "row",
-            ColumnData::I64((0..9).map(Some).collect()),
+        let marker = Column::new("row", ColumnData::I64((0..9).map(Some).collect())).unwrap();
+        let weight =
+            Column::new("weight", ColumnData::I64((10..19).map(Some).collect())).unwrap();
+        let dataset = Dataset::new(
+            "sort.multi",
+            "Multi-key sort",
+            9,
+            vec![group, score, marker, weight],
         )
         .unwrap();
-        let weight = Column::new(
-            "weight",
-            ColumnData::I64((10..19).map(Some).collect()),
-        )
-        .unwrap();
-        let dataset =
-            Dataset::new("sort.multi", "Multi-key sort", 9, vec![group, score, marker, weight])
-                .unwrap();
         let original_columns = dataset.columns().to_vec();
         let mut history = DatasetHistory::new(dataset);
         history
@@ -4268,7 +4265,9 @@ mod tests {
             })
             .unwrap();
         history
-            .apply(DatasetOperation::SetWeightColumn { column: Some(3) })
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("weight".to_owned()),
+            })
             .unwrap();
 
         let sorted = history
@@ -4333,30 +4332,22 @@ mod tests {
         );
         assert_eq!(
             history.current_dataset().filter_mask.as_deref(),
-            Some(&[
-                true, true, true, true, true, true, false, false, false,
-            ][..])
+            Some(&[true, true, true, true, true, true, false, false, false,][..])
         );
         assert_eq!(
             history.current_dataset().analysis_view().unwrap().columns()[2].data(),
-            &ColumnData::I64(vec![
-                Some(2),
-                Some(8),
-                Some(3),
-                Some(1),
-                Some(5),
-                Some(7),
-            ])
+            &ColumnData::I64(vec![Some(2), Some(8), Some(3), Some(1), Some(5), Some(7),])
         );
 
         let undone = history.undo().unwrap();
         assert_eq!(undone.revision, 4);
-        assert_eq!(history.current_dataset().columns(), original_columns.as_slice());
+        assert_eq!(
+            history.current_dataset().columns(),
+            original_columns.as_slice()
+        );
         assert_eq!(
             history.current_dataset().filter_mask.as_deref(),
-            Some(&[
-                false, true, true, true, false, true, false, true, true,
-            ][..])
+            Some(&[false, true, true, true, false, true, false, true, true,][..])
         );
         assert_eq!(undone.weight_col, Some(3));
 
