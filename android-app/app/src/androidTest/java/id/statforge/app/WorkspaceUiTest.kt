@@ -68,6 +68,16 @@ import id.statforge.output.ResultChart
 import id.statforge.output.chartToPng
 import id.statforge.output.canExportChartPng
 import android.graphics.BitmapFactory
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import android.test.mock.MockContentResolver
+import java.io.File
+import java.io.FileNotFoundException
 import id.statforge.datastudio.ColumnInspector
 import id.statforge.engine.api.parseColumnProfile
 import id.statforge.engine.api.ContractJson
@@ -2039,4 +2049,78 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun datasetImportAndExportUseTheSelectedSafDocuments() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val cacheDir = File(context.cacheDir, "saf-roundtrip-${System.nanoTime()}").apply { check(mkdirs()) }
+        val source = File(cacheDir, "source.csv").apply { writeText("score\n42\n") }
+        val output = File(cacheDir, "result.csv")
+        val authority = "id.statforge.test.documents"
+        val resolver = MockContentResolver().apply {
+            addProvider(authority, SafTestContentProvider(mapOf("source.csv" to source, "result.csv" to output)))
+        }
+        val inputUri = Uri.parse("content://$authority/source.csv")
+        val outputUri = Uri.parse("content://$authority/result.csv")
+        val fake = FakeEngineGateway()
+        val importedPath = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val importedBytes = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val session = object : EngineSession by fake.session {
+            override fun datasetOpen(path: String, format: String, optionsJson: String): String {
+                importedPath.set(path)
+                importedBytes.set(File(path).readText())
+                assertEquals("csv", format)
+                assertEquals("{}", optionsJson)
+                return """{"dataset_id":"imported","name":"Imported","n_rows":1,"n_cols":1,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"score","dtype":"i64","measure":"scale","n_missing":0}]}"""
+            }
+            override fun datasetRows(datasetId: String, offset: Long, limit: Int, cols: IntArray) =
+                """{"dataset_id":"imported","revision":1,"offset":$offset,"row_count":1,"columns":[{"index":0,"name":"score","values":[42],"user_missing_flags":[false]}]}"""
+            override fun datasetSave(datasetId: String, path: String, format: String): String {
+                assertEquals("imported", datasetId)
+                assertEquals("csv", format)
+                File(path).writeText("score\n42\n")
+                return "{}"
+            }
+        }
+        val controller = WorkspaceController(false) { object : EngineGateway by fake { override fun newSession() = session } }
+        try {
+            compose.setContent { val state by controller.state.collectAsState(); StatForgeTheme { StatForgeScreen(state, controller, false) } }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.runOnIdle { controller.openDocument(resolver, inputUri, cacheDir, null, null) }
+            compose.waitUntil(10_000) { controller.state.value.dataset?.datasetId == "imported" && !controller.state.value.busy }
+            compose.runOnIdle {
+                assertEquals("score\n42\n", importedBytes.get())
+                assertTrue(File(requireNotNull(importedPath.get())).isFile)
+            }
+            compose.runOnIdle { controller.exportCsv(resolver, outputUri, cacheDir, "imported", 1L) }
+            compose.waitUntil(10_000) { controller.state.value.notice == "Dataset exported." && !controller.state.value.busy }
+            assertEquals("score\n42\n", output.readText())
+        } finally {
+            compose.runOnIdle { controller.close() }
+            compose.waitUntil(5_000) { fake.session.closed }
+            output.delete()
+            cacheDir.deleteRecursively()
+        }
+    }
+}
+
+private class SafTestContentProvider(private val files: Map<String, File>) : ContentProvider() {
+    override fun onCreate(): Boolean = true
+
+    override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
+        val requested = projection?.takeIf { OpenableColumns.DISPLAY_NAME in it } ?: arrayOf(OpenableColumns.DISPLAY_NAME)
+        return MatrixCursor(requested).apply {
+            addRow(requested.map { if (it == OpenableColumns.DISPLAY_NAME) uri.lastPathSegment.orEmpty() else null }.toTypedArray())
+        }
+    }
+
+    override fun getType(uri: Uri): String = "text/csv"
+
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        val file = files[uri.lastPathSegment] ?: throw FileNotFoundException(uri.toString())
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode))
+    }
+
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = throw UnsupportedOperationException()
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = throw UnsupportedOperationException()
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = throw UnsupportedOperationException()
 }
