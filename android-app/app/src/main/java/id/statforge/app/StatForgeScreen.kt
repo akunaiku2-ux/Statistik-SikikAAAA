@@ -247,6 +247,9 @@ private data class PendingCellEdit(val detail: DataCellDetail, val input: String
 private data class MeasureChange(val datasetId: String, val revision: Long, val column: String, val measure: String)
 private data class ColumnRename(val datasetId: String, val revision: Long, val oldName: String, val newName: String)
 private data class ColumnDrop(val datasetId: String, val revision: Long, val column: String)
+private data class RecodeTarget(val dataset: DatasetInfo, val column: DatasetColumn)
+private data class RecodeChange(val datasetId: String, val revision: Long, val source: String, val sourceType: String, val output: String,
+    val targetType: String, val rules: List<RecodeRuleInput>, val otherwise: String)
 private data class DummyTarget(val dataset: DatasetInfo, val column: String)
 private data class DummyChange(val datasetId: String, val revision: Long, val column: String, val prefix: String,
     val dropFirst: Boolean, val includeMissing: Boolean)
@@ -269,6 +272,34 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     var cellDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
     var editDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
     var pendingCellEdit by remember { mutableStateOf<PendingCellEdit?>(null) }
+    var recodeSetup by remember { mutableStateOf<RecodeTarget?>(null) }
+    var pendingRecode by remember { mutableStateOf<RecodeChange?>(null) }
+    recodeSetup?.let { target ->
+        RecodeColumnDialog(target.dataset, target.column, state.busy, onDismiss = { recodeSetup = null },
+            onReview = { output, type, rules, otherwise ->
+                recodeSetup = null
+                pendingRecode = RecodeChange(target.dataset.datasetId, target.dataset.revision, target.column.name, target.column.dtype, output, type, rules, otherwise)
+            })
+    }
+    pendingRecode?.let { change ->
+        AlertDialog(onDismissRequest = { pendingRecode = null }, title = { Text(stringResource(R.string.recode_review_title)) },
+            text = { Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.recode_review_info, change.source, change.output, change.targetType))
+                change.rules.forEachIndexed { index, rule ->
+                    val from = parseRecodeValue(change.sourceType, rule.from)?.toString()
+                        ?: stringResource(R.string.recode_unknown_value)
+                    val to = if (rule.toMissing) "null" else parseRecodeValue(change.targetType, rule.to)?.toString()
+                        ?: stringResource(R.string.recode_unknown_value)
+                    Text(stringResource(R.string.recode_review_rule, index + 1, from, to))
+                }
+                Text(stringResource(if (change.otherwise == "keep") R.string.recode_review_keep else R.string.recode_review_missing))
+                Text(stringResource(R.string.recode_review_help), style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { TextButton(onClick = { pendingRecode = null; controller.recodeColumn(change.datasetId, change.revision,
+                change.source, change.output, change.targetType, change.rules, change.otherwise) }, enabled = !state.busy,
+                modifier = Modifier.testTag("confirm_recode")) { Text(stringResource(R.string.weight_apply)) } },
+            dismissButton = { TextButton(onClick = { pendingRecode = null }, modifier = Modifier.testTag("cancel_recode")) { Text(stringResource(R.string.cancel)) } })
+    }
     var dummySetup by remember { mutableStateOf<DummyTarget?>(null) }
     var pendingDummy by remember { mutableStateOf<DummyChange?>(null) }
     dummySetup?.let { target ->
@@ -633,7 +664,9 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 dataset?.let { pendingDrop = ColumnDrop(it.datasetId, it.revision, inspected.column.name) }
             }, canDrop = (dataset?.columns?.size ?: 0) > 1, onSort = { direction ->
                 dataset?.let { pendingSort = RowSort(it.datasetId, it.revision, inspected.column.name, direction) }
-            }, canSort = dataset?.filterActive == false, onMakeDummies = {
+            }, canSort = dataset?.filterActive == false, onRecode = {
+                dataset?.let { recodeSetup = RecodeTarget(it, inspected.column) }
+            }, onMakeDummies = {
                 dataset?.let { dummySetup = DummyTarget(it, inspected.column.name) }
             }, onSetFilter = {
                 dataset?.let { filterSetup = FilterTarget(it.datasetId, it.revision, inspected.column, it.filterActive) }

@@ -920,6 +920,31 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun recodeTypedRuleRequiresReviewAndCanBeCancelled() {
+        val controller = WorkspaceController(false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dataset = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":0,"n_cols":1,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"group","dtype":"str","measure":"nominal","n_missing":0}]}""")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset,
+                inspectedColumn = InspectedColumn(dataset.columns.first(), parseColumnProfile("{}"))), controller, false) } }
+            compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
+            compose.onNodeWithTag("recode_column").performScrollTo().performClick()
+            compose.onNodeWithTag("recode_output").performScrollTo().performTextInput("coded")
+            compose.onNodeWithTag("recode_output").performImeAction()
+            compose.onNodeWithTag("recode_type_i64").performScrollTo().performClick()
+            compose.onNodeWithTag("recode_from").performScrollTo().performTextInput("A")
+            compose.onNodeWithTag("recode_to").performScrollTo().performTextInput("1")
+            compose.onNodeWithTag("recode_to").performImeAction()
+            compose.onNodeWithTag("recode_to").assertIsNotFocused()
+            compose.onNodeWithTag("recode_add").performScrollTo().assertIsEnabled().performClick()
+            compose.onNodeWithTag("recode_review").performClick()
+            compose.onNodeWithText(context.getString(R.string.recode_review_rule, 1, "\"A\"", "1")).assertExists()
+            compose.onNodeWithTag("confirm_recode").assertExists()
+            compose.onNodeWithTag("cancel_recode").performClick()
+            compose.onNodeWithTag("confirm_recode").assertDoesNotExist()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun dummyColumnsExplainReferenceAndRequireConfirmation() {
         val controller = WorkspaceController(false) { null }
         val context = InstrumentationRegistry.getInstrumentation().targetContext

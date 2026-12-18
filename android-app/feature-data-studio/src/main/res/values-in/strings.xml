@@ -64,4 +64,5 @@
     <string name="weight_use_column">Gunakan sebagai bobot frekuensi</string>
     <string name="filter_use_column">Filter kasus berdasarkan kolom ini</string>
     <string name="dummy_use_column">Buat kolom indikator</string>
+    <string name="recode_use_column">Recode ke kolom baru</string>
 </resources>

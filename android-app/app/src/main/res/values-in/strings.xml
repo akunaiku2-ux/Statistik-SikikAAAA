@@ -288,4 +288,25 @@
     <string name="dummy_review_missing">Indikator missing akan ditambahkan.</string>
     <string name="dummy_review_no_missing">Indikator missing tidak akan ditambahkan.</string>
     <string name="dummy_review_help">CORE menentukan level dan nama hasil dari data mentah. Perubahan ini dapat diurungkan selama sesi ini.</string>
+    <string name="recode_title">Recode ke kolom baru</string>
+    <string name="recode_source">Sumber: %1$s (%2$s)</string>
+    <string name="recode_help">Petakan hingga 16 nilai eksplisit. Missing sistem pada sumber tetap missing. Kode missing pengguna hanya dipetakan jika disebut secara eksplisit oleh aturan.</string>
+    <string name="recode_output">Nama kolom baru</string>
+    <string name="recode_target_type">Tipe penyimpanan hasil</string>
+    <string name="recode_type_help">Mengubah tipe hasil menghapus aturan yang sudah dimasukkan. Gunakan true/false untuk Boolean, hari sejak epoch Unix untuk date, dan milidetik untuk datetime. Teks kosong adalah nilai, bukan missing.</string>
+    <string name="recode_keep">Pertahankan nilai lain (hanya tipe sama)</string>
+    <string name="recode_rules_count">Aturan: %1$d dari %2$d</string>
+    <string name="recode_rule_remove">%1$d. %2$s → %3$s · hapus</string>
+    <string name="recode_from">Dari (%1$s)</string>
+    <string name="recode_to">Ke (%1$s)</string>
+    <string name="recode_to_missing">Hasil missing sistem</string>
+    <string name="recode_add">Tambah aturan</string>
+    <string name="recode_invalid">Masukkan nama hasil unik dan nilai bertipe yang valid serta tidak duplikat untuk menambah aturan.</string>
+    <string name="recode_review_title">Tinjau recode</string>
+    <string name="recode_review_info">Sumber: %1$s · Hasil: %2$s (%3$s)</string>
+    <string name="recode_unknown_value">Nilai tidak didukung</string>
+    <string name="recode_review_rule">%1$d. %2$s → %3$s</string>
+    <string name="recode_review_keep">Nilai lain dipertahankan; kode missing pengguna yang tidak dipetakan tetap missing pengguna.</string>
+    <string name="recode_review_missing">Nilai teramati yang tidak dipetakan menjadi missing sistem.</string>
+    <string name="recode_review_help">Kolom baru dibuat untuk baris mentah; sumber tidak berubah. CORE memvalidasi permintaan. Tindakan dapat diurungkan selama sesi ini.</string>
 </resources>

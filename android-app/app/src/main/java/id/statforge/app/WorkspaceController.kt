@@ -420,6 +420,33 @@ class WorkspaceController(
         }
     }
 
+    /** Append a recoded column; mappings are reviewed and CORE performs typed conversion. */
+    fun recodeColumn(expectedId: String, expectedRevision: Long, source: String, output: String, targetType: String,
+                     rules: List<RecodeRuleInput>, otherwise: String) {
+        if (closing || mutable.value.busy) return
+        val requested = rules.toList()
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) throw InputProblem(
+                if (indonesian) "Dataset berubah; tinjau ulang recode." else "The dataset changed; review the recode again.")
+            val dataset = requireNotNull(selected)
+            val operation = recodeColumnOperation(dataset, source, output, targetType, requested, otherwise) ?: throw InputProblem(
+                if (indonesian) "Aturan atau tipe recode tidak valid." else "The recode rules or type are invalid.")
+            val updated = mutationResult(verify = { info ->
+                val added = info.columns.lastOrNull()
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && info.columnCount.toLong() == dataset.columnCount.toLong() + 1 &&
+                    info.columns.size == dataset.columns.size + 1 &&
+                    info.columns.dropLast(1).map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) } &&
+                    added != null && added.index >= 0 && dataset.columns.none { it.index == added.index } &&
+                    added.name == output && added.dtype == targetType && info.filterActive == dataset.filterActive &&
+                    info.weightColumn == dataset.weightColumn && info.splitColumns == dataset.splitColumns) { "Unexpected recode response" }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation.toString()) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
     /** CORE determines ordered levels from raw cases and appends a single undoable set. */
     fun makeDummyColumns(expectedId: String, expectedRevision: Long, columnName: String, prefix: String,
                          dropFirst: Boolean, includeMissing: Boolean) {
