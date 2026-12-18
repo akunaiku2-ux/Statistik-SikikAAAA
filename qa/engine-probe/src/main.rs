@@ -187,12 +187,14 @@ fn filter_group_smoke() -> Result<(), Box<dyn Error>> {
         Err(error) => error.error_json,
     };
     let after_invalid = session.dataset_info("fixture")?;
+    let invalid_rows = session.dataset_rows("fixture", 0, 6, &[0, 1])?;
+    let invalid_poll = await_job(session.run_method(request)?.as_ref())?;
     let undone = session.dataset_undo("fixture")?;
     let undone_poll = await_job(session.run_method(request)?.as_ref())?;
     let redone = session.dataset_redo("fixture")?;
     let redone_poll = await_job(session.run_method(request)?.as_ref())?;
     let after = session.dataset_rows("fixture", 0, 6, &[0, 1])?;
-    println!(r#"{{"initial":{initial},"before":{before},"and_info":{and_info},"and_poll":{and_poll},"or_info":{or_info},"or_poll":{or_poll},"invalid":{invalid},"after_invalid":{after_invalid},"undone":{undone},"undone_poll":{undone_poll},"redone":{redone},"redone_poll":{redone_poll},"after":{after}}}"#);
+    println!(r#"{{"initial":{initial},"before":{before},"and_info":{and_info},"and_poll":{and_poll},"or_info":{or_info},"or_poll":{or_poll},"invalid":{invalid},"after_invalid":{after_invalid},"invalid_rows":{invalid_rows},"invalid_poll":{invalid_poll},"undone":{undone},"undone_poll":{undone_poll},"redone":{redone},"redone_poll":{redone_poll},"after":{after}}}"#);
     Ok(())
 }
 

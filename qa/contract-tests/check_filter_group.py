@@ -16,7 +16,7 @@ def validate(value):
             raise ValueError('panic in response')
         for name in ('initial', 'and_info', 'or_info', 'after_invalid', 'undone', 'redone'):
             errors.extend(f'{name}: {e.message[:200]}' for e in Draft202012Validator(SCHEMAS['dataset-info'], registry=REGISTRY).iter_errors(value[name]))
-        for name in ('before', 'after'):
+        for name in ('before', 'invalid_rows', 'after'):
             errors.extend(f'{name}: {e.message[:200]}' for e in Draft202012Validator(SCHEMAS['rows-window'], registry=REGISTRY).iter_errors(value[name]))
         errors.extend(e.message[:200] for e in Draft202012Validator(SCHEMAS['error'], registry=REGISTRY).iter_errors(value['invalid']))
         if errors:
@@ -30,6 +30,9 @@ def validate(value):
         before, after = value['before'], value['after']
         if before['revision'] != 0 or after['revision'] != 4 or {k:v for k,v in before.items() if k != 'revision'} != {k:v for k,v in after.items() if k != 'revision'}:
             errors.append('raw rows changed or revision is incorrect')
+        invalid_rows = value['invalid_rows']
+        if invalid_rows['revision'] != 2 or {k:v for k,v in before.items() if k != 'revision'} != {k:v for k,v in invalid_rows.items() if k != 'revision'}:
+            errors.append('invalid group changed raw rows')
         expected_cols = [('x', [1, 2, 3, 4, 5, None]), ('group', ['A', 'B', 'A', 'B', None, 'A'])]
         if len(before['columns']) != 2 or before['row_count'] != 6:
             raise ValueError('incorrect raw rows shape')
@@ -39,7 +42,7 @@ def validate(value):
                 errors.append(f'raw {name} mismatch')
         # AND x>=2 and group=A selects x=[3]. OR x>=4 or group=A
         # selects [1,3,4,5,None], so n=4, missing=1, mean=3.25.
-        for name, n, missing, mean in (('and_poll', 1, 0, 3), ('or_poll', 4, 1, 3.25), ('undone_poll', 1, 0, 3), ('redone_poll', 4, 1, 3.25)):
+        for name, n, missing, mean in (('and_poll', 1, 0, 3), ('or_poll', 4, 1, 3.25), ('invalid_poll', 4, 1, 3.25), ('undone_poll', 1, 0, 3), ('redone_poll', 4, 1, 3.25)):
             poll = value[name]
             if poll['state'] != 'succeeded' or poll['result']['method_id'] != 'general.descriptives.summary':
                 raise ValueError(f'{name}: summary did not succeed')
