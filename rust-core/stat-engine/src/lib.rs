@@ -259,11 +259,7 @@ fn mean_confidence_interval(
     let half_width = critical * std_dev / (n as f64).sqrt();
     let lower = mean - half_width;
     let upper = mean + half_width;
-    if !critical.is_finite()
-        || !half_width.is_finite()
-        || !lower.is_finite()
-        || !upper.is_finite()
-    {
+    if !critical.is_finite() || !half_width.is_finite() || !lower.is_finite() || !upper.is_finite() {
         return Err(EngineError::NonFiniteIntermediate { index: n });
     }
     Ok(Some((lower, upper)))
@@ -2315,7 +2311,12 @@ fn run_summary(
             table_column("iqr", "IQR", "num", 6),
             table_column("skewness", "Skewness (adjusted)", "num", 6),
             table_column("excess_kurtosis", "Excess kurtosis (adjusted)", "num", 6),
-            table_column("standard_error_skewness", "SE skewness (normal theory)", "num", 6),
+            table_column(
+                "standard_error_skewness",
+                "SE skewness (normal theory)",
+                "num",
+                6,
+            ),
             table_column(
                 "standard_error_excess_kurtosis",
                 "SE excess kurtosis (normal theory)",
@@ -2613,8 +2614,8 @@ mod tests {
 
     #[test]
     fn summary_computes_adjusted_shape_moments_standard_errors_and_t_interval() {
-        let summary = summarize_numeric(&[Some(1.0), Some(2.0), Some(3.0), Some(4.0), Some(5.0)])
-            .unwrap();
+        let summary =
+            summarize_numeric(&[Some(1.0), Some(2.0), Some(3.0), Some(4.0), Some(5.0)]).unwrap();
         assert_close(summary.mean, 3.0, 1.0e-14);
         assert_close(summary.sample_std_dev.unwrap(), 2.5_f64.sqrt(), 1.0e-14);
         assert_close(summary.skewness.unwrap(), 0.0, 1.0e-14);
@@ -2624,7 +2625,11 @@ mod tests {
             (120.0_f64 / 144.0).sqrt(),
             1.0e-14,
         );
-        assert_close(summary.standard_error_excess_kurtosis.unwrap(), 2.0, 1.0e-14);
+        assert_close(
+            summary.standard_error_excess_kurtosis.unwrap(),
+            2.0,
+            1.0e-14,
+        );
         let (lower, upper) = summary.mean_ci_95.unwrap();
         let expected_half_width = 2.776_445_105_197_8 * (2.5_f64 / 5.0).sqrt();
         assert_close(lower, 3.0 - expected_half_width, 2.0e-12);
@@ -2652,17 +2657,27 @@ mod tests {
             ColumnData::F64(vec![Some(-2.0), Some(0.5), Some(3.0), Some(8.0)]),
         )
         .unwrap();
-        let weighted = summarize_column_frequency_weighted(
-            &column,
-            &[Some(3), Some(2), Some(4), Some(1)],
-        )
-        .unwrap();
+        let weighted =
+            summarize_column_frequency_weighted(&column, &[Some(3), Some(2), Some(4), Some(1)])
+                .unwrap();
         let expanded = summarize_numeric(&[
-            Some(-2.0), Some(-2.0), Some(-2.0), Some(0.5), Some(0.5), Some(3.0), Some(3.0),
-            Some(3.0), Some(3.0), Some(8.0),
+            Some(-2.0),
+            Some(-2.0),
+            Some(-2.0),
+            Some(0.5),
+            Some(0.5),
+            Some(3.0),
+            Some(3.0),
+            Some(3.0),
+            Some(3.0),
+            Some(8.0),
         ])
         .unwrap();
-        assert_close(weighted.skewness.unwrap(), expanded.skewness.unwrap(), 1.0e-13);
+        assert_close(
+            weighted.skewness.unwrap(),
+            expanded.skewness.unwrap(),
+            1.0e-13,
+        );
         assert_close(
             weighted.excess_kurtosis.unwrap(),
             expanded.excess_kurtosis.unwrap(),
