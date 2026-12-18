@@ -49,7 +49,7 @@ fun RecodeColumnDialog(dataset: DatasetInfo, source: DatasetColumn, busy: Boolea
     val draft = RecodeRuleInput(from, to, toMissing)
     val valid = recodeColumnOperation(dataset, source.name, output, targetType, rules, otherwise) != null
     val canAdd = recodeColumnOperation(dataset, source.name, output, targetType, rules + draft, otherwise) != null
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.recode_title)) },
+    if (pendingType == null) AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.recode_title)) },
         text = {
             val focus = LocalFocusManager.current
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
