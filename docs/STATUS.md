@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `1689915ce23c4fe4a147761affa0244dd76467bb`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `b2daf3fb22116aa025c2918de3a9f64151c64d45`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `1689915ce23c4fe4a147761affa0244dd76467bb`;
 
 [Progres lengkap](progress/platform.md)
 
-- APP `7e9626619aadd0fa99331dfb41dad24b254556ab` UI `50225036310` kembali gagal tag `recode_cancel_type` (81 pass/1 fail XML), JNI `50225039102` satu smoke lulus. APP `5b3a7a10625feb695c2a7b7747f30761248340d4` UI `50225983286` gagal satu tes berbeda: tombol `confirm_script_import` masih ditemukan setelah back (81 pass/1 fail XML); JNI `50225985784` satu smoke lulus. Keduanya hardware KVM; #127 dan #130 mencatat bukti dan ketidakpastian penyebab. Retry exact `5b3a7a...` UI `50226943959` masih berjalan; jangan menyimpulkan stabilitas atau perilaku perangkat fisik.
-- Siklus P7: Rust/Cargo, Android/Gradle, R dan alat QA Python tetap terdeteksi; cache Cargo/Gradle tetap relevan. PR CORE #129 mengubah jalur CORE saja (ditinjau lewat daftar file PR; checkout awal dangkal). Prefix Arena tetap di luar enforcement guard, sehingga pemeriksaan kepemilikan manual tidak setara dengan guard aktif.
 - PR PLATFORM #132 merge `1689915ce23c4fe4a147761affa0244dd76467bb`. Fixture host independen multi-key menguji permutasi `[6,1,2,5,0,3,4,7]`, tie stabil, missing, keselarasan mask/bobot, duplicate-key atomik dan undo/redo. PR CI `50227827949` dan exact target main `de9683b2941558fa2c2bf561bf4c4d8a3c97affd` `50227832309` lulus, termasuk Rust dan R/NIST polynomial; bukan semua kombinasi atau JNI.
 - APP exact `5b3a7a10625feb695c2a7b7747f30761248340d4` retry UI `50226943959` lulus 82 XML records pada KVM setelah `50225983286` gagal #130. Dua hasil bertentangan bukan diagnosis atau bukti perbaikan. Dispatch UI `50227502805` dan JNI `50227505645` untuk `fe44069411237457ccdafdf5aea2070fd782334d` sebelumnya masih berjalan; setelahnya GitHub API mengembalikan 403 rate limit, sehingga hasil akhir dan head terbaru belum dapat diverifikasi. Respons GraphQL terakhir menampilkan head `6f84a7938ec4d632e7de85485d72abc811d19237`, tetapi belum ada bukti pengujian untuk SHA tersebut. #99/#130 diinformasikan mengenai retry sebelumnya.
+- PR #134 merge `b2daf3fb22116aa025c2918de3a9f64151c64d45`: fixture host multi-sort ditambah arah kedua group-desc/skor-asc dengan urutan `[0,3,1,2,6,5,4,7]`, missing-last dan keselarasan filter/bobot; CI PR kontrak mesin nyata `50228820247` lulus, 48 tes kontrak sintetis dan 21 tes workflow lokal lulus. Ini fixture terbatas, bukan bukti JNI atau seluruh arah/tipe data.
+- Pemeriksaan ulang REST Actions `50227502805` sempat melaporkan status `success` untuk UI SHA `fe44069411237457ccdafdf5aea2070fd782334d`, tetapi anotasi/hitungan XML tidak dapat diambil karena 403 rate limit. Hasil JNI `50227505645` tidak diketahui; head kemudian berubah ke `f0d8f06799a1f20fd222c10117519c6565cacbd1`. Dispatch head baru gagal 403 sebelum dibuat; jangan menyamakan status run dengan jumlah tes, atau menerapkan bukti ke SHA baru.
 
 ## Katalog
 
