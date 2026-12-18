@@ -13,6 +13,7 @@ pub const TTEST_ONE_SAMPLE_ID: &str = "general.ttest.one_sample";
 pub const TTEST_INDEPENDENT_ID: &str = "general.ttest.independent";
 pub const TTEST_PAIRED_ID: &str = "general.ttest.paired";
 pub const ANOVA_ONEWAY_ID: &str = "general.anova.oneway";
+pub const ANOVA_TWOWAY_ID: &str = "general.anova.twoway";
 pub const OLS_ID: &str = "general.reg.ols";
 
 const METHOD_IDS: &[&str] = &[
@@ -296,6 +297,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let is_ttest_independent = method_id == TTEST_INDEPENDENT_ID;
     let is_ttest_paired = method_id == TTEST_PAIRED_ID;
     let is_anova_oneway = method_id == ANOVA_ONEWAY_ID;
+    let is_anova_twoway = method_id == ANOVA_TWOWAY_ID;
     let is_ols = method_id == OLS_ID;
     let implemented = is_descriptives
         || is_explore
@@ -307,6 +309,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         || is_ttest_independent
         || is_ttest_paired
         || is_anova_oneway
+        || is_anova_twoway
         || is_ols;
     let title_en = humanize(&method);
     let title_id = if is_descriptives {
@@ -329,6 +332,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Uji t berpasangan".to_owned()
     } else if is_anova_oneway {
         "ANOVA satu arah".to_owned()
+    } else if is_anova_twoway {
+        "ANOVA faktorial dua arah".to_owned()
     } else if is_ols {
         "Regresi kuadrat terkecil biasa".to_owned()
     } else {
@@ -354,6 +359,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Menguji rerata selisih pasangan pengukuran terkait menggunakan distribusi t Student dan interval kepercayaan untuk perubahan rerata.".to_owned()
     } else if is_anova_oneway {
         "Menguji kesamaan rerata beberapa kelompok independen dengan ANOVA satu arah, tabel SS/df/MS, statistik F, p-value, dan eta kuadrat.".to_owned()
+    } else if is_anova_twoway {
+        "ANOVA faktorial dua arah dengan efek faktor A, faktor B, dan interaksi; versi ini mensyaratkan desain sel lengkap dan seimbang.".to_owned()
     } else if is_ols {
         "Estimasi koefisien OLS ber-rank penuh, statistik kecocokan, dan galat baku klasik koefisien; nilai-p, interval kepercayaan, dan kovarians robust belum tersedia.".to_owned()
     } else {
@@ -379,6 +386,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Tests the mean difference between paired measurements using Student's t distribution and a confidence interval for the mean change.".to_owned()
     } else if is_anova_oneway {
         "Tests equality of independent group means with one-way ANOVA, reporting sums of squares, degrees of freedom, mean squares, F, p-value, and eta squared.".to_owned()
+    } else if is_anova_twoway {
+        "Factorial two-way ANOVA for factors A and B plus their interaction; this implementation requires a complete balanced-cell design.".to_owned()
     } else if is_ols {
         "Full-rank OLS coefficient estimates, fit statistics, and classical coefficient standard errors; p-values, confidence intervals, and robust covariance are not yet available.".to_owned()
     } else {
@@ -400,6 +409,12 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         vec![
             numeric_slot("dependent", "Variabel dependen", "Dependent variable", 1, 1),
             categorical_slot("group", "Kelompok", "Group"),
+        ]
+    } else if is_anova_twoway {
+        vec![
+            numeric_slot("dependent", "Variabel dependen", "Dependent variable", 1, 1),
+            categorical_slot("factor_a", "Faktor A", "Factor A"),
+            categorical_slot("factor_b", "Faktor B", "Factor B"),
         ]
     } else if is_levene {
         vec![
@@ -430,7 +445,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else {
         Vec::new()
     };
-    let options = if is_anova_oneway {
+    let options = if is_anova_twoway || is_anova_oneway {
         vec![MethodOptionDescriptor {
             key: "na_action".to_owned(),
             kind: MethodOptionKind::String,
@@ -717,6 +732,16 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 why_en: "Reference for Welch's unequal-variance two-sample t-test.".to_owned(),
                 verified: false,
             }]
+        } else if is_anova_twoway {
+            vec![MethodReferenceDescriptor {
+                id: "fisher-1935-design-experiments".to_owned(),
+                citation_text: "Fisher, R. A. (1935). The Design of Experiments. Oliver and Boyd.".to_owned(),
+                doi: None,
+                url: None,
+                why_id: "Rujukan desain faktorial dan analisis efek utama serta interaksi.".to_owned(),
+                why_en: "Reference for factorial designs and analysis of main and interaction effects.".to_owned(),
+                verified: false,
+            }]
         } else if is_anova_oneway {
             vec![MethodReferenceDescriptor {
                 id: "fisher-1925-anova".to_owned(),
@@ -819,7 +844,7 @@ fn humanize(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        method_catalog, method_descriptor, method_ids, MethodStatus, ANOVA_ONEWAY_ID, BARTLETT_ID,
+        method_catalog, method_descriptor, method_ids, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID,
         CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID,
         TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
     };
@@ -1001,4 +1026,18 @@ mod tests {
         assert_eq!(descriptor.options[0].key, "na_action");
         assert_eq!(descriptor.references.len(), 1);
     }
+
+    #[test]
+    fn two_way_anova_catalog_descriptor_exposes_response_and_two_factor_roles() {
+        let descriptor = method_descriptor(ANOVA_TWOWAY_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.slots.len(), 3);
+        assert_eq!(descriptor.slots[0].key, "dependent");
+        assert_eq!(descriptor.slots[1].key, "factor_a");
+        assert_eq!(descriptor.slots[2].key, "factor_b");
+        assert_eq!(descriptor.options.len(), 1);
+        assert_eq!(descriptor.options[0].key, "na_action");
+        assert_eq!(descriptor.references.len(), 1);
+    }
+
 }

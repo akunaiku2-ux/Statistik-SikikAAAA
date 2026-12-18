@@ -17,7 +17,8 @@ mod registry;
 pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
-    MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, BARTLETT_ID, CROSSTABS_ASSOCIATION_ID,
+    MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID,
+    CROSSTABS_ASSOCIATION_ID,
     DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID,
     TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
 };
@@ -2187,6 +2188,7 @@ fn run_method_inner(
         }
         TTEST_PAIRED_ID => run_paired_ttest(dataset, request, &options_effective, cancelled)?,
         ANOVA_ONEWAY_ID => run_oneway_anova(dataset, request, &options_effective, cancelled)?,
+        ANOVA_TWOWAY_ID => run_twoway_anova(dataset, request, &options_effective, cancelled)?,
         OLS_ID => run_ols(dataset, request, &options_effective, cancelled)?,
         _ => return Err(EngineError::MethodNotImplemented(request.method_id.clone())),
     };
@@ -2436,6 +2438,16 @@ fn validate_method_request(
                 }
             }
             if request.method_id == ANOVA_ONEWAY_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == ANOVA_TWOWAY_ID && option.key == "na_action" {
                 match value {
                     MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
                     _ => {
@@ -4122,6 +4134,397 @@ fn run_one_sample_ttest(
             "Integer frequency weights are handled as replicated observations without expanding stored rows.".to_owned(),
         ],
     })], warnings))
+}
+
+const MAX_ANOVA_FACTOR_LEVELS: usize = 64;
+
+fn run_twoway_anova(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let dependent_name = request
+        .roles
+        .get("dependent")
+        .and_then(|values| values.first())
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("required role dependent is missing".to_owned())
+        })?;
+    let factor_a_name = request
+        .roles
+        .get("factor_a")
+        .and_then(|values| values.first())
+        .ok_or_else(|| EngineError::InvalidRequest("required role factor_a is missing".to_owned()))?;
+    let factor_b_name = request
+        .roles
+        .get("factor_b")
+        .and_then(|values| values.first())
+        .ok_or_else(|| EngineError::InvalidRequest("required role factor_b is missing".to_owned()))?;
+    if dependent_name == factor_a_name
+        || dependent_name == factor_b_name
+        || factor_a_name == factor_b_name
+    {
+        return Err(EngineError::InvalidRequest(
+            "dependent, factor_a, and factor_b must refer to different columns".to_owned(),
+        ));
+    }
+    let dependent = dataset
+        .column(dependent_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(dependent_name.clone()))?;
+    let factor_a = dataset
+        .column(factor_a_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(factor_a_name.clone()))?;
+    let factor_b = dataset
+        .column(factor_b_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(factor_b_name.clone()))?;
+    for factor in [factor_a, factor_b] {
+        if factor.measure() == stat_data::Measure::Scale {
+            return Err(EngineError::InvalidRequest(format!(
+                "column {} must be nominal or ordinal",
+                factor.name()
+            )));
+        }
+    }
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(action)) if action == "fail" || action == "omit" => {
+            action.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut levels_a: Vec<Value> = Vec::new();
+    let mut levels_b: Vec<Value> = Vec::new();
+    let mut observations: Vec<(usize, usize, f64, u64)> = Vec::new();
+    observations
+        .try_reserve_exact(dataset.row_count())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut missing_rows = 0usize;
+    for row in 0..dataset.row_count() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(weights) => match weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing_rows = missing_rows.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        let (Some(value), Some(a_value), Some(b_value)) = (
+            numeric_value_at(dependent, row)?,
+            category_at(factor_a, row),
+            category_at(factor_b, row),
+        ) else {
+            missing_rows = missing_rows.saturating_add(1);
+            continue;
+        };
+        let a_index = match levels_a
+            .iter()
+            .position(|level| category_cmp(level, &a_value).is_eq())
+        {
+            Some(index) => index,
+            None => {
+                if levels_a.len() >= MAX_ANOVA_FACTOR_LEVELS {
+                    return Err(EngineError::InvalidRequest(format!(
+                        "two-way ANOVA supports at most {MAX_ANOVA_FACTOR_LEVELS} levels for factor_a"
+                    )));
+                }
+                levels_a
+                    .try_reserve(1)
+                    .map_err(|_| EngineError::AllocationFailed)?;
+                levels_a.push(a_value);
+                levels_a.len() - 1
+            }
+        };
+        let b_index = match levels_b
+            .iter()
+            .position(|level| category_cmp(level, &b_value).is_eq())
+        {
+            Some(index) => index,
+            None => {
+                if levels_b.len() >= MAX_ANOVA_FACTOR_LEVELS {
+                    return Err(EngineError::InvalidRequest(format!(
+                        "two-way ANOVA supports at most {MAX_ANOVA_FACTOR_LEVELS} levels for factor_b"
+                    )));
+                }
+                levels_b
+                    .try_reserve(1)
+                    .map_err(|_| EngineError::AllocationFailed)?;
+                levels_b.push(b_value);
+                levels_b.len() - 1
+            }
+        };
+        observations.push((a_index, b_index, value, weight));
+    }
+    if na_action == "fail" && missing_rows > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "column {dependent_name}, {factor_a_name}, or {factor_b_name} contains missing cases; use na_action=omit to exclude them"
+        )));
+    }
+    if levels_a.len() < 2 || levels_b.len() < 2 {
+        return Err(EngineError::InvalidRequest(
+            "two-way ANOVA requires at least two observed levels for each factor".to_owned(),
+        ));
+    }
+    let cell_count = levels_a
+        .len()
+        .checked_mul(levels_b.len())
+        .ok_or(EngineError::AllocationFailed)?;
+    let mut cells: Vec<Vec<(f64, u64)>> = Vec::new();
+    cells
+        .try_reserve_exact(cell_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    cells.resize_with(cell_count, Vec::new);
+    for (a_index, b_index, value, weight) in observations {
+        let cell = &mut cells[a_index * levels_b.len() + b_index];
+        cell.try_reserve(1).map_err(|_| EngineError::AllocationFailed)?;
+        cell.push((value, weight));
+    }
+    let mut effective_n = 0_u64;
+    let mut cell_n = None;
+    let mut cell_means = Vec::new();
+    cell_means
+        .try_reserve_exact(cell_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for (cell_index, cell) in cells.iter().enumerate() {
+        check_cancelled(cancelled)?;
+        let n = cell
+            .iter()
+            .try_fold(0_u64, |sum, (_, weight)| sum.checked_add(*weight))
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective two-way ANOVA sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        if n == 0 {
+            return Err(EngineError::InvalidRequest(
+                "two-way ANOVA requires every factor combination to contain observations".to_owned(),
+            ));
+        }
+        if let Some(expected_n) = cell_n {
+            if n != expected_n {
+                return Err(EngineError::InvalidRequest(
+                    "two-way ANOVA currently requires a balanced design with equal effective counts in every cell"
+                        .to_owned(),
+                ));
+            }
+        } else {
+            cell_n = Some(n);
+        }
+        effective_n = effective_n
+            .checked_add(n)
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective two-way ANOVA sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        let sum = cell
+            .iter()
+            .map(|(value, weight)| value * *weight as f64)
+            .sum::<f64>();
+        let mean = sum / n as f64;
+        if !sum.is_finite() || !mean.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: cell_index });
+        }
+        cell_means.push(mean);
+    }
+    let replicates_per_cell = cell_n.unwrap_or(0);
+    if replicates_per_cell < 2 {
+        return Err(EngineError::InvalidRequest(
+            "two-way ANOVA requires at least two effective observations in every cell".to_owned(),
+        ));
+    }
+    let factor_a_count = levels_a.len();
+    let factor_b_count = levels_b.len();
+    let mut means_a = vec![0.0; factor_a_count];
+    let mut means_b = vec![0.0; factor_b_count];
+    let mut grand_total = 0.0;
+    for a_index in 0..factor_a_count {
+        for b_index in 0..factor_b_count {
+            let cell_index = a_index * factor_b_count + b_index;
+            let cell_total = cell_means[cell_index] * replicates_per_cell as f64;
+            means_a[a_index] += cell_total;
+            means_b[b_index] += cell_total;
+            grand_total += cell_total;
+        }
+    }
+    for mean in &mut means_a {
+        *mean /= (factor_b_count as u64 * replicates_per_cell) as f64;
+    }
+    for mean in &mut means_b {
+        *mean /= (factor_a_count as u64 * replicates_per_cell) as f64;
+    }
+    let grand_mean = grand_total / effective_n as f64;
+    if !grand_mean.is_finite()
+        || means_a.iter().any(|mean| !mean.is_finite())
+        || means_b.iter().any(|mean| !mean.is_finite())
+    {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let mut ss_a = 0.0;
+    let mut ss_b = 0.0;
+    let mut ss_interaction = 0.0;
+    let mut ss_error = 0.0;
+    for a_index in 0..factor_a_count {
+        ss_a += factor_b_count as f64
+            * replicates_per_cell as f64
+            * (means_a[a_index] - grand_mean).powi(2);
+    }
+    for b_index in 0..factor_b_count {
+        ss_b += factor_a_count as f64
+            * replicates_per_cell as f64
+            * (means_b[b_index] - grand_mean).powi(2);
+    }
+    for a_index in 0..factor_a_count {
+        for b_index in 0..factor_b_count {
+            check_cancelled(cancelled)?;
+            let cell_index = a_index * factor_b_count + b_index;
+            let interaction = cell_means[cell_index] - means_a[a_index] - means_b[b_index] + grand_mean;
+            ss_interaction += replicates_per_cell as f64 * interaction.powi(2);
+            for (value, weight) in &cells[cell_index] {
+                ss_error += *weight as f64 * (*value - cell_means[cell_index]).powi(2);
+            }
+        }
+    }
+    if !ss_a.is_finite()
+        || !ss_b.is_finite()
+        || !ss_interaction.is_finite()
+        || !ss_error.is_finite()
+    {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let ss_total = ss_a + ss_b + ss_interaction + ss_error;
+    if !ss_total.is_finite() || ss_total <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "two-way ANOVA is undefined when all response values are identical".to_owned(),
+        ));
+    }
+    let df_a = factor_a_count - 1;
+    let df_b = factor_b_count - 1;
+    let df_interaction = df_a
+        .checked_mul(df_b)
+        .ok_or(EngineError::AllocationFailed)?;
+    let df_error_u64 = effective_n - cell_count as u64;
+    let df_error = usize::try_from(df_error_u64).map_err(|_| {
+        EngineError::InvalidRequest(
+            "two-way ANOVA residual degrees of freedom exceed the result-table range".to_owned(),
+        )
+    })?;
+    let df_total = usize::try_from(effective_n - 1).map_err(|_| {
+        EngineError::InvalidRequest(
+            "two-way ANOVA degrees of freedom exceed the result-table range".to_owned(),
+        )
+    })?;
+    let mse = ss_error / df_error_u64 as f64;
+    let n_rows = usize::try_from(effective_n).map_err(|_| {
+        EngineError::InvalidRequest(
+            "effective ANOVA sample size exceeds the result-table integer range".to_owned(),
+        )
+    })?;
+    let terms = [
+        ("Factor A", df_a, ss_a),
+        ("Factor B", df_b, ss_b),
+        ("A × B", df_interaction, ss_interaction),
+    ];
+    let mut rows = Vec::new();
+    rows.try_reserve_exact(5)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for (label, df, sum_squares) in terms {
+        let mean_square = sum_squares / df as f64;
+        let (f_statistic, p_value) = if mse > 0.0 {
+            let statistic = mean_square / mse;
+            if statistic.is_finite() {
+                let x = df_error_u64 as f64 / (df_error_u64 as f64 + df as f64 * statistic);
+                (
+                    Some(statistic),
+                    Some(regularized_incomplete_beta(x, df_error_u64 as f64 * 0.5, df as f64 * 0.5).clamp(0.0, 1.0)),
+                )
+            } else {
+                (None, Some(0.0))
+            }
+        } else if mean_square > 0.0 {
+            (None, Some(0.0))
+        } else {
+            (None, None)
+        };
+        if !mean_square.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: 0 });
+        }
+        rows.push(vec![
+            TableCell::Text(label.to_owned()),
+            TableCell::Integer(df),
+            TableCell::Number(Some(sum_squares)),
+            TableCell::Number(Some(mean_square)),
+            TableCell::Number(f_statistic),
+            TableCell::Number(p_value),
+            TableCell::Number(Some(sum_squares / ss_total)),
+        ]);
+    }
+    rows.push(vec![
+        TableCell::Text("Error".to_owned()),
+        TableCell::Integer(df_error),
+        TableCell::Number(Some(ss_error)),
+        TableCell::Number(Some(mse)),
+        TableCell::Number(None),
+        TableCell::Number(None),
+        TableCell::Number(Some(ss_error / ss_total)),
+    ]);
+    rows.push(vec![
+        TableCell::Text("Total".to_owned()),
+        TableCell::Integer(df_total),
+        TableCell::Number(Some(ss_total)),
+        TableCell::Number(None),
+        TableCell::Number(None),
+        TableCell::Number(None),
+        TableCell::Number(Some(1.0)),
+    ]);
+    let warnings = if missing_rows > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!(
+                "{missing_rows} baris dengan nilai hilang pada {dependent_name}, {factor_a_name}, atau {factor_b_name} dikeluarkan."
+            ),
+            message_en: format!(
+                "{missing_rows} rows with missing values in {dependent_name}, {factor_a_name}, or {factor_b_name} were omitted."
+            ),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "anova.twoway".to_owned(),
+            title: "Two-Way Factorial Analysis of Variance".to_owned(),
+            columns: vec![
+                table_column("source", "Source", "text", 0),
+                table_column("df", "df", "int", 0),
+                table_column("sum_squares", "Sum of squares", "num", 8),
+                table_column("mean_square", "Mean square", "num", 8),
+                table_column("f_statistic", "F", "num", 8),
+                table_column("p_value", "p-value", "p", 8),
+                table_column("eta_squared", "Eta squared", "num", 8),
+            ],
+            rows,
+            notes: vec![
+                "Balanced complete factorial design; Type I, II, and III sums of squares coincide. Frequency weights are treated as replicated cases."
+                    .to_owned(),
+            ],
+        })],
+        warnings,
+    ))
 }
 
 const MAX_ANOVA_GROUPS: usize = 64;
@@ -6821,6 +7224,273 @@ mod tests {
         ));
         assert_eq!(table.rows[0][11], super::TableCell::Number(None));
         assert_eq!(result.warnings.len(), 1);
+    }
+
+    #[test]
+    fn two_way_anova_returns_factor_interaction_and_error_tests() {
+        let values = [1.0, 2.0, 5.0, 6.0, 2.0, 4.0, 10.0, 13.0];
+        let factor_a = ["a1", "a1", "a1", "a1", "a2", "a2", "a2", "a2"];
+        let factor_b = ["b1", "b1", "b2", "b2", "b1", "b1", "b2", "b2"];
+        let dataset = Dataset::new(
+            "two-way-anova-known",
+            "Balanced two-way ANOVA known values",
+            values.len(),
+            vec![
+                Column::new(
+                    "value",
+                    ColumnData::F64(values.into_iter().map(Some).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "factor_a",
+                    ColumnData::Str(
+                        factor_a
+                            .into_iter()
+                            .map(|value| Some(value.to_owned()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+                Column::new(
+                    "factor_b",
+                    ColumnData::Str(
+                        factor_b
+                            .into_iter()
+                            .map(|value| Some(value.to_owned()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+            ],
+        )
+        .unwrap();
+        let mut request = MethodRequest::new(
+            super::ANOVA_TWOWAY_ID,
+            "two-way-anova-known",
+            CompatibilityProfile::Neutral,
+        );
+        request
+            .roles
+            .insert("dependent".into(), vec!["value".into()]);
+        request
+            .roles
+            .insert("factor_a".into(), vec!["factor_a".into()]);
+        request
+            .roles
+            .insert("factor_b".into(), vec!["factor_b".into()]);
+        let result = run_method(&dataset, &request).unwrap();
+        let ResultBlock::Table(table) = &result.blocks[0] else {
+            panic!("two-way ANOVA output should be a table");
+        };
+        assert_eq!(table.id, "anova.twoway");
+        assert_eq!(table.rows.len(), 5);
+        assert_eq!(table.rows[0][0], super::TableCell::Text("Factor A".to_owned()));
+        assert_eq!(table.rows[1][0], super::TableCell::Text("Factor B".to_owned()));
+        assert_eq!(table.rows[2][0], super::TableCell::Text("A × B".to_owned()));
+        assert_eq!(table.rows[3][0], super::TableCell::Text("Error".to_owned()));
+        assert_eq!(table.rows[4][0], super::TableCell::Text("Total".to_owned()));
+        assert_eq!(table.rows[0][1], super::TableCell::Integer(1));
+        assert_eq!(table.rows[1][1], super::TableCell::Integer(1));
+        assert_eq!(table.rows[2][1], super::TableCell::Integer(1));
+        assert_eq!(table.rows[3][1], super::TableCell::Integer(4));
+        assert_eq!(table.rows[4][1], super::TableCell::Integer(7));
+        assert_close(number_cell(&table.rows[0][2]), 28.125, 1.0e-12);
+        assert_close(number_cell(&table.rows[1][2]), 78.125, 1.0e-12);
+        assert_close(number_cell(&table.rows[2][2]), 10.125, 1.0e-12);
+        assert_close(number_cell(&table.rows[3][2]), 7.5, 1.0e-12);
+        assert_close(number_cell(&table.rows[0][4]), 15.0, 1.0e-12);
+        assert_close(
+            number_cell(&table.rows[1][4]),
+            41.666666666666664,
+            1.0e-12,
+        );
+        assert_close(number_cell(&table.rows[2][4]), 5.4, 1.0e-12);
+        for row in &table.rows[..3] {
+            let p = number_cell(&row[5]);
+            assert!(p > 0.0 && p < 1.0);
+        }
+    }
+
+    #[test]
+    fn two_way_anova_frequency_weights_match_replication_and_omits_balanced_missing_cells() {
+        let values = [1.0, 2.0, 5.0, 6.0, 2.0, 4.0, 10.0, 13.0];
+        let factor_a = ["a1", "a1", "a1", "a1", "a2", "a2", "a2", "a2"];
+        let factor_b = ["b1", "b1", "b2", "b2", "b1", "b1", "b2", "b2"];
+        let weights = [1_i64, 2, 2, 1, 1, 2, 2, 1];
+        let raw = Dataset::new(
+            "two-way-anova-weighted",
+            "Weighted balanced two-way ANOVA",
+            values.len(),
+            vec![
+                Column::new(
+                    "value",
+                    ColumnData::F64(values.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "factor_a",
+                    ColumnData::Str(
+                        factor_a
+                            .iter()
+                            .map(|value| Some((*value).to_owned()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+                Column::new(
+                    "factor_b",
+                    ColumnData::Str(
+                        factor_b
+                            .iter()
+                            .map(|value| Some((*value).to_owned()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(weights.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".into()),
+            })
+            .unwrap();
+        let dataset = history.current_dataset();
+        let mut request = MethodRequest::new(
+            super::ANOVA_TWOWAY_ID,
+            "two-way-anova-weighted",
+            CompatibilityProfile::Neutral,
+        );
+        request
+            .roles
+            .insert("dependent".into(), vec!["value".into()]);
+        request
+            .roles
+            .insert("factor_a".into(), vec!["factor_a".into()]);
+        request
+            .roles
+            .insert("factor_b".into(), vec!["factor_b".into()]);
+        let weighted_result = run_method(dataset, &request).unwrap();
+        let ResultBlock::Table(weighted_table) = &weighted_result.blocks[0] else {
+            panic!("table expected");
+        };
+        assert_eq!(weighted_table.rows[4][1], super::TableCell::Integer(11));
+
+        let mut expanded_values = Vec::new();
+        let mut expanded_a = Vec::new();
+        let mut expanded_b = Vec::new();
+        for index in 0..values.len() {
+            for _ in 0..weights[index] {
+                expanded_values.push(Some(values[index]));
+                expanded_a.push(Some(factor_a[index].to_owned()));
+                expanded_b.push(Some(factor_b[index].to_owned()));
+            }
+        }
+        let expanded = Dataset::new(
+            "two-way-anova-expanded",
+            "Explicitly replicated two-way ANOVA",
+            expanded_values.len(),
+            vec![
+                Column::new("value", ColumnData::F64(expanded_values)).unwrap(),
+                Column::new("factor_a", ColumnData::Str(expanded_a))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Nominal),
+                Column::new("factor_b", ColumnData::Str(expanded_b))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Nominal),
+            ],
+        )
+        .unwrap();
+        let mut expanded_request = MethodRequest::new(
+            super::ANOVA_TWOWAY_ID,
+            "two-way-anova-expanded",
+            CompatibilityProfile::Neutral,
+        );
+        expanded_request
+            .roles
+            .insert("dependent".into(), vec!["value".into()]);
+        expanded_request
+            .roles
+            .insert("factor_a".into(), vec!["factor_a".into()]);
+        expanded_request
+            .roles
+            .insert("factor_b".into(), vec!["factor_b".into()]);
+        let expanded_result = run_method(&expanded, &expanded_request).unwrap();
+        let ResultBlock::Table(expanded_table) = &expanded_result.blocks[0] else {
+            panic!("table expected");
+        };
+        for row in 0..3 {
+            assert_close(
+                number_cell(&weighted_table.rows[row][2]),
+                number_cell(&expanded_table.rows[row][2]),
+                1.0e-12,
+            );
+            assert_close(
+                number_cell(&weighted_table.rows[row][4]),
+                number_cell(&expanded_table.rows[row][4]),
+                1.0e-12,
+            );
+            assert_close(
+                number_cell(&weighted_table.rows[row][5]),
+                number_cell(&expanded_table.rows[row][5]),
+                1.0e-12,
+            );
+        }
+
+        let missing_values = [
+            Some(1.0), Some(2.0), None, Some(5.0), Some(6.0), None,
+            Some(2.0), Some(4.0), None, Some(10.0), Some(13.0), None,
+        ];
+        let missing_a = ["a1", "a1", "a1", "a1", "a1", "a1", "a2", "a2", "a2", "a2", "a2", "a2"];
+        let missing_b = ["b1", "b1", "b1", "b2", "b2", "b2", "b1", "b1", "b1", "b2", "b2", "b2"];
+        let missing_dataset = Dataset::new(
+            "two-way-anova-missing",
+            "Balanced cells with incomplete cases",
+            missing_values.len(),
+            vec![
+                Column::new("value", ColumnData::F64(missing_values.to_vec())).unwrap(),
+                Column::new(
+                    "factor_a",
+                    ColumnData::Str(missing_a.iter().map(|value| Some((*value).into())).collect()),
+                ).unwrap().with_measure(stat_data::Measure::Nominal),
+                Column::new(
+                    "factor_b",
+                    ColumnData::Str(missing_b.iter().map(|value| Some((*value).into())).collect()),
+                ).unwrap().with_measure(stat_data::Measure::Nominal),
+            ],
+        ).unwrap();
+        let mut missing_request = MethodRequest::new(
+            super::ANOVA_TWOWAY_ID,
+            "two-way-anova-missing",
+            CompatibilityProfile::Neutral,
+        );
+        missing_request.roles.insert("dependent".into(), vec!["value".into()]);
+        missing_request.roles.insert("factor_a".into(), vec!["factor_a".into()]);
+        missing_request.roles.insert("factor_b".into(), vec!["factor_b".into()]);
+        assert!(matches!(
+            run_method(&missing_dataset, &missing_request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+        missing_request.options.insert(
+            "na_action".into(),
+            MethodOptionValue::String("omit".into()),
+        );
+        let omitted = run_method(&missing_dataset, &missing_request).unwrap();
+        let ResultBlock::Table(omitted_table) = &omitted.blocks[0] else {
+            panic!("table expected");
+        };
+        assert_eq!(omitted_table.rows[4][1], super::TableCell::Integer(7));
+        assert_eq!(omitted.warnings.len(), 1);
     }
 
     #[test]
