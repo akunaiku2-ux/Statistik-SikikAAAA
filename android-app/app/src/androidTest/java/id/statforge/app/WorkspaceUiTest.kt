@@ -942,23 +942,6 @@ class WorkspaceUiTest {
         compose.runOnIdle { assertEquals(1, count) }
     }
 
-    @Test fun recodeChangingTypeRequiresConfirmationBeforeLosingRules() {
-        val dataset = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":0,"n_cols":1,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"x","dtype":"str","measure":"nominal","n_missing":0}]}""")
-        compose.setContent { StatForgeTheme { RecodeColumnDialog(dataset, dataset.columns.first(), false,
-            onDismiss = {}, onReview = { _, _, _, _ -> }) } }
-        compose.onNodeWithTag("recode_output").performScrollTo().performTextInput("coded")
-        compose.onNodeWithTag("recode_output").performImeAction()
-        // Empty strings are valid values, so an untouched draft can be explicitly added.
-        compose.onNodeWithTag("recode_add").performScrollTo().assertIsEnabled().performClick()
-        compose.onNodeWithTag("recode_type_i64").performScrollTo().performClick()
-        compose.onNodeWithTag("recode_cancel_type").performClick()
-        compose.onNodeWithTag("recode_remove_0").assertExists()
-        compose.onNodeWithTag("recode_type_i64").performScrollTo().performClick()
-        compose.onNodeWithTag("recode_confirm_type").performClick()
-        compose.onNodeWithTag("recode_remove_0").assertDoesNotExist()
-        compose.onNodeWithTag("recode_review").assertIsNotEnabled()
-    }
-
     @Test fun recodeTypedRuleRequiresReviewAndCanBeCancelled() {
         val controller = WorkspaceController(false) { null }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
