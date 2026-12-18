@@ -19,7 +19,8 @@ pub use registry::{
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
     MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID,
     CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, LEVENE_ID, OLS_ID,
-    PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID,
+    KENDALL_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID, TTEST_INDEPENDENT_ID,
+    TTEST_ONE_SAMPLE_ID,
     TTEST_PAIRED_ID,
 };
 
@@ -2179,6 +2180,7 @@ fn run_method_inner(
         CROSSTABS_ASSOCIATION_ID => run_crosstabs(dataset, request, cancelled)?,
         PEARSON_ID => run_pearson_correlation(dataset, request, &options_effective, cancelled)?,
         SPEARMAN_ID => run_spearman_correlation(dataset, request, &options_effective, cancelled)?,
+        KENDALL_ID => run_kendall_correlation(dataset, request, &options_effective, cancelled)?,
         SHAPIRO_WILK_ID => run_shapiro_wilk(dataset, request, &options_effective, cancelled)?,
         LEVENE_ID => run_levene(dataset, request, &options_effective, cancelled)?,
         BARTLETT_ID => run_bartlett(dataset, request, &options_effective, cancelled)?,
@@ -2503,6 +2505,50 @@ fn validate_method_request(
                     _ => {
                         return Err(EngineError::InvalidRequest(
                             "Spearman currently supports continuity=false only".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == KENDALL_ID && option.key == "alternative" {
+                match value {
+                    MethodOptionValue::String(alternative)
+                        if alternative == "two.sided"
+                            || alternative == "less"
+                            || alternative == "greater" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "alternative must be two.sided, less, or greater".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == KENDALL_ID && option.key == "exact" {
+                match value {
+                    MethodOptionValue::Boolean(false) => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "Kendall currently supports only the asymptotic exact=false option"
+                                .to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == KENDALL_ID && option.key == "continuity" {
+                match value {
+                    MethodOptionValue::Boolean(false) => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "Kendall currently supports continuity=false only".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == KENDALL_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
                         ));
                     }
                 }
@@ -3523,6 +3569,359 @@ fn run_spearman_correlation(
                 "Spearman's rho uses average ranks for tied values; S is the rank-difference statistic and inference uses R's asymptotic t approximation (exact=false, continuity=false)."
                     .to_owned(),
                 format!("Alternative: {alternative}.")
+            ],
+        })],
+        warnings,
+    ))
+}
+
+#[derive(Debug, Default)]
+struct KendallTieSummary {
+    tied_pairs: f64,
+    variance_term: f64,
+    second_order_term: f64,
+    third_order_term: f64,
+}
+
+fn kendall_tie_summary(
+    values: &[f64],
+    weights: &[u64],
+    cancelled: Option<&AtomicBool>,
+) -> Result<KendallTieSummary, EngineError> {
+    let mut order = Vec::new();
+    order
+        .try_reserve_exact(values.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    order.extend(0..values.len());
+    check_cancelled(cancelled)?;
+    order.sort_by(|left, right| values[*left].total_cmp(&values[*right]));
+    check_cancelled(cancelled)?;
+
+    let mut result = KendallTieSummary::default();
+    let mut start = 0;
+    while start < order.len() {
+        check_cancelled(cancelled)?;
+        let value = values[order[start]];
+        let mut end = start + 1;
+        let mut tied_weight = weights[order[start]];
+        while end < order.len() && values[order[end]] == value {
+            tied_weight = tied_weight
+                .checked_add(weights[order[end]])
+                .ok_or_else(|| EngineError::InvalidRequest("tie frequency overflow".to_owned()))?;
+            end += 1;
+        }
+        if tied_weight > 1 {
+            let size = tied_weight as f64;
+            let pair_factor = size * (size - 1.0);
+            result.tied_pairs += pair_factor * 0.5;
+            result.variance_term += pair_factor * (2.0 * size + 5.0);
+            result.second_order_term += pair_factor;
+            result.third_order_term += pair_factor * (size - 2.0);
+        }
+        start = end;
+    }
+    Ok(result)
+}
+
+struct FenwickCounts {
+    tree: Vec<u64>,
+}
+
+impl FenwickCounts {
+    fn new(size: usize) -> Result<Self, EngineError> {
+        let mut tree = Vec::new();
+        tree.try_reserve_exact(size.saturating_add(1))
+            .map_err(|_| EngineError::AllocationFailed)?;
+        tree.resize(size.saturating_add(1), 0);
+        Ok(Self { tree })
+    }
+
+    fn prefix_sum(&self, mut end: usize) -> u64 {
+        let mut total = 0_u64;
+        while end > 0 {
+            total += self.tree[end];
+            end &= end - 1;
+        }
+        total
+    }
+
+    fn add(&mut self, index: usize, weight: u64) -> Result<(), EngineError> {
+        let mut position = index + 1;
+        while position < self.tree.len() {
+            self.tree[position] = self.tree[position]
+                .checked_add(weight)
+                .ok_or_else(|| EngineError::InvalidRequest("rank frequency overflow".to_owned()))?;
+            position += position & position.wrapping_neg();
+        }
+        Ok(())
+    }
+}
+
+fn kendall_pair_difference(
+    values_x: &[f64],
+    values_y: &[f64],
+    weights: &[u64],
+    cancelled: Option<&AtomicBool>,
+) -> Result<f64, EngineError> {
+    let mut order_y = Vec::new();
+    order_y
+        .try_reserve_exact(values_y.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    order_y.extend(0..values_y.len());
+    order_y.sort_by(|left, right| values_y[*left].total_cmp(&values_y[*right]));
+    let mut y_ranks = Vec::new();
+    y_ranks
+        .try_reserve_exact(values_y.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    y_ranks.resize(values_y.len(), 0_usize);
+    let mut unique_y = 0_usize;
+    let mut previous_y: Option<f64> = None;
+    for index in order_y {
+        if index & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        if previous_y.is_some_and(|value| values_y[index] != value) {
+            unique_y += 1;
+        }
+        y_ranks[index] = unique_y;
+        previous_y = Some(values_y[index]);
+    }
+    let mut order_x = Vec::new();
+    order_x
+        .try_reserve_exact(values_x.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    order_x.extend(0..values_x.len());
+    check_cancelled(cancelled)?;
+    order_x.sort_by(|left, right| values_x[*left].total_cmp(&values_x[*right]));
+    check_cancelled(cancelled)?;
+
+    let mut counts = FenwickCounts::new(unique_y.saturating_add(1))?;
+    let mut cumulative_weight = 0_u64;
+    let mut pair_difference = 0.0;
+    let mut start = 0_usize;
+    while start < order_x.len() {
+        check_cancelled(cancelled)?;
+        let value = values_x[order_x[start]];
+        let mut end = start + 1;
+        while end < order_x.len() && values_x[order_x[end]] == value {
+            end += 1;
+        }
+        for index in start..end {
+            let row = order_x[index];
+            let rank = y_ranks[row];
+            let less = counts.prefix_sum(rank);
+            let at_most = counts.prefix_sum(rank + 1);
+            let greater = cumulative_weight - at_most;
+            pair_difference += weights[row] as f64 * (less as f64 - greater as f64);
+        }
+        for index in start..end {
+            let row = order_x[index];
+            counts.add(y_ranks[row], weights[row])?;
+            cumulative_weight = cumulative_weight.checked_add(weights[row]).ok_or_else(|| {
+                EngineError::InvalidRequest("rank frequency overflow".to_owned())
+            })?;
+        }
+        start = end;
+    }
+    Ok(pair_difference)
+}
+
+fn run_kendall_correlation(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let variables = request.roles.get("variables").ok_or_else(|| {
+        EngineError::InvalidRequest("required role variables is missing".to_owned())
+    })?;
+    if variables.len() != 2 || variables[0] == variables[1] {
+        return Err(EngineError::InvalidRequest(
+            "Kendall correlation requires two different numeric variables".to_owned(),
+        ));
+    }
+    let first = dataset
+        .column(&variables[0])
+        .ok_or_else(|| EngineError::ColumnNotFound(variables[0].clone()))?;
+    let second = dataset
+        .column(&variables[1])
+        .ok_or_else(|| EngineError::ColumnNotFound(variables[1].clone()))?;
+    if first.data().len() != second.data().len() {
+        return Err(EngineError::InvalidRequest(
+            "Kendall variables must have the same number of rows".to_owned(),
+        ));
+    }
+    let alternative = match options_effective.get("alternative") {
+        Some(MethodOptionValue::String(value))
+            if value == "two.sided" || value == "less" || value == "greater" =>
+        {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "alternative must be two.sided, less, or greater".to_owned(),
+            ));
+        }
+    };
+    if !matches!(
+        options_effective.get("exact"),
+        Some(MethodOptionValue::Boolean(false))
+    ) {
+        return Err(EngineError::InvalidRequest(
+            "Kendall currently supports only the asymptotic exact=false option".to_owned(),
+        ));
+    }
+    if !matches!(
+        options_effective.get("continuity"),
+        Some(MethodOptionValue::Boolean(false))
+    ) {
+        return Err(EngineError::InvalidRequest(
+            "Kendall currently supports continuity=false only".to_owned(),
+        ));
+    }
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut values_x = Vec::new();
+    let mut values_y = Vec::new();
+    let mut weights = Vec::new();
+    values_x
+        .try_reserve_exact(first.data().len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    values_y
+        .try_reserve_exact(first.data().len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    weights
+        .try_reserve_exact(first.data().len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut effective_n = 0_u64;
+    let mut missing_rows = 0_usize;
+    for row in 0..first.data().len() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(row_weights) => match row_weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing_rows = missing_rows.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        let (Some(x), Some(y)) = (numeric_value_at(first, row)?, numeric_value_at(second, row)?)
+        else {
+            missing_rows = missing_rows.saturating_add(1);
+            continue;
+        };
+        effective_n = effective_n
+            .checked_add(weight)
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective Kendall sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        values_x.push(x);
+        values_y.push(y);
+        weights.push(weight);
+    }
+    if na_action == "fail" && missing_rows > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "Kendall variables {} and {} have {missing_rows} incomplete cases; use na_action=omit to exclude them",
+            variables[0], variables[1]
+        )));
+    }
+    if effective_n < 3 {
+        return Err(EngineError::InvalidRequest(format!(
+            "Kendall correlation test requires at least 3 complete observations; found {effective_n}"
+        )));
+    }
+    let x_ties = kendall_tie_summary(&values_x, &weights, cancelled)?;
+    let y_ties = kendall_tie_summary(&values_y, &weights, cancelled)?;
+    let pair_count = effective_n as f64 * (effective_n as f64 - 1.0) * 0.5;
+    let denominator_x = pair_count - x_ties.tied_pairs;
+    let denominator_y = pair_count - y_ties.tied_pairs;
+    let denominator = (denominator_x * denominator_y).sqrt();
+    if denominator <= 0.0 || !denominator.is_finite() {
+        return Err(EngineError::InvalidRequest(
+            "Kendall tau-b is undefined when either variable is constant".to_owned(),
+        ));
+    }
+    let pair_difference =
+        kendall_pair_difference(&values_x, &values_y, &weights, cancelled)?;
+    let correlation = (pair_difference / denominator).clamp(-1.0, 1.0);
+    let n = effective_n as f64;
+    let variance = (n * (n - 1.0) * (2.0 * n + 5.0)
+        - x_ties.variance_term
+        - y_ties.variance_term)
+        / 18.0
+        + x_ties.second_order_term * y_ties.second_order_term
+            / (2.0 * n * (n - 1.0))
+        + x_ties.third_order_term * y_ties.third_order_term
+            / (9.0 * n * (n - 1.0) * (n - 2.0));
+    if !variance.is_finite() || variance <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "Kendall asymptotic variance is not positive for these observations".to_owned(),
+        ));
+    }
+    let statistic = pair_difference / variance.sqrt();
+    let p_value = match alternative {
+        "two.sided" => {
+            (2.0 * standard_normal_survival(statistic.abs())?).clamp(0.0, 1.0)
+        }
+        "less" => standard_normal_survival(-statistic)?,
+        "greater" => standard_normal_survival(statistic)?,
+        _ => unreachable!("alternative is validated"),
+    };
+    if !correlation.is_finite() || !statistic.is_finite() || !p_value.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let n = usize::try_from(effective_n).map_err(|_| {
+        EngineError::InvalidRequest(
+            "Kendall sample size exceeds the result-table integer range".to_owned(),
+        )
+    })?;
+    let warnings = if missing_rows > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!("{missing_rows} baris tidak lengkap dikeluarkan dari korelasi."),
+            message_en: format!("{missing_rows} incomplete rows were omitted from the correlation."),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "correlation.kendall_tau_b".to_owned(),
+            title: "Kendall Tau-b Correlation".to_owned(),
+            columns: vec![
+                table_column("correlation", "Kendall tau-b", "num", 8),
+                table_column("statistic", "z", "num", 8),
+                table_column("p_value", "p-value", "p", 8),
+                table_column("n", "N", "int", 0),
+            ],
+            rows: vec![vec![
+                TableCell::Number(Some(correlation)),
+                TableCell::Number(Some(statistic)),
+                TableCell::Number(Some(p_value)),
+                TableCell::Integer(n),
+            ]],
+            notes: vec![
+                "Kendall tau-b corrects for ties; z uses the tie-adjusted asymptotic variance (exact=false, continuity=false).".to_owned(),
+                format!("Alternative: {alternative}."),
             ],
         })],
         warnings,
@@ -6765,6 +7164,58 @@ mod tests {
             assert_close(number_cell(&table.rows[0][0]), expected_rho, 1.0e-10);
             assert_close(number_cell(&table.rows[0][1]), expected_statistic, 1.0e-10);
             assert_close(number_cell(&table.rows[0][3]), expected_p, 1.0e-10);
+        }
+    }
+
+    #[test]
+    fn kendall_tau_b_matches_saved_tied_rank_fixtures() {
+        let x = [1_i64, 2, 2, 4, 5, 6, 7, 7, 9, 10, 11, 12];
+        let base_y = [2.0, 1.0, 3.0, 5.0, 4.0, 7.0, 6.0, 8.0, 10.0, 9.0, 12.0, 11.0];
+        for case in 1..=12 {
+            let last_value = [11.4, 11.8, 12.2, 11.0][(case - 1) % 4];
+            let mut y = base_y;
+            y[11] = last_value;
+            let dataset_id = format!("kendall-fixture-{case}");
+            let dataset = Dataset::new(
+                dataset_id.clone(),
+                "Kendall tied-rank fixture",
+                x.len(),
+                vec![
+                    Column::new("x", ColumnData::I64(x.iter().copied().map(Some).collect()))
+                        .unwrap(),
+                    Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect()))
+                        .unwrap(),
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::KENDALL_ID,
+                dataset_id,
+                CompatibilityProfile::Neutral,
+            );
+            request
+                .roles
+                .insert("variables".into(), vec!["x".into(), "y".into()]);
+            request
+                .options
+                .insert("exact".into(), MethodOptionValue::Boolean(false));
+            request
+                .options
+                .insert("continuity".into(), MethodOptionValue::Boolean(false));
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("Kendall output should be a table");
+            };
+            assert_eq!(table.id, "correlation.kendall_tau_b");
+            assert_eq!(table.rows[0][3], super::TableCell::Integer(12));
+            let (expected_tau, expected_z, expected_p) = if last_value > 12.0 {
+                (0.8616404368553291, 3.8582477822668526, 0.000114202837643237)
+            } else {
+                (0.8308675641104959, 3.720453218614465, 0.0001988655780316171)
+            };
+            assert_close(number_cell(&table.rows[0][0]), expected_tau, 1.0e-10);
+            assert_close(number_cell(&table.rows[0][1]), expected_z, 1.0e-10);
+            assert_close(number_cell(&table.rows[0][2]), expected_p, 1.0e-10);
         }
     }
 

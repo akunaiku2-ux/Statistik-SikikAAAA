@@ -17,6 +17,7 @@ pub const ANOVA_TWOWAY_ID: &str = "general.anova.twoway";
 pub const OLS_ID: &str = "general.reg.ols";
 pub const PEARSON_ID: &str = "general.corr.pearson";
 pub const SPEARMAN_ID: &str = "general.corr.spearman";
+pub const KENDALL_ID: &str = "general.corr.kendall_tau_b";
 
 const METHOD_IDS: &[&str] = &[
     "general.descriptives.summary",
@@ -303,6 +304,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let is_ols = method_id == OLS_ID;
     let is_pearson = method_id == PEARSON_ID;
     let is_spearman = method_id == SPEARMAN_ID;
+    let is_kendall = method_id == KENDALL_ID;
     let implemented = is_descriptives
         || is_explore
         || is_crosstabs
@@ -316,7 +318,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         || is_anova_twoway
         || is_ols
         || is_pearson
-        || is_spearman;
+        || is_spearman
+        || is_kendall;
     let title_en = humanize(&method);
     let title_id = if is_descriptives {
         "Ringkasan deskriptif".to_owned()
@@ -346,6 +349,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Korelasi Pearson".to_owned()
     } else if is_spearman {
         "Korelasi peringkat Spearman".to_owned()
+    } else if is_kendall {
+        "Korelasi Kendall tau-b".to_owned()
     } else {
         format!("Metode {}", title_en)
     };
@@ -377,6 +382,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Korelasi Pearson product-moment, uji t untuk korelasi nol, nilai-p sesuai hipotesis alternatif, dan interval kepercayaan transformasi Fisher.".to_owned()
     } else if is_spearman {
         "Korelasi peringkat Spearman dengan peringkat midrank untuk ties dan uji asimtotik t, termasuk hipotesis alternatif satu atau dua sisi.".to_owned()
+    } else if is_kendall {
+        "Korelasi Kendall tau-b dengan koreksi ties, varians asimtotik dan uji normal satu atau dua sisi.".to_owned()
     } else {
         "Metode tercatat dalam registri dan belum tersedia.".to_owned()
     };
@@ -408,6 +415,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Pearson product-moment correlation, a t test of zero correlation, alternative-specific p-values, and Fisher-transformation confidence intervals.".to_owned()
     } else if is_spearman {
         "Spearman rank correlation with average ranks for ties and asymptotic t inference for one- or two-sided alternatives.".to_owned()
+    } else if is_kendall {
+        "Kendall tau-b correlation with tie correction, asymptotic variance, and one- or two-sided normal inference.".to_owned()
     } else {
         "This method is registered but not yet implemented.".to_owned()
     };
@@ -449,7 +458,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
             categorical_slot("rows", "Baris", "Rows"),
             categorical_slot("columns", "Kolom", "Columns"),
         ]
-    } else if is_pearson || is_spearman {
+    } else if is_pearson || is_spearman || is_kendall {
         vec![numeric_slot("variables", "Variabel", "Variables", 2, 2)]
     } else if is_ols {
         vec![
@@ -465,7 +474,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else {
         Vec::new()
     };
-    let options = if is_spearman {
+    let options = if is_spearman || is_kendall {
         vec![
             MethodOptionDescriptor {
                 key: "exact".to_owned(),
@@ -838,6 +847,16 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 why_en: "Reference for analysis of variance as a method for comparing group means.".to_owned(),
                 verified: false,
             }]
+        } else if is_kendall {
+            vec![MethodReferenceDescriptor {
+                id: "kendall-1938".to_owned(),
+                citation_text: "Kendall, M. G. (1938). A new measure of rank correlation. Biometrika, 30(1/2), 81–93.".to_owned(),
+                doi: None,
+                url: None,
+                why_id: "Rujukan dasar korelasi peringkat Kendall dan koreksi ties tau-b.".to_owned(),
+                why_en: "Reference for Kendall rank correlation and the tau-b tie correction.".to_owned(),
+                verified: false,
+            }]
         } else if is_spearman {
             vec![MethodReferenceDescriptor {
                 id: "spearman-1904".to_owned(),
@@ -952,7 +971,7 @@ mod tests {
     use super::{
         method_catalog, method_descriptor, method_ids, MethodStatus, ANOVA_ONEWAY_ID,
         ANOVA_TWOWAY_ID, BARTLETT_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, LEVENE_ID,
-        OLS_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID, TTEST_INDEPENDENT_ID,
+        KENDALL_ID, OLS_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID, TTEST_INDEPENDENT_ID,
         TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
     };
 
@@ -1143,6 +1162,18 @@ mod tests {
         assert_eq!(descriptor.slots[0].min, 2);
         assert_eq!(descriptor.slots[0].max, 2);
         assert_eq!(descriptor.options.len(), 3);
+        assert_eq!(descriptor.references.len(), 1);
+    }
+
+    #[test]
+    fn kendall_catalog_descriptor_exposes_two_variables_and_asymptotic_options() {
+        let descriptor = method_descriptor(KENDALL_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.slots.len(), 1);
+        assert_eq!(descriptor.slots[0].key, "variables");
+        assert_eq!(descriptor.slots[0].min, 2);
+        assert_eq!(descriptor.slots[0].max, 2);
+        assert_eq!(descriptor.options.len(), 4);
         assert_eq!(descriptor.references.len(), 1);
     }
 
