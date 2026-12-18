@@ -64,3 +64,8 @@ Main `3b5fe5f4e536c8da4df2d3c7950ede0efd710076` E2E `50233613751` passed the str
 - Main Guard run `50234938013` success pada exact SHA; hanya membuktikan guard/actionlint jobs yang berjalan. Ownership job di push-main tidak dijalankan.
 - Exact-SHA oracle/performance/native E2E belum tersedia. Tiga upaya workflow-dispatch ditolak HTTP 403 API rate limit (05:49:06 UTC); tiada workflow run tercipta. Ini dicatat sebagai hambatan layanan eksternal; saat pulih jalankan ulang tiga job pada `7cd226190b75b2effdcaa9e4e16c82e0f28d077a` atau SHA main terbaru yang sudah diverifikasi.
 - Kesimpulan: data sebelumnya pada `3b5fe5f` tetap historis dan tidak membuktikan latest main. Bootstrap 5,000×, lisensi/notice distribusi/signing, ownership violating-PR, dan upstream APP/CORE DoD tetap belum terselesaikan. Completion audit final belum dapat dinyatakan.
+
+### Update PR #146 dan upaya dispatch ulang
+
+- PR #146 merge ke main sebagai `e7444b20491c7b14cf730fb6dc911883e60aee34`. Seluruh checks pada head PR `2d79087cd0b31efa89c29cec69a68cb154e74afd` lulus: guard, actionlint, ownership (`50235146078`). Main merge hanya membawa dokumentasi PLATFORM, bukan perubahan runtime.
+- Setelah PR checks pulih, empat dispatch baru dicoba pada 05:53:15 UTC: oracle, performance, native E2E, cross-agent exact-SHA; masing-masing ditolak HTTP 403 API rate limit. Tidak ada run terbuat. Exact-main heavy validation untuk `e7444b2` masih belum tersedia; hasil `3b5fe5f` tetap historis.
