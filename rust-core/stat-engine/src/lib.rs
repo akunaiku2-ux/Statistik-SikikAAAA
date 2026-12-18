@@ -18,7 +18,7 @@ pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
     MethodSlot, MethodStatus, BARTLETT_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
-    DESCRIPTIVES_SUMMARY_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID,
+    DESCRIPTIVES_SUMMARY_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID, TTEST_ONE_SAMPLE_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -2178,6 +2178,9 @@ fn run_method_inner(
         SHAPIRO_WILK_ID => run_shapiro_wilk(dataset, request, &options_effective, cancelled)?,
         LEVENE_ID => run_levene(dataset, request, &options_effective, cancelled)?,
         BARTLETT_ID => run_bartlett(dataset, request, &options_effective, cancelled)?,
+        TTEST_ONE_SAMPLE_ID => {
+            run_one_sample_ttest(dataset, request, &options_effective, cancelled)?
+        }
         OLS_ID => run_ols(dataset, request, &options_effective, cancelled)?,
         _ => return Err(EngineError::MethodNotImplemented(request.method_id.clone())),
     };
@@ -2315,6 +2318,40 @@ fn validate_method_request(
                 }
             }
             if request.method_id == BARTLETT_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == TTEST_ONE_SAMPLE_ID && option.key == "alternative" {
+                match value {
+                    MethodOptionValue::String(alternative)
+                        if alternative == "two.sided"
+                            || alternative == "less"
+                            || alternative == "greater" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "alternative must be two.sided, less, or greater".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == TTEST_ONE_SAMPLE_ID && option.key == "confidence" {
+                match value {
+                    MethodOptionValue::Number(confidence)
+                        if *confidence > 0.0 && *confidence < 1.0 => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "confidence must be greater than zero and less than one".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == TTEST_ONE_SAMPLE_ID && option.key == "na_action" {
                 match value {
                     MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
                     _ => {
@@ -3288,6 +3325,208 @@ fn ordinal_stats(
     let denominator = comparable + tied_outcome;
     let somers_d = (denominator > 0.0).then(|| (concordant - discordant) / denominator);
     Ok((gamma, somers_d))
+}
+
+fn run_one_sample_ttest(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let variables = request.roles.get("variables").ok_or_else(|| {
+        EngineError::InvalidRequest("required role variables is missing".to_owned())
+    })?;
+    let mu = match options_effective.get("mu") {
+        Some(MethodOptionValue::Number(value)) if value.is_finite() => *value,
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "mu must be a finite number".to_owned(),
+            ))
+        }
+    };
+    let alternative = match options_effective.get("alternative") {
+        Some(MethodOptionValue::String(value))
+            if value == "two.sided" || value == "less" || value == "greater" =>
+        {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "alternative must be two.sided, less, or greater".to_owned(),
+            ))
+        }
+    };
+    let confidence = match options_effective.get("confidence") {
+        Some(MethodOptionValue::Number(value))
+            if value.is_finite() && *value > 0.0 && *value < 1.0 =>
+        {
+            *value
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "confidence must be greater than zero and less than one".to_owned(),
+            ))
+        }
+    };
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ))
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut rows = Vec::new();
+    rows.try_reserve_exact(variables.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut warnings = Vec::new();
+    for name in variables {
+        check_cancelled(cancelled)?;
+        let column = dataset
+            .column(name)
+            .ok_or_else(|| EngineError::ColumnNotFound(name.clone()))?;
+        let mut values: Vec<(f64, u64)> = Vec::new();
+        values
+            .try_reserve_exact(column.data().len())
+            .map_err(|_| EngineError::AllocationFailed)?;
+        let mut missing = 0usize;
+        let mut effective_n = 0u64;
+        let mut weighted_sum = 0.0;
+        for row in 0..column.data().len() {
+            if row & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            let weight = match frequency_weights.as_deref() {
+                Some(weights) => match weights[row] {
+                    Some(weight) => weight,
+                    None => {
+                        missing = missing.saturating_add(1);
+                        continue;
+                    }
+                },
+                None => 1,
+            };
+            if weight == 0 {
+                continue;
+            }
+            let Some(value) = numeric_value_at(column, row)? else {
+                missing = missing.saturating_add(1);
+                continue;
+            };
+            effective_n = effective_n
+                .checked_add(weight)
+                .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+                .ok_or_else(|| {
+                    EngineError::InvalidRequest(
+                        "effective one-sample t-test N exceeds supported count".to_owned(),
+                    )
+                })?;
+            weighted_sum += value * weight as f64;
+            values.push((value, weight));
+        }
+        if na_action == "fail" && missing > 0 {
+            return Err(EngineError::InvalidRequest(format!(
+                "column {name} contains {missing} missing cases; use na_action=omit to exclude them"
+            )));
+        }
+        if effective_n < 2 {
+            return Err(EngineError::InvalidRequest(format!(
+                "one-sample t-test requires at least 2 effective observations for {name}"
+            )));
+        }
+        let mean = weighted_sum / effective_n as f64;
+        if !mean.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: 0 });
+        }
+        let sum_squares = values
+            .iter()
+            .map(|(value, weight)| *weight as f64 * (*value - mean).powi(2))
+            .sum::<f64>();
+        let variance = sum_squares / (effective_n - 1) as f64;
+        let standard_error = (variance / effective_n as f64).sqrt();
+        if !variance.is_finite()
+            || variance <= 0.0
+            || !standard_error.is_finite()
+            || standard_error <= 0.0
+        {
+            return Err(EngineError::InvalidRequest(format!(
+                "one-sample t-test is undefined for a constant or numerically degenerate column {name}"
+            )));
+        }
+        let statistic = (mean - mu) / standard_error;
+        if !statistic.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: 0 });
+        }
+        let df = effective_n - 1;
+        let cdf = student_t_cdf(statistic, df as f64);
+        let p_value = match alternative {
+            "two.sided" => (2.0 * cdf.min(1.0 - cdf)).clamp(0.0, 1.0),
+            "less" => cdf.clamp(0.0, 1.0),
+            "greater" => (1.0 - cdf).clamp(0.0, 1.0),
+            _ => unreachable!("alternative is validated"),
+        };
+        let critical_probability = if alternative == "two.sided" {
+            0.5 + confidence * 0.5
+        } else {
+            confidence
+        };
+        let critical = student_t_quantile(critical_probability, df as f64);
+        if !critical.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: 0 });
+        }
+        let (ci_lower, ci_upper) = match alternative {
+            "two.sided" => {
+                let margin = critical * standard_error;
+                (Some(mean - margin), Some(mean + margin))
+            }
+            "less" => (None, Some(mean + critical * standard_error)),
+            "greater" => (Some(mean - critical * standard_error), None),
+            _ => unreachable!("alternative is validated"),
+        };
+        rows.push(vec![
+            TableCell::Text(name.clone()),
+            TableCell::Number(Some(effective_n as f64)),
+            TableCell::Integer(missing),
+            TableCell::Number(Some(mean)),
+            TableCell::Number(Some(mean - mu)),
+            TableCell::Number(Some(statistic)),
+            TableCell::Number(Some(df as f64)),
+            TableCell::Number(Some(p_value)),
+            TableCell::Number(ci_lower),
+            TableCell::Number(ci_upper),
+        ]);
+        if missing > 0 {
+            warnings.push(ResultWarning {
+                code: "W_LISTWISE_DELETION".to_owned(),
+                message_id: format!("{missing} baris dengan nilai hilang pada {name} dikeluarkan."),
+                message_en: format!("{missing} rows with missing values in {name} were omitted."),
+            });
+        }
+    }
+    Ok((vec![ResultBlock::Table(TableBlock {
+        id: "ttest.one_sample".to_owned(),
+        title: "One-Sample Student t-Test".to_owned(),
+        columns: vec![
+            table_column("variable", "Variable", "text", 0),
+            table_column("n", "N", "int", 0),
+            table_column("missing", "Missing", "int", 0),
+            table_column("mean", "Mean", "num", 8),
+            table_column("mean_difference", "Mean difference", "num", 8),
+            table_column("statistic", "t", "num", 8),
+            table_column("df", "df", "num", 0),
+            table_column("p_value", "p-value", "p", 8),
+            table_column("ci_lower", "CI lower", "num", 8),
+            table_column("ci_upper", "CI upper", "num", 8),
+        ],
+        rows,
+        notes: vec![
+            format!("The null mean is {mu}; alternative: {alternative}; confidence level: {confidence}."),
+            "Integer frequency weights are handled as replicated observations without expanding stored rows.".to_owned(),
+        ],
+    })], warnings))
 }
 
 fn run_bartlett(
@@ -4793,7 +5032,7 @@ mod tests {
             }
         }
         let unsupported = MethodRequest::new(
-            "general.ttest.one_sample",
+            "general.assumptions.ks_lilliefors",
             "weighted",
             CompatibilityProfile::Neutral,
         );
@@ -5378,6 +5617,256 @@ mod tests {
     }
 
     #[test]
+    fn one_sample_t_test_matches_all_saved_base_r_reference_fixtures() {
+        let expected_t = [
+            1.899028420821929,
+            1.984378012768982,
+            2.069727604716036,
+            2.155077196663089,
+            2.2404267886101414,
+            2.325776380557194,
+            2.411125972504247,
+            2.496475564451301,
+            2.5818251563983536,
+            2.6671747483454062,
+            2.752524340292459,
+            2.8378739322395123,
+        ];
+        let expected_p = [
+            0.09934785732707893,
+            0.08761449340540074,
+            0.07724781012109401,
+            0.06810115738741851,
+            0.06004006804969564,
+            0.05294214968772646,
+            0.046696707831308325,
+            0.041204179109829216,
+            0.03637543920258805,
+            0.03213103764586909,
+            0.02840040006269904,
+            0.025121028437819815,
+        ];
+        let expected_low = [
+            4.454483823355957,
+            4.554483823355957,
+            4.6544838233559584,
+            4.754483823355958,
+            4.854483823355958,
+            4.954483823355957,
+            5.054483823355957,
+            5.1544838233559584,
+            5.254483823355958,
+            5.354483823355958,
+            5.454483823355957,
+            5.554483823355957,
+        ];
+        let expected_high = [
+            9.995516176644042,
+            10.095516176644042,
+            10.195516176644045,
+            10.295516176644043,
+            10.395516176644042,
+            10.495516176644042,
+            10.59551617664404,
+            10.695516176644043,
+            10.795516176644043,
+            10.895516176644044,
+            10.995516176644042,
+            11.095516176644042,
+        ];
+        let base = [2.0, 4.0, 5.0, 7.0, 8.0, 9.0, 10.0, 12.0];
+        for index in 0..12 {
+            let i = (index + 1) as f64;
+            let values = base.map(|value| Some(value + i / 10.0));
+            let dataset = Dataset::new(
+                "one-sample-reference",
+                "One-sample t R oracle fixture",
+                values.len(),
+                vec![Column::new("z", ColumnData::F64(values.to_vec())).unwrap()],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::TTEST_ONE_SAMPLE_ID,
+                "one-sample-reference",
+                CompatibilityProfile::Neutral,
+            );
+            request.roles.insert("variables".into(), vec!["z".into()]);
+            request
+                .options
+                .insert("mu".into(), MethodOptionValue::Number(5.0));
+            request.options.insert(
+                "alternative".into(),
+                MethodOptionValue::String("two.sided".into()),
+            );
+            request
+                .options
+                .insert("confidence".into(), MethodOptionValue::Number(0.95));
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("one-sample t-test output should be a table");
+            };
+            assert_eq!(table.id, "ttest.one_sample");
+            assert_eq!(table.rows[0][1], super::TableCell::Number(Some(8.0)));
+            assert_close(number_cell(&table.rows[0][3]), 7.125 + i / 10.0, 1.0e-12);
+            assert_close(number_cell(&table.rows[0][5]), expected_t[index], 1.0e-10);
+            assert_close(number_cell(&table.rows[0][7]), expected_p[index], 1.0e-10);
+            assert_close(number_cell(&table.rows[0][8]), expected_low[index], 1.0e-10);
+            assert_close(
+                number_cell(&table.rows[0][9]),
+                expected_high[index],
+                1.0e-10,
+            );
+        }
+    }
+
+    #[test]
+    fn one_sample_t_test_handles_alternatives_missing_values_and_confidence_validation() {
+        let dataset = Dataset::new(
+            "one-sample-edge",
+            "One-sample t edge cases",
+            5,
+            vec![Column::new(
+                "x",
+                ColumnData::F64(vec![Some(1.0), Some(2.0), None, Some(4.0), Some(5.0)]),
+            )
+            .unwrap()],
+        )
+        .unwrap();
+        let mut request = MethodRequest::new(
+            super::TTEST_ONE_SAMPLE_ID,
+            "one-sample-edge",
+            CompatibilityProfile::Neutral,
+        );
+        request.roles.insert("variables".into(), vec!["x".into()]);
+        request
+            .options
+            .insert("mu".into(), MethodOptionValue::Number(2.0));
+        request.options.insert(
+            "alternative".into(),
+            MethodOptionValue::String("greater".into()),
+        );
+        request
+            .options
+            .insert("confidence".into(), MethodOptionValue::Number(0.95));
+        request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("fail".into()));
+        assert!(matches!(
+            run_method(&dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+        request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("omit".into()));
+        let result = run_method(&dataset, &request).unwrap();
+        let ResultBlock::Table(table) = &result.blocks[0] else {
+            panic!("table expected")
+        };
+        assert_eq!(table.rows[0][2], super::TableCell::Integer(1));
+        assert!(matches!(
+            table.rows[0][8],
+            super::TableCell::Number(Some(_))
+        ));
+        assert_eq!(table.rows[0][9], super::TableCell::Number(None));
+
+        request.options.insert(
+            "alternative".into(),
+            MethodOptionValue::String("less".into()),
+        );
+        let lower = run_method(&dataset, &request).unwrap();
+        let ResultBlock::Table(lower_table) = &lower.blocks[0] else {
+            panic!("table expected")
+        };
+        assert_eq!(lower_table.rows[0][8], super::TableCell::Number(None));
+        assert!(matches!(
+            lower_table.rows[0][9],
+            super::TableCell::Number(Some(_))
+        ));
+        request
+            .options
+            .insert("confidence".into(), MethodOptionValue::Number(1.0));
+        assert!(matches!(
+            run_method(&dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+    }
+
+    #[test]
+    fn frequency_weighted_one_sample_t_test_matches_explicit_replication() {
+        let values = [1.0, 2.0, 4.0, 7.0];
+        let weights = [1_i64, 2, 1, 2];
+        let raw = Dataset::new(
+            "one-sample-weighted",
+            "Weighted one-sample t data",
+            values.len(),
+            vec![
+                Column::new(
+                    "x",
+                    ColumnData::F64(values.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(weights.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".to_owned()),
+            })
+            .unwrap();
+        let weighted_dataset = history.current_dataset();
+        let expanded_values = values
+            .iter()
+            .enumerate()
+            .flat_map(|(index, value)| std::iter::repeat_n(Some(*value), weights[index] as usize))
+            .collect::<Vec<_>>();
+        let expanded_dataset = Dataset::new(
+            "one-sample-expanded",
+            "Replicated one-sample t data",
+            expanded_values.len(),
+            vec![Column::new("x", ColumnData::F64(expanded_values)).unwrap()],
+        )
+        .unwrap();
+        let mut weighted_request = MethodRequest::new(
+            super::TTEST_ONE_SAMPLE_ID,
+            "one-sample-weighted",
+            CompatibilityProfile::Neutral,
+        );
+        weighted_request
+            .roles
+            .insert("variables".into(), vec!["x".into()]);
+        weighted_request
+            .options
+            .insert("mu".into(), MethodOptionValue::Number(2.0));
+        let mut expanded_request = weighted_request.clone();
+        expanded_request.dataset_id = "one-sample-expanded".to_owned();
+        let weighted = run_method(weighted_dataset, &weighted_request).unwrap();
+        let expanded = run_method(&expanded_dataset, &expanded_request).unwrap();
+        let (ResultBlock::Table(weighted_table), ResultBlock::Table(expanded_table)) =
+            (&weighted.blocks[0], &expanded.blocks[0])
+        else {
+            panic!("one-sample t-test output should be a table");
+        };
+        for column in [1_usize, 3, 4, 5, 6, 7, 8, 9] {
+            match (
+                &weighted_table.rows[0][column],
+                &expanded_table.rows[0][column],
+            ) {
+                (
+                    super::TableCell::Number(Some(actual)),
+                    super::TableCell::Number(Some(expected)),
+                ) => assert_close(*actual, *expected, 1.0e-12),
+                (actual, expected) => assert_eq!(actual, expected),
+            }
+        }
+    }
+
+    #[test]
     fn bartlett_matches_all_saved_base_r_reference_fixtures() {
         let expected_statistic = [
             0.014985694541571703,
@@ -5717,7 +6206,7 @@ mod tests {
         }
 
         let mut planned = MethodRequest::new(
-            "general.ttest.one_sample",
+            "general.assumptions.ks_lilliefors",
             "regression",
             CompatibilityProfile::Neutral,
         );

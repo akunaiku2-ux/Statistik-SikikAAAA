@@ -9,6 +9,7 @@ pub const CROSSTABS_ASSOCIATION_ID: &str = "general.crosstabs.association";
 pub const SHAPIRO_WILK_ID: &str = "general.assumptions.shapiro_wilk";
 pub const LEVENE_ID: &str = "general.assumptions.levene";
 pub const BARTLETT_ID: &str = "general.assumptions.bartlett";
+pub const TTEST_ONE_SAMPLE_ID: &str = "general.ttest.one_sample";
 pub const OLS_ID: &str = "general.reg.ols";
 
 const METHOD_IDS: &[&str] = &[
@@ -288,6 +289,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let is_shapiro_wilk = method_id == SHAPIRO_WILK_ID;
     let is_levene = method_id == LEVENE_ID;
     let is_bartlett = method_id == BARTLETT_ID;
+    let is_ttest_one_sample = method_id == TTEST_ONE_SAMPLE_ID;
     let is_ols = method_id == OLS_ID;
     let implemented = is_descriptives
         || is_explore
@@ -295,6 +297,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         || is_shapiro_wilk
         || is_levene
         || is_bartlett
+        || is_ttest_one_sample
         || is_ols;
     let title_en = humanize(&method);
     let title_id = if is_descriptives {
@@ -309,6 +312,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Uji kesamaan varians Levene".to_owned()
     } else if is_bartlett {
         "Uji Bartlett kesamaan varians".to_owned()
+    } else if is_ttest_one_sample {
+        "Uji t satu sampel".to_owned()
     } else if is_ols {
         "Regresi kuadrat terkecil biasa".to_owned()
     } else {
@@ -326,6 +331,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Menguji kesamaan varians antar kelompok dengan statistik Levene berbasis deviasi absolut dari mean atau median, serta p-value distribusi F.".to_owned()
     } else if is_bartlett {
         "Uji Bartlett untuk kesamaan varians kelompok dengan koreksi sampel kecil dan pendekatan distribusi chi-kuadrat; sensitif terhadap penyimpangan normalitas.".to_owned()
+    } else if is_ttest_one_sample {
+        "Menguji rerata satu sampel terhadap nilai hipotesis dengan distribusi t Student dan interval kepercayaan yang sesuai dengan hipotesis alternatif.".to_owned()
     } else if is_ols {
         "Estimasi koefisien OLS ber-rank penuh, statistik kecocokan, dan galat baku klasik koefisien; nilai-p, interval kepercayaan, dan kovarians robust belum tersedia.".to_owned()
     } else {
@@ -343,12 +350,14 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Tests equality of variance across groups using Levene statistics based on absolute deviations from group means or medians, with an F-distribution p-value.".to_owned()
     } else if is_bartlett {
         "Bartlett's test of equal group variances with a small-sample correction and chi-square p-value; it is sensitive to departures from normality.".to_owned()
+    } else if is_ttest_one_sample {
+        "Tests a sample mean against a hypothesized value using Student's t distribution and an alternative-consistent confidence interval.".to_owned()
     } else if is_ols {
         "Full-rank OLS coefficient estimates, fit statistics, and classical coefficient standard errors; p-values, confidence intervals, and robust covariance are not yet available.".to_owned()
     } else {
         "This method is registered but not yet implemented.".to_owned()
     };
-    let slots = if is_descriptives || is_explore || is_shapiro_wilk {
+    let slots = if is_descriptives || is_explore || is_shapiro_wilk || is_ttest_one_sample {
         vec![numeric_slot("variables", "Variabel", "Variables", 1, 64)]
     } else if is_levene {
         vec![
@@ -379,7 +388,42 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else {
         Vec::new()
     };
-    let options = if is_bartlett {
+    let options = if is_ttest_one_sample {
+        vec![
+            MethodOptionDescriptor {
+                key: "mu".to_owned(),
+                kind: MethodOptionKind::Float,
+                default: MethodOptionValue::Number(0.0),
+                advanced: false,
+                label_id: "Rerata hipotesis".to_owned(),
+                label_en: "Hypothesized mean".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "alternative".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("two.sided".to_owned()),
+                advanced: false,
+                label_id: "Hipotesis alternatif".to_owned(),
+                label_en: "Alternative hypothesis".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "confidence".to_owned(),
+                kind: MethodOptionKind::Float,
+                default: MethodOptionValue::Number(0.95),
+                advanced: false,
+                label_id: "Tingkat kepercayaan".to_owned(),
+                label_en: "Confidence level".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "na_action".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("omit".to_owned()),
+                advanced: false,
+                label_id: "Penanganan nilai hilang".to_owned(),
+                label_en: "Missing-value action".to_owned(),
+            },
+        ]
+    } else if is_bartlett {
         vec![MethodOptionDescriptor {
             key: "na_action".to_owned(),
             kind: MethodOptionKind::String,
@@ -550,6 +594,20 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                     verified: false,
                 },
             ]
+        } else if is_ttest_one_sample {
+            vec![MethodReferenceDescriptor {
+                id: "student-1908".to_owned(),
+                citation_text:
+                    "Student. (1908). The probable error of a mean. Biometrika, 6(1), 1–25."
+                        .to_owned(),
+                doi: None,
+                url: None,
+                why_id: "Rujukan distribusi t untuk inferensi rerata sampel kecil.".to_owned(),
+                why_en:
+                    "Reference for the Student t distribution used in small-sample mean inference."
+                        .to_owned(),
+                verified: false,
+            }]
         } else if is_bartlett {
             vec![MethodReferenceDescriptor {
                 id: "bartlett-1937".to_owned(),
@@ -620,6 +678,7 @@ mod tests {
     use super::{
         method_catalog, method_descriptor, method_ids, MethodStatus, BARTLETT_ID,
         CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID,
+        TTEST_ONE_SAMPLE_ID,
     };
 
     #[test]
@@ -743,6 +802,19 @@ mod tests {
         assert_eq!(descriptor.slots[1].key, "group");
         assert_eq!(descriptor.options.len(), 1);
         assert_eq!(descriptor.options[0].key, "na_action");
+        assert_eq!(descriptor.references.len(), 1);
+    }
+    #[test]
+    fn one_sample_t_catalog_descriptor_matches_roles_and_inference_options() {
+        let descriptor = method_descriptor(TTEST_ONE_SAMPLE_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.slots.len(), 1);
+        assert_eq!(descriptor.slots[0].key, "variables");
+        assert_eq!(descriptor.options.len(), 4);
+        assert_eq!(descriptor.options[0].key, "mu");
+        assert_eq!(descriptor.options[1].key, "alternative");
+        assert_eq!(descriptor.options[2].key, "confidence");
+        assert_eq!(descriptor.options[3].key, "na_action");
         assert_eq!(descriptor.references.len(), 1);
     }
 }
