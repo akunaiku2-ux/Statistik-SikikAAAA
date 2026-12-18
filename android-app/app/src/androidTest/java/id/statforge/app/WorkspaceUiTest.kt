@@ -132,7 +132,7 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
-    @Test fun indonesianDataWorkspaceDisclosesDatasetImportLimit() {
+    @Test fun indonesianImportDisclosureAndActionStayReachableAtCompactWidthAndLargeText() {
         val controller = WorkspaceController(true) { null }
         val base = InstrumentationRegistry.getInstrumentation().targetContext
         val config = android.content.res.Configuration(base.resources.configuration).apply {
@@ -141,13 +141,18 @@ class WorkspaceUiTest {
         val localized = base.createConfigurationContext(config)
         try {
             compose.setContent {
+                val density = LocalDensity.current
                 CompositionLocalProvider(LocalContext provides localized, LocalConfiguration provides config,
-                    LocalResources provides localized.resources) {
-                    StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready), controller, true) }
+                    LocalResources provides localized.resources, LocalDensity provides Density(density.density, fontScale = 2f)) {
+                    StatForgeTheme {
+                        Box(Modifier.requiredWidth(320.dp).height(600.dp)) {
+                            StatForgeScreen(WorkspaceState(connection = Connection.Ready), controller, true)
+                        }
+                    }
                 }
             }
-            compose.onNodeWithText(localized.getString(R.string.dataset_import_limit)).assertExists()
-            compose.onNodeWithTag("import_data").assertExists()
+            compose.onNodeWithText(localized.getString(R.string.dataset_import_limit)).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("import_data").performScrollTo().assertIsDisplayed()
         } finally { compose.runOnIdle { controller.close() } }
     }
 
