@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `ef12633b0ecb9fee732b84cb30efb240e011ec76`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `5fdf8b802196fadf4c596000a89d56f8bc96fcd8`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `ef12633b0ecb9fee732b84cb30efb240e011ec76`;
 
 [Progres lengkap](progress/platform.md)
 
-- Hosted Oracle run `50290477673` pada exact head SUCCESS pada kedua job: R `generate` (fixture generation, content/stored fixture checks, reproducibility) dan `summary-engine` (independent Python tests, build/probe, rustfmt, Rust facade harness, summary R comparator, boundary checks, coverage). Summary annotation menyebut 18 methods, 24 numeric pass, 192 not implemented; planned methods tidak dihitung pass.
 - PR #206 checks yang dibaca melalui `gh pr checks 206`: native prerequisites SUCCESS setelah dipantau run `50290485662`; actionlint, guard, ownership, performance, quick-pr-subset, rust, schema, script-contract SUCCESS. `report-regression` SKIPPED, bukan pass. Status PR tetap OPEN. Native annotations tetap menunjukkan candidate-only license/APK attribution dan incomplete Cargo source-license review.
 - Dua putaran audit tercatat di `platform-traceability.md`. Hasilnya: patch summary oracle PR ini terverifikasi, tetapi B.10 master prompt tidak selesai. Issue #87 (#PLATFORM licensing/distribution), #22 (CORE ABI), #158 (CORE bootstrap 5000×), #191 (dataset_info surface) dan #197 (CORE prompt reconciliation) terbuka; pemenuhan seluruh DoD CORE/APP belum ada. Tidak ada klaim physical ARM64, benchmark bootstrap, final NOTICE/signing/distribution, destructive ownership test atau global completion.
 - Berikutnya: selesaikan refresh docs/status sesuai latest source evidence, lanjut P7 exact-main/source monitoring tanpa mengubah jalur agen lain, teruskan pekerjaan PLATFORM yang bisa dikerjakan pada #87 dan coverage/CI, dan tetap biarkan PR #206 terbuka sampai acceptance PR dan tindak lanjut master-prompt yang relevan dibuktikan.
+- Setelah status/traceability diperbarui, dokumentasi-only head `5fdf8b802196fadf4c596000a89d56f8bc96fcd8` diuji ulang oleh PR workflows GitHub (bukan tes lokal): Guard run `50291210778` (guard/actionlint/ownership) pass; quick oracle subset `50291210818` pass; native prerequisites `50291210788` pass; performance `50291210789` pass dengan baseline/candidate 100k×30 median 257.655/257.348 ms, RSS 101308/101292 KiB dan cancel 5.093/5.092 ms; PR rollup `gh pr checks 206` menunjukkan schema, script-contract, rust juga pass. `report-regression` SKIPPED. Bootstrap readiness tetap bukan benchmark bootstrap; native annotations menegaskan lisensi/APK attribution belum lengkap.
 
 ## Katalog
 
