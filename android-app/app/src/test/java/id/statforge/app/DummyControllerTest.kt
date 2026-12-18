@@ -20,8 +20,9 @@ class DummyControllerTest {
         var revision = 1
         var added = false
         var bad = false
+        var badName = false
         fun metadata(): String {
-            val newColumns = if (added) "," + """{"index":1,"name":"g_level_2","dtype":"${if (bad) "str" else "bool"}","measure":"nominal","n_missing":0},{"index":2,"name":"g_missing","dtype":"bool","measure":"nominal","n_missing":0}""" else ""
+            val newColumns = if (added) "," + """{"index":1,"name":"${if (badName) "g_level_1" else "g_level_2"}","dtype":"${if (bad) "str" else "bool"}","measure":"nominal","n_missing":0},{"index":2,"name":"g_missing","dtype":"bool","measure":"nominal","n_missing":0}""" else ""
             return """{"dataset_id":"d","name":"D","n_rows":0,"n_cols":${if (added) 3 else 1},"revision":$revision,"can_undo":true,"can_redo":false,"filter_active":true,"weight_col":null,"split_cols":[0],"columns":[{"index":0,"name":"group","dtype":"str","measure":"nominal","n_missing":0}$newColumns]}"""
         }
         val session = object : EngineSession by fake.session {
@@ -52,6 +53,13 @@ class DummyControllerTest {
             withContext(dispatcher) { controller.makeDummyColumns("d", 1, "group", "g", true, true) }
             withTimeout(5000) { controller.state.first { it.dataset == null && !it.busy } }
             assertEquals(2, calls)
+            assertNotNull(controller.state.value.notice)
+            revision = 1; added = false; bad = false; badName = true
+            withContext(dispatcher) { controller.loadSample("sample.test") }
+            withTimeout(5000) { controller.state.first { it.dataset?.revision == 1L && !it.busy } }
+            withContext(dispatcher) { controller.makeDummyColumns("d", 1, "group", "g", true, true) }
+            withTimeout(5000) { controller.state.first { it.dataset == null && !it.busy } }
+            assertEquals(3, calls)
             assertNotNull(controller.state.value.notice)
         } finally {
             withContext(dispatcher) { controller.close() }
