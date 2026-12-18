@@ -6677,13 +6677,7 @@ mod tests {
         .unwrap();
         extreme_session
             .register_dataset(
-                Dataset::new(
-                    "zscore.extreme",
-                    "Extreme z-score",
-                    3,
-                    vec![extreme],
-                )
-                .unwrap(),
+                Dataset::new("zscore.extreme", "Extreme z-score", 3, vec![extreme]).unwrap(),
             )
             .unwrap();
         extreme_session
@@ -6692,9 +6686,12 @@ mod tests {
                 r#"{"op":"compute","new_column":"z","expression":"zscore(x)"}"#,
             )
             .unwrap();
-        let extreme_rows =
-            parse_json(&extreme_session.dataset_rows("zscore.extreme", 0, 3, &[1]).unwrap())
-                .unwrap();
+        let extreme_rows = parse_json(
+            &extreme_session
+                .dataset_rows("zscore.extreme", 0, 3, &[1])
+                .unwrap(),
+        )
+        .unwrap();
         assert_eq!(
             extreme_rows
                 .get("columns")
@@ -6713,12 +6710,16 @@ mod tests {
         let low = 1.0e308_f64;
         let next = f64::from_bits(low.to_bits() + 1);
         assert!(next > low);
-        let near_constant =
-            Column::new("x", ColumnData::F64(vec![Some(low), Some(next)])).unwrap();
+        let near_constant = Column::new("x", ColumnData::F64(vec![Some(low), Some(next)])).unwrap();
         near_constant_session
             .register_dataset(
-                Dataset::new("zscore.near_constant", "Near-constant", 2, vec![near_constant])
-                    .unwrap(),
+                Dataset::new(
+                    "zscore.near_constant",
+                    "Near-constant",
+                    2,
+                    vec![near_constant],
+                )
+                .unwrap(),
             )
             .unwrap();
         near_constant_session
@@ -6875,8 +6876,8 @@ mod tests {
         let max_zscore_request = format!(
             r#"{{"op":"compute","new_column":"max_zscores","expression":"{max_zscores}"}}"#
         );
-        let applied = parse_json(&session.dataset_apply("d1", &max_zscore_request).unwrap())
-            .unwrap();
+        let applied =
+            parse_json(&session.dataset_apply("d1", &max_zscore_request).unwrap()).unwrap();
         assert_eq!(applied.get("revision").and_then(JsonValue::as_u64), Some(1));
         let max_zscore_values = parse_json(&session.dataset_rows("d1", 0, 4, &[3]).unwrap())
             .unwrap()
