@@ -122,6 +122,16 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun dataWorkspaceDisclosesDatasetImportLimit() {
+        val controller = WorkspaceController(false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready), controller, false) } }
+            compose.onNodeWithText(context.getString(R.string.dataset_import_limit)).assertExists()
+            compose.onNodeWithTag("import_data").assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun backDismissesDialogBeforeReturningToDataAndKeepsScriptDraft() {
         val controller = WorkspaceController(false) { FakeEngineGateway() }
         try {
