@@ -313,10 +313,15 @@
     <string name="recode_discard_draft">Discard unfinished rule</string>
     <string name="recode_type_locked">To change output type, remove added rules and discard the unfinished rule first.</string>
     <string name="filter_add_second">Add a second condition</string>
-    <string name="filter_second_help">Both conditions use this column; the new mask replaces any existing filter.</string>
+    <string name="filter_second_help">Combine two conditions with AND or OR; the new mask replaces any existing filter. Changing the second column resets its condition.</string>
     <string name="filter_logic_and">All conditions (AND)</string>
     <string name="filter_logic_or">Any condition (OR)</string>
     <string name="filter_condition_first">First condition</string>
     <string name="filter_condition_second">Second condition</string>
     <string name="filter_condition_accessible">Condition %1$d: %2$s</string>
+    <string name="filter_second_column">Second column: %1$s</string>
+    <string name="filter_column_search">Search columns</string>
+    <string name="filter_column_option">%1$s (%2$s)</string>
+    <string name="filter_column_narrow">Showing first 20 matches. Refine your search for more.</string>
+    <string name="filter_column_none">No matching supported columns.</string>
 </resources>

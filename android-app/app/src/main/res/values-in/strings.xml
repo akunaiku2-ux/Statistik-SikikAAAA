@@ -313,10 +313,15 @@
     <string name="recode_discard_draft">Buang aturan yang belum selesai</string>
     <string name="recode_type_locked">Untuk mengubah tipe hasil, hapus aturan yang ditambahkan dan buang aturan yang belum selesai terlebih dahulu.</string>
     <string name="filter_add_second">Tambahkan kondisi kedua</string>
-    <string name="filter_second_help">Kedua kondisi menggunakan kolom ini; mask baru menggantikan filter yang ada.</string>
+    <string name="filter_second_help">Gabungkan dua kondisi dengan AND atau OR; mask baru menggantikan filter yang ada. Mengubah kolom kedua mereset kondisinya.</string>
     <string name="filter_logic_and">Semua kondisi (AND)</string>
     <string name="filter_logic_or">Salah satu kondisi (OR)</string>
     <string name="filter_condition_first">Kondisi pertama</string>
     <string name="filter_condition_second">Kondisi kedua</string>
     <string name="filter_condition_accessible">Kondisi %1$d: %2$s</string>
+    <string name="filter_second_column">Kolom kedua: %1$s</string>
+    <string name="filter_column_search">Cari kolom</string>
+    <string name="filter_column_option">%1$s (%2$s)</string>
+    <string name="filter_column_narrow">Menampilkan 20 hasil pertama. Perinci pencarian untuk melihat lainnya.</string>
+    <string name="filter_column_none">Tidak ada kolom didukung yang cocok.</string>
 </resources>

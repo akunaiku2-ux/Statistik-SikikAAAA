@@ -17,6 +17,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import id.statforge.engine.api.DatasetColumn
+import id.statforge.engine.api.DatasetInfo
+import id.statforge.engine.api.SUPPORTED_SPLIT_DTYPES
 import id.statforge.engine.api.caseFilterOperation
 
 private val operators = listOf("eq", "ne", "lt", "lte", "gt", "gte", "is_missing", "is_not_missing")
@@ -34,15 +36,25 @@ internal fun filterOperatorLabel(operator: String): Int = when (operator) {
 
 @Composable
 fun CaseFilterDialog(column: DatasetColumn, active: Boolean, busy: Boolean, onDismiss: () -> Unit,
-                     onReview: (String, String, String?, String, String) -> Unit) {
+                     onReview: (String, String, DatasetColumn?, String?, String, String) -> Unit, dataset: DatasetInfo? = null) {
     var comparison by remember(column) { mutableStateOf("eq") }
     var input by remember(column) { mutableStateOf("") }
     var secondEnabled by remember(column) { mutableStateOf(false) }
+    var secondColumn by remember(column, dataset) { mutableStateOf(column) }
+    var choosingColumn by remember(column, dataset) { mutableStateOf(false) }
+    var columnSearch by remember(column, dataset) { mutableStateOf("") }
+    val eligibleColumns = remember(dataset) {
+        val columns = dataset?.columns.orEmpty()
+        val names = columns.groupingBy { it.name }.eachCount()
+        val indices = columns.groupingBy { it.index }.eachCount()
+        columns.filter { it.name.isNotBlank() && it.name.length <= 4096 && Charsets.UTF_8.newEncoder().canEncode(it.name) &&
+            it.dtype in SUPPORTED_SPLIT_DTYPES && it.index >= 0 && names[it.name] == 1 && indices[it.index] == 1 }
+    }
     var secondComparison by remember(column) { mutableStateOf("eq") }
     var secondInput by remember(column) { mutableStateOf("") }
     var logic by remember(column) { mutableStateOf("and") }
     val valid = remember(column, comparison, input) { caseFilterOperation(column, comparison, input) != null }
-    val secondValid = remember(column, secondComparison, secondInput) { caseFilterOperation(column, secondComparison, secondInput) != null }
+    val secondValid = remember(secondColumn, secondComparison, secondInput) { caseFilterOperation(secondColumn, secondComparison, secondInput) != null }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.filter_setup_title, column.name)) },
         text = {
             val focus = LocalFocusManager.current
@@ -83,6 +95,32 @@ fun CaseFilterDialog(column: DatasetColumn, active: Boolean, busy: Boolean, onDi
                 if (secondEnabled) {
                     Text(stringResource(R.string.filter_second_help), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.filter_condition_second), style = MaterialTheme.typography.labelLarge)
+                    if (dataset != null) {
+                        OutlinedButton(onClick = { choosingColumn = !choosingColumn }, enabled = !busy,
+                            modifier = Modifier.testTag("filter_second_choose_column")) {
+                            Text(stringResource(R.string.filter_second_column, secondColumn.name))
+                        }
+                        if (choosingColumn) {
+                            OutlinedTextField(value = columnSearch, onValueChange = { if (it.length <= 120) columnSearch = it },
+                                label = { Text(stringResource(R.string.filter_column_search)) }, singleLine = true, enabled = !busy,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+                                modifier = Modifier.fillMaxWidth().testTag("filter_second_search"))
+                            val matches = eligibleColumns.filter { it.name.contains(columnSearch, ignoreCase = true) }
+                            matches.take(20).forEach { candidate ->
+                                TextButton(onClick = {
+                                    secondColumn = candidate
+                                    secondComparison = "eq"
+                                    secondInput = ""
+                                    choosingColumn = false
+                                    focus.clearFocus()
+                                }, enabled = !busy, modifier = Modifier.testTag("filter_second_column_${candidate.index}")) {
+                                    Text(stringResource(R.string.filter_column_option, candidate.name, candidate.dtype))
+                                }
+                            }
+                            if (matches.size > 20) Text(stringResource(R.string.filter_column_narrow), style = MaterialTheme.typography.bodySmall)
+                            if (matches.isEmpty()) Text(stringResource(R.string.filter_column_none), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("and", "or").forEach { item ->
                             FilterChip(selected = logic == item, onClick = { logic = item }, enabled = !busy,
@@ -99,7 +137,7 @@ fun CaseFilterDialog(column: DatasetColumn, active: Boolean, busy: Boolean, onDi
                         }
                     }
                     if (secondComparison !in setOf("is_missing", "is_not_missing")) {
-                        if (column.dtype == "bool") {
+                        if (secondColumn.dtype == "bool") {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("true", "false").forEach { value ->
                                     val description = stringResource(R.string.filter_condition_accessible, 2, value)
@@ -108,7 +146,7 @@ fun CaseFilterDialog(column: DatasetColumn, active: Boolean, busy: Boolean, onDi
                                 }
                             }
                         } else {
-                            val hint = when (column.dtype) { "date" -> R.string.filter_date_hint; "datetime" -> R.string.filter_datetime_hint; else -> R.string.filter_value }
+                            val hint = when (secondColumn.dtype) { "date" -> R.string.filter_date_hint; "datetime" -> R.string.filter_datetime_hint; else -> R.string.filter_value }
                             OutlinedTextField(value = secondInput, onValueChange = { if (it.length <= 4096) secondInput = it },
                                 label = { Text(stringResource(R.string.filter_condition_accessible, 2, stringResource(hint))) }, enabled = !busy, singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
@@ -119,7 +157,7 @@ fun CaseFilterDialog(column: DatasetColumn, active: Boolean, busy: Boolean, onDi
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onReview(comparison, input, secondComparison.takeIf { secondEnabled }, secondInput, logic) }, enabled = !busy && valid && (!secondEnabled || secondValid),
+        confirmButton = { TextButton(onClick = { onReview(comparison, input, secondColumn.takeIf { secondEnabled }, secondComparison.takeIf { secondEnabled }, secondInput, logic) }, enabled = !busy && valid && (!secondEnabled || secondValid),
             modifier = Modifier.testTag("filter_review")) { Text(stringResource(R.string.split_review)) } },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.testTag("filter_cancel")) { Text(stringResource(R.string.cancel)) } })
 }

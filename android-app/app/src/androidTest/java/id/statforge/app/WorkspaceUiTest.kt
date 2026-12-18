@@ -947,7 +947,7 @@ class WorkspaceUiTest {
         val column = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":0,"n_cols":1,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"score","dtype":"i64","measure":"scale","n_missing":0}]}""").columns.first()
         var result: List<String>? = null
         compose.setContent { StatForgeTheme { CaseFilterDialog(column, false, false, onDismiss = {},
-            onReview = { op, value, second, value2, logic -> result = listOf(op, value, second.orEmpty(), value2, logic) }) } }
+            onReview = { op, value, _, second, value2, logic -> result = listOf(op, value, second.orEmpty(), value2, logic) }) } }
         compose.onNodeWithTag("filter_value").performScrollTo().performTextInput("1")
         compose.onNodeWithTag("filter_value").performImeAction()
         compose.onNodeWithTag("filter_second_toggle").performScrollTo().performClick()
@@ -1045,11 +1045,36 @@ class WorkspaceUiTest {
     @Test fun missingCaseFilterNeedsNoValue() {
         val column = DatasetColumn(0, "score", dtype = "i64", measure = "scale", missingCount = 0)
         var reviewed: Pair<String, String>? = null
-        compose.setContent { StatForgeTheme { CaseFilterDialog(column, true, false, onDismiss = {}, onReview = { op, input, _, _, _ -> reviewed = op to input }) } }
+        compose.setContent { StatForgeTheme { CaseFilterDialog(column, true, false, onDismiss = {}, onReview = { op, input, _, _, _, _ -> reviewed = op to input }) } }
         compose.onNodeWithTag("filter_op_is_missing").performScrollTo().performClick()
         compose.onNodeWithTag("filter_value").assertDoesNotExist()
         compose.onNodeWithTag("filter_review").assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals("is_missing" to "", reviewed) }
+    }
+
+    @Test fun pairedFilterSelectsAnotherTypedColumnAndShowsItInReview() {
+        val controller = WorkspaceController(false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dataset = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":0,"n_cols":2,"revision":1,"can_undo":false,"can_redo":false,"filter_active":true,"split_cols":[],"columns":[{"index":0,"name":"score","dtype":"i64","measure":"scale","n_missing":0},{"index":1,"name":"eligible","dtype":"bool","measure":"nominal","n_missing":0}]}""")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset,
+                inspectedColumn = InspectedColumn(dataset.columns.first(), parseColumnProfile("{}"))), controller, false) } }
+            compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_column").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_value").performScrollTo().performTextInput("12")
+            compose.onNodeWithTag("filter_value").performImeAction()
+            compose.onNodeWithTag("filter_second_toggle").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_second_choose_column").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_second_search").performScrollTo().performTextInput("eligible")
+            compose.onNodeWithTag("filter_second_search").performImeAction()
+            compose.onNodeWithTag("filter_second_column_1").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_second_bool_true").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_review").assertIsEnabled().performClick()
+            compose.onNodeWithText(context.getString(R.string.filter_confirm_set, "eligible", context.getString(R.string.filter_eq))).assertExists()
+            compose.onNodeWithText("true").assertExists()
+            compose.onNodeWithTag("cancel_filter").performClick()
+            compose.onNodeWithTag("confirm_filter").assertDoesNotExist()
+        } finally { compose.runOnIdle { controller.close() } }
     }
 
     @Test fun pairedCaseFilterReviewShowsBothValuesAndCanBeCancelled() {

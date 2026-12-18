@@ -254,9 +254,9 @@ private data class DummyTarget(val dataset: DatasetInfo, val column: String)
 private data class DummyChange(val datasetId: String, val revision: Long, val column: String, val prefix: String,
     val dropFirst: Boolean, val includeMissing: Boolean)
 private data class ComputeChange(val datasetId: String, val revision: Long, val name: String, val expression: String)
-private data class FilterTarget(val datasetId: String, val revision: Long, val column: DatasetColumn, val active: Boolean)
+private data class FilterTarget(val dataset: DatasetInfo, val column: DatasetColumn)
 private data class FilterChange(val datasetId: String, val revision: Long, val column: DatasetColumn?, val comparison: String, val input: String,
-    val secondComparison: String? = null, val secondInput: String = "", val logic: String = "and")
+    val secondComparison: String? = null, val secondInput: String = "", val logic: String = "and", val secondColumn: DatasetColumn? = null)
 private data class SplitChange(val datasetId: String, val revision: Long, val names: List<String>)
 private data class WeightChange(val datasetId: String, val revision: Long, val column: String?)
 private data class RowSort(val datasetId: String, val revision: Long, val column: String, val direction: String)
@@ -345,10 +345,10 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     var filterSetup by remember { mutableStateOf<FilterTarget?>(null) }
     var pendingFilter by remember { mutableStateOf<FilterChange?>(null) }
     filterSetup?.let { target ->
-        CaseFilterDialog(target.column, target.active, state.busy, onDismiss = { filterSetup = null }, onReview = { comparison, input, secondComparison, secondInput, logic ->
+        CaseFilterDialog(target.column, target.dataset.filterActive, state.busy, onDismiss = { filterSetup = null }, onReview = { comparison, input, secondColumn, secondComparison, secondInput, logic ->
             filterSetup = null
-            pendingFilter = FilterChange(target.datasetId, target.revision, target.column, comparison, input, secondComparison, secondInput, logic)
-        })
+            pendingFilter = FilterChange(target.dataset.datasetId, target.dataset.revision, target.column, comparison, input, secondComparison, secondInput, logic, secondColumn)
+        }, dataset = target.dataset)
     }
     pendingFilter?.let { change ->
         AlertDialog(onDismissRequest = { pendingFilter = null }, title = { Text(stringResource(R.string.filter_confirmation_title)) },
@@ -360,9 +360,10 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                     val operation = caseFilterOperation(column, change.comparison, change.input) as? JsonObject
                     operation?.get("value")?.let { Text(it.toString()) }
                     change.secondComparison?.let { second ->
+                        val secondColumn = requireNotNull(change.secondColumn)
                         Text(stringResource(if (change.logic == "and") R.string.filter_logic_and else R.string.filter_logic_or))
-                        Text(stringResource(R.string.filter_confirm_set, column.name, stringResource(filterOperatorLabel(second))))
-                        (caseFilterOperation(column, second, change.secondInput) as? JsonObject)?.get("value")?.let { Text(it.toString()) }
+                        Text(stringResource(R.string.filter_confirm_set, secondColumn.name, stringResource(filterOperatorLabel(second))))
+                        (caseFilterOperation(secondColumn, second, change.secondInput) as? JsonObject)?.get("value")?.let { Text(it.toString()) }
                     }
                 }
                 Text(stringResource(R.string.filter_confirmation_help), style = MaterialTheme.typography.bodySmall)
@@ -372,7 +373,7 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 val column = change.column
                 val second = change.secondComparison
                 if (column != null && second != null) controller.setCaseFilterGroup(change.datasetId, change.revision, change.logic,
-                    listOf(CaseFilterCondition(column.name, change.comparison, change.input), CaseFilterCondition(column.name, second, change.secondInput)))
+                    listOf(CaseFilterCondition(column.name, change.comparison, change.input), CaseFilterCondition(requireNotNull(change.secondColumn).name, second, change.secondInput)))
                 else controller.setCaseFilter(change.datasetId, change.revision, column?.name, change.comparison, change.input)
             }, enabled = !state.busy,
                 modifier = Modifier.testTag("confirm_filter")) { Text(stringResource(R.string.weight_apply)) } },
@@ -681,7 +682,7 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
             }, onMakeDummies = {
                 dataset?.let { dummySetup = DummyTarget(it, inspected.column.name) }
             }, onSetFilter = {
-                dataset?.let { filterSetup = FilterTarget(it.datasetId, it.revision, inspected.column, it.filterActive) }
+                dataset?.let { filterSetup = FilterTarget(it, inspected.column) }
             }, onSetWeight = {
                 dataset?.let { pendingWeight = WeightChange(it.datasetId, it.revision, inspected.column.name) }
             }, onAddMissingCode = { input ->
