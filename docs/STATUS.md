@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `16afa60e2430e3506653eaabf29b53128b96b417`; verifikasi run CI exact-SHA di ringkasan PLATFORM.
 
 ## CORE
 
@@ -30,6 +30,8 @@ SHA sumber yang diberikan pemanggil: `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`;
 - Main exact `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`: Guard push `50250613308` dan Rust push `50250613366` SUCCESS; native E2E push `50250613331` SUCCESS dengan anotasi `hardware-kvm` dan strict verifier delapan metode. `ownership` di-skip pada push-main; Rust juga mencatat tujuh peringatan source-license, bukan audit distribusi.
 - Oracle dispatch `50250652975` SUCCESS (`summary-engine`, `generate`; anotasi 17 metode, 24 pass, 180 `not_implemented`). Performance dispatch `50250659996` SUCCESS dengan baseline `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc`: kandidat 100.000×30 median 196.832 ms/101.040 KiB, baseline 198.512 ms/101.172 KiB, cancel 5.114 ms vs 5.237 ms, `regression_comparison=pass`. Angka berasal dari anotasi run, bukan artifact yang diunduh; planned bukan pass numerik dan bootstrap 5.000× tetap NOT RUN.
 - Validasi lokal tree hasil gabungan: 19 suite/271 tes Python, 12 YAML, repository check 668 tracked files, hash tarball/manifest/byte lisensi, dan `git diff --check` lulus. Tidak ada bukti lokal Cargo/R/JNI; #22/#87/#158/UI #154, ownership negative-PR, physical ARM64, signing/distribusi, serta Completion Audit/DoD tetap terbuka.
+
+- Exact latest main `16afa60e`: Guard `50252451135` pass; oracle `50253012978` jobs pass (17 methods, 24 numeric passes, 180 not implemented); performance `50253012928` pass at 237.552 ms/101,188 KiB/cancel 5.089 ms with no baseline comparison; native E2E `50253012916` job pass through strict JNI verifier, but no XML count or emulator mode annotation. Separate exact candidate `9460b5c`, run `50251893853`, UI 91/0/0/0 on hardware KVM; system-missing grid assertion passed. Do not infer physical ARM64, bootstrap 5,000×, release compliance, or prior-failure root cause. Issues #87/#22/#158 and upstream DoD remain open.
 
 ## Katalog
 

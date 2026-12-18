@@ -119,3 +119,9 @@ PR #157 merged `c68f29baadeaa3ad7e363ad0dc46a982fa362f8b`. Independent JNI `5023
 ### Follow-up rerun after documentation-only main advancement
 
 The exact tested code SHA remains `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`; main later advanced to `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd` with source-license evidence documentation. On the unchanged code tree, oracle `50250886899`, performance `50250934027`, and native E2E `50250937484` succeeded. Oracle annotated 17 methods / 24 passes / 180 not implemented; perf had no baseline and bootstrap not run; the required eight-method emulator verifier passed without claiming XML count or physical ARM64. This adds monitoring evidence only and does not close final audit gaps.
+
+### P7 exact-main supplemental review — `16afa60e2430e3506653eaabf29b53128b96b417`
+
+**Pass 1 evidence map:** Guard `50252451135`; oracle `50253012978` (summary-engine and generation pass, coverage annotation 17 methods / 24 numeric pass / 180 not implemented); performance `50253012928` (100k×30, 237.552 ms, 101188 KiB, cancellation 5.089 ms, no baseline); native E2E `50253012916` (real bridge/test APK, strict gate passed, XML count and acceleration not surfaced). Separate exact-candidate UI `50251893853`, SHA `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`, reports 91 XML pass and 0 failure/error/skipped on hardware KVM, including system-missing grid assertion.
+
+**Pass 2 skeptical cross-check:** confirmed workflow head SHA attribution via `gh run view`, checked exact annotations for 91 UI records and named grid test, and distinguished two earlier runs that failed at checkout from test failures. Oracle planned/not-implemented outputs were not counted as numerical pass; performance lacks baseline and bootstrap 5,000×; native E2E has no surfaced XML count/KVM annotation in this run; UI KVM does not imply physical ARM64. #87, #22, #158 and APP/CORE DoD remain open, so this remains a supplemental audit and not final DoD sign-off.

@@ -504,3 +504,12 @@ Main kemudian maju ke `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd` melalui PR #168
 - Exact-main push guard `50250613366`, Rust `50250613308`, native E2E push `50250613331` sebelumnya juga success pada code SHA yang sama. Guard ownership skipped untuk push-main; native push annotation hardware-KVM, tanpa physical ARM64 proof.
 
 Kesimpulan P7 siklus ini: sementara API sudah mengizinkan dispatch; tak ada dasar menutup #22/#87/#158, UI #154, physical ARM64, ownership violating-PR atau CORE/APP DoD. Completion Audit final tetap pending.
+
+### P7 refresh exact latest main `16afa60e2430e3506653eaabf29b53128b96b417`
+
+- Guard push run `50252451135`: completed success. Ownership remains intentionally skipped on push-main.
+- Oracle dispatch `50253012978`: both `summary-engine` and `generate` jobs succeeded; coverage annotation reports 17 methods, 24 numeric passes, 180 `not_implemented`. Not all methods are numeric passes; two regression reporters skipped.
+- Performance dispatch `50253012928`: job succeeded; candidate smoke 100,000×30 median 237.552 ms, peak RSS 101,188 KiB, cancel 5.089 ms. No baseline was supplied, so regression comparison `not_run`; bootstrap 5,000× was not executed.
+- Native E2E dispatch `50253012916`: job succeeded, including compile native-enabled APK/test APK, emulator ABI verification, real bridge execution and strict required-result verifier. Annotation/count and KVM mode were not surfaced by this run; do not claim XML count or acceleration mode. Eight required JNI methods are enforced by the current verifier, but job success is the available evidence only.
+- Exact candidate cross-agent UI run `50251893853` at immutable repo SHA `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`: APP integration, debug-release flow, package audit and UI instrumentation passed. UI XML 91 passed/0 failed/0 error/0 skipped on hardware KVM; annotation explicitly shows `dataGridDistinguishesUserAndSystemMissing` passed. Two earlier dispatch attempts `50251874570` and `50251874409` failed during APP checkout before tests (all target test steps skipped); successful run supersedes those infrastructure-start failures without hiding them. Evidence shared on #154 and #99; root cause of earlier UI failures remains unconfirmed.
+- These exact latest-main checks still leave #87 licensing/distribution and signing, #22 ABI handoff, #158 bootstrap 5,000×, ownership negative-PR proof, physical ARM64 and upstream DoD unresolved. No global Completion Audit completion claimed.
