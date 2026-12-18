@@ -23,6 +23,17 @@ def extract(text):
             # Include a following location when cargo uses the long diagnostic format.
             if index + 1 < len(lines) and lines[index + 1].lstrip().startswith('-->'):
                 sections.append(lines[index + 1].strip())
+            # Rust test failures often put the actionable assertion and its
+            # observed/expected values immediately after the panic location.
+            # Capture only these labelled lines, never arbitrary surrounding
+            # output or a following test's panic, and bound each value.
+            if re.match(r'^\s*thread .* panicked at', lines[index], re.I):
+                for detail in lines[index + 1:index + 7]:
+                    stripped = detail.strip()
+                    if re.match(r'^(?:thread .* panicked at|note:|stack backtrace:)', stripped, re.I):
+                        break
+                    if re.match(r'^(?:assertion .+failed|left:|right:)', stripped, re.I):
+                        sections.append(stripped[:400])
         return ' | '.join(sections)
     return ' '.join(line.strip() for line in lines[-12:] if line.strip()) or 'check failed without output'
 
