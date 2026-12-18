@@ -9021,16 +9021,46 @@ mod tests {
         let initial = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
         let invalid_requests = [
             (r#"{"op":"filter_group"}"#, "E_INVALID_REQUEST"),
-            (r#"{"op":"filter_group","logic":"xor","conditions":[{"column":"x","comparison":"gt","value":1.0},{"column":"group","comparison":"eq","value":"A"}]}"#, "E_INVALID_REQUEST"),
-            (r#"{"op":"filter_group","logic":"and","conditions":[]}"#, "E_INVALID_REQUEST"),
-            (r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gt","value":1.0}]}"#, "E_INVALID_REQUEST"),
-            (r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gt","value":"1"},{"column":"group","comparison":"eq","value":"A"}]}"#, "E_TYPE_MISMATCH"),
-            (r#"{"op":"filter_group","logic":"or","conditions":[{"column":"group","comparison":"is_missing","value":null},{"column":"x","comparison":"eq","value":1.0}]}"#, "E_INVALID_REQUEST"),
-            (r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gt","value":1.0,"extra":true},{"column":"group","comparison":"eq","value":"A"}]}"#, "E_INVALID_REQUEST"),
-            (r#"{"op":"filter_group","logic":"and","conditions":[{"column":"missing","comparison":"is_missing"},{"column":"group","comparison":"eq","value":"A"}]}"#, "E_INVALID_REQUEST"),
-            (r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gt"},{"column":"group","comparison":"eq","value":"A"}]}"#, "E_INVALID_REQUEST"),
-            (r#"{"op":"filter_group","logic":"and","conditions":[{"logic":"or","conditions":[{"column":"x","comparison":"gt","value":1.0},{"column":"group","comparison":"eq","value":"A"}]},{"column":"x","comparison":"gt","value":1.0}]}"#, "E_INVALID_REQUEST"),
-            (r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gt","value":1.0},{"column":"group","comparison":"eq","value":"A"}],"extra":true}"#, "E_INVALID_REQUEST"),
+            (
+                r#"{"op":"filter_group","logic":"xor","conditions":[{"column":"x","comparison":"gt","value":1.0},{"column":"group","comparison":"eq","value":"A"}]}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"filter_group","logic":"and","conditions":[]}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gt","value":1.0}]}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gt","value":"1"},{"column":"group","comparison":"eq","value":"A"}]}"#,
+                "E_TYPE_MISMATCH",
+            ),
+            (
+                r#"{"op":"filter_group","logic":"or","conditions":[{"column":"group","comparison":"is_missing","value":null},{"column":"x","comparison":"eq","value":1.0}]}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gt","value":1.0,"extra":true},{"column":"group","comparison":"eq","value":"A"}]}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"filter_group","logic":"and","conditions":[{"column":"missing","comparison":"is_missing"},{"column":"group","comparison":"eq","value":"A"}]}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gt"},{"column":"group","comparison":"eq","value":"A"}]}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"filter_group","logic":"and","conditions":[{"logic":"or","conditions":[{"column":"x","comparison":"gt","value":1.0},{"column":"group","comparison":"eq","value":"A"}]},{"column":"x","comparison":"gt","value":1.0}]}"#,
+                "E_INVALID_REQUEST",
+            ),
+            (
+                r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gt","value":1.0},{"column":"group","comparison":"eq","value":"A"}],"extra":true}"#,
+                "E_INVALID_REQUEST",
+            ),
         ];
         for (request, expected_code) in invalid_requests {
             let error = session.dataset_apply("d1", request).unwrap_err();

@@ -1824,18 +1824,10 @@ impl Dataset {
         for row in 0..self.row_count {
             let selected = match logic {
                 FilterLogic::And => columns.iter().all(|(column, predicate)| {
-                    column.matches_filter(
-                        row,
-                        predicate.comparison,
-                        predicate.value.as_ref(),
-                    )
+                    column.matches_filter(row, predicate.comparison, predicate.value.as_ref())
                 }),
                 FilterLogic::Or => columns.iter().any(|(column, predicate)| {
-                    column.matches_filter(
-                        row,
-                        predicate.comparison,
-                        predicate.value.as_ref(),
-                    )
+                    column.matches_filter(row, predicate.comparison, predicate.value.as_ref())
                 }),
             };
             mask.push(selected);
