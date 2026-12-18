@@ -50,6 +50,16 @@ menjalankan probe terhadap SHA tertentu.
 quartile type 7 terhadap tabel job engine; kondisi gagal/tidak lengkap tidak
 dihitung lulus. CI pada SHA terkait harus diperiksa untuk bukti hasil nyata.
 
+Quick PR menggunakan opsi eksplisit `--cases ols_01.json`,
+`--cases summary_01.json`, dan `--cases explore_01.json` ketika catalog nyata
+menandai explore sebagai implemented; tanpa opsi, comparator tetap menjalankan
+seluruh fixture. `check_coverage.py --pr-subset` hanya menerima laporan yang
+tepat untuk subset tersebut dan menolak metode `implemented` di luar subset.
+Full oracle, fixture lain, NIST, dan edge cases pada quick PR adalah **NOT RUN**.
+`check_explore.py --catalog` hanya memperbolehkan skip ketika status catalog
+nyata adalah `planned`; catalog invalid atau status implemented tanpa laporan
+tetap gagal.
+
 `check_coverage.py` membandingkan katalog nyata dengan daftar adaptor yang
 tersedia dan laporan lengkap tiap fixture; metode `implemented` baru tanpa
 adaptor, fixture, atau laporan kasus lulus menggagalkan CI. Ini hanya guard
@@ -64,6 +74,13 @@ kegagalan job tetap terlihat.
 nyata: satu observasi (SD/SE null), semua nilai konstan, semua missing, dan
 perhitungan overflow. Pemeriksaan ini adalah pengujian perilaku/error, bukan
 fixture R atau bukti JNI; laporan terpisah diunggah bila probe dapat dijalankan.
+
+`check_explore_edges.py` menyiapkan enam kasus batas untuk explore (satu
+observasi, konstan, semua missing, sampel kecil, dan opsi bin nol/terlalu banyak).
+Semua pemeriksaan explore berjalan hanya ketika catalog nyata berstatus
+`implemented`; status `planned` menghasilkan **NOT RUN**, bukan pass. Pemeriksaan
+histogram/bin adalah kontrak adapter yang harus direview bersama CORE, bukan
+referensi numerik R atau bukti JNI.
 
 `check_ols_edges.py` memeriksa empat perilaku job OLS langsung: listwise deletion
 beserta warning, matriks singular, observasi terlalu sedikit dan semua missing.

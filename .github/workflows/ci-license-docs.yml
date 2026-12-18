@@ -1,0 +1,30 @@
+name: License document checks
+on:
+  push:
+    branches: [main]
+    paths: ['docs/licenses/**', 'qa/cargo-license-gate/**', 'qa/gradle-license/**', 'qa/licenses/**', 'scripts/render_license_draft.py', 'scripts/render_gradle_inventory.py', 'scripts/check_gradle_licenses.py', 'scripts/check_cargo_licenses.py', 'deny.toml', '.github/workflows/ci-license-docs.yml']
+  pull_request:
+    branches: [main]
+    paths: ['docs/licenses/**', 'qa/cargo-license-gate/**', 'qa/gradle-license/**', 'qa/licenses/**', 'scripts/render_license_draft.py', 'scripts/render_gradle_inventory.py', 'scripts/check_gradle_licenses.py', 'scripts/check_cargo_licenses.py', 'deny.toml', '.github/workflows/ci-license-docs.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+jobs:
+  documents:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install SPDX parser for license policy tests
+        run: python3 -m pip install 'license-expression==30.4.4'
+      - name: Validate license documents and policy with test tools
+        run: |
+          python3 -m unittest discover -s qa/cargo-license-gate -v
+          python3 -m unittest discover -s qa/gradle-license -v
+          python3 -m unittest discover -s qa/licenses -v
+      - name: Record lightweight license-check boundary
+        if: ${{ always() && !cancelled() }}
+        run: |
+          echo 'Lightweight document and synthetic policy tests only. Gradle dependency resolution, Cargo archive reconciliation, APK inventory, ARM64 build, signing, and distribution approval are NOT RUN in this workflow.' >> "$GITHUB_STEP_SUMMARY"

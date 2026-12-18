@@ -13,6 +13,7 @@ use std::{
 
 type Res<T> = Result<T, Box<dyn Error>>;
 const SUMMARY: &str = "general.descriptives.summary";
+const EXPLORE: &str = "general.descriptives.explore";
 const OLS: &str = "general.reg.ols";
 const SUMMARY_KEYS: [&str; 11] = [
     "n",
@@ -26,6 +27,25 @@ const SUMMARY_KEYS: [&str; 11] = [
     "q3",
     "max",
     "iqr",
+];
+const EXPLORE_KEYS: [&str; 17] = [
+    "n",
+    "missing",
+    "mean",
+    "sample_std_dev",
+    "standard_error_mean",
+    "min",
+    "q1",
+    "median",
+    "q3",
+    "max",
+    "iqr",
+    "skewness",
+    "kurtosis",
+    "skewness_standard_error",
+    "kurtosis_standard_error",
+    "mean_ci95_low",
+    "mean_ci95_high",
 ];
 const OLS_KEYS: [&str; 6] = [
     "intercept",
@@ -163,13 +183,13 @@ fn request(fixture: &J, method: &str) -> Res<J> {
             "options",
             obj([("include_intercept".into(), J::Boolean(true))]),
         );
-    } else if method == SUMMARY {
+    } else if method == SUMMARY || method == EXPLORE {
         let variables = array(field(field(&request, "roles")?, "variables")?)?;
         if variables.len() != 1
             || variables[0].as_str() != Some("z")
             || !object(field(&request, "options")?)?.is_empty()
         {
-            return Err("unsupported summary request".into());
+            return Err("unsupported descriptive request".into());
         }
     }
     Ok(request)
@@ -229,16 +249,21 @@ fn extract(method: &str, poll: &J) -> Res<BTreeMap<String, f64>> {
         return Err("wrong result method id".into());
     }
     let mut values = BTreeMap::new();
-    if method == SUMMARY {
-        let rows = table_rows(table(result, "descriptives.summary")?, "variable")?;
+    if method == SUMMARY || method == EXPLORE {
+        let (table_id, keys, description) = if method == SUMMARY {
+            ("descriptives.summary", &SUMMARY_KEYS[..], "summary")
+        } else {
+            ("descriptives.explore", &EXPLORE_KEYS[..], "exploratory")
+        };
+        let rows = table_rows(table(result, table_id)?, "variable")?;
         if rows.len() != 1 {
-            return Err("expected exactly one summary row".into());
+            return Err(format!("expected exactly one {description} row").into());
         }
-        let row = rows.get("z").ok_or("summary variable z missing")?;
-        for key in SUMMARY_KEYS {
+        let row = rows.get("z").ok_or("descriptive variable z missing")?;
+        for &key in keys {
             values.insert(
                 key.to_owned(),
-                number(row.get(key).ok_or("summary value missing")?)?,
+                number(row.get(key).ok_or("descriptive value missing")?)?,
             );
         }
     } else if method == OLS {
@@ -283,6 +308,7 @@ fn compare(fixture: &J, method: &str, values: &BTreeMap<String, f64>) -> Res<Vec
     let expected = object(field(fixture, "expected")?)?;
     let keys: &[&str] = match method {
         SUMMARY => &SUMMARY_KEYS,
+        EXPLORE => &EXPLORE_KEYS,
         OLS => &OLS_KEYS,
         _ => return Err("no comparator".into()),
     };

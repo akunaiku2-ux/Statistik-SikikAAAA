@@ -4,9 +4,8 @@ on:
   push:
     branches: [main]
     paths: ['tools/oracle_r/**', 'qa/oracle/**', 'qa/oracle-harness/**', 'qa/engine-probe/**', 'rust-core/**', '.github/workflows/ci-oracle.yml']
-  pull_request:
-    branches: [main]
-    paths: ['tools/oracle_r/**', 'qa/oracle/**', 'qa/oracle-harness/**', 'qa/engine-probe/**', 'rust-core/**', '.github/workflows/ci-oracle.yml']
+  schedule:
+    - cron: '37 6 * * 1'
 permissions:
   contents: read
 concurrency:
@@ -14,6 +13,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   generate:
+    if: ${{ github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -27,6 +27,14 @@ jobs:
         run: python3 -m unittest discover -s qa/oracle-harness -v
       - name: Generate fixtures
         run: Rscript tools/oracle_r/generate.R "$RUNNER_TEMP/statforge-fixtures"
+      - name: Upload generated R fixtures for diagnosis
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: oracle-r-fixtures-generated
+          path: ${{ runner.temp }}/statforge-fixtures
+          retention-days: 7
+          if-no-files-found: error
       - name: Generate multivariable OLS references
         run: Rscript tools/oracle_r/generate_multivariate.R "$RUNNER_TEMP/statforge-multi"
       - name: Check multivariable OLS fixture reproducibility
@@ -44,6 +52,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   summary-engine:
+    if: ${{ github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -59,6 +68,8 @@ jobs:
         run: python3 -m unittest discover -s qa/engine-probe -v
       - name: Build direct engine probe
         run: cargo build --manifest-path qa/engine-probe/Cargo.toml
+      - name: Write direct engine catalog for conditional explore checks
+        run: qa/engine-probe/target/debug/statforge-catalog-probe > "$RUNNER_TEMP/oracle-catalog.json"
       - name: Check independent Rust harness formatting
         run: cargo fmt --manifest-path qa/oracle-harness/Cargo.toml -- --check
       - name: Run independent Rust fixture harness through engine JSON facade
@@ -162,6 +173,28 @@ jobs:
             python3 scripts/annotate_failure.py "$RUNNER_TEMP/summary-edges.log" CORE-summary-boundary
             exit 1
           fi
+      - name: Compare real explore jobs to R references when implemented
+        if: ${{ !cancelled() }}
+        run: |
+          if python3 qa/engine-probe/check_explore.py qa/engine-probe/target/debug/statforge-catalog-probe tools/oracle_r/fixtures/general.descriptives.explore --output "$RUNNER_TEMP/explore-report.json" --catalog "$RUNNER_TEMP/oracle-catalog.json" > "$RUNNER_TEMP/explore-log.txt" 2>&1; then
+            cat "$RUNNER_TEMP/explore-log.txt"
+            cat "$RUNNER_TEMP/explore-log.txt" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/explore-log.txt"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/explore-log.txt" CORE-explore-oracle
+            exit 1
+          fi
+      - name: Check direct engine explore boundary behavior when implemented
+        if: ${{ !cancelled() }}
+        run: |
+          if python3 qa/engine-probe/check_explore_edges.py qa/engine-probe/target/debug/statforge-catalog-probe --output "$RUNNER_TEMP/explore-edges-report.json" --catalog "$RUNNER_TEMP/oracle-catalog.json" > "$RUNNER_TEMP/explore-edges.log" 2>&1; then
+            cat "$RUNNER_TEMP/explore-edges.log"
+            cat "$RUNNER_TEMP/explore-edges.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/explore-edges.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/explore-edges.log" CORE-explore-boundary
+            exit 1
+          fi
       - name: Check direct engine OLS boundary behavior
         if: ${{ !cancelled() }}
         run: |
@@ -193,6 +226,8 @@ jobs:
           name: summary-r-oracle-report
           path: |
             ${{ runner.temp }}/summary-report.json
+            ${{ runner.temp }}/explore-report.json
+            ${{ runner.temp }}/explore-edges-report.json
             ${{ runner.temp }}/ols-report.json
             ${{ runner.temp }}/multivariate-ols-report.json
             ${{ runner.temp }}/nist-facade-report.json

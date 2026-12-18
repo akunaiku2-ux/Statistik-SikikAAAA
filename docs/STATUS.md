@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `37d575d47e4b9f2fa48cc68d4c94b3ba724cb4c0` (exact latest main at the 2026-12-18 post-#181 read-back; current P7 rerun results below).
+SHA sumber yang diberikan pemanggil: `85cff08016d6c3a28e349a720d43518732a1a991` (exact main after PR #202; P7 code-level Oracle/performance/native-E2E runs are tied to the unchanged code SHA `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`).
 
 ## CORE
 
@@ -55,18 +55,31 @@ Katalog mesin aktual tidak tersedia.
 
 Laporan pembanding mesin aktual tidak tersedia.
 
-## Issue terbuka
+## Issue terbuka — live GitHub read-back 2026-12-18 after PR #192
 
-- for:core: 3 (maksimum 100 issue terbaru diperiksa)
-  - [\[CORE\] Provide bootstrap implementation and 5000-replicate performance evidence](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/158)
-  - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
-  - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
-- for:app: 6 (maksimum 100 issue terbaru diperiksa)
-  - [\[APP\] Instrumentation compile fails on ExperimentalComposeUiHostApi import](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/180)
-  - [\[APP\] Grid system-missing UI test cannot find row semantics on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/154)
-  - [\[APP\] Back-dismiss script import UI assertion fails on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/130)
-  - [\[APP\] WeightControllerTest fails on candidate adb0ce2](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/106)
-  - [\[APP\] Emulator measurement confirmation test missing confirm_measure](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/104)
-  - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)
-- for:platform: 1 (maksimum 100 issue terbaru diperiksa)
-  - [\[PLATFORM\] Complete APK third-party notices and distribution licensing review](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/87)
+- `for:core`: 6 labels across 6 issue rows (issue #191 is also cross-labelled `for:app`/`for:platform`): #197 prompt reconciliation, #191 A.10 amendment, #190 engine SHA provenance, #158 bootstrap 5,000×, #55 interoperability, #22 tested ABI.
+- `for:app`: 5 labels across 5 rows (including cross-labelled #191): #130, #106, #104, #69, and #191. Issues #180/#186/#193 are closed by APP owners.
+- `for:platform`: 2 labels across 2 rows: #87 license/notice/distribution and cross-role #191. Issue #189 is CLOSED after PR #192 merged and its revised full main oracle run passed.
+- Status collection came from `gh issue list --state open --label ...`; label counts overlap because #191 is intentionally labelled for all roles.
+
+- P7 follow-up after exact-main SHA `37d575d47e4b9f2fa48cc68d4c94b3ba724cb4c0`: oracle run `50261403834` passed (17 methods, 24 numeric passes, 180 `not_implemented`); performance `50261403672` passed at 100k×30, 188.904 ms / 101,124 KiB / cancel 5.082 ms, no baseline; native E2E `50261403632` passed strict verifier with `hardware-kvm`, no XML count. No bootstrap 5,000× or physical ARM64 claim.
+- APP follow-up: PR #99 exact head `95a6ac195bdf073629a8dccbde0b611bad098d98` passed Android compile-test (`50261247493`), but that PR run skipped native-engine. Cross-agent workflow run `50261237724` passed APP integration/release-flow/instrumentation/package audit; its instrumentation annotation reports 93 passed / 0 failure / 0 error / 0 skipped on hardware-KVM, but dispatch target SHA is not exposed, so do not attribute those XML records to exact PR #99 head. Issue #180 remains OPEN pending exact-candidate full-suite evidence; #178 accessibility fix/full rerun also remains unconfirmed.
+- APP PR #99 advanced to head `980f940c43c49af9b2a5cfe156fc46c2ec6c5a97`; read-only test source imports Compose `click` and retains the touch assertion. At 09:15 UTC its checks were still pending; older code head `95a6ac1` had compile-test pass only. Exact-head cross-agent instrumentation dispatch and subsequent run watches were blocked by HTTP 403 API rate limiting before a new result could be established. Issue #180 was updated; it remains open.
+- P7 update on main `e7428d2ea9eb80ef4c2827293a49ee6ddf5e0e12` (PR #188): Guard `50268184990` and Rust `50268184980` passed. The ownership guard now requires exactly one role label for Arena PRs; current PLATFORM PR #182 carries `for:platform`. APP PR #99 head `e5e6146` has Android/compile/prerequisite/license/guard checks passing, but its PR native-engine is skipped. Cross-agent run `50268278459` succeeded on workflow/control SHA `e7428d2`, including APP instrumentation (93 XML records pass, 0 failure/error/skipped) and package audit on hardware-KVM; dispatched APP SHA is not surfaced, so do not attribute those results to `e5e6146`. Issue #186 remains open after an earlier 92/1/0/0 navigation selection failure; the later 93-record pass is not exact-candidate evidence.
+- Exact-main P7 rerun on `e7428d2ea9eb80ef4c2827293a49ee6ddf5e0e12` after PR #188: oracle `50269985381` succeeded (17 methods, 24 numerical passes, 180 `not_implemented`); performance `50269985387` succeeded at 100,000×30 in 192.475 ms / 101,124 KiB / cancel 5.109 ms, with no baseline; native E2E `50269985810` succeeded with `hardware-kvm`, compile-test skipped and no XML count surfaced. PR #182 sync head guard `50269977244` passed guard, ownership, and actionlint using its `for:platform` label.
+- APP #186 monitoring: cross-agent run `50268278459` succeeded with 93/0/0/0 XML records on hardware-KVM, but target APP SHA was not surfaced and artifact download returned EOF. Earlier run `50265348661` failed the navigation selection assertion (92/1/0/0). PR #99 current head `e5e6146` checks pass except native-engine is skipped; do not claim #186 exact-candidate resolution.
+- Exact-candidate APP rerun: dispatched cross-agent workflow `50270875615` with immutable target `1e5d2247ec71f2986813587cd62fa158cc61841c`; preflight, APP integration, release-flow, instrumentation and package audit all succeeded. Instrumentation annotation: 94 XML records passed / 0 failure / 0 error / 0 skipped, `hardware-kvm`. The exact source contains the former failing `navigationAdaptsToNarrowAndWideConstraints` assertion; artifact `17215548074` download returned EOF, so no individual XML row was inspected. Evidence was posted to #186 and #180; owners retain issue disposition. Not physical ARM64.
+- APP exact-candidate follow-up for #193: exact head `8e7f634740497a4b9246dad529e301b05f892f0c` reproduced a narrow-width Material3 ButtonGroup crash in `50272797240` (94 passed / 1 failure, `maxWidth(129) < minWidth(328)`). APP fix head `d87b3cf4d925aaccf960c4c839e7ad5a581e5d71` then passed exact-target cross-agent run `50274058186` (95 pass / 0 failure/error/skipped, hardware-KVM; APP integration, release-flow, package audit also pass). Current PR #99 head `4459aa8` is documentation-only after `d87b3cf` and its Android/compile/prerequisite/license/guard/ownership/actionlint checks all pass; native-engine remains skipped on PR events. Issues #180/#186/#193 remain owner-managed; no physical ARM64/TalkBack evidence.
+- PLATFORM PR #182 merged as `2b726594876b062ed3134b859840ad41cd6b2321`; exact push-main Guard `50272614792` passed guard/actionlint, ownership skipped on push-main. It records P7 `e7428d2` results and Arena role-label enforcement evidence.
+- APP newest exact target `c59a8dedca5d6c6dec9d1dc3d2cfd68c747d1f9c`: cross-agent run `50275999041` passed preflight, APP integration/release-flow/instrumentation/package audit; 96 XML pass / 0 failure / 0 error / 0 skipped, including `quickSampleSplitButtonLoadsSampleFromImportAction`, hardware-KVM. Current PR #99 head is this same SHA and all PR checks pass except native-engine is intentionally skipped on PR. This is emulator evidence only.
+
+
+- **Current exact main after PR #192:** `8bcef2545d48c1a971726e4e74a3fa7faf5fefeb`. Push Guard `50279990225`, Rust `50279990241`, contract `50279990178`, full Oracle `50279990230`, license docs `50279990266`, performance `50279990327`, release candidate `50279990306`, and native prerequisites `50279990182` all succeeded. Oracle reports 17 methods / 24 numerical passes / 180 `not_implemented`; performance baseline/candidate comparison passed at 188.373/187.883 ms, 101072/101100 KiB, cancellation 5.085/5.082 ms. E2E dispatch `50280666126` passed a strict x86_64 hardware-KVM bridge smoke; XML count not surfaced. Candidate/draft success is not production/legal approval; bootstrap remains not measured.
+- Issue #189 is closed following exact post-merge full push Oracle run `50279990230`; the quick PR subset did not count as the acceptance evidence. #87/#22/#158 remain open. APP #180/#186/#193 closed per owner; other open APP issues remain under their owners.
+
+
+- **P7 latest exact main `833fe712d7395518b4670964349712bf7a931c69` (after PR #199):** Guard `50281496060`, Rust `50281496207`, contract `50281495837`, Oracle `50281495833`, performance `50281495965` passed. Oracle: 18 methods / 24 numeric pass / 192 `not_implemented`; 12 Explore references are R fixtures only because Explore remains planned. Performance baseline/candidate 100k×30: 229.521/219.611 ms, 101100/101048 KiB, cancel 5.095/5.097 ms; comparison pass. Native E2E `50281704297` passed strict hardware-KVM smoke, no XML count surfaced. APP exact target `b451998b048ad6f420a7e7b6317f406cd9dce337` cross-agent run `50281756654` passed 96/0/0/0 XML on KVM and all APP jobs. No ARM64 physical/TalkBack claim; #87/#22/#158/#191 and upstream DoD remain open.
+- **Issue #189 is CLOSED** after PR #192 merge and full post-merge push Oracle success (`50279990230`); that closes workflow-trigger scope only, not complete oracle method coverage.
+
+
+- **P7 exact current main `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`:** Oracle `50285033680` SUCCESS (18 methods / 24 numeric pass / 192 `not_implemented`; Explore planned); performance `50285033626` SUCCESS (100k×30 158.146 ms / 100928 KiB / cancel 5.081 ms; baseline absent, comparison not run); E2E `50285033070` SUCCESS on hardware-KVM, native smoke, dispatch compile-test skipped; Guard `50283898560` guard/actionlint passed, ownership skipped on push-main. No bootstrap 5,000×, physical ARM64, full ABI, distribution approval or global DoD claim.
