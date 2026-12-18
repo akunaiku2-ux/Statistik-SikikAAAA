@@ -586,7 +586,9 @@ mod tests {
             .iter()
             .map(|(key, value)| (key.clone(), number(value).unwrap()))
             .collect();
-        assert!(compare(&fixture, SUMMARY, &values, false).unwrap().is_empty());
+        assert!(compare(&fixture, SUMMARY, &values, false)
+            .unwrap()
+            .is_empty());
         values.insert("mean".into(), 2.01);
         assert_eq!(compare(&fixture, SUMMARY, &values, false).unwrap().len(), 1);
         values.remove("mean");
@@ -601,7 +603,9 @@ mod tests {
             .iter()
             .map(|(key, value)| (key.clone(), number(value).unwrap()))
             .collect();
-        assert!(compare(&fixture, SUMMARY, &values, true).unwrap().is_empty());
+        assert!(compare(&fixture, SUMMARY, &values, true)
+            .unwrap()
+            .is_empty());
         values.insert("excess_kurtosis".into(), 0.21);
         assert_eq!(compare(&fixture, SUMMARY, &values, true).unwrap().len(), 1);
     }
