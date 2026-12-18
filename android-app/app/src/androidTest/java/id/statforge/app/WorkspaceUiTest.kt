@@ -920,6 +920,25 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun computedColumnRequiresReviewAndCanBeCancelled() {
+        val controller = WorkspaceController(false) { null }
+        val dataset = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":0,"n_cols":1,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"x","dtype":"f64","measure":"scale","n_missing":0}]}""")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset), controller, false) } }
+            compose.onNodeWithTag("compute_column").performScrollTo().performClick()
+            compose.onNodeWithTag("compute_review").assertIsNotEnabled()
+            compose.onNodeWithTag("compute_name").performTextInput("new")
+            compose.onNodeWithTag("compute_expression").performTextInput("lag(x)")
+            compose.onNodeWithTag("compute_expression").performImeAction()
+            compose.onNodeWithTag("compute_expression").assertIsNotFocused()
+            compose.onNodeWithTag("compute_review").performClick()
+            compose.onNodeWithTag("compute_review_expression").assertTextContains("lag(x)")
+            compose.onNodeWithTag("confirm_compute").assertExists()
+            compose.onNodeWithTag("cancel_compute").performClick()
+            compose.onNodeWithTag("confirm_compute").assertDoesNotExist()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun missingCaseFilterNeedsNoValue() {
         val column = DatasetColumn(0, "score", dtype = "i64", measure = "scale", missingCount = 0)
         var reviewed: Pair<String, String>? = null

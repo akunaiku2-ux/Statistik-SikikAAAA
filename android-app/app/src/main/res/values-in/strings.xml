@@ -264,4 +264,13 @@
     <string name="filter_confirm_set">Kolom: %1$s · %2$s</string>
     <string name="filter_confirmation_help">Filter baru mengganti seleksi lama. Masker adalah snapshot; edit berikutnya tidak menyegarkannya. Kisi, profil, dan CSV tetap mentah. Perubahan dapat diurungkan selama sesi ini.</string>
     <string name="filter_clear">Hapus filter</string>
+    <string name="compute_title">Hitung kolom</string>
+    <string name="compute_help">Membuat kolom numerik Scale baru. CORE memvalidasi ekspresi. Contoh: x + 1, ln(x), lag(x), diff(x). Gunakan backtick untuk nama kolom yang mengandung spasi.</string>
+    <string name="compute_limitations">Input missing dan aritmetika tidak valid menghasilkan missing. lag/diff memakai baris mentah sebelumnya, bukan urutan terfilter atau grup; baris pertama missing. CORE menerapkan batas sintaks dan tipe.</string>
+    <string name="compute_name">Nama kolom baru</string>
+    <string name="compute_expression">Ekspresi</string>
+    <string name="compute_invalid">Masukkan nama unik tanpa spasi tepi dan ekspresi dalam batas ukuran.</string>
+    <string name="compute_review_title">Tinjau kolom hitung</string>
+    <string name="compute_review_name">Kolom baru: %1$s</string>
+    <string name="compute_review_help">Ini menambahkan kolom untuk baris mentah dan dapat menghasilkan missing. Perubahan dapat diurungkan selama sesi ini. CORE dapat menolak ekspresi yang tidak didukung.</string>
 </resources>

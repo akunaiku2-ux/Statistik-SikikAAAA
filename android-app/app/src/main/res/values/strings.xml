@@ -264,4 +264,13 @@
     <string name="filter_confirm_set">Column: %1$s · %2$s</string>
     <string name="filter_confirmation_help">A new filter replaces the existing selection. The mask is a snapshot; later edits do not refresh it. Grid, profiles and CSV remain raw. This change is undoable in this session.</string>
     <string name="filter_clear">Clear filter</string>
+    <string name="compute_title">Compute column</string>
+    <string name="compute_help">Creates a new numeric Scale column. CORE validates the expression. Examples: x + 1, ln(x), lag(x), diff(x). Use backticks for column names with spaces.</string>
+    <string name="compute_limitations">Missing inputs and invalid arithmetic become missing. lag/diff use the previous raw stored row, not filtered or split order; the first row is missing. Expression syntax and type limits are enforced by CORE.</string>
+    <string name="compute_name">New column name</string>
+    <string name="compute_expression">Expression</string>
+    <string name="compute_invalid">Enter a unique trimmed name and an expression within the size limit.</string>
+    <string name="compute_review_title">Review computed column</string>
+    <string name="compute_review_name">New column: %1$s</string>
+    <string name="compute_review_help">This appends a column for raw stored rows and may produce missing values. It can be undone during this session. CORE may reject unsupported expressions.</string>
 </resources>

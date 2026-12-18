@@ -420,6 +420,32 @@ class WorkspaceController(
         }
     }
 
+    /** CORE parses/evaluates the bounded expression and appends one reversible column. */
+    fun computeColumn(expectedId: String, expectedRevision: Long, name: String, expression: String) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) throw InputProblem(
+                if (indonesian) "Dataset berubah; susun ulang kolom hitung." else "The dataset changed; review the computed column again.")
+            val dataset = requireNotNull(selected)
+            val operation = computeColumnOperation(dataset, name, expression) ?: throw InputProblem(
+                if (indonesian) "Nama atau ekspresi kolom tidak valid." else "The column name or expression is invalid.")
+            val updated = mutationResult(verify = { info ->
+                val added = info.columns.lastOrNull()
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && info.columnCount == dataset.columnCount + 1 &&
+                    info.columns.size == dataset.columns.size + 1 &&
+                    info.columns.dropLast(1).map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) } &&
+                    added != null && added.index >= 0 && dataset.columns.none { it.index == added.index } &&
+                    added.name == name && added.dtype == "f64" && added.measure == "scale" &&
+                    info.filterActive == dataset.filterActive && info.weightColumn == dataset.weightColumn &&
+                    info.splitColumns == dataset.splitColumns) { "Unexpected computed-column response" }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation.toString()) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
     /** CORE stores a single static case-selection mask; never silently combine predicates. */
     fun setCaseFilter(expectedId: String, expectedRevision: Long, columnName: String?, comparison: String, input: String) {
         if (closing || mutable.value.busy) return

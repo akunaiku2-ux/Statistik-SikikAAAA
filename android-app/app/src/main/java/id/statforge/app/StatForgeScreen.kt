@@ -247,6 +247,7 @@ private data class PendingCellEdit(val detail: DataCellDetail, val input: String
 private data class MeasureChange(val datasetId: String, val revision: Long, val column: String, val measure: String)
 private data class ColumnRename(val datasetId: String, val revision: Long, val oldName: String, val newName: String)
 private data class ColumnDrop(val datasetId: String, val revision: Long, val column: String)
+private data class ComputeChange(val datasetId: String, val revision: Long, val name: String, val expression: String)
 private data class FilterTarget(val datasetId: String, val revision: Long, val column: DatasetColumn, val active: Boolean)
 private data class FilterChange(val datasetId: String, val revision: Long, val column: DatasetColumn?, val comparison: String, val input: String)
 private data class SplitChange(val datasetId: String, val revision: Long, val names: List<String>)
@@ -265,6 +266,25 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     var cellDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
     var editDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
     var pendingCellEdit by remember { mutableStateOf<PendingCellEdit?>(null) }
+    var computeSetup by remember { mutableStateOf<DatasetInfo?>(null) }
+    var pendingCompute by remember { mutableStateOf<ComputeChange?>(null) }
+    computeSetup?.let { snapshot ->
+        ComputeColumnDialog(snapshot, state.busy, onDismiss = { computeSetup = null }, onReview = { name, expression ->
+            computeSetup = null
+            pendingCompute = ComputeChange(snapshot.datasetId, snapshot.revision, name, expression)
+        })
+    }
+    pendingCompute?.let { change ->
+        AlertDialog(onDismissRequest = { pendingCompute = null }, title = { Text(stringResource(R.string.compute_review_title)) },
+            text = { Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.compute_review_name, change.name))
+                SelectionContainer { Text(change.expression, Modifier.testTag("compute_review_expression")) }
+                Text(stringResource(R.string.compute_review_help), style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { TextButton(onClick = { pendingCompute = null; controller.computeColumn(change.datasetId, change.revision, change.name, change.expression) },
+                enabled = !state.busy, modifier = Modifier.testTag("confirm_compute")) { Text(stringResource(R.string.weight_apply)) } },
+            dismissButton = { TextButton(onClick = { pendingCompute = null }, modifier = Modifier.testTag("cancel_compute")) { Text(stringResource(R.string.cancel)) } })
+    }
     var filterSetup by remember { mutableStateOf<FilterTarget?>(null) }
     var pendingFilter by remember { mutableStateOf<FilterChange?>(null) }
     filterSetup?.let { target ->
@@ -655,6 +675,8 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = controller::undo, enabled = !state.busy && dataset.canUndo) { Text(stringResource(R.string.undo)) }
                     OutlinedButton(onClick = controller::redo, enabled = !state.busy && dataset.canRedo) { Text(stringResource(R.string.redo)) }
+                    OutlinedButton(onClick = { computeSetup = dataset }, enabled = !state.busy,
+                        modifier = Modifier.testTag("compute_column")) { Text(stringResource(R.string.compute_title)) }
                     if (dataset.filterActive) OutlinedButton(onClick = {
                         pendingFilter = FilterChange(dataset.datasetId, dataset.revision, null, "", "")
                     }, enabled = !state.busy, modifier = Modifier.testTag("clear_filter")) { Text(stringResource(R.string.filter_clear)) }
