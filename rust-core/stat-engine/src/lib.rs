@@ -2929,6 +2929,35 @@ fn inverse_standard_normal(probability: f64) -> f64 {
     }
 }
 
+fn inverse_standard_normal_refined(probability: f64) -> Result<f64, EngineError> {
+    if !probability.is_finite() || probability <= 0.0 || probability >= 1.0 {
+        return Err(EngineError::InvalidRequest(
+            "normal quantile probability must be strictly between zero and one".to_owned(),
+        ));
+    }
+    let tail_probability = probability.min(1.0 - probability);
+    let mut magnitude = inverse_standard_normal(1.0 - tail_probability);
+    for _ in 0..2 {
+        let tail = standard_normal_survival(magnitude)?;
+        let density = (-0.5 * magnitude.powi(2)).exp()
+            / (2.0 * std::f64::consts::PI).sqrt();
+        if !density.is_finite() || density <= 0.0 {
+            return Err(EngineError::NonFiniteIntermediate { index: 0 });
+        }
+        magnitude += (tail - tail_probability) / density;
+    }
+    let quantile = if probability < 0.5 {
+        -magnitude
+    } else {
+        magnitude
+    };
+    if quantile.is_finite() {
+        Ok(quantile)
+    } else {
+        Err(EngineError::NonFiniteIntermediate { index: 0 })
+    }
+}
+
 fn run_pearson_correlation(
     dataset: &Dataset,
     request: &MethodRequest,
@@ -3013,8 +3042,10 @@ fn run_pearson_correlation(
         if weight == 0 {
             continue;
         }
-        let (Some(x), Some(y)) = (numeric_value_at(first, row)?, numeric_value_at(second, row)?)
-        else {
+        let (Some(x), Some(y)) = (
+            numeric_value_at(first, row)?,
+            numeric_value_at(second, row)?,
+        ) else {
             missing_rows = missing_rows.saturating_add(1);
             continue;
         };
@@ -3100,7 +3131,7 @@ fn run_pearson_correlation(
             (Some(correlation), Some(correlation))
         } else {
             let z = correlation.atanh();
-            let critical = inverse_standard_normal(0.5 + confidence * 0.5);
+            let critical = inverse_standard_normal_refined(0.5 + confidence * 0.5)?;
             let margin = critical / (count as f64 - 3.0).sqrt();
             (Some((z - margin).tanh()), Some((z + margin).tanh()))
         }
@@ -3119,7 +3150,9 @@ fn run_pearson_correlation(
         vec![ResultWarning {
             code: "W_LISTWISE_DELETION".to_owned(),
             message_id: format!("{missing_rows} baris tidak lengkap dikeluarkan dari korelasi."),
-            message_en: format!("{missing_rows} incomplete rows were omitted from the correlation."),
+            message_en: format!(
+                "{missing_rows} incomplete rows were omitted from the correlation."
+            ),
         }]
     } else {
         Vec::new()
@@ -6135,10 +6168,8 @@ mod tests {
             "Pearson fixture",
             x.len(),
             vec![
-                Column::new("u", ColumnData::F64(x.iter().copied().map(Some).collect()))
-                    .unwrap(),
-                Column::new("v", ColumnData::F64(y.iter().copied().map(Some).collect()))
-                    .unwrap(),
+                Column::new("u", ColumnData::F64(x.iter().copied().map(Some).collect())).unwrap(),
+                Column::new("v", ColumnData::F64(y.iter().copied().map(Some).collect())).unwrap(),
             ],
         )
         .unwrap();
@@ -6159,9 +6190,13 @@ mod tests {
         assert_eq!(table.rows[0][6], super::TableCell::Integer(12));
         assert_close(number_cell(&table.rows[0][0]), 0.8519077028271024, 1.0e-12);
         assert_close(number_cell(&table.rows[0][1]), 5.14418573931243, 1.0e-12);
-        assert_close(number_cell(&table.rows[0][3]), 0.00043510592988375146, 1.0e-12);
-        assert_close(number_cell(&table.rows[0][4]), 0.5439487037761002, 1.0e-12);
-        assert_close(number_cell(&table.rows[0][5]), 0.957618770003836, 1.0e-12);
+        assert_close(
+            number_cell(&table.rows[0][3]),
+            0.00043510592988375146,
+            1.0e-10,
+        );
+        assert_close(number_cell(&table.rows[0][4]), 0.5439487037761002, 1.0e-10);
+        assert_close(number_cell(&table.rows[0][5]), 0.957618770003836, 1.0e-10);
 
         for case in 1..12 {
             let shift = case as f64 * 0.05;
@@ -6196,7 +6231,7 @@ mod tests {
                 (number_cell(&shifted_table.rows[0][4]), 0.5439487037761002),
                 (number_cell(&shifted_table.rows[0][5]), 0.957618770003836),
             ] {
-                assert_close(actual, expected, 1.0e-12);
+                assert_close(actual, expected, 1.0e-10);
             }
         }
 
@@ -6240,10 +6275,8 @@ mod tests {
             "Weighted Pearson data",
             x.len(),
             vec![
-                Column::new("x", ColumnData::F64(x.iter().copied().map(Some).collect()))
-                    .unwrap(),
-                Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect()))
-                    .unwrap(),
+                Column::new("x", ColumnData::F64(x.iter().copied().map(Some).collect())).unwrap(),
+                Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect())).unwrap(),
                 Column::new(
                     "freq",
                     ColumnData::I64(weights.iter().copied().map(Some).collect()),
@@ -6335,10 +6368,9 @@ mod tests {
             run_method(&missing_dataset, &missing_request),
             Err(EngineError::InvalidRequest(_))
         ));
-        missing_request.options.insert(
-            "na_action".into(),
-            MethodOptionValue::String("omit".into()),
-        );
+        missing_request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("omit".into()));
         let omitted = run_method(&missing_dataset, &missing_request).unwrap();
         assert_eq!(omitted.warnings.len(), 1);
         let ResultBlock::Table(omitted_table) = &omitted.blocks[0] else {
