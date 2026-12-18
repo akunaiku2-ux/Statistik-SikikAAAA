@@ -27,8 +27,8 @@ use samples::{
 };
 use stat_data::{
     Column, ColumnData, DataError, DataType, Dataset, DatasetHistory, DatasetInfo,
-    DatasetOperation, FilterComparison, FilterLogic, FilterPredicate, Measure, RowsWindow, Value,
-    MAX_FILTER_PREDICATES, MAX_SPLIT_COLUMNS,
+    DatasetOperation, FilterComparison, FilterLogic, FilterPredicate, Measure, RowsWindow,
+    SortKey, Value, MAX_FILTER_PREDICATES, MAX_SORT_KEYS, MAX_SPLIT_COLUMNS,
 };
 use stat_engine::{
     method_catalog, method_descriptor, run_method_cancellable as execute_method_cancellable,
@@ -3472,6 +3472,64 @@ fn compare_dummy_values(left: &Value, right: &Value) -> std::cmp::Ordering {
     }
 }
 
+fn parse_sort_by_operation(
+    fields: &BTreeMap<String, JsonValue>,
+    dataset: &Dataset,
+) -> Result<DatasetOperation, BridgeError> {
+    validate_operation_fields(fields, &["op", "keys"])?;
+    let raw_keys = fields
+        .get("keys")
+        .and_then(JsonValue::as_array)
+        .ok_or_else(|| invalid_dataset_operation_error("keys must be an array of sort keys"))?;
+    if !(2..=MAX_SORT_KEYS).contains(&raw_keys.len()) {
+        return Err(invalid_dataset_operation_error(&format!(
+            "sort_by accepts 2 through {MAX_SORT_KEYS} keys"
+        )));
+    }
+    let mut keys = Vec::new();
+    keys.try_reserve_exact(raw_keys.len())
+        .map_err(|_| allocation_error())?;
+    let mut seen = HashSet::new();
+    seen.try_reserve(raw_keys.len())
+        .map_err(|_| allocation_error())?;
+    for raw_key in raw_keys {
+        let key = raw_key
+            .as_object()
+            .ok_or_else(|| invalid_dataset_operation_error("each sort key must be an object"))?;
+        validate_operation_fields(key, &["column", "direction"])?;
+        let column = required_operation_string(key, "column")?;
+        if column.trim().is_empty() {
+            return Err(invalid_dataset_operation_error(
+                "sort key column names must not be blank",
+            ));
+        }
+        if dataset.column(column).is_none() {
+            return Err(BridgeError::from(DataError::UnknownColumnName(
+                column.to_owned(),
+            )));
+        }
+        if !seen.insert(column) {
+            return Err(invalid_dataset_operation_error(&format!(
+                "sort column is listed more than once: {column}"
+            )));
+        }
+        let descending = match required_operation_string(key, "direction")? {
+            "asc" => false,
+            "desc" => true,
+            other => {
+                return Err(invalid_dataset_operation_error(&format!(
+                    "unknown sort direction: {other}"
+                )));
+            }
+        };
+        keys.push(SortKey {
+            column: column.to_owned(),
+            descending,
+        });
+    }
+    Ok(DatasetOperation::SortRowsBy { keys })
+}
+
 fn parse_filter_comparison(value: &str) -> Result<FilterComparison, BridgeError> {
     match value {
         "eq" => Ok(FilterComparison::Equal),
@@ -4283,6 +4341,7 @@ fn parse_dataset_operation(
             };
             Ok(DatasetOperation::SortRows { column, descending })
         }
+        "sort_by" => parse_sort_by_operation(fields, dataset),
         "filter" => parse_filter_operation(fields, dataset),
         "filter_group" => parse_filter_group_operation(fields, dataset),
         "make_dummies" => parse_make_dummies_operation(fields, dataset),
@@ -4405,7 +4464,7 @@ mod tests {
         engine_info, ffi_boundary, ffi_engine_info, ffi_job_poll_boundary, ffi_json_boundary,
         ffi_list_methods, ffi_list_sample_datasets, ffi_new_session, list_methods,
         list_sample_datasets, new_session, parse_json, spawn_job, BridgeError, Job, JsonValue,
-        UniFfiBridgeError, MAX_DUMMY_LEVELS, MAX_RECODE_RULES, MAX_SPLIT_COLUMNS,
+        UniFfiBridgeError, MAX_DUMMY_LEVELS, MAX_RECODE_RULES, MAX_SORT_KEYS, MAX_SPLIT_COLUMNS,
     };
     use stat_data::{
         Column, ColumnData, DataError, Dataset, Measure, Value, MAX_FILTER_PREDICATES,
@@ -6335,6 +6394,103 @@ mod tests {
         assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(3));
         let redone_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1]).unwrap()).unwrap();
         assert_eq!(redone_rows.get("columns"), Some(&sorted_columns_snapshot));
+    }
+
+    #[test]
+    fn dataset_multi_key_sort_parser_is_strict_atomic_and_reversible() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let initial_info = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
+        let initial_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[0, 2]).unwrap()).unwrap();
+        let invalid_requests = [
+            r#"{"op":"sort_by"}"#,
+            r#"{"op":"sort_by","keys":"x"}"#,
+            r#"{"op":"sort_by","keys":[]}"#,
+            r#"{"op":"sort_by","keys":[{"column":"x","direction":"asc"}]}"#,
+            r#"{"op":"sort_by","keys":[null,{"column":"y","direction":"asc"}]}"#,
+            r#"{"op":"sort_by","keys":[{"column":" ","direction":"asc"},{"column":"y","direction":"asc"}]}"#,
+            r#"{"op":"sort_by","keys":[{"column":"missing","direction":"asc"},{"column":"y","direction":"asc"}]}"#,
+            r#"{"op":"sort_by","keys":[{"column":"x","direction":"asc"},{"column":"x","direction":"desc"}]}"#,
+            r#"{"op":"sort_by","keys":[{"column":"x","direction":"down"},{"column":"y","direction":"asc"}]}"#,
+            r#"{"op":"sort_by","keys":[{"column":"x","direction":"asc","extra":true},{"column":"y","direction":"asc"}]}"#,
+            r#"{"op":"sort_by","keys":[{"column":"x","direction":"asc"},{"column":"y","direction":"asc"}],"extra":true}"#,
+        ];
+        for request in invalid_requests {
+            let error = session.dataset_apply("d1", request).unwrap_err();
+            assert_eq!(bridge_error_code(&error), "E_INVALID_REQUEST", "{request}");
+            assert_eq!(
+                parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+                initial_info,
+                "invalid sort_by request changed dataset info: {request}"
+            );
+            assert_eq!(
+                parse_json(&session.dataset_rows("d1", 0, 4, &[0, 2]).unwrap()).unwrap(),
+                initial_rows,
+                "invalid sort_by request changed dataset rows: {request}"
+            );
+        }
+        let too_many = format!(
+            "{{\"op\":\"sort_by\",\"keys\":[{}]}}",
+            (0..=MAX_SORT_KEYS)
+                .map(|_| r#"{"column":"x","direction":"asc"}"#)
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        let error = session.dataset_apply("d1", &too_many).unwrap_err();
+        assert_eq!(bridge_error_code(&error), "E_INVALID_REQUEST");
+        assert_eq!(
+            parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+            initial_info
+        );
+
+        let applied = parse_json(
+            &session
+                .dataset_apply(
+                    "d1",
+                    r#"{"op":"sort_by","keys":[{"column":"group","direction":"asc"},{"column":"x","direction":"desc"}]}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(applied.get("revision").and_then(JsonValue::as_u64), Some(1));
+        let sorted_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[0, 2]).unwrap()).unwrap();
+        let columns = sorted_rows
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        assert_eq!(
+            columns[0]
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_f64)
+                .collect::<Vec<_>>(),
+            vec![Some(2.0), Some(1.0), Some(3.0), Some(4.0)]
+        );
+        assert_eq!(
+            columns[1]
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_str)
+                .collect::<Vec<_>>(),
+            vec![Some("A"), Some("A"), Some("B"), None]
+        );
+
+        let undone = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
+        assert_eq!(undone.get("revision").and_then(JsonValue::as_u64), Some(2));
+        assert_eq!(
+            parse_json(&session.dataset_rows("d1", 0, 4, &[0, 2]).unwrap()).unwrap(),
+            initial_rows
+        );
+        let redone = parse_json(&session.dataset_redo("d1").unwrap()).unwrap();
+        assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(
+            parse_json(&session.dataset_rows("d1", 0, 4, &[0, 2]).unwrap()).unwrap(),
+            sorted_rows
+        );
     }
 
     #[test]

@@ -20,6 +20,7 @@
 {"op":"rename","column":"group","new_name":"cohort"}
 {"op":"drop_column","column":"cohort"}
 {"op":"sort","column":"score","direction":"asc"}
+{"op":"sort_by","keys":[{"column":"region","direction":"asc"},{"column":"score","direction":"desc"}]}
 {"op":"filter","column":"score","comparison":"gt","value":2.5}
 {"op":"filter","clear":true}
 {"op":"compute","new_column":"log_income","expression":"ln(income)"}
@@ -30,6 +31,12 @@
 {"op":"split","columns":["region","year"]}
 {"op":"split","columns":[]}
 ```
+
+### Additive bounded `sort_by` subset
+
+`sort_by` performs a lexicographic multi-column sort without changing the existing single-key `sort` grammar. Its strict request is `{"op":"sort_by","keys":[{"column":"region","direction":"asc"},{"column":"score","direction":"desc"}]}`. The `keys` array contains 2–8 unique existing columns in priority order. Each key accepts only a non-blank `column` and a `direction` of exactly `asc` or `desc`; unknown fields, duplicate/unknown/blank columns, invalid directions, and out-of-range counts reject before mutation.
+
+Each key compares values in its stored type's native order (`f64`, `i64`, `str`, `bool`, `date`, or `datetime`) without coercion. System-missing and user-missing values sort after observed values at every key, independent of direction. Tied missing values advance to the next key; rows tied on all keys preserve prior row order. One row permutation keeps all columns, active selection masks, and weight values aligned. The operation is one reversible history action and leaves column metadata plus split/weight configuration intact. See `docs/adr/CORE-0015-bounded-multi-key-row-sort.md` for limits, alternatives, and tests.
 
 ### Bounded `compute` expression subset
 
