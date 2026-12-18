@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `cd380a6c065a45aee19228f326e512655b5cc514`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `8f48177e2673f97389d9cedd562722f155ac62f8`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `cd380a6c065a45aee19228f326e512655b5cc514`;
 
 [Progres lengkap](progress/platform.md)
 
-- Setelah CORE #116 merge, memperluas probe compute host agar `lag(x,2)` dicek terhadap `[null,null,-2,0]` dan `lag(x,0)` ditolak atomik tanpa perubahan info/baris. 42 tes kontrak sintetis lokal lulus; build/run engine nyata menunggu CI. Tidak menguji semua offset, filter, kelompok, bobot atau JNI.
-- PR #118 merge `a2ff3feb7a062f23b897768ee92757a81e5a72d6`: independent host fixture `lag(x,2)=[null,null,-2,0]` dan penolakan atomik `lag(x,0)` lulus terhadap main exact `cd380a6c065a45aee19228f326e512655b5cc514` pada `50214092504` dan dispatch `50214098519`; tidak membuktikan seluruh offset, interaksi atau JNI. #116 diinformasikan.
-- Main `cd380a6c065a45aee19228f326e512655b5cc514`: E2E push `50213550526` attempt 1 gagal KVM sebelum eksekusi device; retry attempt 2 run yang sama lulus strict smoke JNI pada hardware KVM. Oracle push `50213550429` lulus dengan 24 numeric fixture/180 not_implemented. Ini tidak menutupi kegagalan attempt pertama atau membuktikan semua metode/perangkat fisik.
-- APP `0cd64c6750cfd4373216d800365dc6eaf822de49` UI `50213989960` lulus 77 XML records / 0 failure/error/skipped dan JNI `50213992743` lulus satu smoke, hardware KVM; #99 diinformasikan. Ini bukti kandidat bukan kelayakan distribusi.
+- Issue #127: retry APP exact `342930abcc1fb74addc6bf3fa7e499baf6823cce` UI `50224421336` kembali gagal tag `recode_cancel_type` (81 lulus/1 gagal XML), dan kandidat `25f8f79db96b257bb53f30976583693362ecb8d6` `50224414990` gagal sama; JNI `50224417967` satu smoke lulus. Semua hardware KVM, penyebab belum ditentukan. Kandidat `7e9626619aadd0fa99331dfb41dad24b254556ab` UI `50225036310` dan JNI `50225039102` masih berjalan; #99 dan #127 diinformasikan.
+- CORE #125 masuk main `ba92028e414e9f3b7be26d2a6fbb0705997b3507`; PR PLATFORM #126 diperbarui agar pemeriksaan host compound-filter juga berjalan pada CI kontrak main. Hasil kandidat `50224653366` bukan pengganti hasil CI main/PR; periksa ulang setelah merge.
+- PR PLATFORM #126 merge `9a182bbe6d57d02ba6f65fa1d8bb73fd46ee82c3`; PR CI `50225795057` dan `50225795080` lulus probe compound filter host terhadap CORE yang sudah digabung, setelah kegagalan PR sebelumnya pada main yang belum memiliki operasi tersebut. Pemeriksa anotasi Rust kini mencakup assertion/left/right secara terbatas, bukan bukti akar masalah.
+- APP `7e9626619aadd0fa99331dfb41dad24b254556ab` UI `50225036310` kembali gagal tag `recode_cancel_type` (81 pass/1 fail XML), JNI `50225039102` satu smoke lulus. APP `5b3a7a10625feb695c2a7b7747f30761248340d4` UI `50225983286` gagal satu tes berbeda: tombol `confirm_script_import` masih ditemukan setelah back (81 pass/1 fail XML); JNI `50225985784` satu smoke lulus. Keduanya hardware KVM; #127 dan #130 mencatat bukti dan ketidakpastian penyebab. Retry exact `5b3a7a...` UI `50226943959` masih berjalan; jangan menyimpulkan stabilitas atau perilaku perangkat fisik.
 
 ## Katalog
 
@@ -44,7 +44,9 @@ Laporan pembanding mesin aktual tidak tersedia.
 - for:core: 2 (maksimum 100 issue terbaru diperiksa)
   - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
-- for:app: 3 (maksimum 100 issue terbaru diperiksa)
+- for:app: 5 (maksimum 100 issue terbaru diperiksa)
+  - [\[APP\] Back-dismiss script import UI assertion fails on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/130)
+  - [\[APP\] Recode type confirmation UI test cannot find cancel control](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/127)
   - [\[APP\] WeightControllerTest fails on candidate adb0ce2](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/106)
   - [\[APP\] Emulator measurement confirmation test missing confirm_measure](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/104)
   - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)

@@ -66,7 +66,7 @@ Fixture ini tidak membuktikan semua jenis bobot, semua interaksi atau JNI.
 
 Probe `dataset-compute-smoke` memeriksa satu dataset host empat baris: zscore
 sampel `[-1,0,1,null]`, kuadrat `[4,0,4,null]`, `2^3^2=512`,
-`lag(x,2)=[null,null,-2,0]` dan operasi undo/redo; sintaks salah serta offset nol harus menolak tanpa mutasi. Perbandingan numerik
+`lag(x,2)=[null,null,-2,0]`, offset maksimum `1000000` (seluruhnya missing) dan operasi undo/redo; sintaks salah, offset nol serta `1000001` harus menolak tanpa mutasi. Perbandingan numerik
 absolut 1e-10. Ini memeriksa subset ekspresi yang kini tersedia di main, bukan
 seluruh compute, filter/split/bobot, pengujian JNI, atau jaminan statistik umum.
 
@@ -75,3 +75,17 @@ membandingkan byte CSV/TSV CRLF (koma, newline, missing, string kosong),
 metadata, penggantian file lama, dan kegagalan pada direktori tujuan berisi
 marker dengan pemeriksaan sisa file sementara. Tidak membuktikan crash
 atomicity, konkurensi pembaca, semua codec atau ekspor melalui JNI.
+
+Probe kandidat `project-archive-smoke` menguji subset arsip `.sforge` v1
+session-bound: produser ZIP Python membangun satu `project.json` regular Unix,
+dan dua arsip dengan metadata symlink/nama traversal yang harus ditolak. Isi
+proyek yang dibuka dibandingkan dengan keluaran pembukaan arsip asli, sedangkan
+identitas dan binding diperiksa tersendiri. Ini bukan bukti interoperabilitas
+umum, Parquet, persistensi lintas sesi, pemeriksaan semua arsip berbahaya, atau
+JNI. Jalur ini digunakan pada CI kontrak dan dispatch lintas agen; hasil CI nyata harus
+diperiksa sebelum menyatakan lulus.
+
+Probe host `filter-group-smoke` memeriksa sebuah kelompok AND dan OR terhadap
+n/missing/mean yang dihitung manual, penggantian mask, penolakan grup satu
+kondisi tanpa perubahan seleksi/baris, serta undo/redo. Ini satu fixture, bukan
+pengujian semua jenis perbandingan/missing, parser skrip, atau JNI.

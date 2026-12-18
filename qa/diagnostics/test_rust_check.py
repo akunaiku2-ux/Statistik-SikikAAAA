@@ -31,6 +31,21 @@ class RustCheckSummaryTest(unittest.TestCase):
         self.assertIn('stat-data/src/lib.rs:476:10: error:', result)
         self.assertIn('panicked at', result)
 
+    def test_panic_includes_bounded_assertion_values_without_unrelated_output(self):
+        log = ("thread 'tests::first' panicked at src/lib.rs:42:9:\n"
+               "assertion `left == right` failed: mismatch\n"
+               "  left: [1, 2, 3]\n right: [3, 2, 1]\n"
+               "note: run with RUST_BACKTRACE=1\nnot a diagnostic\n"
+               "thread 'tests::second' panicked at src/lib.rs:50:3:\n"
+               "  left: " + "x" * 1000 + "\n  right: ok\n")
+        result = rustcheck.extract(log)
+        self.assertIn('assertion `left == right` failed: mismatch', result)
+        self.assertIn('left: [1, 2, 3]', result)
+        self.assertIn('right: [3, 2, 1]', result)
+        self.assertIn('right: ok', result)
+        self.assertNotIn('not a diagnostic', result)
+        self.assertNotIn('x' * 500, result)
+
     def test_ansi_escaped_diagnostics_are_detected(self):
         result = rustcheck.extract('\x1b[1;31merror[E0308]:\x1b[0m mismatched types\n --> src/lib.rs:3:2\n')
         self.assertIn('error[E0308]: mismatched types', result)

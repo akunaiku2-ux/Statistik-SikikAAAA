@@ -168,6 +168,36 @@ fn dataset_split_smoke() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+// Independent bounded compound-selection probe. Hand-computed selected
+// samples are checked separately; dataset_rows must remain a raw view.
+fn filter_group_smoke() -> Result<(), Box<dyn Error>> {
+    let session = new_session();
+    let x = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0), Some(5.0), None]))?;
+    let group = Column::new("group", ColumnData::Str(vec![Some("A".into()), Some("B".into()), Some("A".into()), Some("B".into()), None, Some("A".into())]))?;
+    session.register_dataset(Dataset::new("fixture", "Filter group probe", 6, vec![x, group])?)?;
+    let initial = session.dataset_info("fixture")?;
+    let before = session.dataset_rows("fixture", 0, 6, &[0, 1])?;
+    let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"fixture","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":11}"#;
+    let and_info = session.dataset_apply("fixture", r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gte","value":2.0},{"column":"group","comparison":"eq","value":"A"}]}"#)?;
+    let and_poll = await_job(session.run_method(request)?.as_ref())?;
+    let or_info = session.dataset_apply("fixture", r#"{"op":"filter_group","logic":"or","conditions":[{"column":"x","comparison":"gte","value":4.0},{"column":"group","comparison":"eq","value":"A"}]}"#)?;
+    let or_poll = await_job(session.run_method(request)?.as_ref())?;
+    let invalid = match session.dataset_apply("fixture", r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gte","value":2.0}]}"#) {
+        Ok(_) => return Err("single-condition group unexpectedly accepted".into()),
+        Err(error) => error.error_json,
+    };
+    let after_invalid = session.dataset_info("fixture")?;
+    let invalid_rows = session.dataset_rows("fixture", 0, 6, &[0, 1])?;
+    let invalid_poll = await_job(session.run_method(request)?.as_ref())?;
+    let undone = session.dataset_undo("fixture")?;
+    let undone_poll = await_job(session.run_method(request)?.as_ref())?;
+    let redone = session.dataset_redo("fixture")?;
+    let redone_poll = await_job(session.run_method(request)?.as_ref())?;
+    let after = session.dataset_rows("fixture", 0, 6, &[0, 1])?;
+    println!(r#"{{"initial":{initial},"before":{before},"and_info":{and_info},"and_poll":{and_poll},"or_info":{or_info},"or_poll":{or_poll},"invalid":{invalid},"after_invalid":{after_invalid},"invalid_rows":{invalid_rows},"invalid_poll":{invalid_poll},"undone":{undone},"undone_poll":{undone_poll},"redone":{redone},"redone_poll":{redone_poll},"after":{after}}}"#);
+    Ok(())
+}
+
 // Independently test simultaneous split grouping and replicated frequency weights.
 fn dataset_split_weight_smoke() -> Result<(), Box<dyn Error>> {
     let session = new_session();
@@ -272,7 +302,15 @@ fn dataset_compute_smoke() -> Result<(), Box<dyn Error>> {
     };
     let after_invalid_lag_info = session.dataset_info("fixture")?;
     let after_invalid_lag = session.dataset_rows("fixture", 0, 4, &[0, 1, 2, 3, 4])?;
-    println!(r#"{{"initial":{initial},"before":{before},"zscore":{zscore},"square":{square},"power":{power},"computed":{computed},"invalid":{invalid},"after_invalid_info":{after_invalid_info},"after_invalid":{after_invalid},"undone_info":{undone_info},"undone":{undone},"redone_info":{redone_info},"redone":{redone},"lagged_info":{lagged_info},"lagged":{lagged},"invalid_lag":{invalid_lag},"after_invalid_lag_info":{after_invalid_lag_info},"after_invalid_lag":{after_invalid_lag}}}"#);
+    let max_lag_info = session.dataset_apply("fixture", r#"{"op":"compute","new_column":"lag_max","expression":"lag(x,1000000)"}"#)?;
+    let max_lag = session.dataset_rows("fixture", 0, 4, &[0, 1, 2, 3, 4, 5])?;
+    let too_large = match session.dataset_apply("fixture", r#"{"op":"compute","new_column":"bad_large","expression":"lag(x,1000001)"}"#) {
+        Ok(_) => return Err("over-limit lag offset unexpectedly accepted".into()),
+        Err(error) => error.error_json,
+    };
+    let after_too_large_info = session.dataset_info("fixture")?;
+    let after_too_large = session.dataset_rows("fixture", 0, 4, &[0, 1, 2, 3, 4, 5])?;
+    println!(r#"{{"initial":{initial},"before":{before},"zscore":{zscore},"square":{square},"power":{power},"computed":{computed},"invalid":{invalid},"after_invalid_info":{after_invalid_info},"after_invalid":{after_invalid},"undone_info":{undone_info},"undone":{undone},"redone_info":{redone_info},"redone":{redone},"lagged_info":{lagged_info},"lagged":{lagged},"invalid_lag":{invalid_lag},"after_invalid_lag_info":{after_invalid_lag_info},"after_invalid_lag":{after_invalid_lag},"max_lag_info":{max_lag_info},"max_lag":{max_lag},"too_large":{too_large},"after_too_large_info":{after_too_large_info},"after_too_large":{after_too_large}}}"#);
     Ok(())
 }
 
@@ -409,6 +447,37 @@ fn performance_probe() -> Result<(), Box<dyn Error>> {
 }
 
 
+// Exercise bounded session-bound project archives. The independent Python
+// standard library constructs the archive variants; it never extracts them.
+fn project_archive_smoke(dir: &str, generator: &str) -> Result<(), Box<dyn Error>> {
+    let root = std::path::Path::new(dir);
+    let session = new_session();
+    let x = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0)]))?;
+    let y = Column::new("y", ColumnData::F64(vec![Some(6.0), Some(6.5), Some(7.0), Some(7.5)]))?;
+    session.register_dataset(Dataset::new("fixture", "Archive probe", 4, vec![x, y])?)?;
+    let before = session.dataset_info("fixture")?;
+    let before_rows = session.dataset_rows("fixture", 0, 4, &[0, 1])?;
+    let request = r#"{"contract":"1.0","project_id":"platform-probe","name":"Platform probe","dataset":{"dataset_id":"fixture","revision":0},"model":{"constructs":[{"id":"a","name":"A","mode":"reflective","indicators":["x"]},{"id":"b","name":"B","mode":"formative","indicators":["y"]}],"paths":[{"from":"a","to":"b"}],"moderations":[],"layout":{}}}"#;
+    let original = root.join("original.sforge");
+    let saved = session.project_save(original.to_str().ok_or("invalid path")?, request)?;
+    let original_open = session.project_open(original.to_str().ok_or("invalid path")?)?;
+    let status = std::process::Command::new("python3").arg(generator).arg(dir).status()?;
+    if !status.success() { return Err("independent ZIP producer failed".into()); }
+    let regular = session.project_open(root.join("regular.sforge").to_str().ok_or("invalid path")?)?;
+    let mut errors = Vec::new();
+    for name in ["symlink.sforge", "traversal.sforge"] {
+        let path = root.join(name);
+        match session.project_open(path.to_str().ok_or("invalid path")?) {
+            Ok(_) => return Err(format!("unsafe archive accepted: {name}").into()),
+            Err(error) => errors.push(error.error_json),
+        }
+    }
+    let after = session.dataset_info("fixture")?;
+    let after_rows = session.dataset_rows("fixture", 0, 4, &[0, 1])?;
+    println!(r#"{{"before":{before},"after":{after},"before_rows":{before_rows},"after_rows":{after_rows},"saved":{saved},"original":{original_open},"regular":{regular},"symlink":{},"traversal":{}}}"#, errors[0], errors[1]);
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = env::args().collect();
     if args.len() == 1 {
@@ -421,10 +490,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     if args.len() == 2 && args[1] == "script-semantics" { return script_semantics(); }
     if args.len() == 2 && args[1] == "planned-smoke" { return planned_smoke(); }
     if args.len() == 2 && args[1] == "dataset-sort-smoke" { return dataset_sort_smoke(); }
+    if args.len() == 2 && args[1] == "filter-group-smoke" { return filter_group_smoke(); }
     if args.len() == 2 && args[1] == "dataset-split-smoke" { return dataset_split_smoke(); }
     if args.len() == 2 && args[1] == "dataset-weight-smoke" { return dataset_weight_smoke(); }
     if args.len() == 2 && args[1] == "dataset-split-weight-smoke" { return dataset_split_weight_smoke(); }
     if args.len() == 2 && args[1] == "dataset-compute-smoke" { return dataset_compute_smoke(); }
+    if args.len() == 4 && args[1] == "project-archive-smoke" { return project_archive_smoke(&args[2], &args[3]); }
     if args.len() == 3 && args[1] == "dataset-export-smoke" { return dataset_export_smoke(&args[2]); }
     if args.len() == 2 && args[1] == "performance" { return performance_probe(); }
     if args.len() != 3 || args[1] != "run-fixture" {

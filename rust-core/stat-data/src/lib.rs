@@ -5,10 +5,12 @@
 //! CSV and TSV import/export are dependency-free. `DatasetHistory` applies
 //! typed mutations atomically and provides bounded undo/redo with monotonic
 //! revisions; richer codecs and the remaining transformation operators are
-//! separate follow-on work. The implemented single-key row sort keeps system
-//! and user-missing rows last and records a reversible row permutation. A
-//! typed case filter stores a reversible selection mask; statistical jobs use
-//! a selected-row analysis view without deleting or renumbering stored cases.
+//! separate follow-on work. The implemented single-key row sort and bounded
+//! multi-key row sort keep system/user-missing values last and record one
+//! reversible row permutation. Typed single-predicate and bounded AND/OR case
+//! filters store reversible selection
+//! masks; statistical jobs use a selected-row analysis view without deleting
+//! or renumbering stored cases.
 //! Split Group stores a reversible typed column selection and materializes one
 //! deterministic group snapshot at a time for analysis. Frequency weights are
 //! a reversible session setting and never expand or mutate stored cases.
@@ -63,6 +65,33 @@ pub enum FilterComparison {
     IsMissing,
     IsNotMissing,
 }
+
+/// Boolean connector used by one-level compound case filters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilterLogic {
+    And,
+    Or,
+}
+
+/// One typed comparison in a bounded compound case filter.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FilterPredicate {
+    pub column: String,
+    pub comparison: FilterComparison,
+    pub value: Option<Value>,
+}
+
+/// One typed key in a lexicographic multi-column row sort.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SortKey {
+    pub column: String,
+    pub descending: bool,
+}
+
+/// Maximum predicates accepted in a single compound case-filter operation.
+pub const MAX_FILTER_PREDICATES: usize = 16;
+/// Maximum sort keys accepted in a single multi-column sort operation.
+pub const MAX_SORT_KEYS: usize = 8;
 
 impl FilterComparison {
     fn requires_value(self) -> bool {
@@ -737,10 +766,17 @@ pub enum DatasetOperation {
         column: String,
         descending: bool,
     },
+    SortRowsBy {
+        keys: Vec<SortKey>,
+    },
     SetFilter {
         column: String,
         comparison: FilterComparison,
         value: Option<Value>,
+    },
+    SetFilterGroup {
+        logic: FilterLogic,
+        predicates: Vec<FilterPredicate>,
     },
     ClearFilter,
     SetSplitColumns {
@@ -1267,6 +1303,46 @@ impl Dataset {
         Ok(permutation)
     }
 
+    fn sorted_row_permutation_by(&self, keys: &[SortKey]) -> Result<Vec<usize>, DataError> {
+        if !(2..=MAX_SORT_KEYS).contains(&keys.len()) {
+            return Err(DataError::InvalidSortKeyCount {
+                count: keys.len(),
+                min: 2,
+                max: MAX_SORT_KEYS,
+            });
+        }
+        let mut seen = HashSet::new();
+        seen.try_reserve(keys.len())
+            .map_err(|_| DataError::AllocationFailed)?;
+        let mut sort_columns = Vec::new();
+        sort_columns
+            .try_reserve_exact(keys.len())
+            .map_err(|_| DataError::AllocationFailed)?;
+        for key in keys {
+            let index = self.named_column_index(&key.column)?;
+            if !seen.insert(index) {
+                return Err(DataError::DuplicateSortKey(key.column.clone()));
+            }
+            sort_columns.push((&self.columns[index], key.descending));
+        }
+
+        let mut permutation = Vec::new();
+        permutation
+            .try_reserve_exact(self.row_count)
+            .map_err(|_| DataError::AllocationFailed)?;
+        permutation.extend(0..self.row_count);
+        permutation.sort_unstable_by(|left, right| {
+            for (column, descending) in &sort_columns {
+                let ordering = column.compare_rows_for_sort(*left, *right, *descending);
+                if ordering != Ordering::Equal {
+                    return ordering;
+                }
+            }
+            left.cmp(right)
+        });
+        Ok(permutation)
+    }
+
     fn apply_row_permutation(&mut self, permutation: &[usize]) -> Result<(), DataError> {
         if permutation.len() != self.row_count {
             return Err(DataError::InvalidRowPermutation {
@@ -1746,6 +1822,72 @@ impl Dataset {
         Ok(split_columns)
     }
 
+    fn filter_group_mask(
+        &self,
+        logic: FilterLogic,
+        predicates: &[FilterPredicate],
+    ) -> Result<Vec<bool>, DataError> {
+        if !(2..=MAX_FILTER_PREDICATES).contains(&predicates.len()) {
+            return Err(DataError::InvalidFilterPredicateCount {
+                count: predicates.len(),
+                min: 2,
+                max: MAX_FILTER_PREDICATES,
+            });
+        }
+
+        let mut columns = Vec::new();
+        columns
+            .try_reserve_exact(predicates.len())
+            .map_err(|_| DataError::AllocationFailed)?;
+        for predicate in predicates {
+            let column = self
+                .column(&predicate.column)
+                .ok_or_else(|| DataError::UnknownColumnName(predicate.column.clone()))?;
+            if predicate.comparison.requires_value() != predicate.value.is_some() {
+                return Err(DataError::InvalidFilterValue {
+                    column: predicate.column.clone(),
+                    reason: if predicate.comparison.requires_value() {
+                        "comparison requires a typed value"
+                    } else {
+                        "missingness comparison does not accept a value"
+                    },
+                });
+            }
+            if let Some(value) = &predicate.value {
+                if value.data_type() != column.data_type() {
+                    return Err(DataError::ValueTypeMismatch {
+                        column: predicate.column.clone(),
+                        expected: column.data_type(),
+                        actual: value.data_type(),
+                    });
+                }
+                if !value.is_finite() {
+                    return Err(DataError::NonFiniteNumber {
+                        column: predicate.column.clone(),
+                        row: 0,
+                    });
+                }
+            }
+            columns.push((column, predicate));
+        }
+
+        let mut mask = Vec::new();
+        mask.try_reserve_exact(self.row_count)
+            .map_err(|_| DataError::AllocationFailed)?;
+        for row in 0..self.row_count {
+            let selected = match logic {
+                FilterLogic::And => columns.iter().all(|(column, predicate)| {
+                    column.matches_filter(row, predicate.comparison, predicate.value.as_ref())
+                }),
+                FilterLogic::Or => columns.iter().any(|(column, predicate)| {
+                    column.matches_filter(row, predicate.comparison, predicate.value.as_ref())
+                }),
+            };
+            mask.push(selected);
+        }
+        Ok(mask)
+    }
+
     fn weight_column_after_drop(
         &self,
         index: usize,
@@ -1941,6 +2083,14 @@ impl Dataset {
                     permutation: inverse,
                 })
             }
+            DatasetOperation::SortRowsBy { keys } => {
+                let permutation = self.sorted_row_permutation_by(&keys)?;
+                let inverse = invert_row_permutation(&permutation, self.row_count)?;
+                self.apply_row_permutation(&permutation)?;
+                Ok(HistoryPatch::ReorderRows {
+                    permutation: inverse,
+                })
+            }
             DatasetOperation::SetFilter {
                 column,
                 comparison,
@@ -1979,6 +2129,11 @@ impl Dataset {
                     }
                     mask
                 };
+                let previous = self.filter_mask.replace(mask);
+                Ok(HistoryPatch::SetFilter { mask: previous })
+            }
+            DatasetOperation::SetFilterGroup { logic, predicates } => {
+                let mask = self.filter_group_mask(logic, &predicates)?;
                 let previous = self.filter_mask.replace(mask);
                 Ok(HistoryPatch::SetFilter { mask: previous })
             }
@@ -2966,6 +3121,17 @@ pub enum DataError {
         row_count: usize,
         mask_len: usize,
     },
+    InvalidFilterPredicateCount {
+        count: usize,
+        min: usize,
+        max: usize,
+    },
+    InvalidSortKeyCount {
+        count: usize,
+        min: usize,
+        max: usize,
+    },
+    DuplicateSortKey(String),
     RevisionOverflow,
     DuplicateColumnSelection(u32),
     InvalidRowPermutation {
@@ -3108,6 +3274,17 @@ impl Display for DataError {
                 f,
                 "filter mask has {mask_len} entries; expected {row_count}"
             ),
+            Self::InvalidFilterPredicateCount { count, min, max } => write!(
+                f,
+                "compound filter has {count} predicates; expected {min} through {max}"
+            ),
+            Self::InvalidSortKeyCount { count, min, max } => write!(
+                f,
+                "multi-column sort has {count} keys; expected {min} through {max}"
+            ),
+            Self::DuplicateSortKey(column) => {
+                write!(f, "sort column was selected more than once: {column}")
+            }
             Self::RevisionOverflow => f.write_str("dataset revision counter is exhausted"),
             Self::DuplicateColumnSelection(index) => {
                 write!(f, "column index {index} was selected more than once")
@@ -3454,12 +3631,16 @@ fn append_delimited_field(output: &mut String, field: &str, delimiter: u8) {
 
 #[cfg(test)]
 mod tests {
+    use std::cmp::Ordering;
     use std::collections::BTreeMap;
     use std::sync::atomic::AtomicBool;
 
+    use proptest::prelude::*;
+
     use super::{
         Column, ColumnData, DataError, Dataset, DatasetHistory, DatasetOperation, FilterComparison,
-        Measure, Value, MAX_FREQUENCY_WEIGHT_TOTAL, MAX_SPLIT_COLUMNS, MAX_SPLIT_GROUPS,
+        FilterLogic, FilterPredicate, Measure, SortKey, Value, MAX_FILTER_PREDICATES,
+        MAX_FREQUENCY_WEIGHT_TOTAL, MAX_SORT_KEYS, MAX_SPLIT_COLUMNS, MAX_SPLIT_GROUPS,
     };
 
     fn sample_dataset() -> Dataset {
@@ -3483,6 +3664,26 @@ mod tests {
         )
         .unwrap();
         Dataset::new("sample.test", "Test dataset", 4, vec![score, group]).unwrap()
+    }
+
+    fn optional_sort_cell_strategy() -> impl Strategy<Value = Option<i64>> {
+        prop_oneof![
+            4 => (-5_i64..=5).prop_map(Some),
+            1 => Just(None),
+            1 => Just(Some(99_i64)),
+        ]
+    }
+
+    fn compare_sort_cell(left: Option<i64>, right: Option<i64>, descending: bool) -> Ordering {
+        let left = left.filter(|value| *value != 99);
+        let right = right.filter(|value| *value != 99);
+        match (left, right) {
+            (Some(left), Some(right)) if descending => right.cmp(&left),
+            (Some(left), Some(right)) => left.cmp(&right),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => Ordering::Equal,
+        }
     }
 
     #[test]
@@ -4032,6 +4233,444 @@ mod tests {
     }
 
     #[test]
+    fn multi_key_sort_is_lexicographic_stable_missing_last_and_reversible() {
+        let group = Column::new(
+            "group",
+            ColumnData::Str(vec![
+                Some("B".to_owned()),
+                Some("A".to_owned()),
+                Some("A".to_owned()),
+                Some("A".to_owned()),
+                Some("B".to_owned()),
+                Some("A".to_owned()),
+                Some("Z".to_owned()),
+                Some("A".to_owned()),
+                Some("A".to_owned()),
+            ]),
+        )
+        .unwrap()
+        .with_user_missing(vec![Value::Str("Z".to_owned())])
+        .unwrap();
+        let score = Column::new(
+            "score",
+            ColumnData::F64(vec![
+                Some(5.0),
+                Some(1.0),
+                Some(3.0),
+                Some(2.0),
+                None,
+                Some(99.0),
+                Some(7.0),
+                None,
+                Some(3.0),
+            ]),
+        )
+        .unwrap()
+        .with_user_missing(vec![Value::F64(99.0)])
+        .unwrap();
+        let marker = Column::new("row", ColumnData::I64((0..9).map(Some).collect())).unwrap();
+        let weight = Column::new("weight", ColumnData::I64((10..19).map(Some).collect())).unwrap();
+        let dataset = Dataset::new(
+            "sort.multi",
+            "Multi-key sort",
+            9,
+            vec![group, score, marker, weight],
+        )
+        .unwrap();
+        let original_columns = dataset.columns().to_vec();
+        let mut history = DatasetHistory::new(dataset);
+        history
+            .apply(DatasetOperation::SetFilter {
+                column: "group".to_owned(),
+                comparison: FilterComparison::Equal,
+                value: Some(Value::Str("A".to_owned())),
+            })
+            .unwrap();
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("weight".to_owned()),
+            })
+            .unwrap();
+
+        let sorted = history
+            .apply(DatasetOperation::SortRowsBy {
+                keys: vec![
+                    SortKey {
+                        column: "group".to_owned(),
+                        descending: false,
+                    },
+                    SortKey {
+                        column: "score".to_owned(),
+                        descending: true,
+                    },
+                ],
+            })
+            .unwrap();
+        assert_eq!(sorted.revision, 3);
+        assert!(sorted.filter_active);
+        assert_eq!(sorted.weight_col, Some(3));
+        let columns = history.current_dataset().columns();
+        assert_eq!(
+            columns[2].data(),
+            &ColumnData::I64(vec![
+                Some(2),
+                Some(8),
+                Some(3),
+                Some(1),
+                Some(5),
+                Some(7),
+                Some(0),
+                Some(4),
+                Some(6),
+            ])
+        );
+        assert_eq!(
+            columns[1].data(),
+            &ColumnData::F64(vec![
+                Some(3.0),
+                Some(3.0),
+                Some(2.0),
+                Some(1.0),
+                Some(99.0),
+                None,
+                Some(5.0),
+                None,
+                Some(7.0),
+            ])
+        );
+        assert_eq!(
+            columns[3].data(),
+            &ColumnData::I64(vec![
+                Some(12),
+                Some(18),
+                Some(13),
+                Some(11),
+                Some(15),
+                Some(17),
+                Some(10),
+                Some(14),
+                Some(16),
+            ])
+        );
+        assert_eq!(
+            history.current_dataset().filter_mask.as_deref(),
+            Some(&[true, true, true, true, true, true, false, false, false,][..])
+        );
+        assert_eq!(
+            history.current_dataset().analysis_view().unwrap().columns()[2].data(),
+            &ColumnData::I64(vec![Some(2), Some(8), Some(3), Some(1), Some(5), Some(7),])
+        );
+
+        let undone = history.undo().unwrap();
+        assert_eq!(undone.revision, 4);
+        assert_eq!(
+            history.current_dataset().columns(),
+            original_columns.as_slice()
+        );
+        assert_eq!(
+            history.current_dataset().filter_mask.as_deref(),
+            Some(&[false, true, true, true, false, true, false, true, true,][..])
+        );
+        assert_eq!(undone.weight_col, Some(3));
+
+        let redone = history.redo().unwrap();
+        assert_eq!(redone.revision, 5);
+        assert_eq!(
+            history.current_dataset().columns()[2].data(),
+            &ColumnData::I64(vec![
+                Some(2),
+                Some(8),
+                Some(3),
+                Some(1),
+                Some(5),
+                Some(7),
+                Some(0),
+                Some(4),
+                Some(6),
+            ])
+        );
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            cases: 128,
+            failure_persistence: None,
+            rng_seed: proptest::test_runner::RngSeed::Fixed(20_261_216),
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn multi_key_sort_preserves_alignment_and_history_for_generated_rows(
+            key_values in prop::collection::vec(
+                (optional_sort_cell_strategy(), optional_sort_cell_strategy()),
+                1..64
+            )
+        ) {
+            let row_count = key_values.len();
+            let primary = Column::new(
+                "primary",
+                ColumnData::I64(key_values.iter().map(|(value, _)| *value).collect()),
+            )
+            .unwrap()
+            .with_user_missing(vec![Value::I64(99)])
+            .unwrap();
+            let secondary = Column::new(
+                "secondary",
+                ColumnData::I64(key_values.iter().map(|(_, value)| *value).collect()),
+            )
+            .unwrap()
+            .with_user_missing(vec![Value::I64(99)])
+            .unwrap();
+            let selected = Column::new(
+                "selected",
+                ColumnData::Bool((0..row_count).map(|row| Some(row % 2 == 0)).collect()),
+            )
+            .unwrap();
+            let weight = Column::new(
+                "weight",
+                ColumnData::I64((0..row_count).map(|row| Some((row + 1) as i64)).collect()),
+            )
+            .unwrap();
+            let row_id = Column::new(
+                "row_id",
+                ColumnData::I64((0..row_count).map(|row| Some(row as i64)).collect()),
+            )
+            .unwrap();
+            let dataset = Dataset::new(
+                "sort.property",
+                "Property-generated multi-key sort",
+                row_count,
+                vec![primary, secondary, selected, weight, row_id],
+            )
+            .unwrap();
+            let mut history = DatasetHistory::new(dataset);
+            history
+                .apply(DatasetOperation::SetFilter {
+                    column: "selected".to_owned(),
+                    comparison: FilterComparison::Equal,
+                    value: Some(Value::Bool(true)),
+                })
+                .unwrap();
+            history
+                .apply(DatasetOperation::SetWeightColumn {
+                    column: Some("weight".to_owned()),
+                })
+                .unwrap();
+            history
+                .apply(DatasetOperation::SetSplitColumns {
+                    columns: vec!["primary".to_owned()],
+                })
+                .unwrap();
+
+            let before_revision = history.current_dataset().revision();
+            let before_columns = history.current_dataset().columns().to_vec();
+            let before_filter = history.current_dataset().filter_mask.clone().unwrap();
+            let before_weight = history.current_dataset().weight_column;
+            let before_split = history.current_dataset().split_columns.clone();
+            let mut expected_ids = (0..row_count).collect::<Vec<_>>();
+            expected_ids.sort_by(|&left, &right| {
+                compare_sort_cell(key_values[left].0, key_values[right].0, false).then_with(|| {
+                    compare_sort_cell(key_values[left].1, key_values[right].1, true)
+                })
+            });
+
+            let sorted_info = history
+                .apply(DatasetOperation::SortRowsBy {
+                    keys: vec![
+                        SortKey {
+                            column: "primary".to_owned(),
+                            descending: false,
+                        },
+                        SortKey {
+                            column: "secondary".to_owned(),
+                            descending: true,
+                        },
+                    ],
+                })
+                .unwrap();
+            prop_assert_eq!(sorted_info.revision, before_revision + 1);
+            prop_assert!(sorted_info.filter_active);
+            let sorted_columns = history.current_dataset().columns().to_vec();
+            let sorted_filter = history.current_dataset().filter_mask.clone().unwrap();
+            let actual_ids = match sorted_columns[4].data() {
+                ColumnData::I64(values) => values
+                    .iter()
+                    .map(|value| usize::try_from(*value.as_ref().unwrap()).unwrap())
+                    .collect::<Vec<_>>(),
+                _ => unreachable!("the generated row ID column is i64"),
+            };
+            prop_assert_eq!(&actual_ids, &expected_ids);
+            let expected_filter = expected_ids
+                .iter()
+                .map(|row| row % 2 == 0)
+                .collect::<Vec<_>>();
+            prop_assert_eq!(&sorted_filter, &expected_filter);
+
+            let ColumnData::I64(primary_values) = sorted_columns[0].data() else {
+                unreachable!("the primary sort key is i64");
+            };
+            let ColumnData::I64(secondary_values) = sorted_columns[1].data() else {
+                unreachable!("the secondary sort key is i64");
+            };
+            let ColumnData::Bool(selected_values) = sorted_columns[2].data() else {
+                unreachable!("the selection marker is bool");
+            };
+            let ColumnData::I64(weight_values) = sorted_columns[3].data() else {
+                unreachable!("the weight marker is i64");
+            };
+            for (sorted_row, original_row) in actual_ids.iter().copied().enumerate() {
+                prop_assert_eq!(primary_values[sorted_row], key_values[original_row].0);
+                prop_assert_eq!(secondary_values[sorted_row], key_values[original_row].1);
+                prop_assert_eq!(selected_values[sorted_row], Some(original_row % 2 == 0));
+                prop_assert_eq!(weight_values[sorted_row], Some((original_row + 1) as i64));
+            }
+            prop_assert_eq!(history.current_dataset().weight_column, before_weight);
+            prop_assert_eq!(
+                &history.current_dataset().split_columns,
+                &before_split
+            );
+
+            let undone = history.undo().unwrap();
+            prop_assert_eq!(undone.revision, before_revision + 2);
+            prop_assert_eq!(history.current_dataset().columns(), before_columns.as_slice());
+            prop_assert_eq!(history.current_dataset().filter_mask.as_ref(), Some(&before_filter));
+            prop_assert_eq!(history.current_dataset().weight_column, before_weight);
+            prop_assert_eq!(
+                &history.current_dataset().split_columns,
+                &before_split
+            );
+
+            let redone = history.redo().unwrap();
+            prop_assert_eq!(redone.revision, before_revision + 3);
+            prop_assert_eq!(history.current_dataset().columns(), sorted_columns.as_slice());
+            prop_assert_eq!(history.current_dataset().filter_mask.as_ref(), Some(&expected_filter));
+            prop_assert_eq!(history.current_dataset().weight_column, before_weight);
+            prop_assert_eq!(
+                &history.current_dataset().split_columns,
+                &before_split
+            );
+        }
+    }
+
+    #[test]
+    fn multi_key_sort_bounds_key_count_rejects_duplicates_and_is_atomic() {
+        let dataset = Dataset::new(
+            "sort.multi.invalid",
+            "Invalid multi-key sort",
+            2,
+            vec![
+                Column::new("a", ColumnData::I64(vec![Some(2), Some(1)])).unwrap(),
+                Column::new("b", ColumnData::I64(vec![Some(1), Some(2)])).unwrap(),
+            ],
+        )
+        .unwrap();
+        let original_columns = dataset.columns().to_vec();
+        let mut history = DatasetHistory::new(dataset);
+        let original_info = history.info();
+        let invalid_cases = [
+            (
+                Vec::new(),
+                DataError::InvalidSortKeyCount {
+                    count: 0,
+                    min: 2,
+                    max: MAX_SORT_KEYS,
+                },
+            ),
+            (
+                vec![SortKey {
+                    column: "a".to_owned(),
+                    descending: false,
+                }],
+                DataError::InvalidSortKeyCount {
+                    count: 1,
+                    min: 2,
+                    max: MAX_SORT_KEYS,
+                },
+            ),
+            (
+                (0..=MAX_SORT_KEYS)
+                    .map(|index| SortKey {
+                        column: format!("unused_{index}"),
+                        descending: false,
+                    })
+                    .collect(),
+                DataError::InvalidSortKeyCount {
+                    count: MAX_SORT_KEYS + 1,
+                    min: 2,
+                    max: MAX_SORT_KEYS,
+                },
+            ),
+            (
+                vec![
+                    SortKey {
+                        column: "a".to_owned(),
+                        descending: false,
+                    },
+                    SortKey {
+                        column: "a".to_owned(),
+                        descending: true,
+                    },
+                ],
+                DataError::DuplicateSortKey("a".to_owned()),
+            ),
+            (
+                vec![
+                    SortKey {
+                        column: "missing".to_owned(),
+                        descending: false,
+                    },
+                    SortKey {
+                        column: "b".to_owned(),
+                        descending: false,
+                    },
+                ],
+                DataError::UnknownColumnName("missing".to_owned()),
+            ),
+        ];
+        for (keys, expected_error) in invalid_cases {
+            assert_eq!(
+                history
+                    .apply(DatasetOperation::SortRowsBy { keys })
+                    .unwrap_err(),
+                expected_error
+            );
+            assert_eq!(history.info(), original_info);
+            assert_eq!(
+                history.current_dataset().columns(),
+                original_columns.as_slice()
+            );
+        }
+    }
+
+    #[test]
+    fn multi_key_sort_accepts_the_maximum_number_of_distinct_keys() {
+        let columns = (0..MAX_SORT_KEYS)
+            .map(|index| {
+                Column::new(
+                    format!("key_{index}"),
+                    ColumnData::I64(vec![Some(3), Some(1), Some(2)]),
+                )
+                .unwrap()
+            })
+            .collect();
+        let dataset = Dataset::new("sort.multi.max", "Maximum sort keys", 3, columns).unwrap();
+        let mut history = DatasetHistory::new(dataset);
+        let keys = (0..MAX_SORT_KEYS)
+            .map(|index| SortKey {
+                column: format!("key_{index}"),
+                descending: false,
+            })
+            .collect();
+        history
+            .apply(DatasetOperation::SortRowsBy { keys })
+            .unwrap();
+        assert_eq!(
+            history.current_dataset().columns()[0].data(),
+            &ColumnData::I64(vec![Some(1), Some(2), Some(3)])
+        );
+    }
+
+    #[test]
     fn case_filter_uses_typed_ordering_for_all_storage_types() {
         let cases = vec![
             (
@@ -4390,6 +5029,128 @@ mod tests {
         assert_eq!(history.info().revision, 0);
         assert!(!history.info().filter_active);
         assert!(!history.info().can_undo);
+    }
+
+    #[test]
+    fn compound_case_filter_supports_and_or_missingness_and_reversible_history() {
+        let mut history = DatasetHistory::new(sample_dataset());
+        let and_filter = history
+            .apply(DatasetOperation::SetFilterGroup {
+                logic: FilterLogic::And,
+                predicates: vec![
+                    FilterPredicate {
+                        column: "score".to_owned(),
+                        comparison: FilterComparison::Greater,
+                        value: Some(Value::F64(1.0)),
+                    },
+                    FilterPredicate {
+                        column: "group".to_owned(),
+                        comparison: FilterComparison::IsMissing,
+                        value: None,
+                    },
+                ],
+            })
+            .unwrap();
+        assert_eq!(and_filter.revision, 1);
+        let and_view = history.current_dataset().analysis_view().unwrap();
+        assert_eq!(and_view.row_count(), 1);
+        assert_eq!(
+            and_view.columns()[0].data(),
+            &ColumnData::F64(vec![Some(4.0)])
+        );
+        assert_eq!(and_view.columns()[1].data(), &ColumnData::Str(vec![None]));
+
+        let or_filter = history
+            .apply(DatasetOperation::SetFilterGroup {
+                logic: FilterLogic::Or,
+                predicates: vec![
+                    FilterPredicate {
+                        column: "score".to_owned(),
+                        comparison: FilterComparison::IsMissing,
+                        value: None,
+                    },
+                    FilterPredicate {
+                        column: "group".to_owned(),
+                        comparison: FilterComparison::Equal,
+                        value: Some(Value::Str("B".to_owned())),
+                    },
+                ],
+            })
+            .unwrap();
+        assert_eq!(or_filter.revision, 2);
+        let or_view = history.current_dataset().analysis_view().unwrap();
+        assert_eq!(or_view.row_count(), 2);
+        assert_eq!(
+            or_view.columns()[0].data(),
+            &ColumnData::F64(vec![None, Some(99.0)]),
+            "system-missing and user-missing rows satisfy is_missing"
+        );
+
+        assert_eq!(history.undo().unwrap().revision, 3);
+        assert_eq!(
+            history.current_dataset().analysis_view().unwrap().columns()[0].data(),
+            &ColumnData::F64(vec![Some(4.0)])
+        );
+        assert_eq!(history.redo().unwrap().revision, 4);
+        assert_eq!(
+            history.current_dataset().analysis_view().unwrap().columns()[0].data(),
+            &ColumnData::F64(vec![None, Some(99.0)])
+        );
+
+        let before_invalid = history.info();
+        assert!(matches!(
+            history.apply(DatasetOperation::SetFilterGroup {
+                logic: FilterLogic::And,
+                predicates: vec![FilterPredicate {
+                    column: "score".to_owned(),
+                    comparison: FilterComparison::Equal,
+                    value: Some(Value::F64(1.0)),
+                }],
+            }),
+            Err(DataError::InvalidFilterPredicateCount {
+                count: 1,
+                min: 2,
+                max: MAX_FILTER_PREDICATES,
+            })
+        ));
+        let too_many = vec![
+            FilterPredicate {
+                column: "score".to_owned(),
+                comparison: FilterComparison::Equal,
+                value: Some(Value::F64(1.0)),
+            };
+            MAX_FILTER_PREDICATES + 1
+        ];
+        assert!(matches!(
+            history.apply(DatasetOperation::SetFilterGroup {
+                logic: FilterLogic::Or,
+                predicates: too_many,
+            }),
+            Err(DataError::InvalidFilterPredicateCount { .. })
+        ));
+        assert!(matches!(
+            history.apply(DatasetOperation::SetFilterGroup {
+                logic: FilterLogic::And,
+                predicates: vec![
+                    FilterPredicate {
+                        column: "score".to_owned(),
+                        comparison: FilterComparison::Greater,
+                        value: Some(Value::F64(1.0)),
+                    },
+                    FilterPredicate {
+                        column: "group".to_owned(),
+                        comparison: FilterComparison::Equal,
+                        value: Some(Value::F64(2.0)),
+                    },
+                ],
+            }),
+            Err(DataError::ValueTypeMismatch { .. })
+        ));
+        assert_eq!(history.info(), before_invalid);
+        assert_eq!(
+            history.current_dataset().analysis_view().unwrap().columns()[0].data(),
+            &ColumnData::F64(vec![None, Some(99.0)])
+        );
     }
 
     #[test]
