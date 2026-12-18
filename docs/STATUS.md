@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `734785598fa11fc9db24712f445279ece1c4dcdd`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `16afa60e2430e3506653eaabf29b53128b96b417`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `734785598fa11fc9db24712f445279ece1c4dcdd`;
 
 [Progres lengkap](progress/platform.md)
 
-- PR #168 (`platform: verify upstream license source evidence`) telah di-merge dengan squash sebagai `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`; bukti source-license UniFFI/r-efi kini berada di main, sedangkan issue #87 tetap terbuka untuk audit distribusi lengkap.
-- Main exact `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`: Guard push `50251685779`, native-prerequisites `50251685807`, dan release candidate `50251685818` SUCCESS. Release menjalankan audit POM/Cargo, draft lisensi, build ARM64, bukti byte native, dan binding checksum; ini bukan bukti signing produksi atau approval distribusi.
-- Artifact `statforge-android-candidate` (`17206946850`) dan artefak audit lisensi tersedia secara metadata, tetapi unduhan kandidat kembali EOF. Anotasi mencatat 55 archive Cargo cocok/0 unverified, tujuh peringatan source-license, dan tiga library native; isi APK dan hash tidak diperiksa langsung di sandbox.
 - Issue #87 dikomentari dengan bukti exact-SHA dan acceptance yang tersisa: pemetaan seluruh dependensi ke APK/variant, NOTICE lengkap, resolusi GPL-3.0/A.9 dengan approval akuntabel, serta signing produksi dan verifikasi hash. Gap #22/#158/UI #154, ownership negative-PR, physical ARM64, bootstrap 5.000×, dan Completion Audit/DoD lintas-agen tetap terbuka.
+- PR #170 (`PLATFORM: record exact-main release evidence`) telah di-merge dengan squash sebagai `16afa60e2430e3506653eaabf29b53128b96b417`; push-main Guard `50252451135` SUCCESS untuk `guard` dan `actionlint`, sedangkan `ownership` di-skip pada push-main. Diff PR #170 hanya empat dokumen PLATFORM. Diff dari code SHA `d97850948e2be2c8e5a991c05f9050efc2c9d7ad` sampai `16afa60…` juga hanya dokumen, sehingga tidak ada bukti uji kode baru yang diklaim.
+- Pada 2026-12-18 08:00 UTC, artefak exact-main `statforge-android-candidate` `17206946850` dicoba melalui `gh api .../actions/artifacts/17206946850/zip` dan `gh run download 50251685818 --name statforge-android-candidate`. Keduanya redirect ke `productionresultssa15.blob.core.windows.net` dan berakhir EOF. Artefak terpisah `17206619015` juga gagal melalui `productionresultssa10.blob.core.windows.net`. Sandbox egress allowlist tidak mencakup host Azure Blob tersebut; tidak ada byte artefak, isi APK, hash, atau NOTICE yang diperiksa langsung.
+- Run cross-agent `50251893672` dan `50251893853` (workflow head `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`) akhirnya SUCCESS; keduanya juga lulus `app-package-audit`. Anotasi run pertama mencatat 8 native smoke records passed pada `hardware-kvm`; run kedua 91 XML case records passed pada `hardware-kvm`. Input `commit_sha` kandidat tidak terekspos oleh API/halaman yang dibaca, sehingga hasil ini dibatasi pada kandidat emulator yang checkout berhasil dan bukan bukti physical ARM64, full UI, varian release exact, atau approval distribusi. Komentar issue #87 `7834272278` mencatat batas akses artefak; issue tetap OPEN.
 
 ## Katalog
 
@@ -53,5 +53,3 @@ Laporan pembanding mesin aktual tidak tersedia.
   - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)
 - for:platform: 1 (maksimum 100 issue terbaru diperiksa)
   - [\[PLATFORM\] Complete APK third-party notices and distribution licensing review](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/87)
-
-- P7 rerun pada tree kode main `d97850948e2be2c8e5a991c05f9050efc2c9d7ad` (tetap tree kode yang diuji sebelum dokumentasi #168): oracle `50250886899` lulus (17 metode, 24 numerical pass, 180 `not_implemented`); performance `50250934027` lulus tetapi tanpa baseline, NOT RUN comparison; native E2E `50250937484` lulus strict verifier 8 metode di x86_64 emulator. Tidak ada angka XML/performance tambahan yang diklaim; bootstrap 5.000×, physical ARM64, signing dan distribusi tetap terbuka.
