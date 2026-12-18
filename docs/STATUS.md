@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc`;
 
 [Progres lengkap](progress/platform.md)
 
-- Cakupan PR #163 dipisahkan dari unit lisensi: head native-only berbasis main `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc` memuat hanya profile/export, strict JUnit verifier, sort #165, dan dokumentasi terkait. Unit lisensi tetap tersimpan sebagai commit `30bd3cc36a1776ba2f2e5be5bcbeb3796fc1c20d` untuk PR PLATFORM terpisah; PR #163 belum di-merge.
-- Main exact `3385664246f6570833b82d7e9092468376a7b94b`: Guard push `50245598584` SUCCESS. Oracle `50245630429` SUCCESS pada `summary-engine` dan `generate`; anotasi melaporkan 17 metode, 24 pass, dan 180 `not_implemented`. Performance `50245671715` SUCCESS dengan baseline `55d76ee0e03e4466cf5086bab531a0fddc99b24d`: kandidat 100.000×30 median 235.632 ms/100.960 KiB, baseline 236.000 ms/101.080 KiB, cancel 5.086 ms, `regression_comparison=pass`. Artefak oracle tidak dapat diunduh (endpoint Azure EOF), sehingga angka anotasi tidak dijadikan input katalog/oracle `status.py` dan tidak ada jumlah XML yang diklaim. Bootstrap 5.000× tetap NOT RUN.
-- Main exact `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc`: Guard push `50245785381` SUCCESS (`actionlint` dan `guard`; `ownership` di-skip untuk push-main). Hasil ini tidak dipindahkan ke head kandidat PR #163.
-- Validasi lokal tree native-only: 19 suite/271 tes Python lulus, 12 workflow YAML dan repository check 668 tracked files lulus, `check_bridge_readiness.py` melaporkan `ready: true` untuk prasyarat saja, dan 15 tes guard lulus. Tidak ada bukti lokal Cargo/R/JNI; #22/#87/#158/UI #154, ownership negative-PR, physical ARM64, signing/distribusi, serta Completion Audit/DoD tetap terbuka.
+- Branch `arena/74b6ba6f-statistik-sikikaaaa` disiapkan di atas main `d97850948e2be2c8e5a991c05f9050efc2c9d7ad` untuk PR lisensi terpisah. `docs/licenses/README.md` mencatat hash tarball, manifest, dan byte salinan UniFFI `39baae76c21fc47603f890d702072254592f7dd8` serta `r-efi` `c0371abfefa6e779867c378f62f750747e320ca9`; pilihan awal r-efi adalah MIT dan UniFFI tetap MPL-2.0. Ini bukan pemetaan dependensi-ke-APK, notice lengkap, penyelesaian GPL-3.0 versus A.9, signing, atau approval distribusi; issue #87 tetap terbuka.
+- Main exact `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`: Guard push `50250613308` dan Rust push `50250613366` SUCCESS; native E2E push `50250613331` SUCCESS dengan anotasi `hardware-kvm` dan strict verifier delapan metode. `ownership` di-skip pada push-main; Rust juga mencatat tujuh peringatan source-license, bukan audit distribusi.
+- Oracle dispatch `50250652975` SUCCESS (`summary-engine`, `generate`; anotasi 17 metode, 24 pass, 180 `not_implemented`). Performance dispatch `50250659996` SUCCESS dengan baseline `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc`: kandidat 100.000×30 median 196.832 ms/101.040 KiB, baseline 198.512 ms/101.172 KiB, cancel 5.114 ms vs 5.237 ms, `regression_comparison=pass`. Angka berasal dari anotasi run, bukan artifact yang diunduh; planned bukan pass numerik dan bootstrap 5.000× tetap NOT RUN.
+- Validasi lokal tree hasil gabungan: 19 suite/271 tes Python, 12 YAML, repository check 668 tracked files, hash tarball/manifest/byte lisensi, dan `git diff --check` lulus. Tidak ada bukti lokal Cargo/R/JNI; #22/#87/#158/UI #154, ownership negative-PR, physical ARM64, signing/distribusi, serta Completion Audit/DoD tetap terbuka.
 
 ## Katalog
 
@@ -42,14 +42,14 @@ Laporan pembanding mesin aktual tidak tersedia.
 ## Issue terbuka
 
 - for:core: 3 (maksimum 100 issue terbaru diperiksa)
-  - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
-  - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Provide bootstrap implementation and 5000-replicate performance evidence](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/158)
+  - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
+  - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
 - for:app: 5 (maksimum 100 issue terbaru diperiksa)
-  - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)
-  - [\[APP\] Emulator measurement confirmation test missing confirm_measure](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/104)
-  - [\[APP\] WeightControllerTest fails on candidate adb0ce2](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/106)
-  - [\[APP\] Back-dismiss script import UI assertion fails on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/130)
   - [\[APP\] Grid system-missing UI test cannot find row semantics on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/154)
+  - [\[APP\] Back-dismiss script import UI assertion fails on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/130)
+  - [\[APP\] WeightControllerTest fails on candidate adb0ce2](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/106)
+  - [\[APP\] Emulator measurement confirmation test missing confirm_measure](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/104)
+  - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)
 - for:platform: 1 (maksimum 100 issue terbaru diperiksa)
   - [\[PLATFORM\] Complete APK third-party notices and distribution licensing review](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/87)
