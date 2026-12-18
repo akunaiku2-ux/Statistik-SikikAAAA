@@ -9080,7 +9080,10 @@ mod tests {
         );
         let too_many_error = session.dataset_apply("d1", &too_many).unwrap_err();
         assert_eq!(bridge_error_code(&too_many_error), "E_INVALID_REQUEST");
-        assert_eq!(parse_json(&session.dataset_info("d1").unwrap()).unwrap(), initial);
+        assert_eq!(
+            parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+            initial
+        );
 
         let summary_request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"d1","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":1}"#;
         let summarize = || {
@@ -9115,7 +9118,10 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(max_filter.get("revision").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(
+            max_filter.get("revision").and_then(JsonValue::as_u64),
+            Some(1)
+        );
         assert_eq!(summarize(), (4, 2.5));
         let undo_max_filter = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
         assert_eq!(
@@ -9133,7 +9139,10 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(and_filter.get("revision").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(
+            and_filter.get("revision").and_then(JsonValue::as_u64),
+            Some(3)
+        );
         assert_eq!(summarize(), (1, 2.0));
 
         let or_filter = parse_json(
@@ -9145,7 +9154,10 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(or_filter.get("revision").and_then(JsonValue::as_u64), Some(4));
+        assert_eq!(
+            or_filter.get("revision").and_then(JsonValue::as_u64),
+            Some(4)
+        );
         assert_eq!(summarize(), (2, 2.5));
 
         let raw_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[0]).unwrap()).unwrap();
