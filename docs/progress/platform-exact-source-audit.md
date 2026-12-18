@@ -82,3 +82,11 @@ License/ABI source read-back: main `97b8e5409c17b4679c4ec5cd74aba7457f52b7d0`. T
 
 - Main exact `60e613ed2aeb55be1a8f6137fc9d2f15a77c57fd`; PR #200 changes only PLATFORM docs. Latest code-level exact checks therefore remain at `833fe712d7395518b4670964349712bf7a931c69` as recorded above, not transferred to a code SHA that changed implementation. Push Guard `50283562096` passed `guard` and `actionlint`; ownership skipped by workflow design on push-main.
 - Open blockers #87/#22/#158/#191 remain and upstream CORE/APP DoD is unproven. No final Completion Audit closure.
+
+## P7 repeat run — current exact main `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`
+
+- Oracle manual main dispatch `50285033680`: SUCCESS, `generate` and `summary-engine`; regression reporters conditional-skip. Check annotation: 18 methods / 24 numerical passes / 192 `not_implemented`; Explore planned, not counted as engine pass.
+- Performance main dispatch `50285033626`: SUCCESS; candidate 100,000×30 median 158.146 ms, 100,928 KiB, cancel 5.081 ms. Baseline null; regression comparison `not_run`. Bootstrap 5,000× not measured.
+- Native E2E main dispatch `50285033070`: SUCCESS; native-engine and strict verifier succeeded; annotation `hardware-kvm`; compile-test skipped for workflow_dispatch. No instrumentation record count surfaced; not physical ARM64 or complete ABI acceptance.
+- Same-SHA push Guard `50283898560`: `guard` and `actionlint` passed; ownership skipped on push-main.
+- These are hosted runs explicitly dispatched on exact current main `3a47417`. Documentation-only ancestry since code checks described in preceding section; do not infer missing contract, Rust or release pipeline executions from Guard or these three runs.
