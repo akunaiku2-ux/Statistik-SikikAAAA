@@ -13,6 +13,8 @@ Tanggal audit: 2026-12-18 UTC. Catatan ini khusus untuk increment verifikasi hos
 - Lokal: 19 suite Python QA, 267 tes lulus; validator menerima 12 workflow YAML; `git diff --check` bersih.
 - GitHub schema run `50238505213`, job `154945159419`, langkah `Check real column profiles and table exports`: sukses pada head `024c86fd6bf75b1db95413c6d8f40e1c4ac24a73`; annotation menyebut metadata/raw rows lulus, tetapi tetap host-only.
 - GitHub PR #152 run `50237820890` dan cross-agent run `50237820840`: langkah profil/ekspor dan exact-target core-contract sukses; checks lain yang berlaku juga hijau.
+- GitHub performance job `154945159047` (run `50238505235`), langkah `Report bootstrap benchmark readiness honestly`, sukses pada PR #156. Registry main hanya menandai summary dan OLS sebagai implemented; `sem.pls.bootstrap` tetap planned. Log blob tidak dapat diambil, sehingga isi log tidak diklaim.
+- Tes `qa/perf` lokal: 10 tes lulus; pemanggilan readiness checker tanpa file katalog hanya menghasilkan usage error dan bukan benchmark.
 - PR #151 di-merge eksternal sebagai `ab4207253084d236a38ebd92cb17ded6099927d3`. PR #153 mencatat bukti JNI recode pada kandidat `fbe21b056b21e74902cb4ca70dc79921d182ee19`, run `50237073621`, lima kasus pada x86_64 KVM. Bukti itu terpisah dari increment host #152/#156 dan tidak diperluas menjadi bukti perangkat fisik atau release.
 
 ## Memory master prompt dan audit handoff
@@ -27,5 +29,5 @@ Tanggal audit: 2026-12-18 UTC. Catatan ini khusus untuk increment verifikasi hos
 
 - Issue #158 meminta implementasi/benchmark bootstrap 5.000× dari CORE; metode masih planned dan benchmark belum dijalankan.
 - Issue #87 tetap terbuka untuk notice/lisensi distribusi, attribution, production signing, dan approval; build/debug bukan approval distribusi.
-- PR #149 masih open/conflicting setelah main bergerak; tidak di-merge oleh sesi ini. PR #148 (CORE), #99/#139 (APP), dan PR lain di branch eksternal tidak diambil alih.
+- PR #149 masih open dengan mergeability `UNKNOWN` pada penyegaran terbaru; tidak di-merge oleh sesi ini. PR #148 (CORE), #99/#139 (APP), dan PR lain di branch eksternal tidak diambil alih.
 - Completion Audit dua putaran dan DoD PLATFORM belum selesai; bootstrap, cakupan entrypoint/ARM64/device, lisensi/distribusi, dan status exact-SHA terbaru masih harus diverifikasi.
