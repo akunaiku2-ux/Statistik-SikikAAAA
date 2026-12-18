@@ -10,7 +10,8 @@ from summarize_android_results import summarize
 CLASS = 'id.statforge.platforme2e.NativeEngineSmokeTest'
 METHOD = 'realBridgeLoadsSampleAndRunsSummary'
 FILTER_METHOD = 'realBridgeFiltersMissingCasesAndRestoresHistory'
-REQUIRED_METHODS = (METHOD, FILTER_METHOD)
+WEIGHT_METHOD = 'realBridgeRunsGroupedFrequencySummary'
+REQUIRED_METHODS = (METHOD, FILTER_METHOD, WEIGHT_METHOD)
 
 
 def verify(directory):
