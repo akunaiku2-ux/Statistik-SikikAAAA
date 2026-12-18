@@ -19,7 +19,7 @@ pub use registry::{
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
     MethodSlot, MethodStatus, BARTLETT_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
     DESCRIPTIVES_SUMMARY_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID, TTEST_INDEPENDENT_ID,
-    TTEST_ONE_SAMPLE_ID,
+    TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -2185,6 +2185,9 @@ fn run_method_inner(
         TTEST_INDEPENDENT_ID => {
             run_independent_ttest(dataset, request, &options_effective, cancelled)?
         }
+        TTEST_PAIRED_ID => {
+            run_paired_ttest(dataset, request, &options_effective, cancelled)?
+        }
         OLS_ID => run_ols(dataset, request, &options_effective, cancelled)?,
         _ => return Err(EngineError::MethodNotImplemented(request.method_id.clone())),
     };
@@ -2390,6 +2393,40 @@ fn validate_method_request(
                 }
             }
             if request.method_id == TTEST_INDEPENDENT_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == TTEST_PAIRED_ID && option.key == "alternative" {
+                match value {
+                    MethodOptionValue::String(alternative)
+                        if alternative == "two.sided"
+                            || alternative == "less"
+                            || alternative == "greater" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "alternative must be two.sided, less, or greater".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == TTEST_PAIRED_ID && option.key == "confidence" {
+                match value {
+                    MethodOptionValue::Number(confidence)
+                        if *confidence > 0.0 && *confidence < 1.0 => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "confidence must be greater than zero and less than one".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == TTEST_PAIRED_ID && option.key == "na_action" {
                 match value {
                     MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
                     _ => {
@@ -3435,6 +3472,240 @@ fn ttest_sample_moments(
         return Err(EngineError::NonFiniteIntermediate { index: 0 });
     }
     Ok((n, mean, variance))
+}
+
+fn run_paired_ttest(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let first_name = request
+        .roles
+        .get("first")
+        .and_then(|values| values.first())
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("required role first is missing".to_owned())
+        })?;
+    let second_name = request
+        .roles
+        .get("second")
+        .and_then(|values| values.first())
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("required role second is missing".to_owned())
+        })?;
+    if first_name == second_name {
+        return Err(EngineError::InvalidRequest(
+            "first and second must refer to different columns".to_owned(),
+        ));
+    }
+    let first_column = dataset
+        .column(first_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(first_name.clone()))?;
+    let second_column = dataset
+        .column(second_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(second_name.clone()))?;
+    if first_column.data().len() != second_column.data().len() {
+        return Err(EngineError::InvalidRequest(
+            "paired measurements must have the same number of rows".to_owned(),
+        ));
+    }
+
+    let alternative = match options_effective.get("alternative") {
+        Some(MethodOptionValue::String(value))
+            if value == "two.sided" || value == "less" || value == "greater" =>
+        {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "alternative must be two.sided, less, or greater".to_owned(),
+            ));
+        }
+    };
+    let confidence = match options_effective.get("confidence") {
+        Some(MethodOptionValue::Number(value))
+            if value.is_finite() && *value > 0.0 && *value < 1.0 =>
+        {
+            *value
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "confidence must be greater than zero and less than one".to_owned(),
+            ));
+        }
+    };
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut differences = Vec::new();
+    differences
+        .try_reserve_exact(first_column.data().len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut sum_first = 0.0;
+    let mut sum_second = 0.0;
+    let mut effective_n = 0_u64;
+    let mut missing = 0_usize;
+    for row in 0..first_column.data().len() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(weights) => match weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing = missing.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        let first = numeric_value_at(first_column, row)?;
+        let second = numeric_value_at(second_column, row)?;
+        match (first, second) {
+            (Some(first), Some(second)) => {
+                effective_n = effective_n
+                    .checked_add(weight)
+                    .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+                    .ok_or_else(|| {
+                        EngineError::InvalidRequest(
+                            "effective paired t-test sample size exceeds supported count".to_owned(),
+                        )
+                    })?;
+                sum_first += first * weight as f64;
+                sum_second += second * weight as f64;
+                differences.push((first - second, weight));
+            }
+            _ => missing = missing.saturating_add(1),
+        }
+    }
+    if na_action == "fail" && missing > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "paired measurements {first_name} and {second_name} have {missing} incomplete cases; use na_action=omit to exclude them"
+        )));
+    }
+    if effective_n < 2 {
+        return Err(EngineError::InvalidRequest(format!(
+            "paired t-test requires at least 2 complete pairs; found {effective_n}"
+        )));
+    }
+
+    let mean_difference = differences
+        .iter()
+        .map(|(difference, weight)| difference * *weight as f64)
+        .sum::<f64>()
+        / effective_n as f64;
+    let variance = differences
+        .iter()
+        .map(|(difference, weight)| *weight as f64 * (*difference - mean_difference).powi(2))
+        .sum::<f64>()
+        / (effective_n - 1) as f64;
+    if !mean_difference.is_finite() || !variance.is_finite() || variance <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "paired t-test is undefined for constant or numerically degenerate differences"
+                .to_owned(),
+        ));
+    }
+    let df = (effective_n - 1) as f64;
+    let standard_error = (variance / effective_n as f64).sqrt();
+    let statistic = mean_difference / standard_error;
+    let cdf = student_t_cdf(statistic, df);
+    let p_value = match alternative {
+        "two.sided" => (2.0 * cdf.min(1.0 - cdf)).clamp(0.0, 1.0),
+        "less" => cdf.clamp(0.0, 1.0),
+        "greater" => (1.0 - cdf).clamp(0.0, 1.0),
+        _ => unreachable!("alternative is validated"),
+    };
+    let critical_probability = if alternative == "two.sided" {
+        0.5 + confidence * 0.5
+    } else {
+        confidence
+    };
+    let critical = student_t_quantile(critical_probability, df);
+    if !statistic.is_finite() || !p_value.is_finite() || !critical.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let (ci_lower, ci_upper) = match alternative {
+        "two.sided" => {
+            let margin = critical * standard_error;
+            (Some(mean_difference - margin), Some(mean_difference + margin))
+        }
+        "less" => (None, Some(mean_difference + critical * standard_error)),
+        "greater" => (Some(mean_difference - critical * standard_error), None),
+        _ => unreachable!("alternative is validated"),
+    };
+    let warnings = if missing > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!(
+                "Pasangan dengan nilai hilang dikeluarkan dari {first_name} atau {second_name}."
+            ),
+            message_en: format!(
+                "Pairs with missing values were omitted from {first_name} or {second_name}."
+            ),
+        }]
+    } else {
+        Vec::new()
+    };
+    let mean_first = sum_first / effective_n as f64;
+    let mean_second = sum_second / effective_n as f64;
+    if !mean_first.is_finite() || !mean_second.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "ttest.paired".to_owned(),
+            title: "Paired Student t-Test".to_owned(),
+            columns: vec![
+                table_column("first", "First measurement", "text", 0),
+                table_column("second", "Second measurement", "text", 0),
+                table_column("n_pairs", "Complete pairs", "int", 0),
+                table_column("missing", "Incomplete pairs", "int", 0),
+                table_column("mean_first", "Mean first", "num", 8),
+                table_column("mean_second", "Mean second", "num", 8),
+                table_column("mean_difference", "Mean difference (first - second)", "num", 8),
+                table_column("statistic", "t", "num", 8),
+                table_column("df", "df", "num", 8),
+                table_column("p_value", "p-value", "p", 8),
+                table_column("ci_lower", "CI lower", "num", 8),
+                table_column("ci_upper", "CI upper", "num", 8),
+            ],
+            rows: vec![vec![
+                TableCell::Text(first_name.clone()),
+                TableCell::Text(second_name.clone()),
+                TableCell::Integer(effective_n),
+                TableCell::Integer(missing),
+                TableCell::Number(Some(mean_first)),
+                TableCell::Number(Some(mean_second)),
+                TableCell::Number(Some(mean_difference)),
+                TableCell::Number(Some(statistic)),
+                TableCell::Number(Some(df)),
+                TableCell::Number(Some(p_value)),
+                TableCell::Number(ci_lower),
+                TableCell::Number(ci_upper),
+            ]],
+            notes: vec![
+                "The statistic is computed on within-pair differences (first minus second)."
+                    .to_owned(),
+                "Integer frequency weights are handled as replicated pairs without expanding stored rows."
+                    .to_owned(),
+            ],
+        })],
+        warnings,
+    ))
 }
 
 fn run_independent_ttest(
@@ -6083,6 +6354,187 @@ mod tests {
             table.rows[0][11],
             super::TableCell::Number(Some(_))
         ));
+    }
+
+    #[test]
+    fn paired_t_test_matches_all_saved_base_r_reference_fixtures() {
+        let expected_statistic = [
+            6.7981421610691015,
+            6.919537556802479,
+            7.0409329525358535,
+            7.162328348269231,
+            7.283723744002608,
+            7.4051191397359855,
+            7.526514535469363,
+            7.647909931202737,
+            7.769305326936115,
+            7.890700722669492,
+            8.01209611840287,
+            8.133491514136248,
+        ];
+        let expected_p = [
+            0.0002536344595497561,
+            0.00022730755518445957,
+            0.0002040152418751714,
+            0.00018337505173163354,
+            0.00016505658198016918,
+            0.000148773916611289,
+            0.00013427921745599883,
+            0.00012135729479546062,
+            0.00010982099984071217,
+            0.0000995073079682562,
+            0.0000902739834979241,
+            0.00008199673489280409,
+        ];
+        let expected_low = [
+            1.8260651002010582,
+            1.8760651002010584,
+            1.9260651002010585,
+            1.976065100201058,
+            2.0260651002010586,
+            2.076065100201058,
+            2.126065100201058,
+            2.1760651002010585,
+            2.2260651002010583,
+            2.2760651002010586,
+            2.326065100201058,
+            2.376065100201058,
+        ];
+        let expected_high = [
+            3.7739348997989417,
+            3.823934899798941,
+            3.8739348997989422,
+            3.9239348997989425,
+            3.973934899798942,
+            4.023934899798942,
+            4.073934899798941,
+            4.123934899798942,
+            4.173934899798942,
+            4.223934899798942,
+            4.273934899798941,
+            4.3239348997989415,
+        ];
+        let first_base = [4.0, 5.0, 6.0, 8.0, 10.0, 11.0, 13.0, 14.0];
+        let second_base = [2.0, 3.0, 5.0, 6.0, 6.0, 7.0, 9.0, 11.0];
+        for index in 0..12 {
+            let shift = (index + 1) as f64;
+            let first = first_base.map(|value| Some(value + shift / 10.0));
+            let second = second_base.map(|value| Some(value + shift / 20.0));
+            let dataset = Dataset::new(
+                "paired-t-reference",
+                "Paired t-test R reference",
+                first.len(),
+                vec![
+                    Column::new("a", ColumnData::F64(first.to_vec())).unwrap(),
+                    Column::new("b", ColumnData::F64(second.to_vec())).unwrap(),
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::TTEST_PAIRED_ID,
+                "paired-t-reference",
+                CompatibilityProfile::Neutral,
+            );
+            request.roles.insert("first".into(), vec!["a".into()]);
+            request.roles.insert("second".into(), vec!["b".into()]);
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("paired t-test output should be a table");
+            };
+            assert_eq!(table.id, "ttest.paired");
+            assert_close(
+                number_cell(&table.rows[0][4]),
+                8.875 + shift / 10.0,
+                1.0e-12,
+            );
+            assert_close(
+                number_cell(&table.rows[0][5]),
+                6.125 + shift / 20.0,
+                1.0e-12,
+            );
+            assert_close(
+                number_cell(&table.rows[0][6]),
+                2.75 + shift / 20.0,
+                1.0e-12,
+            );
+            assert_close(
+                number_cell(&table.rows[0][7]),
+                expected_statistic[index],
+                1.0e-10,
+            );
+            assert_close(number_cell(&table.rows[0][8]), 7.0, 1.0e-12);
+            assert_close(number_cell(&table.rows[0][9]), expected_p[index], 1.0e-10);
+            assert_close(number_cell(&table.rows[0][10]), expected_low[index], 1.0e-10);
+            assert_close(number_cell(&table.rows[0][11]), expected_high[index], 1.0e-10);
+        }
+    }
+
+    #[test]
+    fn paired_t_test_handles_complete_pairs_alternatives_and_frequency_weights() {
+        let raw = Dataset::new(
+            "paired-t-edge",
+            "Paired t-test edge cases",
+            5,
+            vec![
+                Column::new(
+                    "before",
+                    ColumnData::F64(vec![Some(3.0), Some(5.0), Some(8.0), Some(9.0), None]),
+                )
+                .unwrap(),
+                Column::new(
+                    "after",
+                    ColumnData::F64(vec![Some(1.0), Some(4.0), Some(5.0), Some(6.0), Some(7.0)]),
+                )
+                .unwrap(),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(vec![Some(2), Some(1), Some(2), Some(1), Some(8)]),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".into()),
+            })
+            .unwrap();
+        let dataset = history.current_dataset();
+        let mut request = MethodRequest::new(
+            super::TTEST_PAIRED_ID,
+            "paired-t-edge",
+            CompatibilityProfile::Neutral,
+        );
+        request
+            .roles
+            .insert("first".into(), vec!["before".into()]);
+        request
+            .roles
+            .insert("second".into(), vec!["after".into()]);
+        request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("fail".into()));
+        assert!(matches!(
+            run_method(&dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+        request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("omit".into()));
+        request
+            .options
+            .insert("alternative".into(), MethodOptionValue::String("greater".into()));
+        let result = run_method(&dataset, &request).unwrap();
+        let ResultBlock::Table(table) = &result.blocks[0] else { panic!("table expected") };
+        assert_eq!(table.rows[0][2], super::TableCell::Integer(6));
+        assert_eq!(table.rows[0][3], super::TableCell::Integer(1));
+        assert_eq!(table.rows[0][10], super::TableCell::Number(None));
+        assert!(matches!(
+            table.rows[0][11],
+            super::TableCell::Number(Some(_))
+        ));
+        assert_eq!(result.warnings.len(), 1);
     }
 
     #[test]
