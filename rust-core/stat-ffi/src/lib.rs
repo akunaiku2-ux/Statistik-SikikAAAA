@@ -4819,13 +4819,19 @@ mod tests {
             ),
             "E_FILE_IO"
         );
-        assert_eq!(std::fs::read_to_string(&marker).unwrap(), "existing destination");
+        assert_eq!(
+            std::fs::read_to_string(&marker).unwrap(),
+            "existing destination"
+        );
         let output_name = blocked_output.file_name().unwrap().to_string_lossy();
         let temporary_prefix = format!("{output_name}.tmp-{}-", std::process::id());
         assert!(!std::fs::read_dir(blocked_output.parent().unwrap())
             .unwrap()
             .filter_map(Result::ok)
-            .any(|entry| entry.file_name().to_string_lossy().starts_with(&temporary_prefix)));
+            .any(|entry| entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(&temporary_prefix)));
         std::fs::remove_file(marker).unwrap();
         std::fs::remove_dir(blocked_output).unwrap();
 

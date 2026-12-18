@@ -800,11 +800,7 @@ pub(super) fn write_bytes_atomically(
             }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(error) => {
-                return Err(file_io_error(
-                    path,
-                    &format!("create temporary {subject}"),
-                    &error,
-                ));
+                return Err(file_io_error(path, &format!("create temporary {subject}"), &error));
             }
         }
     }
@@ -821,29 +817,17 @@ pub(super) fn write_bytes_atomically(
     if let Err(error) = file.write_all(bytes) {
         drop(file);
         let _ = fs::remove_file(&temporary_path);
-        return Err(file_io_error(
-            path,
-            &format!("write temporary {subject}"),
-            &error,
-        ));
+        return Err(file_io_error(path, &format!("write temporary {subject}"), &error));
     }
     if let Err(error) = file.sync_all() {
         drop(file);
         let _ = fs::remove_file(&temporary_path);
-        return Err(file_io_error(
-            path,
-            &format!("sync temporary {subject}"),
-            &error,
-        ));
+        return Err(file_io_error(path, &format!("sync temporary {subject}"), &error));
     }
     drop(file);
     if let Err(error) = fs::rename(&temporary_path, destination) {
         let _ = fs::remove_file(&temporary_path);
-        return Err(file_io_error(
-            path,
-            &format!("publish {subject}"),
-            &error,
-        ));
+        return Err(file_io_error(path, &format!("publish {subject}"), &error));
     }
     Ok(())
 }
@@ -916,8 +900,7 @@ mod tests {
     use super::{crc32, decode_archive, encode_archive, write_bytes_atomically};
 
     fn temporary_test_path(extension: &str) -> std::path::PathBuf {
-        static NEXT_PATH: std::sync::atomic::AtomicU64 =
-            std::sync::atomic::AtomicU64::new(1);
+        static NEXT_PATH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let sequence = NEXT_PATH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         std::env::temp_dir().join(format!(
             "statforge-atomic-write-{}-{sequence}.{extension}",
@@ -962,7 +945,10 @@ mod tests {
         assert!(!std::fs::read_dir(blocked_destination.parent().unwrap())
             .unwrap()
             .filter_map(Result::ok)
-            .any(|entry| entry.file_name().to_string_lossy().starts_with(&temporary_prefix)));
+            .any(|entry| entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(&temporary_prefix)));
 
         std::fs::remove_file(destination).unwrap();
         std::fs::remove_file(marker).unwrap();
