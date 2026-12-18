@@ -209,7 +209,7 @@ fn dataset_export_smoke(directory: &str) -> Result<(), Box<dyn Error>> {
     let root = std::path::Path::new(directory);
     let session = new_session();
     let text = Column::new("text", ColumnData::Str(vec![Some("a,b".into()), Some("line\nx".into()), None, Some("".into())]))?;
-    let number = Column::new("value", ColumnData::F64(vec![Some(1.0), Some(2.0), None, Some(4.0)]))?;
+    let number = Column::new("value", ColumnData::I64(vec![Some(1), Some(2), None, Some(4)]))?;
     session.register_dataset(Dataset::new("fixture", "Export probe", 4, vec![text, number])?)?;
     let before = session.dataset_info("fixture")?;
     let csv_path = root.join("export.csv");
