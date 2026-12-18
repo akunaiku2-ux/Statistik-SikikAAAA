@@ -28,6 +28,15 @@ const SUMMARY_KEYS: [&str; 11] = [
     "max",
     "iqr",
 ];
+const SUMMARY_EXTENDED_KEYS: [&str; 6] = [
+    "skewness",
+    "excess_kurtosis",
+    "standard_error_skewness",
+    "standard_error_excess_kurtosis",
+    "mean_ci_95_lower",
+    "mean_ci_95_upper",
+];
+const SUMMARY_REFERENCE_ID: &str = "joanes-gill-1998";
 const EXPLORE_KEYS: [&str; 17] = [
     "n",
     "missing",
@@ -240,7 +249,7 @@ fn table_rows(table: &J, index: &str) -> Res<BTreeMap<String, BTreeMap<String, J
     }
     Ok(rows)
 }
-fn extract(method: &str, poll: &J) -> Res<BTreeMap<String, f64>> {
+fn extract(method: &str, poll: &J, extended_summary: bool) -> Res<BTreeMap<String, f64>> {
     if string(poll, "state")? != "succeeded" {
         return Err("job did not succeed".into());
     }
@@ -251,16 +260,21 @@ fn extract(method: &str, poll: &J) -> Res<BTreeMap<String, f64>> {
     let mut values = BTreeMap::new();
     if method == SUMMARY || method == EXPLORE {
         let (table_id, keys, description) = if method == SUMMARY {
-            ("descriptives.summary", &SUMMARY_KEYS[..], "summary")
+            let keys = if extended_summary {
+                SUMMARY_KEYS.iter().chain(SUMMARY_EXTENDED_KEYS.iter()).copied().collect::<Vec<_>>()
+            } else {
+                SUMMARY_KEYS.to_vec()
+            };
+            ("descriptives.summary", keys, "summary")
         } else {
-            ("descriptives.explore", &EXPLORE_KEYS[..], "exploratory")
+            ("descriptives.explore", EXPLORE_KEYS.to_vec(), "exploratory")
         };
         let rows = table_rows(table(result, table_id)?, "variable")?;
         if rows.len() != 1 {
             return Err(format!("expected exactly one {description} row").into());
         }
         let row = rows.get("z").ok_or("descriptive variable z missing")?;
-        for &key in keys {
+        for &key in &keys {
             values.insert(
                 key.to_owned(),
                 number(row.get(key).ok_or("descriptive value missing")?)?,
@@ -304,16 +318,17 @@ fn extract(method: &str, poll: &J) -> Res<BTreeMap<String, f64>> {
     Ok(values)
 }
 
-fn compare(fixture: &J, method: &str, values: &BTreeMap<String, f64>) -> Res<Vec<J>> {
+fn compare(fixture: &J, method: &str, values: &BTreeMap<String, f64>, extended_summary: bool) -> Res<Vec<J>> {
     let expected = object(field(fixture, "expected")?)?;
-    let keys: &[&str] = match method {
-        SUMMARY => &SUMMARY_KEYS,
-        EXPLORE => &EXPLORE_KEYS,
-        OLS => &OLS_KEYS,
+    let keys: Vec<&str> = match method {
+        SUMMARY if extended_summary => SUMMARY_KEYS.iter().chain(SUMMARY_EXTENDED_KEYS.iter()).copied().collect(),
+        SUMMARY => SUMMARY_KEYS.to_vec(),
+        EXPLORE => EXPLORE_KEYS.to_vec(),
+        OLS => OLS_KEYS.to_vec(),
         _ => return Err("no comparator".into()),
     };
     let expected_keys: BTreeSet<_> = expected.keys().map(String::as_str).collect();
-    if expected_keys != keys.iter().copied().collect() || values.len() != keys.len() {
+    if !keys.iter().all(|key| expected_keys.contains(key)) || values.len() != keys.len() {
         return Err("expected/actual key set mismatch".into());
     }
     let tolerance = field(fixture, "tolerance")?;
@@ -324,8 +339,8 @@ fn compare(fixture: &J, method: &str, values: &BTreeMap<String, f64>) -> Res<Vec
     }
     let mut differences = Vec::new();
     for key in keys {
-        let target = number(expected.get(*key).ok_or("missing expected")?)?;
-        let actual = *values.get(*key).ok_or("missing actual")?;
+        let target = number(expected.get(key).ok_or("missing expected")?)?;
+        let actual = *values.get(key).ok_or("missing actual")?;
         let delta = (actual - target).abs();
         let bound = abs + rel * target.abs();
         if !actual.is_finite() || !delta.is_finite() || !bound.is_finite() {
@@ -333,7 +348,7 @@ fn compare(fixture: &J, method: &str, values: &BTreeMap<String, f64>) -> Res<Vec
         }
         if delta > bound {
             differences.push(obj([
-                ("key".into(), J::string(*key)),
+                ("key".into(), J::string(key)),
                 ("actual".into(), J::number_f64(actual)?),
                 ("expected".into(), J::number_f64(target)?),
                 ("difference".into(), J::number_f64(delta)?),
@@ -344,7 +359,7 @@ fn compare(fixture: &J, method: &str, values: &BTreeMap<String, f64>) -> Res<Vec
     Ok(differences)
 }
 
-fn run_case(fixture: &J, method: &str, status: &str) -> Res<(String, Vec<J>)> {
+fn run_case(fixture: &J, method: &str, status: &str, extended_summary: bool) -> Res<(String, Vec<J>)> {
     let session = new_session();
     session.register_dataset(dataset(fixture)?)?;
     let request = if status == "planned" {
@@ -370,7 +385,7 @@ fn run_case(fixture: &J, method: &str, status: &str) -> Res<(String, Vec<J>)> {
         }
         return Ok(("not_implemented".into(), Vec::new()));
     }
-    let differences = compare(fixture, method, &extract(method, &poll)?)?;
+    let differences = compare(fixture, method, &extract(method, &poll, extended_summary)?, extended_summary)?;
     Ok((
         (if differences.is_empty() {
             "pass"
@@ -385,9 +400,15 @@ fn run_case(fixture: &J, method: &str, status: &str) -> Res<(String, Vec<J>)> {
 fn execute(root: &Path, output: &Path, markdown: &Path) -> Res<bool> {
     let catalog = parse_json_value(&statforge::list_methods())?;
     let mut statuses = BTreeMap::new();
+    let mut extended_summary = false;
     for method in array(field(&catalog, "methods")?)? {
         let id = string(method, "id")?;
         let status = string(method, "status")?;
+        if id == SUMMARY {
+            extended_summary = array(field(method, "references")?)?.iter().any(|reference| {
+                reference.get("id").and_then(J::as_str) == Some(SUMMARY_REFERENCE_ID)
+            });
+        }
         if !matches!(status, "planned" | "implemented")
             || statuses.insert(id.to_owned(), status.to_owned()).is_some()
         {
@@ -437,7 +458,8 @@ fn execute(root: &Path, output: &Path, markdown: &Path) -> Res<bool> {
         let status = statuses
             .get(method)
             .ok_or("fixture method absent from catalog")?;
-        let outcome = run_case(&fixture, method, status);
+        let compare_extended_summary = method == SUMMARY && extended_summary;
+        let outcome = run_case(&fixture, method, status, compare_extended_summary);
         let (state, differences, error) = match outcome {
             Ok((state, diffs)) => (state, diffs, None),
             Err(err) => ("fail".to_owned(), Vec::new(), Some(err.to_string())),
@@ -538,18 +560,31 @@ mod tests {
             .iter()
             .map(|(key, value)| (key.clone(), number(value).unwrap()))
             .collect();
-        assert!(compare(&fixture, SUMMARY, &values).unwrap().is_empty());
+        assert!(compare(&fixture, SUMMARY, &values, false).unwrap().is_empty());
         values.insert("mean".into(), 2.01);
-        assert_eq!(compare(&fixture, SUMMARY, &values).unwrap().len(), 1);
+        assert_eq!(compare(&fixture, SUMMARY, &values, false).unwrap().len(), 1);
         values.remove("mean");
-        assert!(compare(&fixture, SUMMARY, &values).is_err());
+        assert!(compare(&fixture, SUMMARY, &values, false).is_err());
+    }
+
+    #[test]
+    fn extended_summary_comparison_uses_all_reference_fields() {
+        let fixture = parse_json_value(r#"{"expected":{"n":4,"missing":0,"mean":3,"sample_std_dev":1,"standard_error_mean":0.5,"min":1,"q1":2,"median":3,"q3":4,"max":5,"iqr":2,"skewness":0.1,"excess_kurtosis":0.2,"standard_error_skewness":1.0,"standard_error_excess_kurtosis":2.0,"mean_ci_95_lower":2,"mean_ci_95_upper":4},"tolerance":{"abs":1e-10,"rel":0}}"#).unwrap();
+        let mut values: BTreeMap<String, f64> = object(field(&fixture, "expected").unwrap())
+            .unwrap()
+            .iter()
+            .map(|(key, value)| (key.clone(), number(value).unwrap()))
+            .collect();
+        assert!(compare(&fixture, SUMMARY, &values, true).unwrap().is_empty());
+        values.insert("excess_kurtosis".into(), 0.21);
+        assert_eq!(compare(&fixture, SUMMARY, &values, true).unwrap().len(), 1);
     }
 
     #[test]
     fn extractor_rejects_missing_duplicate_and_wrong_method() {
         let poll = parse_json_value(r#"{"state":"succeeded","result":{"method_id":"general.descriptives.summary","blocks":[{"type":"table","id":"descriptives.summary","columns":[{"key":"variable"}],"rows":[["z"]]}]}}"#).unwrap();
-        assert!(extract(SUMMARY, &poll).is_err());
-        assert!(extract(OLS, &poll).is_err());
+        assert!(extract(SUMMARY, &poll, false).is_err());
+        assert!(extract(OLS, &poll, false).is_err());
         let duplicate =
             parse_json_value(r#"{"columns":[{"key":"variable"},{"key":"variable"}],"rows":[]}"#)
                 .unwrap();

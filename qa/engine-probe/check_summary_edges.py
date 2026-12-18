@@ -82,7 +82,6 @@ def main():
     args = parser.parse_args()
     try:
         if args.catalog is not None:
-            import json
             catalog = json.loads(args.catalog.read_text(), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(f'invalid JSON: {value}')))
         else:
             run_catalog = subprocess.run([str(args.probe.resolve())], capture_output=True, text=True,
