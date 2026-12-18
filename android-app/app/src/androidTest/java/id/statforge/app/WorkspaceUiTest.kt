@@ -1098,6 +1098,47 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun pairedFilterConfirmationSendsReviewedConditionsToGateway() {
+        val fake = FakeEngineGateway()
+        val sent = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val session = object : EngineSession by fake.session {
+            override fun datasetApply(datasetId: String, opJson: String): String {
+                sent.set(opJson)
+                return fake.session.loadSampleDataset("sample.test").replace("\"revision\":1", "\"revision\":2")
+                    .replace("\"filter_active\":false", "\"filter_active\":true")
+            }
+            override fun datasetRows(datasetId: String, offset: Long, limit: Int, cols: IntArray): String {
+                val rows = fake.session.datasetRows(datasetId, offset, limit, cols)
+                return if (sent.get() != null) rows.replace("\"revision\":1", "\"revision\":2") else rows
+            }
+        }
+        val controller = WorkspaceController(false) { object : EngineGateway by fake { override fun newSession() = session } }
+        try {
+            compose.setContent { val state by controller.state.collectAsState(); StatForgeTheme { StatForgeScreen(state, controller, false) } }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.runOnIdle { controller.loadSample("sample.test") }
+            compose.waitUntil(10_000) { controller.state.value.rows != null && !controller.state.value.busy }
+            compose.runOnIdle { controller.inspectColumn(0) }
+            compose.waitUntil(10_000) { controller.state.value.inspectedColumn != null && !controller.state.value.busy }
+            compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_column").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_value").performScrollTo().performTextInput("1")
+            compose.onNodeWithTag("filter_value").performImeAction()
+            compose.onNodeWithTag("filter_second_toggle").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_logic_or").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_second_value").performScrollTo().performTextInput("3")
+            compose.onNodeWithTag("filter_second_value").performImeAction()
+            compose.onNodeWithTag("filter_review").performClick()
+            compose.onNodeWithTag("confirm_filter").performClick()
+            compose.waitUntil(10_000) { controller.state.value.dataset?.revision == 2L && !controller.state.value.busy }
+            compose.runOnIdle {
+                assertEquals("""{"op":"filter_group","logic":"or","conditions":[{"column":"score","comparison":"eq","value":1.0},{"column":"score","comparison":"eq","value":3.0}]}""", sent.get())
+                assertTrue(controller.state.value.dataset!!.filterActive)
+            }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun pairedCaseFilterReviewShowsBothValuesAndCanBeCancelled() {
         val controller = WorkspaceController(false) { null }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
