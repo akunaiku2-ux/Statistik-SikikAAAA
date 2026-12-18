@@ -2,8 +2,6 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `b2daf3fb22116aa025c2918de3a9f64151c64d45`; verifikasi asal input dan konteks run CI.
-
 ## CORE
 
 [Progres lengkap](progress/core.md)
@@ -26,10 +24,10 @@ SHA sumber yang diberikan pemanggil: `b2daf3fb22116aa025c2918de3a9f64151c64d45`;
 
 [Progres lengkap](progress/platform.md)
 
-- PR PLATFORM #132 merge `1689915ce23c4fe4a147761affa0244dd76467bb`. Fixture host independen multi-key menguji permutasi `[6,1,2,5,0,3,4,7]`, tie stabil, missing, keselarasan mask/bobot, duplicate-key atomik dan undo/redo. PR CI `50227827949` dan exact target main `de9683b2941558fa2c2bf561bf4c4d8a3c97affd` `50227832309` lulus, termasuk Rust dan R/NIST polynomial; bukan semua kombinasi atau JNI.
-- APP exact `5b3a7a10625feb695c2a7b7747f30761248340d4` retry UI `50226943959` lulus 82 XML records pada KVM setelah `50225983286` gagal #130. Dua hasil bertentangan bukan diagnosis atau bukti perbaikan. Dispatch UI `50227502805` dan JNI `50227505645` untuk `fe44069411237457ccdafdf5aea2070fd782334d` sebelumnya masih berjalan; setelahnya GitHub API mengembalikan 403 rate limit, sehingga hasil akhir dan head terbaru belum dapat diverifikasi. Respons GraphQL terakhir menampilkan head `6f84a7938ec4d632e7de85485d72abc811d19237`, tetapi belum ada bukti pengujian untuk SHA tersebut. #99/#130 diinformasikan mengenai retry sebelumnya.
-- PR #134 merge `b2daf3fb22116aa025c2918de3a9f64151c64d45`: fixture host multi-sort ditambah arah kedua group-desc/skor-asc dengan urutan `[0,3,1,2,6,5,4,7]`, missing-last dan keselarasan filter/bobot; CI PR kontrak mesin nyata `50228820247` lulus, 48 tes kontrak sintetis dan 21 tes workflow lokal lulus. Ini fixture terbatas, bukan bukti JNI atau seluruh arah/tipe data.
-- Pemeriksaan ulang REST Actions `50227502805` sempat melaporkan status `success` untuk UI SHA `fe44069411237457ccdafdf5aea2070fd782334d`, tetapi anotasi/hitungan XML tidak dapat diambil karena 403 rate limit. Hasil JNI `50227505645` tidak diketahui; head kemudian berubah ke `f0d8f06799a1f20fd222c10117519c6565cacbd1`. Dispatch head baru gagal 403 sebelum dibuat; jangan menyamakan status run dengan jumlah tes, atau menerapkan bukti ke SHA baru.
+**Blockers/next action:** continue P7 with current-main exact-SHA Actions checks and oracle, then refresh progress and status. Close #87 only after source/license and distribution evidence; close #22 only after tested ABI handoff; do not close APP/CORE issues on their behalf. The current branch starts at `5a5c15c` and changes remain on this branch. No evidence here authorizes claiming a PR merge or current-head CI success.
+- **Current main audit (2026-12-18, exact SHA `5a5c15ce71feb0d2bfe42af887091d57e44a2c1c`):** GitHub Actions runs `50230411592` Guard, `50230411648` Rust checks, `50230411618` Contract schema checks, `50230411670` R oracle fixtures, and `50230411610` Engine performance smoke all completed successfully. Job detail: guard `actionlint`/`guard` pass but ownership is skipped for this non-agent-prefixed branch; oracle summary-engine and generation pass while regression reporters are skipped; contract script/schema pass; perf smoke passes while regression reporter is skipped; Rust check passes. This exact-main evidence supports these gates only, not full R numerical coverage, ownership enforcement, bootstrap 5,000×, or release.
+- Latest recorded native Android E2E `50227345453` succeeded at older exact SHA `de9683b2941558fa2c2bf561bf4c4d8a3c97affd` (`native-engine` pass, `compile-test` skipped); it is not proof at current SHA `5a5c15c`. The cross-agent run `50228528365` failed `core-integration` at `1689915`; the other jobs were skipped. Do not use it as current-main failure evidence because current-main Rust run above passes, but investigate/record it if still relevant to the failed candidate SHA.
+- GitHub inventory now: only open PR #99; open issues include #22 and #87 in PLATFORM-adjacent scope, plus APP/CORE issues documented in audit. `docs/master-prompts/03-AGEN-3-PLATFORM-ci-bridge-oracle.md` is byte-identical to the prompt under `docs/progress/` (SHA-256 `4f1b5f614ec75410c84ceb68e2a3c2be1dc113ee18346a0563c144e7bf507bec`).
 
 ## Katalog
 
@@ -41,4 +39,14 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 ## Issue terbuka
 
-Daftar issue tidak diambil.
+- for:core: 2 (maksimum 100 issue terbaru diperiksa)
+  - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
+  - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
+- for:app: 5 (maksimum 100 issue terbaru diperiksa)
+  - [\[APP\] Back-dismiss script import UI assertion fails on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/130)
+  - [\[APP\] Recode type confirmation UI test cannot find cancel control](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/127)
+  - [\[APP\] WeightControllerTest fails on candidate adb0ce2](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/106)
+  - [\[APP\] Emulator measurement confirmation test missing confirm_measure](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/104)
+  - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)
+- for:platform: 1 (maksimum 100 issue terbaru diperiksa)
+  - [\[PLATFORM\] Complete APK third-party notices and distribution licensing review](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/87)
