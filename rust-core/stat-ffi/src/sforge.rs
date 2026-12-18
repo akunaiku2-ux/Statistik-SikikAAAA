@@ -1,9 +1,11 @@
 //! Bounded `.sforge` v1 reference-project archive support.
 //!
 //! Version 1 is a deliberately restricted ZIP32 container with one stored
-//! `project.json` entry. The project stores a validated SEM graph and a strict
-//! binding to an already-registered dataset; it does not embed or mutate the
-//! dataset. The compatibility fingerprint is deterministic but non-cryptographic.
+//! `project.json` entry. The reader accepts standard ZIP32 producer metadata for
+//! a regular file but never extracts paths or applies permission attributes.
+//! The project stores a validated SEM graph and a strict binding to an
+//! already-registered dataset; it does not embed or mutate the dataset. The
+//! compatibility fingerprint is deterministic but non-cryptographic.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
@@ -30,6 +32,10 @@ const LOCAL_FILE_HEADER_BYTES: usize = 30;
 const CENTRAL_DIRECTORY_HEADER_BYTES: usize = 46;
 const END_OF_CENTRAL_DIRECTORY_BYTES: usize = 22;
 const ZIP_VERSION_2_0: u16 = 20;
+const ZIP_TEXT_FILE_ATTRIBUTE: u16 = 0x0001;
+const ZIP_DOS_DIRECTORY_ATTRIBUTE: u32 = 0x0000_0010;
+const ZIP_UNIX_FILE_TYPE_MASK: u16 = 0o17_0000;
+const ZIP_UNIX_REGULAR_FILE_TYPE: u16 = 0o10_0000;
 const ZIP_DOS_DATE_1980_01_01: u16 = 0x0021;
 const FNV1A64_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV1A64_PRIME: u64 = 0x0000_0100_0000_01b3;
@@ -593,6 +599,29 @@ fn encode_archive(payload: &[u8]) -> Result<Vec<u8>, BridgeError> {
     Ok(archive)
 }
 
+fn zip_entry_attributes_are_regular(
+    version_made_by: u16,
+    internal_attributes: u16,
+    external_attributes: u32,
+) -> bool {
+    // ZIP permits a text/binary hint and producer-specific file permissions.
+    // The reader consumes only the fixed-name entry bytes and never extracts
+    // the entry, so permission bits are ignored; directory and non-regular
+    // Unix file types remain outside this profile.
+    if internal_attributes & !ZIP_TEXT_FILE_ATTRIBUTE != 0
+        || external_attributes & ZIP_DOS_DIRECTORY_ATTRIBUTE != 0
+    {
+        return false;
+    }
+    let host_system = version_made_by >> 8;
+    if host_system == 3 {
+        let unix_mode = (external_attributes >> 16) as u16;
+        let file_type = unix_mode & ZIP_UNIX_FILE_TYPE_MASK;
+        return file_type == 0 || file_type == ZIP_UNIX_REGULAR_FILE_TYPE;
+    }
+    true
+}
+
 fn decode_archive(bytes: &[u8]) -> Result<&[u8], BridgeError> {
     if bytes.len() as u64 > MAX_ARCHIVE_BYTES {
         return Err(unsupported_archive_error(
@@ -643,6 +672,12 @@ fn decode_archive(bytes: &[u8]) -> Result<&[u8], BridgeError> {
     let central_comment_len = read_u16(bytes, central_offset + 32)
         .ok_or_else(|| unsupported_archive_error("ZIP central directory is truncated"))?
         as usize;
+    let version_made_by = read_u16(bytes, central_offset + 4)
+        .ok_or_else(|| unsupported_archive_error("ZIP central directory is truncated"))?;
+    let internal_attributes = read_u16(bytes, central_offset + 36)
+        .ok_or_else(|| unsupported_archive_error("ZIP central directory is truncated"))?;
+    let external_attributes = read_u32(bytes, central_offset + 38)
+        .ok_or_else(|| unsupported_archive_error("ZIP central directory is truncated"))?;
     if central_name_len != ENTRY_NAME.len()
         || central_extra_len != 0
         || central_comment_len != 0
@@ -650,8 +685,11 @@ fn decode_archive(bytes: &[u8]) -> Result<&[u8], BridgeError> {
         || read_u16(bytes, central_offset + 8) != Some(0)
         || read_u16(bytes, central_offset + 10) != Some(0)
         || read_u16(bytes, central_offset + 34) != Some(0)
-        || read_u16(bytes, central_offset + 36) != Some(0)
-        || read_u32(bytes, central_offset + 38) != Some(0)
+        || !zip_entry_attributes_are_regular(
+            version_made_by,
+            internal_attributes,
+            external_attributes,
+        )
         || read_u32(bytes, central_offset + 42) != Some(0)
     {
         return Err(unsupported_archive_error(
@@ -909,7 +947,7 @@ fn unsupported_archive_error(technical: &str) -> BridgeError {
 
 #[cfg(test)]
 mod tests {
-    use super::{crc32, decode_archive, encode_archive, write_bytes_atomically};
+    use super::{crc32, decode_archive, encode_archive, read_project, write_bytes_atomically};
 
     fn temporary_test_path(extension: &str) -> std::path::PathBuf {
         static NEXT_PATH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -986,6 +1024,69 @@ mod tests {
         let mut trailing = archive;
         trailing.push(0);
         assert!(decode_archive(&trailing).is_err());
+    }
+
+    #[test]
+    fn standard_library_zip32_fixture_reads_without_extracting_metadata() {
+        // Built independently with Python's standard-library `zipfile` module.
+        let path = std::env::temp_dir().join(format!(
+            "statforge-sforge-standard-zip-{}.sforge",
+            std::process::id()
+        ));
+        std::fs::write(
+            &path,
+            include_bytes!("../tests/fixtures/sforge-project-python-zip32-stored-v1.sforge"),
+        )
+        .unwrap();
+
+        let project = read_project(path.to_str().unwrap()).unwrap();
+        let fixture = super::parse_json(include_str!("../tests/fixtures/sforge-project-v1.json"))
+            .unwrap();
+        let expected_project = fixture
+            .get("project_open_result")
+            .and_then(|value| value.get("project"))
+            .unwrap();
+        assert_eq!(&project.value, expected_project);
+        assert_eq!(project.project_id, "demo-project-v1");
+        assert_eq!(project.dataset_id, "d1");
+        assert_eq!(project.revision, 0);
+        assert!(project.binding.is_some());
+
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn restricted_zip32_accepts_regular_producer_metadata_and_rejects_other_file_types() {
+        let payload = br#"{"format":"sforge","format_version":"1.0","project":{}}"#;
+        let archive = encode_archive(payload).unwrap();
+        let eocd_offset = archive.len() - super::END_OF_CENTRAL_DIRECTORY_BYTES;
+        let central_offset = super::read_u32(&archive, eocd_offset + 16).unwrap() as usize;
+
+        let mut standard_metadata = archive.clone();
+        standard_metadata[central_offset + 4..central_offset + 6]
+            .copy_from_slice(&0x0314_u16.to_le_bytes());
+        standard_metadata[central_offset + 36..central_offset + 38]
+            .copy_from_slice(&super::ZIP_TEXT_FILE_ATTRIBUTE.to_le_bytes());
+        standard_metadata[central_offset + 38..central_offset + 42]
+            .copy_from_slice(&(0o100_644_u32 << 16).to_le_bytes());
+        assert_eq!(decode_archive(&standard_metadata).unwrap(), payload);
+
+        let mut default_unix_permissions = standard_metadata.clone();
+        default_unix_permissions[central_offset + 38..central_offset + 42]
+            .copy_from_slice(&(0o600_u32 << 16).to_le_bytes());
+        assert_eq!(decode_archive(&default_unix_permissions).unwrap(), payload);
+
+        let mut symlink = standard_metadata.clone();
+        symlink[central_offset + 38..central_offset + 42]
+            .copy_from_slice(&(0o120_777_u32 << 16).to_le_bytes());
+        assert!(decode_archive(&symlink).is_err());
+
+        let mut directory = standard_metadata;
+        let directory_attributes =
+            (0o040_755_u32 << 16) | super::ZIP_DOS_DIRECTORY_ATTRIBUTE;
+        directory[central_offset + 38..central_offset + 42]
+            .copy_from_slice(&directory_attributes.to_le_bytes());
+        assert!(decode_archive(&directory).is_err());
     }
 
     #[test]
