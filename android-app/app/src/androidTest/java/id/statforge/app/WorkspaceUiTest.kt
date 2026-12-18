@@ -142,7 +142,7 @@ class WorkspaceUiTest {
         try {
             compose.setContent {
                 val density = LocalDensity.current
-                CompositionLocalProvider(LocalContext provides localized, LocalConfiguration provides config,
+                CompositionLocalProvider(LocalConfiguration provides config,
                     LocalResources provides localized.resources, LocalDensity provides Density(density.density, fontScale = 2f)) {
                     StatForgeTheme {
                         Box(Modifier.requiredWidth(320.dp).height(600.dp)) {
@@ -562,7 +562,7 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("missing_code_input").performScrollTo().performTextInput("99")
             compose.onNodeWithTag("missing_code_input").performImeAction()
             compose.onNodeWithTag("review_missing_code").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
-            compose.onNodeWithTag("confirm_missing_code").assertExists()
+            compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("confirm_missing_code")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("cancel_missing_code").performClick()
             compose.onNodeWithTag("confirm_missing_code").assertDoesNotExist()
             compose.runOnIdle { assertEquals(emptyList<kotlinx.serialization.json.JsonElement>(), controller.state.value.dataset?.columns?.single()?.userMissing) }
