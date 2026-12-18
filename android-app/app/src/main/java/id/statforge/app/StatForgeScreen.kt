@@ -1151,6 +1151,7 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
     var importing by remember { mutableStateOf(false) }
     var importError by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val target = importLanguage
@@ -1214,7 +1215,11 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
             }
         }
         if (!available) Text(stringResource(R.string.script_unavailable))
-        OutlinedButton(onClick = { if (source.isNotEmpty()) confirmImport = true else beginImport() },
+        OutlinedButton(onClick = {
+            // Do not leave the editor IME active over the replacement confirmation.
+            focusManager.clearFocus()
+            if (source.isNotEmpty()) confirmImport = true else beginImport()
+        },
             enabled = !state.busy && !importing, modifier = Modifier.testTag("import_script")) { Text(stringResource(R.string.import_script)) }
         if (importing) Text(stringResource(R.string.importing_script))
         if (importError) Text(stringResource(R.string.script_import_failed), color = MaterialTheme.colorScheme.error)

@@ -135,6 +135,7 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("open_script_console").performClick()
             compose.onNodeWithTag("script_source").performScrollTo().performTextInput("describe")
             compose.onNodeWithTag("import_script").performScrollTo().performClick()
+            compose.onNodeWithTag("script_source").assertIsNotFocused()
             compose.onNodeWithTag("confirm_script_import").assertExists()
             InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
             compose.onNodeWithTag("confirm_script_import").assertDoesNotExist()
