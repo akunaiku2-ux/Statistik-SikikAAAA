@@ -205,6 +205,35 @@ fn dataset_split_smoke() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+// Separate fixture to exercise both system- and user-missing selection.
+fn filter_group_missing_smoke() -> Result<String, Box<dyn Error>> {
+    let session = new_session();
+    let x = Column::new("x", ColumnData::F64(vec![Some(1.0), None, Some(-99.0), Some(4.0), Some(5.0), Some(6.0)]))?;
+    let group = Column::new("group", ColumnData::Str(vec![Some("A".into()), Some("A".into()), Some("A".into()), Some("B".into()), Some("B".into()), None]))?;
+    let marker = Column::new("marker", ColumnData::F64((0..6).map(|v| Some(v as f64)).collect()))?;
+    session.register_dataset(Dataset::new("fixture", "Filter missing probe", 6, vec![x, group, marker])?)?;
+    let initial = session.dataset_apply("fixture", r#"{"op":"set_user_missing","column":"x","values":[-99.0]}"#)?;
+    let before = session.dataset_rows("fixture", 0, 6, &[0, 1, 2])?;
+    let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"fixture","profile":"neutral","roles":{"variables":["marker"]},"options":{},"seed":11}"#;
+    let or_info = session.dataset_apply("fixture", r#"{"op":"filter_group","logic":"or","conditions":[{"column":"x","comparison":"is_missing"},{"column":"group","comparison":"eq","value":"B"}]}"#)?;
+    let or_poll = await_job(session.run_method(request)?.as_ref())?;
+    let and_info = session.dataset_apply("fixture", r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"ne","value":-99.0},{"column":"group","comparison":"ne","value":"B"}]}"#)?;
+    let and_poll = await_job(session.run_method(request)?.as_ref())?;
+    let invalid = match session.dataset_apply("fixture", r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"eq","value":"bad"},{"column":"group","comparison":"eq","value":"A"}]}"#) {
+        Ok(_) => return Err("type-mismatched group unexpectedly accepted".into()),
+        Err(error) => error.error_json,
+    };
+    let after_invalid = session.dataset_info("fixture")?;
+    let invalid_rows = session.dataset_rows("fixture", 0, 6, &[0, 1, 2])?;
+    let invalid_poll = await_job(session.run_method(request)?.as_ref())?;
+    let undone = session.dataset_undo("fixture")?;
+    let undone_poll = await_job(session.run_method(request)?.as_ref())?;
+    let redone = session.dataset_redo("fixture")?;
+    let redone_poll = await_job(session.run_method(request)?.as_ref())?;
+    let after = session.dataset_rows("fixture", 0, 6, &[0, 1, 2])?;
+    Ok(format!(r#"{{"initial":{initial},"before":{before},"or_info":{or_info},"or_poll":{or_poll},"and_info":{and_info},"and_poll":{and_poll},"invalid":{invalid},"after_invalid":{after_invalid},"invalid_rows":{invalid_rows},"invalid_poll":{invalid_poll},"undone":{undone},"undone_poll":{undone_poll},"redone":{redone},"redone_poll":{redone_poll},"after":{after}}}"#))
+}
+
 // Independent bounded compound-selection probe. Hand-computed selected
 // samples are checked separately; dataset_rows must remain a raw view.
 fn filter_group_smoke() -> Result<(), Box<dyn Error>> {
@@ -231,7 +260,8 @@ fn filter_group_smoke() -> Result<(), Box<dyn Error>> {
     let redone = session.dataset_redo("fixture")?;
     let redone_poll = await_job(session.run_method(request)?.as_ref())?;
     let after = session.dataset_rows("fixture", 0, 6, &[0, 1])?;
-    println!(r#"{{"initial":{initial},"before":{before},"and_info":{and_info},"and_poll":{and_poll},"or_info":{or_info},"or_poll":{or_poll},"invalid":{invalid},"after_invalid":{after_invalid},"invalid_rows":{invalid_rows},"invalid_poll":{invalid_poll},"undone":{undone},"undone_poll":{undone_poll},"redone":{redone},"redone_poll":{redone_poll},"after":{after}}}"#);
+    let missing = filter_group_missing_smoke()?;
+    println!(r#"{{"missing_fixture":{missing},"initial":{initial},"before":{before},"and_info":{and_info},"and_poll":{and_poll},"or_info":{or_info},"or_poll":{or_poll},"invalid":{invalid},"after_invalid":{after_invalid},"invalid_rows":{invalid_rows},"invalid_poll":{invalid_poll},"undone":{undone},"undone_poll":{undone_poll},"redone":{redone},"redone_poll":{redone_poll},"after":{after}}}"#);
     Ok(())
 }
 
