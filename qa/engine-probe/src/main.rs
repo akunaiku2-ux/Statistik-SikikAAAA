@@ -264,7 +264,15 @@ fn dataset_compute_smoke() -> Result<(), Box<dyn Error>> {
     let undone = session.dataset_rows("fixture", 0, 4, &[0, 1, 2])?;
     let redone_info = session.dataset_redo("fixture")?;
     let redone = session.dataset_rows("fixture", 0, 4, &[0, 1, 2, 3])?;
-    println!(r#"{{"initial":{initial},"before":{before},"zscore":{zscore},"square":{square},"power":{power},"computed":{computed},"invalid":{invalid},"after_invalid_info":{after_invalid_info},"after_invalid":{after_invalid},"undone_info":{undone_info},"undone":{undone},"redone_info":{redone_info},"redone":{redone}}}"#);
+    let lagged_info = session.dataset_apply("fixture", r#"{"op":"compute","new_column":"lag2","expression":"lag(x,2)"}"#)?;
+    let lagged = session.dataset_rows("fixture", 0, 4, &[0, 1, 2, 3, 4])?;
+    let invalid_lag = match session.dataset_apply("fixture", r#"{"op":"compute","new_column":"bad_lag","expression":"lag(x,0)"}"#) {
+        Ok(_) => return Err("zero lag offset unexpectedly accepted".into()),
+        Err(error) => error.error_json,
+    };
+    let after_invalid_lag_info = session.dataset_info("fixture")?;
+    let after_invalid_lag = session.dataset_rows("fixture", 0, 4, &[0, 1, 2, 3, 4])?;
+    println!(r#"{{"initial":{initial},"before":{before},"zscore":{zscore},"square":{square},"power":{power},"computed":{computed},"invalid":{invalid},"after_invalid_info":{after_invalid_info},"after_invalid":{after_invalid},"undone_info":{undone_info},"undone":{undone},"redone_info":{redone_info},"redone":{redone},"lagged_info":{lagged_info},"lagged":{lagged},"invalid_lag":{invalid_lag},"after_invalid_lag_info":{after_invalid_lag_info},"after_invalid_lag":{after_invalid_lag}}}"#);
     Ok(())
 }
 
