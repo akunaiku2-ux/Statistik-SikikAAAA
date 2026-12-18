@@ -777,6 +777,8 @@ class WorkspaceUiTest {
                 assertEquals(1, fake.session.runCount)
                 assertEquals("general.example.summary", controller.state.value.result?.methodId)
             }
+            compose.onNodeWithTag("result_block_summary").assertExists()
+            compose.onNodeWithTag("result_table_content_summary").assertExists()
         } finally { compose.runOnIdle { controller.close() } }
     }
 
