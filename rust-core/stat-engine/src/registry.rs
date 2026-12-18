@@ -4,6 +4,7 @@
 use stat_data::{DataType, Measure};
 
 pub const DESCRIPTIVES_SUMMARY_ID: &str = "general.descriptives.summary";
+pub const DESCRIPTIVES_EXPLORE_ID: &str = "general.descriptives.explore";
 pub const OLS_ID: &str = "general.reg.ols";
 
 const METHOD_IDS: &[&str] = &[
@@ -278,11 +279,14 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let family = parts.next().unwrap_or_default();
     let method = parts.collect::<Vec<_>>().join(".");
     let is_descriptives = method_id == DESCRIPTIVES_SUMMARY_ID;
+    let is_explore = method_id == DESCRIPTIVES_EXPLORE_ID;
     let is_ols = method_id == OLS_ID;
-    let implemented = is_descriptives || is_ols;
+    let implemented = is_descriptives || is_explore || is_ols;
     let title_en = humanize(&method);
     let title_id = if is_descriptives {
         "Ringkasan deskriptif".to_owned()
+    } else if is_explore {
+        "Eksplorasi distribusi".to_owned()
     } else if is_ols {
         "Regresi kuadrat terkecil biasa".to_owned()
     } else {
@@ -290,6 +294,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     };
     let description_id = if is_descriptives {
         "Ringkasan numerik dengan simpangan baku sampel, momen bentuk terkoreksi, kuantil tipe 7, galat baku, dan interval kepercayaan t 95%.".to_owned()
+    } else if is_explore {
+        "Tabel ringkasan numerik, histogram otomatis berbasis Freedman-Diaconis dengan fallback Sturges, dan plot kuantil normal untuk setiap variabel numerik.".to_owned()
     } else if is_ols {
         "Estimasi koefisien OLS ber-rank penuh, statistik kecocokan, dan galat baku klasik koefisien; nilai-p, interval kepercayaan, dan kovarians robust belum tersedia.".to_owned()
     } else {
@@ -297,12 +303,14 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     };
     let description_en = if is_descriptives {
         "Numeric summary with sample standard deviation, bias-adjusted shape moments, type-7 quantiles, standard errors, and a two-sided 95% Student-t mean interval.".to_owned()
+    } else if is_explore {
+        "Numeric summary table, automatic Freedman-Diaconis histogram with Sturges fallback, and normal quantile plot for each numeric variable.".to_owned()
     } else if is_ols {
         "Full-rank OLS coefficient estimates, fit statistics, and classical coefficient standard errors; p-values, confidence intervals, and robust covariance are not yet available.".to_owned()
     } else {
         "This method is registered but not yet implemented.".to_owned()
     };
-    let slots = if is_descriptives {
+    let slots = if is_descriptives || is_explore {
         vec![numeric_slot("variables", "Variabel", "Variables", 1, 64)]
     } else if is_ols {
         vec![
@@ -361,6 +369,27 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 why_en: "Basis for the bias corrections used for sample skewness and kurtosis.".to_owned(),
                 verified: false,
             }]
+        } else if is_explore {
+            vec![
+                MethodReferenceDescriptor {
+                    id: "freedman-diaconis-1981".to_owned(),
+                    citation_text: "Freedman, D., & Diaconis, P. (1981). On the histogram as a density estimator: L2 theory. Zeitschrift für Wahrscheinlichkeitstheorie und verwandte Gebiete, 57, 453–476.".to_owned(),
+                    doi: None,
+                    url: None,
+                    why_id: "Dasar aturan lebar bin Freedman-Diaconis untuk histogram.".to_owned(),
+                    why_en: "Basis for the Freedman-Diaconis histogram bin-width rule.".to_owned(),
+                    verified: false,
+                },
+                MethodReferenceDescriptor {
+                    id: "wilk-gnanadesikan-1968".to_owned(),
+                    citation_text: "Wilk, M. B., & Gnanadesikan, R. (1968). Probability plotting methods for the analysis of data. Biometrika, 55(1), 1–17.".to_owned(),
+                    doi: None,
+                    url: None,
+                    why_id: "Dasar penggunaan plot probabilitas normal untuk diagnostik distribusi.".to_owned(),
+                    why_en: "Basis for normal probability plots as distribution diagnostics.".to_owned(),
+                    verified: false,
+                },
+            ]
         } else {
             Vec::new()
         },
@@ -398,7 +427,9 @@ fn humanize(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{method_catalog, method_descriptor, method_ids, MethodStatus, OLS_ID};
+    use super::{
+        method_catalog, method_descriptor, method_ids, MethodStatus, DESCRIPTIVES_EXPLORE_ID, OLS_ID,
+    };
 
     #[test]
     fn catalog_contains_all_canonical_v1_ids_once() {
@@ -421,6 +452,17 @@ mod tests {
                 assert!(descriptor.profiles_supported.is_empty());
             }
         }
+    }
+
+    #[test]
+    fn explore_catalog_descriptor_advertises_implemented_numeric_diagnostics() {
+        let descriptor = method_descriptor(DESCRIPTIVES_EXPLORE_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.slots.len(), 1);
+        assert_eq!(descriptor.slots[0].key, "variables");
+        assert_eq!(descriptor.profiles_supported, vec![super::CompatibilityProfile::Neutral]);
+        assert_eq!(descriptor.references.len(), 2);
+        assert!(descriptor.references.iter().all(|reference| !reference.verified));
     }
 
     #[test]

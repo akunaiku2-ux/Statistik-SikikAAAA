@@ -14,7 +14,7 @@
 
 | Blocker | Technical gap preventing `implemented` status |
 |---|---|
-| `G-EXPLORE` | The exploratory profile (distribution diagnostics/plots and its output schema) is not implemented; the existing summary method is not a substitute. |
+| `G-EXPLORE` | Resolved in the current implementation: the engine emits a descriptive table, deterministic Freedman–Diaconis/Sturges histogram, bounded normal Q-Q chart, and v1 chart serialization. Exact-target hosted verification is pending; do not treat this method increment as CORE DoD completion. See `docs/adr/CORE-0017-descriptive-explore.md`. |
 | `G-CROSSTABS` | No categorical cross-tabulation engine, sparse-cell handling, exact association tests, or ordinal association statistics are implemented. |
 | `G-NORMALITY` | Shapiro–Wilk and Lilliefors-corrected K–S statistics, finite-sample calibration, and p-value calculation are absent. |
 | `G-HOMOGENEITY` | Levene/Bartlett variance-homogeneity tests and their distribution-based inference are absent. |
@@ -58,7 +58,7 @@
 
 | Canonical A.8 method ID | Runtime status | Blocker |
 |---|---|---|
-| `general.descriptives.explore` | `planned` | `G-EXPLORE` |
+| `general.descriptives.explore` | `implemented` (hosted verification pending) | — |
 | `general.crosstabs.association` | `planned` | `G-CROSSTABS` |
 | `general.assumptions.shapiro_wilk` | `planned` | `G-NORMALITY` |
 | `general.assumptions.ks_lilliefors` | `planned` | `G-NORMALITY` |

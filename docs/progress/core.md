@@ -1,6 +1,10 @@
 # Progres CORE
 
-## Increment saat ini — penyelesaian statistik deskriptif pertama (2026-12-18 UTC)
+## Increment saat ini — descriptive explore (2026-12-18 UTC)
+
+Melanjutkan secara berurutan setelah summary: `general.descriptives.explore` sekarang memiliki dispatch engine neutral, role numerik `variables`, tabel summary, histogram deterministik dengan aturan Freedman–Diaconis dan fallback Sturges, serta chart normal Q-Q dengan referensi garis kuartil. Chart block v1 kini menjadi bagian `ResultBlock` dan diserialisasi oleh FFI; output grafik menolak nilai antara non-finite, membatasi histogram hingga 100 bin dan plot Q-Q hingga 512 titik, serta mendukung bobot frekuensi melalui hitungan/kumulatif order statistics tanpa mengembangkan baris. Tes ditambahkan untuk kontrak blok, data hilang, weighted-vs-replicated chart, katalog, dan serialisasi FFI. ADR `CORE-0017` mendokumentasikan konvensi dan batas klaim. Kode/fixture masih menunggu exact-target GitHub gates; tidak ada tes Rust lokal yang digunakan. C1/C2 dan CORE Definition of Done tetap terbuka; hanya metode ini yang dikerjakan pada increment ini.
+
+## Increment sebelumnya — penyelesaian statistik deskriptif pertama (2026-12-18 UTC)
 
 Melanjutkan dari baseline `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4` pada branch Arena aktif. Lampiran master prompt Agen-1 telah disimpan verbatim sebagai `docs/progress/core-master-prompt.md`; `cmp` dengan file lampiran menghasilkan status 0. Kode pertama yang diperdalam adalah `general.descriptives.summary` (metode statistik pertama dalam urutan B.6). Sebelumnya summary hanya mencakup rerata, SD/SE, kuartil tipe 7, min/max, dan IQR. Sekarang implementasi juga mencakup skewness Fisher–Pearson terkoreksi, excess kurtosis terkoreksi, SE null-teoretis untuk keduanya, dan CI rerata dua sisi 95% Student-t dengan kuantil dihitung dari incomplete beta + bisection. Implementasi moments digabung secara online, termasuk bobot frekuensi integer tanpa ekspansi observasi; aturan nilai tak terdefinisi/konstan dan catatan tabel telah diperjelas. Output tabel menambah kolom sesudah kolom lama, dan katalog/result menyertakan referensi Joanes–Gill dengan `verified:false` (tanpa DOI/URL yang belum dicek). `general.descriptives.explore` tetap planned karena chart/distribution diagnostics adalah pekerjaan terpisah.
 

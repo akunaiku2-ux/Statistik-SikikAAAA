@@ -1972,6 +1972,7 @@ fn method_result_value(result: &MethodResult) -> JsonValue {
         .iter()
         .map(|block| match block {
             ResultBlock::Table(table) => table_value(table),
+            ResultBlock::Chart(chart) => chart_value(chart),
         })
         .collect::<Vec<_>>();
     let references = result
@@ -2375,6 +2376,47 @@ fn table_value(table: &TableBlock) -> JsonValue {
                     .notes
                     .iter()
                     .map(|note| JsonValue::string(note.clone())),
+            ),
+        ),
+    ])
+}
+
+fn chart_value(chart: &stat_engine::ChartBlock) -> JsonValue {
+    let series = chart
+        .series
+        .iter()
+        .map(|series| {
+            object(vec![
+                ("name", JsonValue::string(series.name.clone())),
+                ("kind", JsonValue::string(series.kind.clone())),
+                ("x", JsonValue::array_from(series.x.iter().copied().map(number_json))),
+                ("y", JsonValue::array_from(series.y.iter().copied().map(number_json))),
+                ("lo", JsonValue::array_from(series.lo.iter().copied().map(number_json))),
+                ("hi", JsonValue::array_from(series.hi.iter().copied().map(number_json))),
+            ])
+        })
+        .collect::<Vec<_>>();
+    object(vec![
+        ("type", JsonValue::string("chart")),
+        ("id", JsonValue::string(chart.id.clone())),
+        ("chart_kind", JsonValue::string(chart.chart_kind.clone())),
+        ("title", JsonValue::string(chart.title.clone())),
+        (
+            "x_axis",
+            object(vec![("label", JsonValue::string(chart.x_axis.label.clone()))]),
+        ),
+        (
+            "y_axis",
+            object(vec![("label", JsonValue::string(chart.y_axis.label.clone()))]),
+        ),
+        ("series", JsonValue::Array(series)),
+        (
+            "annotations",
+            JsonValue::array_from(
+                chart
+                    .annotations
+                    .iter()
+                    .map(|annotation| JsonValue::string(annotation.clone())),
             ),
         ),
     ])
@@ -5223,6 +5265,34 @@ mod tests {
                 .and_then(JsonValue::as_str),
             Some("succeeded")
         );
+        let explore_request = r#"{"contract":"1.0","method_id":"general.descriptives.explore","dataset_id":"d1","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
+        let explore_poll = await_job(&session.run_method(explore_request).unwrap());
+        assert_eq!(
+            explore_poll.get("state").and_then(JsonValue::as_str),
+            Some("succeeded")
+        );
+        let explore_blocks = explore_poll
+            .get("result")
+            .and_then(|result| result.get("blocks"))
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        assert_eq!(explore_blocks.len(), 3);
+        assert_eq!(
+            explore_blocks[1].get("type").and_then(JsonValue::as_str),
+            Some("chart")
+        );
+        assert_eq!(
+            explore_blocks[1]
+                .get("chart_kind")
+                .and_then(JsonValue::as_str),
+            Some("generic")
+        );
+        assert_eq!(
+            explore_blocks[2].get("chart_kind").and_then(JsonValue::as_str),
+            Some("qq")
+        );
+        assert!(explore_blocks[1].get("x_axis").is_some());
+        assert!(explore_blocks[1].get("series").is_some());
         let retained_poll = method_job.ffi_poll();
         assert_eq!(retained_poll, method_job.ffi_poll());
         assert_eq!(
