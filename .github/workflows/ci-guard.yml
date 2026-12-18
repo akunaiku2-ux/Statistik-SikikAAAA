@@ -60,6 +60,7 @@ jobs:
           BRANCH: ${{ github.head_ref }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_LABELS: ${{ toJson(github.event.pull_request.labels) }}
         run: python3 scripts/check_ownership.py --branch "$BRANCH" --base "$BASE" --head "$HEAD"
   actionlint:
     runs-on: ubuntu-latest

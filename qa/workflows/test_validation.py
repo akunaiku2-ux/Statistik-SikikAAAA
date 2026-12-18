@@ -23,6 +23,14 @@ class WorkflowValidationTest(unittest.TestCase):
             with self.assertRaises(module.yaml.YAMLError):
                 module.validate(path)
 
+    def test_arena_ownership_receives_pr_labels(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-guard.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        step = next(step for step in data['jobs']['ownership']['steps']
+                    if step.get('name') == 'Check ownership using base policy')
+        self.assertIn('github.event.pull_request.labels', step['env']['PR_LABELS'])
+        self.assertIn('scripts/check_ownership.py', step['run'])
+
     def test_release_license_gate_precedes_signing(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/release.yml'
         data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
