@@ -204,6 +204,32 @@ fn dataset_split_weight_smoke() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+// Bounded facade probe for sample-standardized zscore and power parsing.
+// Hand-derived expected values live in the independent Python checker.
+fn dataset_compute_smoke() -> Result<(), Box<dyn Error>> {
+    let session = new_session();
+    let x = Column::new("x", ColumnData::F64(vec![Some(-2.0), Some(0.0), Some(2.0), None]))?;
+    session.register_dataset(Dataset::new("fixture", "Compute probe", 4, vec![x])?)?;
+    let initial = session.dataset_info("fixture")?;
+    let before = session.dataset_rows("fixture", 0, 4, &[0])?;
+    let zscore = session.dataset_apply("fixture", r#"{"op":"compute","new_column":"z","expression":"zscore(x)"}"#)?;
+    let square = session.dataset_apply("fixture", r#"{"op":"compute","new_column":"square","expression":"x^2"}"#)?;
+    let power = session.dataset_apply("fixture", r#"{"op":"compute","new_column":"power","expression":"2^3^2"}"#)?;
+    let computed = session.dataset_rows("fixture", 0, 4, &[0, 1, 2, 3])?;
+    let invalid = match session.dataset_apply("fixture", r#"{"op":"compute","new_column":"bad","expression":"x^^2"}"#) {
+        Ok(_) => return Err("malformed compute unexpectedly accepted".into()),
+        Err(error) => error.error_json,
+    };
+    let after_invalid_info = session.dataset_info("fixture")?;
+    let after_invalid = session.dataset_rows("fixture", 0, 4, &[0, 1, 2, 3])?;
+    let undone_info = session.dataset_undo("fixture")?;
+    let undone = session.dataset_rows("fixture", 0, 4, &[0, 1, 2])?;
+    let redone_info = session.dataset_redo("fixture")?;
+    let redone = session.dataset_rows("fixture", 0, 4, &[0, 1, 2, 3])?;
+    println!(r#"{{"initial":{initial},"before":{before},"zscore":{zscore},"square":{square},"power":{power},"computed":{computed},"invalid":{invalid},"after_invalid_info":{after_invalid_info},"after_invalid":{after_invalid},"undone_info":{undone_info},"undone":{undone},"redone_info":{redone_info},"redone":{redone}}}"#);
+    Ok(())
+}
+
 // Independent host check of a small frequency-weight fixture. Planned remains
 // distinct from executed; no claim about Android JNI or other weight kinds.
 fn dataset_weight_smoke() -> Result<(), Box<dyn Error>> {
@@ -352,6 +378,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     if args.len() == 2 && args[1] == "dataset-split-smoke" { return dataset_split_smoke(); }
     if args.len() == 2 && args[1] == "dataset-weight-smoke" { return dataset_weight_smoke(); }
     if args.len() == 2 && args[1] == "dataset-split-weight-smoke" { return dataset_split_weight_smoke(); }
+    if args.len() == 2 && args[1] == "dataset-compute-smoke" { return dataset_compute_smoke(); }
     if args.len() == 2 && args[1] == "performance" { return performance_probe(); }
     if args.len() != 3 || args[1] != "run-fixture" {
         return Err("usage: statforge-catalog-probe [run-fixture FIXTURE]".into());

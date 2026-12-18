@@ -63,3 +63,9 @@ bersamaan melalui tiga grup (A, B, missing); referensi eksplisitnya A=[1,3,3],
 B=[10,20], missing=[4,4,8] dan cek count, mean, sample standard deviation, minimum, median, serta maksimum dengan toleransi absolut 1e-10. Split atau bobot
 yang planned wajib menolak secara atomik dan tidak dianggap numerical pass.
 Fixture ini tidak membuktikan semua jenis bobot, semua interaksi atau JNI.
+
+Probe `dataset-compute-smoke` memeriksa satu dataset host empat baris: zscore
+sampel `[-1,0,1,null]`, kuadrat `[4,0,4,null]`, `2^3^2=512` dan operasi
+undo/redo; sintaks salah harus menolak tanpa mutasi. Perbandingan numerik
+absolut 1e-10. Ini memeriksa subset ekspresi yang kini tersedia di main, bukan
+seluruh compute, filter/split/bobot, pengujian JNI, atau jaminan statistik umum.
