@@ -4246,8 +4246,7 @@ mod tests {
         .with_user_missing(vec![Value::F64(99.0)])
         .unwrap();
         let marker = Column::new("row", ColumnData::I64((0..9).map(Some).collect())).unwrap();
-        let weight =
-            Column::new("weight", ColumnData::I64((10..19).map(Some).collect())).unwrap();
+        let weight = Column::new("weight", ColumnData::I64((10..19).map(Some).collect())).unwrap();
         let dataset = Dataset::new(
             "sort.multi",
             "Multi-key sort",

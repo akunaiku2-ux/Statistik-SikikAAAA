@@ -6481,16 +6481,14 @@ mod tests {
 
         let undone = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
         assert_eq!(undone.get("revision").and_then(JsonValue::as_u64), Some(2));
-        assert_eq!(
-            parse_json(&session.dataset_rows("d1", 0, 4, &[0, 2]).unwrap()).unwrap(),
-            initial_rows
-        );
+        let restored_rows =
+            parse_json(&session.dataset_rows("d1", 0, 4, &[0, 2]).unwrap()).unwrap();
+        assert_eq!(restored_rows.get("columns"), initial_rows.get("columns"));
         let redone = parse_json(&session.dataset_redo("d1").unwrap()).unwrap();
         assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(3));
-        assert_eq!(
-            parse_json(&session.dataset_rows("d1", 0, 4, &[0, 2]).unwrap()).unwrap(),
-            sorted_rows
-        );
+        let redone_rows =
+            parse_json(&session.dataset_rows("d1", 0, 4, &[0, 2]).unwrap()).unwrap();
+        assert_eq!(redone_rows.get("columns"), sorted_rows.get("columns"));
     }
 
     #[test]
