@@ -784,7 +784,8 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                                 SplitButtonDefaults.TrailingButton(
                                     onClick = { sampleMenuOpen = true },
                                     enabled = !state.busy,
-                                    modifier = Modifier.semantics { contentDescription = menuLabel }.testTag("sample_menu_toggle"),
+                                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                        .semantics { contentDescription = menuLabel }.testTag("sample_menu_toggle"),
                                 ) { Text("⌄", style = MaterialTheme.typography.titleLarge) }
                                 DropdownMenu(expanded = sampleMenuOpen, onDismissRequest = { sampleMenuOpen = false }) {
                                     state.samples.forEach { sample ->
