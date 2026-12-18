@@ -2389,10 +2389,22 @@ fn chart_value(chart: &stat_engine::ChartBlock) -> JsonValue {
             object(vec![
                 ("name", JsonValue::string(series.name.clone())),
                 ("kind", JsonValue::string(series.kind.clone())),
-                ("x", JsonValue::array_from(series.x.iter().copied().map(number_json))),
-                ("y", JsonValue::array_from(series.y.iter().copied().map(number_json))),
-                ("lo", JsonValue::array_from(series.lo.iter().copied().map(number_json))),
-                ("hi", JsonValue::array_from(series.hi.iter().copied().map(number_json))),
+                (
+                    "x",
+                    JsonValue::array_from(series.x.iter().copied().map(number_json)),
+                ),
+                (
+                    "y",
+                    JsonValue::array_from(series.y.iter().copied().map(number_json)),
+                ),
+                (
+                    "lo",
+                    JsonValue::array_from(series.lo.iter().copied().map(number_json)),
+                ),
+                (
+                    "hi",
+                    JsonValue::array_from(series.hi.iter().copied().map(number_json)),
+                ),
             ])
         })
         .collect::<Vec<_>>();
@@ -2403,11 +2415,17 @@ fn chart_value(chart: &stat_engine::ChartBlock) -> JsonValue {
         ("title", JsonValue::string(chart.title.clone())),
         (
             "x_axis",
-            object(vec![("label", JsonValue::string(chart.x_axis.label.clone()))]),
+            object(vec![(
+                "label",
+                JsonValue::string(chart.x_axis.label.clone()),
+            )]),
         ),
         (
             "y_axis",
-            object(vec![("label", JsonValue::string(chart.y_axis.label.clone()))]),
+            object(vec![(
+                "label",
+                JsonValue::string(chart.y_axis.label.clone()),
+            )]),
         ),
         ("series", JsonValue::Array(series)),
         (

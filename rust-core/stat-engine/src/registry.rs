@@ -465,9 +465,15 @@ mod tests {
         );
         assert_eq!(descriptor.options.len(), 1);
         assert_eq!(descriptor.options[0].key, "histogram_bins");
-        assert_eq!(descriptor.options[0].default, super::MethodOptionValue::Integer(8));
+        assert_eq!(
+            descriptor.options[0].default,
+            super::MethodOptionValue::Integer(8)
+        );
         assert_eq!(descriptor.references.len(), 1);
-        assert!(descriptor.references.iter().all(|reference| !reference.verified));
+        assert!(descriptor
+            .references
+            .iter()
+            .all(|reference| !reference.verified));
     }
 
     #[test]

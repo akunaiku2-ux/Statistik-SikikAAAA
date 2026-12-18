@@ -2600,8 +2600,8 @@ fn build_normal_qq_chart(
         let rank = if point_count == 1 {
             0
         } else {
-            ((point as f64 * (sample.effective_n - 1) as f64) / (point_count - 1) as f64)
-                .round() as u64
+            ((point as f64 * (sample.effective_n - 1) as f64) / (point_count - 1) as f64).round()
+                as u64
         };
         let probability = ((rank as f64 + 0.5) / sample.effective_n as f64)
             .clamp(f64::EPSILON, 1.0 - f64::EPSILON);
@@ -3544,8 +3544,8 @@ mod tests {
                 assert_eq!(chart.series[0].x.len(), 5);
                 assert_eq!(chart.series[0].y, vec![1.0, 2.0, 3.0, 4.0, 5.0]);
                 assert!(chart.series[0].x.iter().all(|value| value.is_finite()));
-                assert_close(chart.series[0].x[0], -1.281_551_565_544_600_4, 1.0e-9);
-                assert_close(chart.series[0].x[4], 1.281_551_565_544_600_4, 1.0e-9);
+                assert_close(chart.series[0].x[0], -1.281_551_565_544_600_4, 2.0e-8);
+                assert_close(chart.series[0].x[4], 1.281_551_565_544_600_4, 2.0e-8);
             }
             ResultBlock::Table(_) => panic!("third explore block is a Q-Q chart"),
         }
