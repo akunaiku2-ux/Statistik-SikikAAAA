@@ -6316,9 +6316,8 @@ mod tests {
             ("zero_zero", "0^0"),
             ("zero_negative_exponent", "0^-1"),
         ] {
-            let request = format!(
-                r#"{{"op":"compute","new_column":"{name}","expression":"{expression}"}}"#
-            );
+            let request =
+                format!(r#"{{"op":"compute","new_column":"{name}","expression":"{expression}"}}"#);
             session.dataset_apply("power", &request).unwrap();
         }
 
@@ -6330,9 +6329,36 @@ mod tests {
         .unwrap();
         let columns = rows.get("columns").and_then(JsonValue::as_array).unwrap();
         let expected = [
-            vec![Some(4.0), Some(4.0), Some(0.0), Some(256.0), Some(81.0), None, None, None],
-            vec![Some(-4.0), Some(-4.0), Some(0.0), Some(-256.0), Some(-81.0), None, None, None],
-            vec![Some(4.0), Some(4.0), Some(0.0), Some(256.0), Some(81.0), None, None, None],
+            vec![
+                Some(4.0),
+                Some(4.0),
+                Some(0.0),
+                Some(256.0),
+                Some(81.0),
+                None,
+                None,
+                None,
+            ],
+            vec![
+                Some(-4.0),
+                Some(-4.0),
+                Some(0.0),
+                Some(-256.0),
+                Some(-81.0),
+                None,
+                None,
+                None,
+            ],
+            vec![
+                Some(4.0),
+                Some(4.0),
+                Some(0.0),
+                Some(256.0),
+                Some(81.0),
+                None,
+                None,
+                None,
+            ],
             vec![
                 Some(2.0_f64.sqrt()),
                 None,
@@ -7733,11 +7759,12 @@ mod tests {
             Some("scale")
         );
         assert_eq!(
-            info_columns[10].get("n_missing").and_then(JsonValue::as_u64),
+            info_columns[10]
+                .get("n_missing")
+                .and_then(JsonValue::as_u64),
             Some(2)
         );
-        let square_window =
-            parse_json(&session.dataset_rows("d1", 0, 4, &[10]).unwrap()).unwrap();
+        let square_window = parse_json(&session.dataset_rows("d1", 0, 4, &[10]).unwrap()).unwrap();
         let square_column = &square_window
             .get("columns")
             .and_then(JsonValue::as_array)
