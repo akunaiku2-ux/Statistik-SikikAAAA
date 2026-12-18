@@ -58,58 +58,106 @@
     },
     {
       "request": {
+        "op": "compute",
+        "new_column": "combined",
+        "expression": "x + y"
+      },
+      "revision": 7
+    },
+    {
+      "request": {
+        "op": "recode",
+        "column": "group",
+        "new_column": "group_code",
+        "target_type": "i64",
+        "rules": [
+          {
+            "from": "A",
+            "to": 0
+          },
+          {
+            "from": "B",
+            "to": 1
+          }
+        ],
+        "otherwise": "missing"
+      },
+      "revision": 8
+    },
+    {
+      "request": {
         "op": "rename",
         "column": "group",
         "new_name": "cohort"
       },
-      "revision": 7
+      "revision": 9
     },
     {
       "request": {
         "op": "drop_column",
         "column": "cohort"
       },
-      "revision": 8
+      "revision": 10
+    },
+    {
+      "request": {
+        "op": "filter",
+        "column": "x",
+        "comparison": "gt",
+        "value": 3.0
+      },
+      "revision": 11
+    },
+    {
+      "request": {
+        "op": "make_dummies",
+        "column": "group_code",
+        "prefix": "group_code",
+        "include_missing": true
+      },
+      "revision": 12
+    },
+    {
+      "request": {
+        "op": "compute",
+        "new_column": "lag_x",
+        "expression": "lag(x)"
+      },
+      "revision": 13
+    },
+    {
+      "request": {
+        "op": "compute",
+        "new_column": "diff_x",
+        "expression": "diff(x)"
+      },
+      "revision": 14
+    },
+    {
+      "request": {
+        "op": "split",
+        "columns": ["group_code"]
+      },
+      "revision": 15
+    },
+    {
+      "request": {
+        "op": "weight",
+        "column": "x"
+      },
+      "revision": 16,
+      "weight_col": 0
+    },
+    {
+      "request": {
+        "op": "weight",
+        "column": null
+      },
+      "revision": 17,
+      "weight_col": null
     }
   ],
-  "recognized_not_implemented": [
-    {
-      "request": {
-        "op": "compute"
-      },
-      "error_code": "E_METHOD_NOT_IMPLEMENTED"
-    },
-    {
-      "request": {
-        "op": "recode"
-      },
-      "error_code": "E_METHOD_NOT_IMPLEMENTED"
-    },
-    {
-      "request": {
-        "op": "filter"
-      },
-      "error_code": "E_METHOD_NOT_IMPLEMENTED"
-    },
-    {
-      "request": {
-        "op": "split"
-      },
-      "error_code": "E_METHOD_NOT_IMPLEMENTED"
-    },
-    {
-      "request": {
-        "op": "weight"
-      },
-      "error_code": "E_METHOD_NOT_IMPLEMENTED"
-    },
-    {
-      "request": {
-        "op": "make_dummies"
-      },
-      "error_code": "E_METHOD_NOT_IMPLEMENTED"
-    }
-  ],
+  "recognized_not_implemented": [],
   "unknown_operations": [
     {
       "request": {
@@ -136,5 +184,40 @@
       },
       "error_code": "E_INVALID_REQUEST"
     }
-  }
+  },
+  "invalid_operations": [
+    {
+      "request": {
+        "op": "compute"
+      },
+      "error_code": "E_INVALID_REQUEST"
+    },
+    {
+      "request": {
+        "op": "split"
+      },
+      "error_code": "E_INVALID_REQUEST"
+    },
+    {
+      "request": {
+        "op": "weight"
+      },
+      "error_code": "E_INVALID_REQUEST"
+    },
+    {
+      "request": {
+        "op": "weight",
+        "column": 3
+      },
+      "error_code": "E_INVALID_REQUEST"
+    },
+    {
+      "request": {
+        "op": "compute",
+        "new_column": "unsupported_diff_offset",
+        "expression": "diff(x, 1)"
+      },
+      "error_code": "E_INVALID_REQUEST"
+    }
+  ]
 }
