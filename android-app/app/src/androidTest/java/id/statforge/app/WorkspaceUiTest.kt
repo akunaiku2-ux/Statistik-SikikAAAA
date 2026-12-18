@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
@@ -129,6 +131,49 @@ class WorkspaceUiTest {
             compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready), controller, false) } }
             compose.onNodeWithText(context.getString(R.string.dataset_import_limit)).assertExists()
             compose.onNodeWithTag("import_data").assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
+    @Test fun visibleWorkspaceActionsMeetFortyEightDpTouchTargetAtCompactAndWideWidths() {
+        val fake = FakeEngineGateway()
+        val controller = WorkspaceController(false) { fake }
+        var requestedWidth by mutableStateOf(320.dp)
+        val minimumTouchPx = floatArrayOf(0f)
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                val density = LocalDensity.current
+                SideEffect { minimumTouchPx[0] = with(density) { 48.dp.toPx() } }
+                StatForgeTheme {
+                    Box(Modifier.requiredWidth(requestedWidth).fillMaxHeight()) {
+                        StatForgeScreen(state, controller, false)
+                    }
+                }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.runOnIdle { controller.loadSample("sample.test") }
+            compose.waitUntil(10_000) { controller.state.value.rows != null && !controller.state.value.busy }
+
+            for (width in listOf(320.dp, 840.dp)) {
+                compose.runOnIdle { requestedWidth = width }
+                compose.waitUntil(5_000) {
+                    compose.onAllNodes(hasTestTag(if (width < 600.dp) "navigation_bar" else "navigation_rail"))
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                for (workspace in Workspace.entries) {
+                    compose.onNodeWithTag("workspace_${workspace.name}").performClick()
+                    compose.waitUntil(5_000) { controller.state.value.workspace == workspace }
+                    val targets = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
+                        .filter { it.boundsInRoot.width > 0f && it.boundsInRoot.height > 0f }
+                    assertTrue("No visible click targets in $workspace at $width", targets.isNotEmpty())
+                    val undersized = targets.filter {
+                        it.boundsInRoot.width + 0.5f < minimumTouchPx[0] || it.boundsInRoot.height + 0.5f < minimumTouchPx[0]
+                    }
+                    assertTrue("Touch targets below 48dp in $workspace at $width: " +
+                        undersized.joinToString { "${it.boundsInRoot.width}x${it.boundsInRoot.height} ${it.config}" }, undersized.isEmpty())
+                }
+            }
         } finally { compose.runOnIdle { controller.close() } }
     }
 

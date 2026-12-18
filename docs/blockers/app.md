@@ -2,9 +2,12 @@
 
 ## Status terkini — 2026-12-18
 
-- Code head `02d5669` mempunyai bukti UI 91/0/0/0 pada run 50251893853 dan JNI smoke pilihan 8/0/0/0 pada run 50251893672; exact documentation head `fd7f358` juga lulus seluruh PR checks wajib, dengan `native-engine` dilewati. Ini bukan penyelesaian DoD/perangkat fisik.
-- Sandbox lokal saat ini tidak menyediakan `java`, `gradle`, `adb`, `emulator`, atau `sdkmanager`; CI hosted dipakai untuk kompilasi dan perangkat x86_64 KVM. ARM64 fisik/TalkBack, benchmark FPS/heap, tablet split-pane, dan release-signoff tetap eksternal.
-- Boundary chart 5.000 titik pada `c199d47` sudah dikompilasi (PR checks lulus) dan UI full-run 50254896193 sukses 92/0/0/0 di x86_64 hardware-KVM. Namun artifact gagal diunduh (`EOF`) dan anotasi tak menampilkan record bernama tes tersebut; ini membuktikan suite sukses tetapi bukan diagnosa per-kasus atau benchmark FPS/heap. Benchmark nyata, TalkBack/perangkat fisik, split-pane dan release gates tetap terbuka.
+- Main `cfc57e6` berhasil digabung bersih ke APP branch `82017cf`; ancestry terverifikasi. PR #99 checks wajib lulus (run group 50256999519/50256999514/50256999512/50256999511), `native-engine` skipped; PR tetap terbuka karena DoD belum lengkap.
+- Candidate `82017cf` UI run 50257003745 passed 92/0/0/0 XML records dan JNI run 50257003715 passed 8/0/0/0 dengan native smoke terverifikasi, keduanya x86_64 hardware-KVM. Ini bukan ARM64 fisik, TalkBack, benchmark FPS/heap, atau release signoff.
+- Boundary chart test 5.000 titik pada `c199d47` masuk suite UI full-run 50254896193 (92/0/0/0), dan tetap ada pada candidate `82017cf` (92/0/0/0). Artifact test gagal diunduh (`EOF`); tidak ada laporan per-test khusus untuk test boundary. Jangan nyatakan benchmark atau kasus itu terisolasi.
+- Tes `visibleWorkspaceActionsMeetFortyEightDpTouchTargetAtCompactAndWideWidths` baru memeriksa visible clickable bounds 48dp untuk 4 workspace pada lebar 320/840; commit setelah merge-head `82017cf`, jadi belum ada compile/emulator result. Ini pengukuran semantics bounds, bukan TalkBack atau audit perangkat fisik.
+- Blocker DoD: ukur performa/memory nyata, tablet/split-pane dan lifecycle penuh, audit TalkBack/font system/ukuran sentuh, release verification, kajian A0 yang belum lengkap, serta dua Completion Audit. Tidak ada JDK/Gradle/Android SDK/emulator lokal; hosted runner masih jalur yang tersedia untuk build/test.
+
 
 - Sandbox tidak memiliki JDK, Gradle, Android SDK atau emulator di PATH; build dan tes Android belum dapat dijalankan. Akses keluar dibatasi ke host yang diizinkan lingkungan, sehingga akses langsung ke Google Maven/Android SDK dan Gradle distributions tidak dapat diasumsikan. Perlu memeriksa jalur instalasi resmi yang dapat diakses atau menjalankan build di lingkungan CI yang memiliki toolchain. Ini tidak mencegah pekerjaan kontrak dan dokumentasi.
 - Modul native `android-app/engine-bridge` dan mesin belum ada pada commit awal; gunakan antarmuka kontrak dan test double hanya di source set tes. Integrasi nyata belum dapat diuji.
