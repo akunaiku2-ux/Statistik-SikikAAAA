@@ -54,14 +54,35 @@ for (i in seq_len(12L)) {
   if (i %% 2L == 0L) summary_values <- append(summary_values, NA_real_, after = 2L)
   present <- summary_values[!is.na(summary_values)]
   quartiles <- unname(quantile(present, probs = c(.25, .5, .75), type = 7))
+  summary_n <- length(present)
+  summary_mean <- mean(present)
+  summary_sd <- sd(present)
+  summary_deviations <- present - summary_mean
+  summary_m2 <- mean(summary_deviations^2)
+  summary_m3 <- mean(summary_deviations^3)
+  summary_m4 <- mean(summary_deviations^4)
+  summary_g1 <- summary_m3 / summary_m2^1.5
+  summary_g2 <- summary_m4 / summary_m2^2 - 3
+  summary_skewness <- summary_g1 * sqrt(summary_n * (summary_n - 1)) / (summary_n - 2)
+  summary_excess_kurtosis <- ((summary_n + 1) * summary_g2 + 6) * (summary_n - 1) /
+    ((summary_n - 2) * (summary_n - 3))
+  summary_skewness_se <- sqrt(6 * summary_n * (summary_n - 1) /
+    ((summary_n - 2) * (summary_n + 1) * (summary_n + 3)))
+  summary_kurtosis_se <- sqrt(24 * summary_n * (summary_n - 1)^2 /
+    ((summary_n - 3) * (summary_n - 2) * (summary_n + 3) * (summary_n + 5)))
+  summary_ci <- unname(t.test(present, conf.level = 0.95)$conf.int)
   summary_json <- lapply(summary_values, function(v) if (is.na(v)) NULL else v)
   write_case('general.descriptives.summary', sprintf('summary_%02d', i), list(z = summary_json),
              list(variables = I('z')), structure(list(), names = character()),
-             list(n = length(present), missing = sum(is.na(summary_values)),
-                  mean = mean(present), sample_std_dev = sd(present),
-                  standard_error_mean = sd(present) / sqrt(length(present)),
+             list(n = summary_n, missing = sum(is.na(summary_values)),
+                  mean = summary_mean, sample_std_dev = summary_sd,
+                  standard_error_mean = summary_sd / sqrt(summary_n),
                   min = min(present), q1 = quartiles[1], median = quartiles[2],
-                  q3 = quartiles[3], max = max(present), iqr = quartiles[3] - quartiles[1]))
+                  q3 = quartiles[3], max = max(present), iqr = quartiles[3] - quartiles[1],
+                  skewness = summary_skewness, excess_kurtosis = summary_excess_kurtosis,
+                  standard_error_skewness = summary_skewness_se,
+                  standard_error_excess_kurtosis = summary_kurtosis_se,
+                  mean_ci_95_lower = summary_ci[1], mean_ci_95_upper = summary_ci[2]))
 
   # Exploratory descriptives use the same base-R basic statistics plus
   # adjusted Fisher-Pearson type-2 moments and a Student-t mean interval.

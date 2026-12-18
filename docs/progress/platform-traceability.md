@@ -272,6 +272,15 @@ Issue #189 acceptance is specifically complete: merge plus exact full push-main 
 
 - Current `main` is `85cff08016d6c3a28e349a720d43518732a1a991`; PR #202 was documentation-only over tested code `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`. Guard `50286001373` passed guard/actionlint; ownership skipped on main push. The Completion Audit remains open until all PLATFORM DoD and CORE/APP acceptance is met or hard blockers are exhaustively attempted/documented.
 
+### New summary moment oracle coverage (P7/PR #205)
+
+| Requirement | PLATFORM change | Validation state |
+|---|---|---|
+| B.5 independent R for newly exposed summary moments | `tools/oracle_r/generate.R`; 12 summary fixtures carry adjusted skewness, corrected excess kurtosis, both normal-theory SEs, and Student-t 95% mean CI. `qa/oracle/test_fixtures.py` checks independent formulas. | Hosted R generator/reproducibility and fixture checks pending this PR; no local tests claimed. |
+| B.5 compare Rust output to R for advertised functionality | `qa/engine-probe/check_summary.py` auto-reads real catalog or accepts `--catalog`; strict requirement when `joanes-gill-1998` is in references or extension columns exist; `test_summary.py` covers strict metric mismatch/missing column and catalog validation. | Candidate reference marker comes from CORE PR #205; exact full Oracle on pre-change candidate `8a06672` passed but old comparator omitted new metric keys, which this change closes. |
+| B.6 boundary behavior | `check_summary_edges.py` checks one-observation null moments/CI and constant-sample null skew/excess, defined SEs, zero-width CI when extended catalog marker exists. | Hosted unit and Oracle checks pending this PR. |
+| CI activation | `.github/workflows/ci-oracle.yml` and `ci-oracle-pr.yml` pass the built real catalog; cross-agent comparator auto-reads catalog from exact target probe. | Actionlint/guard and full exact-target cross-agent checks pending this PR. |
+
 ### Post-#203 main verification
 
 - Current main `c122ddf304a11d97f66b7938746a386f87ec5427`; PR #203 docs-only over code-level P7 checks at `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`. Post-merge Guard `50286256770` passed guard/actionlint, ownership skipped on main push. Final audit gate remains open.

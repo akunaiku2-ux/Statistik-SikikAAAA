@@ -34,10 +34,25 @@ def validate(root):
                 position = (n-1)*p
                 lower = math.floor(position)
                 return values[lower] + (position-lower)*(values[math.ceil(position)]-values[lower])
+            deviations = [value - mean for value in values]
+            m2 = sum(value**2 for value in deviations) / n
+            m3 = sum(value**3 for value in deviations) / n
+            m4 = sum(value**4 for value in deviations) / n
+            g1 = m3 / m2**1.5
+            g2 = m4 / m2**2 - 3
+            t_critical = {4: 2.7764451051977987, 5: 2.570581835636314,
+                          6: 2.446911848791681, 7: 2.3646242515927844,
+                          8: 2.306004135204166}[n-1]
+            ci_half_width = t_critical * sd / math.sqrt(n)
             independent = {'n': n, 'missing': len(source)-n, 'mean': mean, 'sample_std_dev': sd,
                            'standard_error_mean': sd/math.sqrt(n), 'min': values[0],
                            'q1': quantile(.25), 'median': quantile(.5), 'q3': quantile(.75),
-                           'max': values[-1], 'iqr': quantile(.75)-quantile(.25)}
+                           'max': values[-1], 'iqr': quantile(.75)-quantile(.25),
+                           'skewness': g1 * math.sqrt(n*(n-1)) / (n-2),
+                           'excess_kurtosis': ((n+1)*g2+6)*(n-1)/((n-2)*(n-3)),
+                           'standard_error_skewness': math.sqrt(6*n*(n-1)/((n-2)*(n+1)*(n+3))),
+                           'standard_error_excess_kurtosis': math.sqrt(24*n*(n-1)**2/((n-3)*(n-2)*(n+3)*(n+5))),
+                           'mean_ci_95_lower': mean-ci_half_width, 'mean_ci_95_upper': mean+ci_half_width}
             assert expected.keys() == independent.keys()
             assert all(math.isclose(expected[k], v, abs_tol=1e-10, rel_tol=0) for k, v in independent.items())
         elif mid == 'general.descriptives.explore':

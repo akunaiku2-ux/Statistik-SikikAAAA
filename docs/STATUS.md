@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `c122ddf304a11d97f66b7938746a386f87ec5427` (exact main after PR #203; P7 code-level Oracle/performance/native-E2E runs remain tied to code SHA `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`).
+SHA sumber yang diberikan pemanggil: `9f411e78a2dd41ad20f07e59240f3859ffc9c834` (exact main after PR #204; latest P7 code runs are tied to `3a47417`, and exact CORE PR #205 Oracle dispatch `50287794642` plus PLATFORM follow-up are tracked in platform.md).
 
 ## CORE
 

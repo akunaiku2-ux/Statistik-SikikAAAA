@@ -154,7 +154,7 @@ jobs:
       - name: Compare real summary jobs to R references
         if: ${{ !cancelled() }}
         run: |
-          if python3 qa/engine-probe/check_summary.py qa/engine-probe/target/debug/statforge-catalog-probe tools/oracle_r/fixtures/general.descriptives.summary --output "$RUNNER_TEMP/summary-report.json" > "$RUNNER_TEMP/summary-log.txt" 2>&1; then
+          if python3 qa/engine-probe/check_summary.py qa/engine-probe/target/debug/statforge-catalog-probe tools/oracle_r/fixtures/general.descriptives.summary --catalog "$RUNNER_TEMP/oracle-catalog.json" --output "$RUNNER_TEMP/summary-report.json" > "$RUNNER_TEMP/summary-log.txt" 2>&1; then
             cat "$RUNNER_TEMP/summary-log.txt"
             cat "$RUNNER_TEMP/summary-log.txt" >> "$GITHUB_STEP_SUMMARY"
           else
