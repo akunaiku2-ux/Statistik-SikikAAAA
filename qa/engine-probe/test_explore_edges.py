@@ -34,6 +34,17 @@ class ExploreEdgeValidationTest(unittest.TestCase):
                 case = edges.CASES[name]
                 self.assertEqual(edges.validate(case, successful_poll(case)), [])
 
+    def test_constant_sample_standard_errors_are_defined_by_sample_size(self):
+        case = edges.CASES['constant']
+        self.assertAlmostEqual(case['expected']['skewness_standard_error'], 1.01418510567422)
+        self.assertAlmostEqual(case['expected']['kurtosis_standard_error'], 2.6186146828319083)
+        poll = successful_poll(case)
+        self.assertEqual(edges.validate(case, poll), [])
+        table = poll['result']['blocks'][0]
+        keys = [column['key'] for column in table['columns']]
+        table['rows'][0][keys.index('skewness_standard_error')] = None
+        self.assertTrue(edges.validate(case, poll))
+
     def test_error_contract_and_panic_leak_are_rejected(self):
         case = edges.CASES['all-missing']
         failed = {'state': 'failed', 'error': {'code': 'E_NOT_ENOUGH_OBS'}}
