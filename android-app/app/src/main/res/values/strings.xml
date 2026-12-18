@@ -216,4 +216,11 @@
     <string name="split_group_unknown">Split group: unknown</string>
     <string name="split_group_incomplete">Group identity is incomplete or unsupported.</string>
     <string name="split_group_export_unavailable">Export is unavailable because it would omit split group identity.</string>
+    <string name="dataset_scope_title">Active analysis scope</string>
+    <string name="dataset_scope_filter">A case filter is active.</string>
+    <string name="dataset_scope_weight">Frequency weights: %1$s</string>
+    <string name="dataset_scope_weight_unknown">Weights are active; the column could not be identified.</string>
+    <string name="dataset_scope_split">Split groups use:</string>
+    <string name="dataset_scope_split_unknown">Some split columns could not be identified.</string>
+    <string name="dataset_scope_raw">The data grid, CSV export, and column profiles show raw cases, not the filtered or weighted analysis sample.</string>
 </resources>

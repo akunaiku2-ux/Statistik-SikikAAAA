@@ -918,6 +918,20 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun datasetScopeWarnsThatAnalysisAndGridDiffer() {
+        val controller = WorkspaceController(false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dataset = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":2,"n_cols":2,"revision":1,"can_undo":false,"can_redo":false,"filter_active":true,"weight_col":1,"split_cols":[0],"columns":[{"index":0,"name":"region","dtype":"str","measure":"nominal","n_missing":0},{"index":1,"name":"freq","dtype":"i64","measure":"scale","n_missing":0}]}""")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Data, dataset = dataset), controller, false) } }
+            compose.onNodeWithTag("dataset_scope_notice").performScrollTo().assertExists()
+            compose.onNodeWithText(context.getString(R.string.dataset_scope_filter)).assertExists()
+            compose.onNodeWithText(context.getString(R.string.dataset_scope_weight, "\"freq\"")).assertExists()
+            compose.onNodeWithText("\"region\"").assertExists()
+            compose.onNodeWithText(context.getString(R.string.dataset_scope_raw)).assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun groupedResultShowsIdentityAndBlocksContextLosingExport() {
         val controller = WorkspaceController(false) { null }
         val context = InstrumentationRegistry.getInstrumentation().targetContext

@@ -586,6 +586,7 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
             item {
                 Text(dataset.name, style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.dataset_size, dataset.rowCount, dataset.columnCount))
+                DatasetScopeNotice(dataset)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = controller::undo, enabled = !state.busy && dataset.canUndo) { Text(stringResource(R.string.undo)) }
                     OutlinedButton(onClick = controller::redo, enabled = !state.busy && dataset.canRedo) { Text(stringResource(R.string.redo)) }
@@ -761,6 +762,7 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
     } else {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (indonesian) form.method.titleId else form.method.titleEn, style = MaterialTheme.typography.titleLarge)
+            DatasetScopeNotice(dataset)
             val description = if (indonesian) form.method.descriptionId else form.method.descriptionEn
             if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodyMedium)
             TextButton(onClick = { controller.clearMethod() }, enabled = !state.busy) { Text(stringResource(R.string.change_method)) }
@@ -1278,11 +1280,30 @@ private fun ReferenceCard(reference: JournalReference, indonesian: Boolean) {
 }
 
 @Composable
+private fun DatasetScopeNotice(dataset: DatasetInfo) {
+    val scope = remember(dataset) { datasetScope(dataset) }
+    if (!scope.filterActive && !scope.weightActive && !scope.splitActive) return
+    Column(Modifier.testTag("dataset_scope_notice"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(stringResource(R.string.dataset_scope_title), style = MaterialTheme.typography.labelLarge)
+        if (scope.filterActive) Text(stringResource(R.string.dataset_scope_filter), style = MaterialTheme.typography.bodySmall)
+        if (scope.weightActive) Text(scope.weightName?.let { stringResource(R.string.dataset_scope_weight, it) }
+            ?: stringResource(R.string.dataset_scope_weight_unknown), style = MaterialTheme.typography.bodySmall)
+        if (scope.splitActive) {
+            Text(stringResource(R.string.dataset_scope_split), style = MaterialTheme.typography.bodySmall)
+            scope.splitNames.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+            if (scope.splitIncomplete) Text(stringResource(R.string.dataset_scope_split_unknown), style = MaterialTheme.typography.bodySmall)
+        }
+        Text(stringResource(R.string.dataset_scope_raw), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
 private fun SplitGroupLabel(value: kotlinx.serialization.json.JsonElement?) {
     val group = remember(value) { splitGroupDisplay(value) } ?: return
     Column(Modifier.testTag("split_group_context")) {
-        Text(if (group.index == null) stringResource(R.string.split_group_unknown)
-            else stringResource(R.string.split_group_index, group.index), style = MaterialTheme.typography.labelMedium)
+        val index = group.index
+        Text(if (index == null) stringResource(R.string.split_group_unknown)
+            else stringResource(R.string.split_group_index, index), style = MaterialTheme.typography.labelMedium)
         group.keys.forEach { (name, value) -> Text("$name = $value", style = MaterialTheme.typography.bodySmall) }
         if (group.incomplete) Text(stringResource(R.string.split_group_incomplete), color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall)
