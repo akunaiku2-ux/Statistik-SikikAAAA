@@ -797,6 +797,37 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun profileSelectionUsesExpressiveButtonGroupAndUpdatesTheForm() {
+        val base = FakeEngineGateway()
+        val gateway = object : EngineGateway by base {
+            override fun listMethods() = base.listMethods().replace(
+                "\"profiles_supported\":[\"neutral\"]",
+                "\"profiles_supported\":[\"neutral\",\"spss\",\"stata\",\"eviews\"]",
+            )
+        }
+        val controller = WorkspaceController(false) { gateway }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme {
+                    Box(Modifier.requiredWidth(360.dp).fillMaxHeight()) {
+                        StatForgeScreen(state, controller, false)
+                    }
+                }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.runOnIdle { controller.loadSample("sample.test") }
+            compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
+            compose.runOnIdle { controller.navigate(Workspace.Analyze) }
+            compose.onNodeWithTag("method_general.example.summary").performScrollTo().performClick()
+            compose.waitUntil(5_000) { controller.state.value.form != null }
+            compose.onNodeWithTag("profile_group").assertExists()
+            compose.onNodeWithText("spss").performClick()
+            compose.waitUntil(5_000) { controller.state.value.form?.profile == "spss" }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun sampleTemplateIsReviewableAndDoesNotRunAutomatically() {
         val fake = FakeEngineGateway()
         val gateway = object : EngineGateway by fake {

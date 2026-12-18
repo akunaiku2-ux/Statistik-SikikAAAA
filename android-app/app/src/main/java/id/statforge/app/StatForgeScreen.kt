@@ -920,7 +920,7 @@ private fun AnalyzeScreen(state: WorkspaceState, controller: WorkspaceController
 
 private data class VariableRestoreTarget(val datasetId: String, val revision: Long, val serialized: String)
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
     val haptic = LocalHapticFeedback.current
@@ -985,14 +985,22 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
             if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodyMedium)
             TextButton(onClick = { controller.clearMethod() }, enabled = !state.busy) { Text(stringResource(R.string.change_method)) }
             Text(stringResource(R.string.profile))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ButtonGroup(
+                overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState = menuState) },
+                modifier = Modifier.fillMaxWidth().testTag("profile_group"),
+            ) {
                 form.method.profilesSupported.forEach { profile ->
-                    FilterChip(selected = profile == form.profile, onClick = {
-                        if (profile != form.profile) {
-                            controller.selectProfile(profile)
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                    }, label = { Text(profile) }, enabled = !state.busy)
+                    toggleableItem(
+                        checked = profile == form.profile,
+                        label = profile,
+                        onCheckedChange = { checked ->
+                            if (checked && profile != form.profile) {
+                                controller.selectProfile(profile)
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        },
+                        enabled = !state.busy,
+                    )
                 }
             }
             val savedDraft = remember(savedVariables) { savedVariables?.let(::decodeVariableDraft) }
