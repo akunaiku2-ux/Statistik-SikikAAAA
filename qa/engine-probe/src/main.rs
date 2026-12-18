@@ -647,36 +647,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         if let Some(expected) = row_count {
             if expected != values.len() { return Err("inconsistent row count".into()); }
         } else { row_count = Some(values.len()); }
-        let is_string = values
-            .iter()
-            .find(|value| !matches!(value, statforge::BridgeJsonValue::Null))
-            .is_some_and(|value| value.as_str().is_some());
-        if is_string {
-            let mut strings = Vec::with_capacity(values.len());
-            for value in values {
-                if matches!(value, statforge::BridgeJsonValue::Null) {
-                    strings.push(None);
-                } else {
-                    strings.push(Some(
-                        value.as_str().ok_or("mixed column data types")?.to_owned(),
-                    ));
-                }
-            }
-            built.push(
-                Column::new(name, ColumnData::Str(strings))?
-                    .with_measure(stat_data::Measure::Nominal),
-            );
-        } else {
-            let mut numeric = Vec::with_capacity(values.len());
-            for value in values {
-                if matches!(value, statforge::BridgeJsonValue::Null) {
-                    numeric.push(None);
-                } else {
-                    numeric.push(Some(value.as_f64().ok_or("non-numeric data")?));
-                }
-            }
-            built.push(Column::new(name, ColumnData::F64(numeric))?);
+        let mut numeric = Vec::with_capacity(values.len());
+        for value in values {
+            if matches!(value, statforge::BridgeJsonValue::Null) { numeric.push(None); }
+            else { numeric.push(Some(value.as_f64().ok_or("non-numeric data")?)); }
         }
+        built.push(Column::new(name, ColumnData::F64(numeric))?);
     }
     let dataset = Dataset::new("fixture", "Oracle fixture", row_count.ok_or("empty dataset")?, built)?;
     let session = new_session();

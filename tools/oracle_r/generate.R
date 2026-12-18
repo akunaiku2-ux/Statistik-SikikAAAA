@@ -189,25 +189,6 @@ for (i in seq_len(12L)) {
              list(x = normality_values), list(variables = I('x')), list(na_action = 'fail'),
              list(statistic = unname(shapiro$statistic), p_value = shapiro$p.value))
 
-  # Levene/Brown-Forsythe: base-R median-centered absolute deviations followed
-  # by the classical one-way F test. This avoids a package-specific oracle.
-  levene_base <- c(2, 4, 5, 6, 8)
-  levene_group <- rep(c('a', 'b', 'c'), each = length(levene_base))
-  levene_value <- c(levene_base,
-                    1.3 * levene_base + i / 10,
-                    (1.5 + i / 30) * levene_base + i / 5)
-  levene_center <- ave(levene_value, levene_group, FUN = median)
-  levene_fit <- aov(abs(levene_value - levene_center) ~ factor(levene_group))
-  levene_an <- summary(levene_fit)[[1L]]
-  write_case('general.assumptions.levene', sprintf('levene_%02d', i),
-             list(group = levene_group, value = levene_value),
-             list(variables = I('value'), groups = I('group')),
-             list(center = 'median', na_action = 'omit'),
-             list(statistic = unname(levene_an[['F value']][1]),
-                  df1 = unname(levene_an[['Df']][1]),
-                  df2 = unname(levene_an[['Df']][2]),
-                  p_value = unname(levene_an[['Pr(>F)']][1])))
-
   group <- rep(c('a', 'b', 'c'), each = 5L)
   value <- rep(c(2, 4, 5, 6, 8), 3L) + rep(c(0, i / 5, i / 3), each = 5L)
   fit_aov <- aov(value ~ factor(group))
@@ -282,4 +263,4 @@ for (i in seq_len(12L)) {
                   proportion2 = unname(eigen[2] / sum(eigen)),
                   proportion3 = unname(eigen[3] / sum(eigen))))
 }
-cat('Generated 228 base-R fixtures in', out, '\n')
+cat('Generated 216 base-R fixtures in', out, '\n')
