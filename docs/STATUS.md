@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `5afb826bb5dcec9327c2249fc33ccca3375731c2`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `f6122b2b82089a221c02adc4aded7d907cc3916c`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `5afb826bb5dcec9327c2249fc33ccca3375731c2`;
 
 [Progres lengkap](progress/platform.md)
 
-- APP `adb0ce26938b31f7ba0b1f28fb82fe511a02cf2d`: UI `50203154280` gagal 1/72 XML records (TestTag `confirm_measure` tidak ditemukan) dan kedua run `50203154280`/`50203157760` juga gagal job unit test APP; detail nama tes belum tersedia pada anotasi. JNI `50203157760` sendiri lulus satu smoke hardware KVM meski keseluruhan run gagal. Issue #104 dan PR #99 diinformasikan; retry exact SHA `50203953667` berjalan, penyebab belum diketahui.
-- Memperbaiki diagnosis Gradle: ketika log memuat nama tes `... > ... FAILED`, tampilkan identitas terbatas tanpa stack trace atau nilai asersi, bukan hanya pesan generik `testDebugUnitTest`; fallback lama tetap dipakai bila tidak ada. 13 tes diagnostik lokal lulus; bukti pada run APP nyata belum ada.
 - Diagnostik Gradle PR #105 merge `d5225c19dfc4935b98019cf32de84f3a890f8eab`: 13 tes lokal dan CI lulus; compile-test mula-mula menerima HTTP 429 Maven Central, retry `50204126785` lulus (kompilasi saja). Terbukti pada `50204134182`: nama unit test gagal diangkat dari log tanpa nilai asersi. Issue #106 mencatat `WeightControllerTest > weightChangesAndStaleRequestsAreGuarded` pada `adb0ce2` dan `6a40a40`; pada `6a40a40` anotasi test juga menunjukkan ekspektasi string `null` vs null aktual, bukan kesimpulan akar masalah.
 - UI `adb0ce2` dua kali gagal TestTag `confirm_measure` (`50203154280`, `50203953667`); kandidat `6a40a4066a0cde9b23d26658fdacb1c5351e4a9c` juga gagal sama `50204626795` (masing-masing 71 pass/1 fail XML records, hardware KVM). #104 tetap terbuka; unit test #106 terpisah. Kandidat berikutnya `78ae7513b12d3a0aa8edfa5a672880c633f93b44` lulus unit/lint/debug `50205260082`, tanpa instrumentasi; APP head berubah lagi.
+- APP `40fa12b421c90e15716f73b1e39d6da76376601b` UI `50205833788` lulus 73 XML records tanpa failure/error/skipped; JNI `50205837457` satu smoke lulus, keduanya hardware KVM. Unit/lint/debug lulus pada kedua dispatch; #104/#106 dan #99 diinformasikan. Ini bukti kandidat terbatas, bukan perangkat fisik atau distribusi.
+- Setelah CORE #108 merge main `f6122b2b82089a221c02adc4aded7d907cc3916c`, oracle push `50206628748` lulus (24 numeric fixture, 180 not_implemented), dan dispatch host `50206777308` lulus Rust, kontrak, split+weight dan polynomial Filip/Wampler1. Dedicated main JNI `50206628758` lulus satu smoke hardware KVM; tidak menguji zscore/power baru secara independen, semua metode atau perangkat fisik. Satu dispatch salah SHA sempat dibatalkan sebelum diganti dengan SHA hasil `git rev-parse`.
 
 ## Katalog
 
@@ -41,8 +41,7 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 ## Issue terbuka
 
-- for:core: 3 (maksimum 100 issue terbaru diperiksa)
-  - [\[CORE\] Avoid edits to PLATFORM-owned status snapshot](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/101)
+- for:core: 2 (maksimum 100 issue terbaru diperiksa)
   - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
 - for:app: 3 (maksimum 100 issue terbaru diperiksa)
