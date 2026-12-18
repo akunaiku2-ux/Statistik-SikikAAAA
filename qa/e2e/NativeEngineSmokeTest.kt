@@ -343,4 +343,67 @@ class NativeEngineSmokeTest {
         } finally { file.delete() }
     }
 
+    @Test(timeout = 180_000)
+    fun realBridgeCreatesIndicatorsFromRawCasesAndMissing() {
+        val file = File.createTempFile("platform-dummy-", ".csv", InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
+        try {
+            file.writeText("group,marker,freq\nB,0,1\nA,1,2\nC,2,1\nB,3,1\n,4,1\n")
+            requireNotNull(EngineGatewayLoader.load()).newSession().use { session ->
+                val id = JSONObject(session.datasetOpen(file.absolutePath, "csv", "{}")).getString("dataset_id")
+                fun apply(op: String) = JSONObject(session.datasetApply(id, op))
+                fun rows() = JSONObject(session.datasetRows(id, 0, 5, intArrayOf()))
+                apply("""{"op":"set_user_missing","column":"group","values":["C"]}""")
+                apply("""{"op":"filter","column":"marker","comparison":"gte","value":3}""")
+                apply("""{"op":"weight","column":"freq"}""")
+                val full = apply("""{"op":"make_dummies","column":"group","prefix":"grp","include_missing":true}""")
+                assertTrue(full.getBoolean("filter_active"))
+                assertEquals(2, full.getInt("weight_col"))
+                assertEquals(6, full.getInt("n_cols"))
+                val meta = full.getJSONArray("columns")
+                for ((i, name) in listOf("grp_level_1", "grp_level_2", "grp_missing").withIndex()) {
+                    val col = meta.getJSONObject(i + 3)
+                    assertEquals(name, col.getString("name"))
+                    assertEquals("bool", col.getString("dtype"))
+                    assertEquals("nominal", col.getString("measure"))
+                }
+                assertEquals("group = Str(\"A\")", meta.getJSONObject(3).getString("label"))
+                assertEquals("group = missing", meta.getJSONObject(5).getString("label"))
+                val before = rows()
+                val columns = before.getJSONArray("columns")
+                fun check(index: Int, expected: List<Boolean>) {
+                    val values = columns.getJSONObject(index).getJSONArray("values")
+                    assertEquals(expected.size, values.length())
+                    expected.forEachIndexed { i, value -> assertEquals(value, values.getBoolean(i)) }
+                }
+                // Raw cases, not the filter/weight, define levels A and B.
+                check(3, listOf(false, true, false, false, false))
+                check(4, listOf(true, false, false, true, false))
+                check(5, listOf(false, false, true, false, true))
+                try {
+                    session.datasetApply(id, """{"op":"make_dummies","column":"group","prefix":"grp","include_missing":true}""")
+                    throw AssertionError("duplicate output names accepted")
+                } catch (error: EngineException) {
+                    assertEquals("E_INVALID_REQUEST", JSONObject(error.errorJson).getString("code"))
+                }
+                assertEquals(before.toString(), rows().toString())
+                val undone = JSONObject(session.datasetUndo(id))
+                assertEquals(3, undone.getInt("n_cols"))
+                assertTrue(undone.getBoolean("filter_active"))
+                assertEquals(2, undone.getInt("weight_col"))
+                assertEquals(6, JSONObject(session.datasetRedo(id)).getInt("n_cols"))
+                assertEquals(before.getJSONArray("columns").toString(), rows().getJSONArray("columns").toString())
+                JSONObject(session.datasetUndo(id))
+                val reduced = apply("""{"op":"make_dummies","column":"group","prefix":"ref","drop_first":true,"include_missing":true}""")
+                assertEquals(5, reduced.getInt("n_cols"))
+                assertTrue(reduced.getBoolean("filter_active"))
+                assertEquals(2, reduced.getInt("weight_col"))
+                val reducedCols = rows().getJSONArray("columns")
+                assertEquals("ref_level_2", reducedCols.getJSONObject(3).getString("name"))
+                assertEquals("ref_missing", reducedCols.getJSONObject(4).getString("name"))
+                assertEquals(columns.getJSONObject(4).getJSONArray("values").toString(), reducedCols.getJSONObject(3).getJSONArray("values").toString())
+                assertEquals(columns.getJSONObject(5).getJSONArray("values").toString(), reducedCols.getJSONObject(4).getJSONArray("values").toString())
+            }
+        } finally { file.delete() }
+    }
+
 }
