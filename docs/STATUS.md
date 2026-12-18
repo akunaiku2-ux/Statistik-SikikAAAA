@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `71acecf312cb170cb00d51a24831620be018f73a`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `16aa486f4e78c7ff0229bb0fc8cb4c8c8c184ce5`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `71acecf312cb170cb00d51a24831620be018f73a`;
 
 [Progres lengkap](progress/platform.md)
 
-- The exact-main E2E dispatch previously listed in this progress, `50310674756` on `e292202223edaef95c247659254650a8a5b45448`, has now completed SUCCESS. Native APK/test compilation, x86_64 engine and emulator selection checks, real native bridge test, and required-result verifier all passed; `compile-test` was skipped by dispatch design. The annotation step was skipped and downloadable logs were not retrieved, so no XML count or emulator mode is asserted. This remains emulator-only, not physical ARM64.
-- Exact APP instrumentation run `50308823074` at APP #99 immutable head `2552d0f` is still IN_PROGRESS at the x86_64 emulator test step. Its target preflight, APP integration, debug release-flow and package audit completed SUCCESS; CORE jobs skipped by target selection. Issue #209 comment `7842419312` records the rerun. No XML has been emitted/observed; do not claim pass, failure, diagnosis or fix.
-- Main code did not change between tested `e292202` and docs-only `71acecf`; nevertheless all numerical results above remain attributed to their exact run SHA. Current source pointer refreshed to `71acecf`. PR #208 remains blocked by the real-engine adapter gap in quick subset.
-- Current PLATFORM branch remains `arena/25da5e00-statistik-sikikaaaa`; next follow-up is the terminal APP instrumentation result. Remaining #87/#191/#22/#158 and global CORE/APP acceptance persist.
+- Repeated `gh run watch 50308823074` three times (each bounded to 180 seconds); each local watch timed out while GitHub continued reporting the same in-progress emulator step. These are CLI wait timeouts only, not workflow failures or test results.
+- As of this read-back, issue #209 remains open and its existing comment `7842419312` documents the pending rerun. Update the issue and this record only when the hosted run reaches a terminal state; do not infer pass/fail from elapsed time or skipped follow-up steps.
+- Cross-agent status from `gh issue list --state open`: PLATFORM/shared #191 remains open; CORE #197, #190, #158, #22, #55 remain open; APP #209 remains open. No CORE/APP files were changed. PR #208's quick-subset failure remains unresolved per recorded evidence.
+- `git fetch --all --prune` succeeded; `origin/main` is `16aa486f4e78c7ff0229bb0fc8cb4c8c8c184ce5`; working branch remains `arena/25da5e00-statistik-sikikaaaa`. The existing `docs/STATUS.md` source pointer is older (`71acecf`), so refresh it against the current-main SHA when making the next documentation evidence update. The PLATFORM DoD remains incomplete; this is not a completion audit or final report.
 
 ## Katalog
 
@@ -51,6 +51,5 @@ Laporan pembanding mesin aktual tidak tersedia.
 - for:app: 2 (maksimum 100 issue terbaru diperiksa)
   - [\[APP\] Exact-head instrumentation run times out before reporting results](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/209)
   - [\[AMEND\] Document additive dataset_info UniFFI surface](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/191)
-- for:platform: 2 (maksimum 100 issue terbaru diperiksa)
+- for:platform: 1 (maksimum 100 issue terbaru diperiksa)
   - [\[AMEND\] Document additive dataset_info UniFFI surface](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/191)
-  - [\[PLATFORM\] Complete APK third-party notices and distribution licensing review](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/87)
