@@ -69,3 +69,9 @@ sampel `[-1,0,1,null]`, kuadrat `[4,0,4,null]`, `2^3^2=512` dan operasi
 undo/redo; sintaks salah harus menolak tanpa mutasi. Perbandingan numerik
 absolut 1e-10. Ini memeriksa subset ekspresi yang kini tersedia di main, bukan
 seluruh compute, filter/split/bobot, pengujian JNI, atau jaminan statistik umum.
+
+Probe `dataset-export-smoke` menggunakan direktori sementara milik runner;
+membandingkan byte CSV/TSV CRLF (koma, newline, missing, string kosong),
+metadata, penggantian file lama, dan kegagalan pada direktori tujuan berisi
+marker dengan pemeriksaan sisa file sementara. Tidak membuktikan crash
+atomicity, konkurensi pembaca, semua codec atau ekspor melalui JNI.
