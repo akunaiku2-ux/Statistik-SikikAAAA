@@ -311,4 +311,5 @@
     <string name="recode_review_help">Kolom baru dibuat untuk baris mentah; sumber tidak berubah. CORE memvalidasi permintaan. Tindakan dapat diurungkan selama sesi ini.</string>
     <string name="recode_pending_draft">Tambahkan atau buang aturan yang belum selesai sebelum meninjau.</string>
     <string name="recode_discard_draft">Buang aturan yang belum selesai</string>
+    <string name="recode_type_locked">Untuk mengubah tipe hasil, hapus aturan yang ditambahkan dan buang aturan yang belum selesai terlebih dahulu.</string>
 </resources>

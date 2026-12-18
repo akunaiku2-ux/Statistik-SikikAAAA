@@ -52,12 +52,13 @@ fun RecodeColumnDialog(dataset: DatasetInfo, source: DatasetColumn, busy: Boolea
                 Text(stringResource(R.string.recode_target_type))
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("str", "i64", "f64", "bool", "date", "datetime").forEach { type ->
-                        FilterChip(selected = targetType == type, enabled = !busy, onClick = {
+                        FilterChip(selected = targetType == type, enabled = !busy && (targetType == type || (rules.isEmpty() && !draftEdited)), onClick = {
                             if (targetType != type) { targetType = type; rules = emptyList(); to = ""; keep = false }
                         }, label = { Text(type) }, modifier = Modifier.testTag("recode_type_$type"))
                     }
                 }
                 Text(stringResource(R.string.recode_type_help), style = MaterialTheme.typography.bodySmall)
+                if (rules.isNotEmpty() || draftEdited) Text(stringResource(R.string.recode_type_locked), style = MaterialTheme.typography.bodySmall)
                 if (targetType == source.dtype) {
                     val label = stringResource(R.string.recode_keep)
                     Row { Switch(checked = keep, onCheckedChange = { keep = it }, enabled = !busy,

@@ -311,4 +311,5 @@
     <string name="recode_review_help">A new column is created for raw rows; the source is unchanged. CORE validates the request. This action is undoable in this session.</string>
     <string name="recode_pending_draft">Add or discard the unfinished rule before review.</string>
     <string name="recode_discard_draft">Discard unfinished rule</string>
+    <string name="recode_type_locked">To change output type, remove added rules and discard the unfinished rule first.</string>
 </resources>
