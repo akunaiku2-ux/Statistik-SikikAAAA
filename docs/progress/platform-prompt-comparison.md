@@ -148,6 +148,10 @@ native/release result.
   for 674 tracked files; static parsing covered 142 Python, 229 JSON, 13 TOML,
   and 9 shell files with zero errors. A synthetic probe control-flow exercise
   produced the exact two-case quick-subset reports; it is not real engine evidence.
+- **Hosted correction:** the first follow-up attempt at `0454c79…` had a failed
+  License document checks run `50272944765`: the hosted Python environment lacked
+  `license_expression`. The correction installs the already-pinned
+  `license-expression==30.4.4`; that failed attempt is not counted as a pass.
 - **Evidence boundary:** fresh hosted results for the eventual PR head must be
   read from PR #192 by full SHA. Cargo/Rust, R, Android/JNI, physical ARM64,
   bootstrap 5,000×, production signing/distribution approval, trusted-ruleset

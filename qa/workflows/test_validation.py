@@ -354,6 +354,7 @@ class WorkflowValidationTest(unittest.TestCase):
             self.assertIn('docs/licenses/**', docs['on'][event]['paths'])
         text = (root / 'ci-license-docs.yml').read_text()
         self.assertIn('qa/cargo-license-gate', text)
+        self.assertIn('license-expression==30.4.4', text)
         self.assertIn('NOT RUN', text)
         for forbidden in ('setup-java', 'rust-toolchain', 'gradle/actions', 'release_apk.sh', 'cargo build', 'Rscript'):
             self.assertNotIn(forbidden, text)

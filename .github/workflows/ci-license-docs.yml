@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
+      - name: Install SPDX parser for license policy tests
+        run: python3 -m pip install 'license-expression==30.4.4'
       - name: Validate license documents and policy with test tools
         run: |
           python3 -m unittest discover -s qa/cargo-license-gate -v
