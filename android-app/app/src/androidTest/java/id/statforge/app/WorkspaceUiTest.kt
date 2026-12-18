@@ -132,6 +132,25 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun indonesianDataWorkspaceDisclosesDatasetImportLimit() {
+        val controller = WorkspaceController(true) { null }
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        val config = android.content.res.Configuration(base.resources.configuration).apply {
+            setLocale(java.util.Locale.forLanguageTag("id-ID"))
+        }
+        val localized = base.createConfigurationContext(config)
+        try {
+            compose.setContent {
+                CompositionLocalProvider(LocalContext provides localized, LocalConfiguration provides config,
+                    LocalResources provides localized.resources) {
+                    StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready), controller, true) }
+                }
+            }
+            compose.onNodeWithText(localized.getString(R.string.dataset_import_limit)).assertExists()
+            compose.onNodeWithTag("import_data").assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun backDismissesDialogBeforeReturningToDataAndKeepsScriptDraft() {
         val controller = WorkspaceController(false) { FakeEngineGateway() }
         try {
