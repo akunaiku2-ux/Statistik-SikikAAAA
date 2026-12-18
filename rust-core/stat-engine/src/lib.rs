@@ -3651,7 +3651,7 @@ impl FenwickCounts {
             self.tree[position] = self.tree[position]
                 .checked_add(weight)
                 .ok_or_else(|| EngineError::InvalidRequest("rank frequency overflow".to_owned()))?;
-            position += position & position.wrapping_neg();
+            position += 1_usize << position.trailing_zeros();
         }
         Ok(())
     }
@@ -3706,20 +3706,18 @@ fn kendall_pair_difference(
         while end < order_x.len() && values_x[order_x[end]] == value {
             end += 1;
         }
-        for index in start..end {
-            let row = order_x[index];
+        for &row in &order_x[start..end] {
             let rank = y_ranks[row];
             let less = counts.prefix_sum(rank);
             let at_most = counts.prefix_sum(rank + 1);
             let greater = cumulative_weight - at_most;
             pair_difference += weights[row] as f64 * (less as f64 - greater as f64);
         }
-        for index in start..end {
-            let row = order_x[index];
+        for &row in &order_x[start..end] {
             counts.add(y_ranks[row], weights[row])?;
-            cumulative_weight = cumulative_weight.checked_add(weights[row]).ok_or_else(|| {
-                EngineError::InvalidRequest("rank frequency overflow".to_owned())
-            })?;
+            cumulative_weight = cumulative_weight
+                .checked_add(weights[row])
+                .ok_or_else(|| EngineError::InvalidRequest("rank frequency overflow".to_owned()))?;
         }
         start = end;
     }
@@ -3821,8 +3819,10 @@ fn run_kendall_correlation(
         if weight == 0 {
             continue;
         }
-        let (Some(x), Some(y)) = (numeric_value_at(first, row)?, numeric_value_at(second, row)?)
-        else {
+        let (Some(x), Some(y)) = (
+            numeric_value_at(first, row)?,
+            numeric_value_at(second, row)?,
+        ) else {
             missing_rows = missing_rows.saturating_add(1);
             continue;
         };
@@ -3860,18 +3860,13 @@ fn run_kendall_correlation(
             "Kendall tau-b is undefined when either variable is constant".to_owned(),
         ));
     }
-    let pair_difference =
-        kendall_pair_difference(&values_x, &values_y, &weights, cancelled)?;
+    let pair_difference = kendall_pair_difference(&values_x, &values_y, &weights, cancelled)?;
     let correlation = (pair_difference / denominator).clamp(-1.0, 1.0);
     let n = effective_n as f64;
-    let variance = (n * (n - 1.0) * (2.0 * n + 5.0)
-        - x_ties.variance_term
-        - y_ties.variance_term)
+    let variance = (n * (n - 1.0) * (2.0 * n + 5.0) - x_ties.variance_term - y_ties.variance_term)
         / 18.0
-        + x_ties.second_order_term * y_ties.second_order_term
-            / (2.0 * n * (n - 1.0))
-        + x_ties.third_order_term * y_ties.third_order_term
-            / (9.0 * n * (n - 1.0) * (n - 2.0));
+        + x_ties.second_order_term * y_ties.second_order_term / (2.0 * n * (n - 1.0))
+        + x_ties.third_order_term * y_ties.third_order_term / (9.0 * n * (n - 1.0) * (n - 2.0));
     if !variance.is_finite() || variance <= 0.0 {
         return Err(EngineError::InvalidRequest(
             "Kendall asymptotic variance is not positive for these observations".to_owned(),
@@ -3879,9 +3874,7 @@ fn run_kendall_correlation(
     }
     let statistic = pair_difference / variance.sqrt();
     let p_value = match alternative {
-        "two.sided" => {
-            (2.0 * standard_normal_survival(statistic.abs())?).clamp(0.0, 1.0)
-        }
+        "two.sided" => (2.0 * standard_normal_survival(statistic.abs())?).clamp(0.0, 1.0),
         "less" => standard_normal_survival(-statistic)?,
         "greater" => standard_normal_survival(statistic)?,
         _ => unreachable!("alternative is validated"),
