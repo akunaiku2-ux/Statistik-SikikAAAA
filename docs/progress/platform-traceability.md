@@ -64,3 +64,7 @@ Main `3b5fe5f4e536c8da4df2d3c7950ede0efd710076` E2E `50233613751` passed the str
 - Main Guard run `50234938013` success pada exact SHA; hanya membuktikan guard/actionlint jobs yang berjalan. Ownership job di push-main tidak dijalankan.
 - Exact-SHA oracle/performance/native E2E belum tersedia. Tiga upaya workflow-dispatch ditolak HTTP 403 API rate limit (05:49:06 UTC); tiada workflow run tercipta. Ini dicatat sebagai hambatan layanan eksternal; saat pulih jalankan ulang tiga job pada `7cd226190b75b2effdcaa9e4e16c82e0f28d077a` atau SHA main terbaru yang sudah diverifikasi.
 - Kesimpulan: data sebelumnya pada `3b5fe5f` tetap historis dan tidak membuktikan latest main. Bootstrap 5,000×, lisensi/notice distribusi/signing, ownership violating-PR, dan upstream APP/CORE DoD tetap belum terselesaikan. Completion audit final belum dapat dinyatakan.
+
+### P7 computed-column JNI increment
+
+PR #147 merged `c2241259fd4b3df4841cf19031be90b0d68acdf1`. Independent Android/JNI fixture tests zscore, square, lag, missing, filter raw-order semantics, invalid-expression atomicity and undo/redo; exact APP candidates `7ce8aff81b24863e2e08341637bc16b9e5e1b558` and `d9ed005f5a3760599495af80cc2f8b61f20eef82` passed four required JNI cases in `50235636487` and `50235920732` on x86_64 KVM. This does not establish exhaustive compute, weighted/split interactions, physical arm64 or completion of B.4/B.6/B.10.
