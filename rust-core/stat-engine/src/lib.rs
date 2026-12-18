@@ -2858,7 +2858,7 @@ fn run_crosstabs(
     let df = (rt.len() - 1) * (ct.len() - 1);
     let p = gamma_q(df as f64 / 2.0, chi / 2.0)
         .filter(|value| value.is_finite())
-        .ok_or_else(|| EngineError::NonFiniteIntermediate { index: 0 })?;
+        .ok_or(EngineError::NonFiniteIntermediate { index: 0 })?;
     let v = (chi / (n as f64 * (rt.len().min(ct.len()) - 1) as f64)).sqrt();
     let cc = (chi / (chi + n as f64)).sqrt();
     let fisher = if rt.len() == 2 && ct.len() == 2 && n <= 1_000_000 {
