@@ -166,3 +166,14 @@ Pass 2: checked scope boundaries: no claim planned methods pass, no regression c
 Round 1: `gh run view` attributes Guard `50258624340`, oracle `50258818322`, performance `50258820085`, and native E2E `50258818252` to the exact main SHA. Oracle is 17 methods / 24 numeric pass / 180 not implemented. Performance is 100k×30 at 236.377 ms / 101000 KiB / cancellation 5.090 ms, with no baseline. Native E2E job and strict verifier passed with `hardware-kvm` annotation; no XML count surfaced.
 
 Round 2: verified conditional reporter/compile jobs were skipped rather than counted as passes; no baseline regression, no 5,000× bootstrap, no physical ARM64 claim, no release/signing conclusion. Guard push is not an ownership violation exercise. #87/#22/#158 and cross-agent completion are still unresolved, so this remains incremental P7 evidence and not final DoD approval.
+
+### P7 monitoring addendum — main SHA `37d575d`
+
+| Requirement | Implementation/evidence | Result / remaining limit |
+|---|---|---|
+| Re-detect stack and retest R/NIST oracle (B.2, B.5, B.9 P7) | `git ls-files` stack inventory; `gh run view 50261403834` | Rust/Cargo, Gradle/Kotlin, R and Python QA present; run SUCCESS, 17 methods, 24 numeric pass, 180 `not_implemented`. Planned methods are not counted as passes. |
+| Exact-main performance/E2E (B.6, B.9 P7) | Runs `50261403672`, `50261403632` and annotations | Performance SUCCESS at 100k×30, 188.904 ms/101124 KiB/cancel 5.082 ms, no baseline; E2E SUCCESS with hardware-KVM and strict verifier, XML count not surfaced. No 5,000× bootstrap or physical ARM64 evidence. |
+| Monitor APP without crossing ownership (A.4, B.1, B.9) | PR #99 head `95a6ac1`, compile run `50261247493`; cross-agent run `50261237724`; issue #180 | Exact current head compile and PR checks pass, but native-engine skipped. Independent run reports 93 XML passes on hardware-KVM without exposed target SHA; cannot assert this is exact #99 head. #180/#178 remain open for exact-candidate full UI proof. No APP-owned files modified. |
+| Release/license evidence (B.6/B.10) | Issue #87 and existing audit evidence | #87 open: exact APK dependency attribution, complete notices, GPL/A.9 accountable resolution, production signing and hashes remain missing. |
+
+Completion Audit remains blocked by the above DoD gaps and upstream CORE/APP acceptance; this addendum is monitoring evidence, not final approval.
