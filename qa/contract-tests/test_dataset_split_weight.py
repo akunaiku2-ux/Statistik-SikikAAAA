@@ -1,4 +1,5 @@
 import copy
+import math
 import unittest
 import check_dataset_split_weight as checker
 from test_dataset_split import fixture as base_fixture
@@ -29,8 +30,14 @@ def fixture(status='executed'):
         return output
     output['weighted'] = info(2,[0],2)
     output['poll'] = copy.deepcopy(base['poll'])
-    for block, (n, mean) in zip(output['poll']['result']['blocks'], [(3,7/3),(2,15),(3,16/3)]):
-        block['rows'] = [['x',n,mean]]
+    metrics = ('sample_std_dev', 'min', 'median', 'max')
+    for block, (n, mean, std, minimum, median, maximum) in zip(
+            output['poll']['result']['blocks'],
+            [(3,7/3,math.sqrt(4/3),1,3,3), (2,15,math.sqrt(50),10,15,20),
+             (3,16/3,math.sqrt(16/3),4,4,8)]):
+        block['columns'] = copy.deepcopy(block['columns'][:3])
+        block['columns'].extend({'key': key, 'label': key, 'align': 'left', 'format': 'text', 'decimals': 0} for key in metrics)
+        block['rows'] = [['x',n,mean,std,minimum,median,maximum]]
     output['repeat'] = copy.deepcopy(output['poll'])
     return output
 
@@ -50,16 +57,19 @@ class SplitWeightTest(unittest.TestCase):
                 with self.subTest(status=status, mutation=mutation): self.assertTrue(checker.validate(value))
 
     def test_grouped_values_and_determinism_are_checked(self):
-        for mutation in ('mean', 'count', 'key', 'repeat', 'weight', 'row', 'duplicate', 'bool'):
+        for mutation in ('mean', 'count', 'std', 'min', 'median', 'max', 'key', 'repeat', 'weight', 'row', 'duplicate', 'bool'):
             value = fixture()
             if mutation == 'mean': value['poll']['result']['blocks'][0]['rows'][0][2] = 2; value['repeat'] = copy.deepcopy(value['poll'])
+            if mutation in ('std', 'min', 'median', 'max'):
+                value['poll']['result']['blocks'][0]['rows'][0][{'std':3,'min':4,'median':5,'max':6}[mutation]] = 999
+                value['repeat'] = copy.deepcopy(value['poll'])
             if mutation == 'count': value['poll']['result']['blocks'][1]['rows'][0][1] = 3; value['repeat'] = copy.deepcopy(value['poll'])
             if mutation == 'key': value['poll']['result']['blocks'][2]['split_group']['keys']['region'] = 'A'; value['repeat'] = copy.deepcopy(value['poll'])
             if mutation == 'repeat': value['repeat']['result']['seed'] = 4
             if mutation == 'weight': value['weighted']['weight_col'] = None
             if mutation == 'row': value['after']['columns'][2]['values'][0] = 2
             if mutation == 'bool': value['before']['columns'][1]['values'][0] = True; value['after']['columns'][1]['values'][0] = True
-            if mutation == 'duplicate': value['poll']['result']['blocks'][0]['rows'].append(['x',3,7/3]); value['repeat'] = copy.deepcopy(value['poll'])
+            if mutation == 'duplicate': value['poll']['result']['blocks'][0]['rows'].append(copy.deepcopy(value['poll']['result']['blocks'][0]['rows'][0])); value['repeat'] = copy.deepcopy(value['poll'])
             with self.subTest(mutation=mutation): self.assertTrue(checker.validate(value))
         self.assertTrue(checker.validate({}))
 

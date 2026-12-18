@@ -27,6 +27,17 @@ Caused by: SomeException
         self.assertIn('foo requires compileSdk 37', result)
         self.assertIn('bar needs newer AGP', result)
         self.assertNotIn('SomeException', result)
+    def test_gradle_test_failure_identifies_tests_without_stacktrace(self):
+        log = ("\x1b[31mid.statforge.FooTest > example FAILED\x1b[0m\n"
+               "    java.lang.AssertionError: private value\n"
+               "id.statforge.BarTest > second FAILED\n"
+               "* What went wrong:\nExecution failed for task ':app:testDebugUnitTest'.\n")
+        result = summary.extract(log)
+        self.assertIn('id.statforge.FooTest > example FAILED', result)
+        self.assertIn('id.statforge.BarTest > second FAILED', result)
+        self.assertNotIn('private value', result)
+        self.assertNotIn('What went wrong', result)
+
     def test_fallback(self):
         self.assertEqual(summary.extract('* What went wrong:\n> Broken\n* Try:\nRun again'), '> Broken')
         self.assertEqual(summary.extract(''), 'Build failed without log output.')

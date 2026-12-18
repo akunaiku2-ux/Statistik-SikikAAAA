@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Bounded independent grouped frequency-weighted host summary check."""
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -58,13 +59,20 @@ def validate(value):
         if result['method_id'] != 'general.descriptives.summary' or len(blocks) != 3:
             raise ValueError('wrong grouped summary method or count')
         # Explicit replication: A=[1,3,3], B=[10,20], missing=[4,4,8].
-        for index, (block, key, count, mean) in enumerate(zip(blocks, ('A', 'B', None), (3, 2, 3), (7/3, 15, 16/3)), 1):
+        for index, (block, key, count, mean, std, minimum, median, maximum) in enumerate(zip(
+                blocks, ('A', 'B', None), (3, 2, 3), (7/3, 15, 16/3),
+                (math.sqrt(4/3), math.sqrt(50), math.sqrt(16/3)),
+                (1, 10, 4), (3, 15, 4), (3, 20, 8)), 1):
             group = block['split_group']
             if block['id'] != f'split_group_{index}_descriptives.summary' or group['index'] != index or group['keys'] != {'region': key}:
                 errors.append(f'group {index}: identity mismatch')
             values = rows(block, 'variable')
-            if set(values) != {'x'} or not number(values['x']['n'], count) or not number(values['x']['mean'], mean):
-                errors.append(f'group {index}: weighted count or mean mismatch')
+            if set(values) != {'x'}:
+                raise ValueError(f'group {index}: wrong variable rows')
+            for field, expected in (('n', count), ('mean', mean), ('sample_std_dev', std),
+                                    ('min', minimum), ('median', median), ('max', maximum)):
+                if not number(values['x'][field], expected):
+                    errors.append(f'group {index}: weighted {field} mismatch')
     except (AttributeError, KeyError, TypeError, ValueError, IndexError, OverflowError) as exc:
         errors.append(f'invalid split/weight response: {exc}')
     return errors

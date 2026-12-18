@@ -155,6 +155,33 @@
       },
       "revision": 17,
       "weight_col": null
+    },
+    {
+      "request": {
+        "op": "compute",
+        "new_column": "zscore_x",
+        "expression": "zscore(x)"
+      },
+      "revision": 18,
+      "weight_col": null
+    },
+    {
+      "request": {
+        "op": "compute",
+        "new_column": "square_x",
+        "expression": "x^2"
+      },
+      "revision": 19,
+      "weight_col": null
+    },
+    {
+      "request": {
+        "op": "compute",
+        "new_column": "lag_two_x",
+        "expression": "lag(x, 2)"
+      },
+      "revision": 20,
+      "weight_col": null
     }
   ],
   "recognized_not_implemented": [],
@@ -216,6 +243,46 @@
         "op": "compute",
         "new_column": "unsupported_diff_offset",
         "expression": "diff(x, 1)"
+      },
+      "error_code": "E_INVALID_REQUEST"
+    },
+    {
+      "request": {
+        "op": "compute",
+        "new_column": "zscore_extra_argument",
+        "expression": "zscore(x, 1)"
+      },
+      "error_code": "E_INVALID_REQUEST"
+    },
+    {
+      "request": {
+        "op": "compute",
+        "new_column": "lag_zero_offset",
+        "expression": "lag(x, 0)"
+      },
+      "error_code": "E_INVALID_REQUEST"
+    },
+    {
+      "request": {
+        "op": "compute",
+        "new_column": "lag_over_limit",
+        "expression": "lag(x, 1000001)"
+      },
+      "error_code": "E_INVALID_REQUEST"
+    },
+    {
+      "request": {
+        "op": "compute",
+        "new_column": "malformed_power",
+        "expression": "x^^2"
+      },
+      "error_code": "E_INVALID_REQUEST"
+    },
+    {
+      "request": {
+        "op": "compute",
+        "new_column": "missing_power_exponent",
+        "expression": "x^"
       },
       "error_code": "E_INVALID_REQUEST"
     }

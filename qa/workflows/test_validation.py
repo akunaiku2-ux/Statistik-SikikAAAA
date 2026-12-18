@@ -133,6 +133,27 @@ class WorkflowValidationTest(unittest.TestCase):
             self.assertNotIn('check_dataset_split.py', run)
             self.assertNotIn('check_dataset_weight.py', run)
 
+    def test_export_probe_uses_isolated_directory_and_checker(self):
+        root = Path(__file__).resolve().parents[2] / '.github/workflows'
+        for filename, job in (('ci-contract.yml', 'schema'), ('ci-cross-agent.yml', 'core-contract')):
+            data = module.yaml.load((root / filename).read_text(), Loader=module.yaml.BaseLoader)
+            steps = {step.get('name'): step for step in data['jobs'][job]['steps']}
+            step = steps['Check bounded host CSV and TSV export']
+            for token in ('mktemp -d', 'trap ', 'dataset-export-smoke', 'check_dataset_export.py', 'exit 1'):
+                self.assertIn(token, step['run'])
+            self.assertNotEqual(step.get('continue-on-error'), 'true')
+
+    def test_compute_probe_uses_independent_checker(self):
+        root = Path(__file__).resolve().parents[2] / '.github/workflows'
+        for filename, job in (('ci-contract.yml', 'schema'), ('ci-cross-agent.yml', 'core-contract')):
+            data = module.yaml.load((root / filename).read_text(), Loader=module.yaml.BaseLoader)
+            steps = {step.get('name'): step for step in data['jobs'][job]['steps']}
+            step = steps['Check bounded host compute expressions and history']
+            self.assertIn('dataset-compute-smoke', step['run'])
+            self.assertIn('check_dataset_compute.py', step['run'])
+            self.assertIn('exit 1', step['run'])
+            self.assertNotEqual(step.get('continue-on-error'), 'true')
+
     def test_weight_probe_uses_weight_checker(self):
         root = Path(__file__).resolve().parents[2] / '.github/workflows'
         for filename, job in (('ci-contract.yml','schema'), ('ci-cross-agent.yml','core-contract')):

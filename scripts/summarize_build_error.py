@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def extract(text):
-    lines = text.splitlines()
+    lines = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", text).splitlines()
     # AAR check contains actionable numbered dependency/version details after this line.
     aar = next((i for i, line in enumerate(lines) if re.search(r'\d+ issues? (?:were|was) found when checking AAR metadata', line, re.I)), None)
     if aar is not None:
@@ -17,6 +17,13 @@ def extract(text):
             if line.strip():
                 section.append(line.strip())
         return ' '.join(section)
+    # Gradle test output names failed tests before the generic failure summary.
+    # Keep only the test identity, not arbitrary test output or stack traces.
+    failed_tests = [line.strip() for line in lines
+                    if re.match(r"^\s*[^\s].*\s>\s.+\sFAILED\s*$", line)
+                    and len(line.strip()) <= 500]
+    if failed_tests:
+        return 'Failing Gradle tests: ' + '; '.join(failed_tests[:20])
     start = next((i for i, line in enumerate(lines) if line.startswith('* What went wrong:')), None)
     if start is not None:
         section = []
