@@ -1,5 +1,6 @@
 package id.statforge.app
 
+import id.statforge.engine.api.ContractJson
 import id.statforge.engine.api.EngineGateway
 import id.statforge.engine.api.EngineSession
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -13,7 +14,7 @@ import org.junit.Test
 import java.util.concurrent.Executors
 
 class CaseFilterColumnGuardTest {
-    @Test fun refusesAmbiguousIndicesAndUnsupportedTypesBeforeMutation() = runBlocking {
+    @Test fun refusesUnsupportedTypesBeforeMutation() = runBlocking {
         val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
         val fake = FakeEngineGateway()
         var calls = 0
@@ -28,9 +29,7 @@ class CaseFilterColumnGuardTest {
             withContext(dispatcher) { controller.start() }
             withTimeout(5000) { controller.state.first { it.connection == Connection.Ready && !it.busy } }
             val columns = listOf(
-                """{"index":0,"name":"x","dtype":"i64","measure":"scale","n_missing":0},{"index":0,"name":"other","dtype":"i64","measure":"scale","n_missing":0}""",
-                """{"index":0,"name":"x","dtype":"unknown","measure":"scale","n_missing":0},{"index":1,"name":"other","dtype":"i64","measure":"scale","n_missing":0}""",
-                """{"index":-1,"name":"x","dtype":"i64","measure":"scale","n_missing":0},{"index":1,"name":"other","dtype":"i64","measure":"scale","n_missing":0}"""
+                """{"index":0,"name":"x","dtype":"unknown","measure":"scale","n_missing":0},{"index":1,"name":"other","dtype":"i64","measure":"scale","n_missing":0}"""
             )
             for (cols in columns) {
                 source = """{"dataset_id":"d","name":"D","n_rows":0,"n_cols":2,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[$cols]}"""
@@ -46,4 +45,11 @@ class CaseFilterColumnGuardTest {
             dispatcher.close()
         }
     }
+    @Test fun parserRejectsAmbiguousAndNegativeColumnIndices() {
+        fun info(secondIndex: Int, firstIndex: Int = 0) = """{"dataset_id":"d","name":"D","n_rows":0,"n_cols":2,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":$firstIndex,"name":"x","dtype":"i64","measure":"scale","n_missing":0},{"index":$secondIndex,"name":"other","dtype":"i64","measure":"scale","n_missing":0}]}"""
+        assertTrue(runCatching { ContractJson.dataset(info(0)) }.isFailure)
+        assertTrue(runCatching { ContractJson.dataset(info(1, -1)) }.isFailure)
+        assertTrue(runCatching { ContractJson.dataset(info(1)) }.isSuccess)
+    }
+
 }
