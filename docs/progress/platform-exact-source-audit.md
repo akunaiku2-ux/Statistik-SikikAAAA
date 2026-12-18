@@ -28,3 +28,9 @@ License/ABI source read-back: main `97b8e5409c17b4679c4ec5cd74aba7457f52b7d0`. T
 
 - Do not infer physical ARM64, bootstrap 5,000×, production signing/distribution approval, or a cross-agent Completion Audit from these source checks or P7 runs.
 - Do not create duplicate P7 or cross-agent dispatches. Issue #22 remains OPEN with P7 comment `7836208376`; #87 remains OPEN for license/distribution review. Preserve exact run heads and skipped/not-run results in subsequent triage.
+
+## Exact APP follow-up after the previous #186 failure
+
+- At dispatch time PR #99 exact head was `1e5d2247ec71f2986813587cd62fa158cc61841c`. Dispatched `ci-cross-agent.yml` with that literal `commit_sha`, `target=app`, `instrumentation=true`, and software emulation disabled. Exact preflight succeeded; run `50270875615` has all APP integration/release-flow/instrumentation/package-audit jobs SUCCESS.
+- Instrumentation annotation: 94 XML records passed, zero failures/errors/skips, `hardware-kvm`. The exact candidate contains `navigationAdaptsToNarrowAndWideConstraints()` with the `workspace_Analyze.performClick().assertIsSelected()` assertion intact. Thus the prior #186 selection failure does not reproduce in the complete instrumentation run on this exact candidate. This also confirms the earlier unresolved `ExperimentalComposeUiHostApi` and `click` compilation errors are not present on this exact newer candidate.
+- Artifact `17215548074` download via `gh run download 50270875615 --name app-instrumentation-results` failed EOF through Azure Blob. No individual XML row is claimed. Result is emulator evidence only, not physical ARM64 or TalkBack. Findings posted to #186/#180; issue state remains owner-managed.
