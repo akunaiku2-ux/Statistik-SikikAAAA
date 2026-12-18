@@ -28,4 +28,4 @@ Engine tests cover the block/column schema, missing data, histogram bins/counts,
 
 ## Evidence
 
-Hosted exact-target run and PR review evidence will be appended after the implementation target is checked. Local Rust/Cargo execution is not used as the verification path in this workspace.
+Exact-target SHA `d4fa768df5376d7c35c148833c84b77c551f1bde` passed Rust formatting, Clippy, and workspace tests in [`50291602338`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50291602338), contract/schema checks in [`50291602269`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50291602269), and explore fixture plus boundary oracle checks in [`50291602490`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50291602490). All non-skipped checks on PR #207 passed; `native-engine` and report-regression were skipped. This is hosted host/build evidence, not JNI/device runtime or CORE DoD evidence. Local Rust/Cargo execution is not used as the verification path in this workspace.
