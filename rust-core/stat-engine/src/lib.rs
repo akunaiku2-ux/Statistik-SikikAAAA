@@ -3284,9 +3284,9 @@ fn weighted_midranks(
         for index in start..end {
             ranks[order[index]] = rank;
         }
-        cumulative = cumulative.checked_add(tied_weight).ok_or_else(|| {
-            EngineError::InvalidRequest("rank frequency overflow".to_owned())
-        })?;
+        cumulative = cumulative
+            .checked_add(tied_weight)
+            .ok_or_else(|| EngineError::InvalidRequest("rank frequency overflow".to_owned()))?;
         start = end;
     }
     Ok(ranks)
@@ -3329,7 +3329,10 @@ fn run_spearman_correlation(
             ));
         }
     };
-    if !matches!(options_effective.get("exact"), Some(MethodOptionValue::Boolean(false))) {
+    if !matches!(
+        options_effective.get("exact"),
+        Some(MethodOptionValue::Boolean(false))
+    ) {
         return Err(EngineError::InvalidRequest(
             "Spearman currently supports only the asymptotic exact=false option".to_owned(),
         ));
@@ -3384,8 +3387,10 @@ fn run_spearman_correlation(
         if weight == 0 {
             continue;
         }
-        let (Some(x), Some(y)) = (numeric_value_at(first, row)?, numeric_value_at(second, row)?)
-        else {
+        let (Some(x), Some(y)) = (
+            numeric_value_at(first, row)?,
+            numeric_value_at(second, row)?,
+        ) else {
             missing_rows = missing_rows.saturating_add(1);
             continue;
         };
@@ -6707,7 +6712,9 @@ mod tests {
     #[test]
     fn spearman_correlation_matches_saved_tied_rank_fixture_variants() {
         let x = [1_i64, 2, 2, 4, 5, 6, 7, 7, 9, 10, 11, 12];
-        let base_y = [2.0, 1.0, 3.0, 5.0, 4.0, 7.0, 6.0, 8.0, 10.0, 9.0, 12.0, 11.0];
+        let base_y = [
+            2.0, 1.0, 3.0, 5.0, 4.0, 7.0, 6.0, 8.0, 10.0, 9.0, 12.0, 11.0,
+        ];
         for case in 1..=12 {
             let last_value = [11.4, 11.8, 12.2, 11.0][(case - 1) % 4];
             let mut y = base_y;
@@ -6747,17 +6754,9 @@ mod tests {
             assert_eq!(table.rows[0][2], super::TableCell::Integer(10));
             assert_eq!(table.rows[0][4], super::TableCell::Integer(12));
             let (expected_rho, expected_statistic, expected_p) = if last_value > 12.0 {
-                (
-                    0.9614094269768305,
-                    11.036903884626474,
-                    6.317086580575409e-7,
-                )
+                (0.9614094269768305, 11.036903884626474, 6.317086580575409e-7)
             } else {
-                (
-                    0.9543918399186054,
-                    13.043933783278845,
-                    1.4393331974339716e-6,
-                )
+                (0.9543918399186054, 13.043933783278845, 1.4393331974339716e-6)
             };
             assert_close(number_cell(&table.rows[0][0]), expected_rho, 1.0e-10);
             assert_close(number_cell(&table.rows[0][1]), expected_statistic, 1.0e-10);
@@ -6775,10 +6774,8 @@ mod tests {
             "Weighted Spearman data",
             x.len(),
             vec![
-                Column::new("x", ColumnData::F64(x.iter().copied().map(Some).collect()))
-                    .unwrap(),
-                Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect()))
-                    .unwrap(),
+                Column::new("x", ColumnData::F64(x.iter().copied().map(Some).collect())).unwrap(),
+                Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect())).unwrap(),
                 Column::new(
                     "freq",
                     ColumnData::I64(frequencies.iter().copied().map(Some).collect()),
@@ -6869,10 +6866,9 @@ mod tests {
             run_method(&missing, &missing_request),
             Err(EngineError::InvalidRequest(_))
         ));
-        missing_request.options.insert(
-            "na_action".into(),
-            MethodOptionValue::String("omit".into()),
-        );
+        missing_request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("omit".into()));
         let omitted = run_method(&missing, &missing_request).unwrap();
         assert_eq!(omitted.warnings.len(), 1);
         let ResultBlock::Table(omitted_table) = &omitted.blocks[0] else {
