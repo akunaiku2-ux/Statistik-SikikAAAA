@@ -864,7 +864,7 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("result_table_content_summary").assertExists()
         } finally {
             compose.runOnIdle { controller.close() }
-            compose.waitUntil(10_000) { gateway.session.closed }
+            compose.waitUntil(10_000) { fake.session.closed }
         }
     }
 
