@@ -68,3 +68,11 @@ Main `3b5fe5f4e536c8da4df2d3c7950ede0efd710076` E2E `50233613751` passed the str
 ### P7 computed-column JNI increment
 
 PR #147 merged `c2241259fd4b3df4841cf19031be90b0d68acdf1`. Independent Android/JNI fixture tests zscore, square, lag, missing, filter raw-order semantics, invalid-expression atomicity and undo/redo; exact APP candidates `7ce8aff81b24863e2e08341637bc16b9e5e1b558` and `d9ed005f5a3760599495af80cc2f8b61f20eef82` passed four required JNI cases in `50235636487` and `50235920732` on x86_64 KVM. This does not establish exhaustive compute, weighted/split interactions, physical arm64 or completion of B.4/B.6/B.10.
+
+### Current main e25bd45 — dispatch retest 2026-12-18 06:03 UTC
+
+- Main exact `e25bd45e0f5faa92300793636e9d17391bf3c4b5` adalah merge PR #150 yang membawa perubahan dokumentasi/status saja menurut diff commit; tidak mengasumsikan hasil engine sebelumnya berlaku sebagai CI run pada SHA ini.
+- Oracle, performance, native E2E, dan cross-agent dispatch dicoba lagi dengan ref main/current SHA; empat permintaan ditolak 403 API rate limit pada 06:03:59 UTC. Tidak ada workflow run tercipta, sehingga hasilnya unverified.
+- PR #149 head `23604aa` memiliki guard/actionlint/ownership pass (`50235709327`), namun karena main maju status mergeable berubah conflicting. Branch diselaraskan ke main; checks harus diperiksa ulang.
+
+- Status generator diperbarui memakai `--github-issues --source-sha e25bd45e0f5faa92300793636e9d17391bf3c4b5`; exit 0. `docs/STATUS.md` memuat issue aktual per label (maksimum 100) dan menyatakan katalog serta oracle aktual tidak tersedia. Pada PR #149 run `50237011843`, guard pass, ownership/actionlint masih pending saat query; endpoint watch kena 403, jadi tidak mengklaim selesai.
