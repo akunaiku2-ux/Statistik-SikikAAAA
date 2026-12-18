@@ -533,3 +533,49 @@ Kesimpulan P7 siklus ini: sementara API sudah mengizinkan dispatch; tak ada dasa
 - Performance dispatch `50254728640`: job success untuk 100.000×30, 223.065 ms, peak RSS 101,012 KiB, cancel 5.093 ms. Baseline null, `regression_comparison=not_run`; bootstrap 5.000× tidak dijalankan.
 - Native E2E dispatch `50254728755`: `native-engine` success; real bridge test dan required strict-result verifier lulus, annotation mode `hardware-kvm`. `compile-test` dilewati pada dispatch, XML count tidak surfaced. Verifier membutuhkan seluruh delapan metode, namun tidak menyatakan hitungan record dari run ini. Tetap bukan physical ARM64.
 - Issue #22 dan #158 diperbarui dengan hasil exact-main ini; keduanya tetap OPEN karena batas cakupan/acceptance di atas. #87 tetap menahan distribusi; DoD CORE/APP, physical ARM64, ownership negative-PR dan Completion Audit final belum tercapai.
+
+## 2026-12-18 — Cross-agent target preflight (PR #173)
+
+- PR #173 (`PLATFORM: validate cross-agent target before checkout`) telah di-merge squash sebagai `cfc57e6080d9be1f0a2093083f38d48fd01296c1`; push-main Guard `50256880104` SUCCESS untuk `guard` dan `actionlint`, dengan `ownership` di-skip pada push-main.
+- Job `validate-target` tunggal memverifikasi SHA melalui GitHub API sebelum checkout kandidat; semua job APP/CORE kandidat bergantung padanya. SHA yang tidak dapat diakses membuat preflight gagal dan job kandidat skip, dengan token hanya pada step preflight.
+- Hosted positive run `50256242175` pada head `455d20d4cbf61ab59c0ec69669c644a0c5cdec24` lulus untuk preflight, APP/CORE integration, dan package audit; Guard `50256242214` dan Rust `50256242155` juga lulus. Negative dispatch `50256000829` dengan SHA nol gagal pada preflight dengan anotasi yang jelas dan seluruh job kandidat di-skip—hasil negatif yang diharapkan, bukan kegagalan produk.
+- Validasi lokal pada tree hasil rebase: 19 suite/272 tes, 12 YAML, repository check 668 file, bridge readiness, dan diff checks lulus. Tidak ada perubahan kode APP/CORE dan tidak ada klaim penutupan #87/#22/#158 atau Completion Audit lintas-agen.
+
+## P7 follow-up — cross-agent preflight positive/negative proof (workflow SHA `cfc57e6`)
+
+- PR #173 preflight verified candidate commit accessibility via GitHub API before candidate checkout; all downstream APP/CORE jobs require successful `validate-target`. PR #175 records the preflight exercise on main.
+- Positive exact workflow runs `50257003715` and `50257003745` at workflow SHA `cfc57e6080d9be1f0a2093083f38d48fd01296c1`: `validate-target` passed; APP checkout, integration, release-flow and package audit passed. Run `50257003715` JNI smoke XML: 8 pass / 0 failure / 0 error / 0 skipped; named tests include sample, filters, weight, compute, recode, indicators, multi-sort, and profile/export. Hardware-KVM annotation present. Run `50257003745` UI XML: 92 pass / 0 failure / 0 error / 0 skipped; includes `dataGridDistinguishesUserAndSystemMissing`; hardware-KVM annotation present. Both workflows completed successfully; CORE jobs were skipped because target=APP.
+- GitHub run API exposes workflow SHA but not dispatch input `commit_sha`; although preflight pass confirms the input ref exists and checkout succeeds, the candidate source SHA is not independently asserted here. These are exact workflow-run results, not physical ARM64 or release approval.
+- Negative preflight dispatch `50256000829` with all-zero SHA failed the `validate-target` job with message that target was inaccessible and all downstream candidate jobs skipped; this is expected fail-closed behavior, not a product/test failure.
+- Main `28d60e6` includes PR #173 workflow fix and #175 documentation. Push guard `50257251651` passes guard/actionlint; ownership is skipped on push-main. B.3 violating-PR/root ruleset and full ownership protection are not demonstrated by this positive/negative target preflight test.
+- Gaps remain: #87, #22, #158, physical ARM64, production signing/distribution and APP/CORE DoD; Completion Audit final is not claimed.
+
+### P7 exact-current-main rerun — `ae03624f7761991e0c99a5d769571b7aa8d914ee`
+
+- Guard push `50258624340` completed success; ownership skipped for push-main.
+- Oracle `50258818322`: `summary-engine` and `generate` jobs success. Annotation: 17 methods, 24 numerical passes, 180 `not_implemented`; regression reporter jobs skipped.
+- Performance `50258820085`: candidate 100,000×30 = 236.377 ms, peak RSS 101,000 KiB, cancellation 5.090 ms; no baseline, regression comparison `not_run`; bootstrap 5,000× not run.
+- Native E2E `50258818252`: `native-engine` job success, real bridge/test APK and strict verifier passed; annotation says `hardware-kvm`. XML count was not surfaced; compile-test skipped on dispatch. Emulator evidence is not physical ARM64.
+- Exact code remains bounded by no bootstrap implementation/evidence, no baseline regression comparison, no production signing/distribution approval, incomplete #22 ABI, and upstream APP/CORE DoD. Final Completion Audit remains blocked.
+
+## Cross-agent UI failure follow-up — run `50258516545`
+
+- Cross-agent run `50258516545` on workflow head `28d60e633c48432492990bf6cba35ca279709554` (target APP with instrumentation) failed in `app-instrumentation`; target validation, APP integration, APP release-flow, and package audit passed, while CORE jobs were skipped.
+- `WorkspaceUiTest.visibleWorkspaceActionsMeetFortyEightDpTouchTargetAtCompactAndWideWidths` failed because the **Import file** action was `116.0x40.0 dp` at `320.0.dp`, below the 48 dp requirement. The XML summary was **92 passed / 1 failure / 0 error / 0 skipped** on x86_64 hardware-KVM; these are records, not deduplicated test identities.
+- APP issue [#178](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/178) was opened with the run and assertion, and cross-linked from issue #69. The run API did not expose the dispatch `commit_sha`, so no exact APP source SHA or root cause is inferred.
+- Fallback: APP must reproduce and fix the issue on an immutable candidate, then rerun the exact candidate and full instrumentation suite. PLATFORM will use the target preflight for an exact rerun when that candidate SHA is available. This is emulator evidence only, not physical ARM64, release approval, or Completion Audit evidence.
+
+## Cross-agent instrumentation compile failure — run `50259906325`
+
+- Run `50259906325` on workflow head `5d8fe70a706646a7af3f7415113cb3b748f86c82` failed in `app-instrumentation` while assembling the instrumentation APK; target validation, APP integration, APP release-flow, and package audit passed, while CORE jobs were skipped.
+- `:app:compileDebugAndroidTestKotlin` failed with `UNRESOLVED_IMPORT` for `ExperimentalComposeUiHostApi` at candidate `WorkspaceUiTest.kt:20`. The annotation states that no instrumentation test cases were found and device execution is not proven.
+- APP issue [#180](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/180) was opened with the compiler annotation. The run API did not expose the dispatch `commit_sha`, so no exact APP source SHA or root cause is inferred.
+- Fallback: APP must inspect the test import, required opt-in/API level, and resolved Compose dependencies, correct the issue without weakening assertions, and rerun the exact candidate compile plus full instrumentation suite. This run did not reach emulator execution and provides no physical ARM64 or release evidence.
+
+## Post-#181 monitoring — exact main `37d575d47e4b9f2fa48cc68d4c94b3ba724cb4c0`
+
+- PR #181 (`PLATFORM: record instrumentation compile failure`) was squash-merged as `37d575d47e4b9f2fa48cc68d4c94b3ba724cb4c0`. PR Guard `50260681552` passed `guard`, `actionlint`, and `ownership`; push-main Guard `50260833085` passed `guard` and `actionlint`, with push-main `ownership` skipped.
+- Exact-main Oracle `50261403834` passed with 17 methods, 24 numerical passes, and 180 `not_implemented`; regression reporters were skipped. Performance `50261403672` passed 100,000×30 at 188.904 ms, peak RSS 101,124 KiB, and cancellation 5.082 ms; baseline was null and regression comparison was `not_run`.
+- Exact-main native E2E `50261403632` passed on `hardware-kvm`; compile-test was skipped and no XML count was surfaced. These are bounded hosted/emulator results, not physical ARM64, bootstrap 5,000×, production signing/distribution approval, or a cross-agent Completion Audit.
+- Cross-agent run `50261237724` on workflow head `37d575d47e4b9f2fa48cc68d4c94b3ba724cb4c0` completed SUCCESS, including `app-instrumentation` and `app-package-audit`; CORE jobs were skipped. Annotations reported 93 passed / 0 failure / 0 error / 0 skipped XML case records, `sys.boot_completed=1`, and `hardware-kvm`. The run API does not expose the dispatch `commit_sha`, so no exact APP candidate SHA is inferred. XML artifact `17209794721` download returned EOF, so no individual touch-target result is inferred. PR #99 subsequently advanced to docs-only commit `b44b2a1044c91b0ce3382cd668da0b64fc0a0be3`; its checks were pending at the read-back, so no exact-head result is transferred to that SHA.
+- Independent APP PR #99 exact head `95a6ac195bdf073629a8dccbde0b611bad098d98` passed Android checks `50261247476` and compile-test `50261247493`; its PR `native-engine` job was skipped. This is compile-level evidence only, not full instrumentation or #178 verification. Issue **#178** is CLOSED by the owner at `2026-12-18T08:48:51Z` without an attached closure verification; issue **#180** remains OPEN. PLATFORM comment `7835762569` records the exact-head compile result and the remaining full-suite request. The later `click` failure was already recorded in #180 comment `7835573566`; no duplicate issue was created.
