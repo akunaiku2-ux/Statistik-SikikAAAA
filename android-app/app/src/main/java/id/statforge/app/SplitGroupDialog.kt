@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import id.statforge.engine.api.DatasetInfo
 import id.statforge.engine.api.MAX_SPLIT_COLUMNS
+import id.statforge.engine.api.SUPPORTED_SPLIT_DTYPES
 import id.statforge.engine.api.currentSplitNames
 
 /** Review ordered keys against a captured revision; controller checks the revision again. */
@@ -29,7 +30,7 @@ fun SplitGroupDialog(dataset: DatasetInfo, busy: Boolean, onDismiss: () -> Unit,
         val indexCounts = dataset.columns.groupingBy { it.index }.eachCount()
         val search = query.trim()
         dataset.columns.filter { column ->
-            counts[column.name] == 1 && column.index >= 0 && indexCounts[column.index] == 1 && column.name.isNotBlank() && column.name.length <= 4096 &&
+            counts[column.name] == 1 && column.dtype in SUPPORTED_SPLIT_DTYPES && column.index >= 0 && indexCounts[column.index] == 1 && column.name.isNotBlank() && column.name.length <= 4096 &&
                 Charsets.UTF_8.newEncoder().canEncode(column.name) &&
                 (search.isEmpty() || column.name.contains(search, true) || column.label?.contains(search, true) == true)
         }

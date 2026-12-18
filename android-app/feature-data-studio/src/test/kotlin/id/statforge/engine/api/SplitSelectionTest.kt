@@ -18,5 +18,6 @@ class SplitSelectionTest {
         assertNull(currentSplitNames(dataset.copy(splitColumns = listOf(JsonPrimitive(42)))))
         assertNull(currentSplitNames(dataset.copy(splitColumns = listOf(JsonPrimitive(0), JsonPrimitive(0)))))
         assertFalse(validSplitNames(dataset.copy(columns = columns + columns.first()), listOf("v0")))
+        assertFalse(validSplitNames(dataset.copy(columns = columns.map { if (it.index == 0) it.copy(dtype = "future") else it }), listOf("v0")))
     }
 }

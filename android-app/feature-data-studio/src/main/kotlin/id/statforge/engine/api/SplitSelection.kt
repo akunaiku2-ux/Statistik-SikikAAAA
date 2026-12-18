@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 
 const val MAX_SPLIT_COLUMNS = 8
+val SUPPORTED_SPLIT_DTYPES = setOf("f64", "i64", "str", "bool", "date", "datetime")
 
 /** Resolve existing engine indices without guessing when a response is malformed or ambiguous. */
 fun currentSplitNames(dataset: DatasetInfo): List<String>? {
@@ -21,7 +22,7 @@ fun currentSplitNames(dataset: DatasetInfo): List<String>? {
 fun validSplitName(dataset: DatasetInfo, name: String): Boolean {
     if (name.isBlank() || name.length > 4096 || !Charsets.UTF_8.newEncoder().canEncode(name)) return false
     val column = dataset.columns.singleOrNull { it.name == name } ?: return false
-    return column.index >= 0 && dataset.columns.count { it.index == column.index } == 1
+    return column.dtype in SUPPORTED_SPLIT_DTYPES && column.index >= 0 && dataset.columns.count { it.index == column.index } == 1
 }
 
 fun validSplitNames(dataset: DatasetInfo, names: List<String>): Boolean =
