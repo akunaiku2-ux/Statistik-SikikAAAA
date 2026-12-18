@@ -6756,7 +6756,11 @@ mod tests {
             let (expected_rho, expected_statistic, expected_p) = if last_value > 12.0 {
                 (0.9614094269768305, 11.036903884626474, 6.317086580575409e-7)
             } else {
-                (0.9543918399186054, 13.043933783278845, 1.4393331974339716e-6)
+                (
+                    0.9543918399186054,
+                    13.043933783278845,
+                    1.4393331974339716e-6,
+                )
             };
             assert_close(number_cell(&table.rows[0][0]), expected_rho, 1.0e-10);
             assert_close(number_cell(&table.rows[0][1]), expected_statistic, 1.0e-10);
