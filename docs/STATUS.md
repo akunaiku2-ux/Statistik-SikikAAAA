@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `b621b7494847c5c157d0bbd6f0a08aefa07c434f` (exact current main after PR #196; latest code-level P7 runs on this SHA are recorded in platform.md and exact-source-audit.md).
+SHA sumber yang diberikan pemanggil: `8bcef2545d48c1a971726e4e74a3fa7faf5fefeb` (exact main after PR #192; latest P7 full-oracle, performance, bridge/release, and emulator evidence are recorded in platform.md and exact-source-audit.md).
 
 ## CORE
 
@@ -55,21 +55,12 @@ Katalog mesin aktual tidak tersedia.
 
 Laporan pembanding mesin aktual tidak tersedia.
 
-## Issue terbuka
+## Issue terbuka — live GitHub read-back 2026-12-18 after PR #192
 
-- for:core: 3 (maksimum 100 issue terbaru diperiksa)
-  - [\[CORE\] Provide bootstrap implementation and 5000-replicate performance evidence](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/158)
-  - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
-  - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
-- for:app: 6 (maksimum 100 issue terbaru diperiksa)
-  - [\[APP\] Instrumentation compile fails on ExperimentalComposeUiHostApi import](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/180)
-  - [\[APP\] Grid system-missing UI test cannot find row semantics on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/154)
-  - [\[APP\] Back-dismiss script import UI assertion fails on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/130)
-  - [\[APP\] WeightControllerTest fails on candidate adb0ce2](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/106)
-  - [\[APP\] Emulator measurement confirmation test missing confirm_measure](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/104)
-  - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)
-- for:platform: 1 (maksimum 100 issue terbaru diperiksa)
-  - [\[PLATFORM\] Complete APK third-party notices and distribution licensing review](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/87)
+- `for:core`: 6 labels across 6 issue rows (issue #191 is also cross-labelled `for:app`/`for:platform`): #197 prompt reconciliation, #191 A.10 amendment, #190 engine SHA provenance, #158 bootstrap 5,000×, #55 interoperability, #22 tested ABI.
+- `for:app`: 5 labels across 5 rows (including cross-labelled #191): #130, #106, #104, #69, and #191. Issues #180/#186/#193 are closed by APP owners.
+- `for:platform`: 2 labels across 2 rows: #87 license/notice/distribution and cross-role #191. Issue #189 is CLOSED after PR #192 merged and its revised full main oracle run passed.
+- Status collection came from `gh issue list --state open --label ...`; label counts overlap because #191 is intentionally labelled for all roles.
 
 - P7 follow-up after exact-main SHA `37d575d47e4b9f2fa48cc68d4c94b3ba724cb4c0`: oracle run `50261403834` passed (17 methods, 24 numeric passes, 180 `not_implemented`); performance `50261403672` passed at 100k×30, 188.904 ms / 101,124 KiB / cancel 5.082 ms, no baseline; native E2E `50261403632` passed strict verifier with `hardware-kvm`, no XML count. No bootstrap 5,000× or physical ARM64 claim.
 - APP follow-up: PR #99 exact head `95a6ac195bdf073629a8dccbde0b611bad098d98` passed Android compile-test (`50261247493`), but that PR run skipped native-engine. Cross-agent workflow run `50261237724` passed APP integration/release-flow/instrumentation/package audit; its instrumentation annotation reports 93 passed / 0 failure / 0 error / 0 skipped on hardware-KVM, but dispatch target SHA is not exposed, so do not attribute those XML records to exact PR #99 head. Issue #180 remains OPEN pending exact-candidate full-suite evidence; #178 accessibility fix/full rerun also remains unconfirmed.
@@ -81,3 +72,7 @@ Laporan pembanding mesin aktual tidak tersedia.
 - APP exact-candidate follow-up for #193: exact head `8e7f634740497a4b9246dad529e301b05f892f0c` reproduced a narrow-width Material3 ButtonGroup crash in `50272797240` (94 passed / 1 failure, `maxWidth(129) < minWidth(328)`). APP fix head `d87b3cf4d925aaccf960c4c839e7ad5a581e5d71` then passed exact-target cross-agent run `50274058186` (95 pass / 0 failure/error/skipped, hardware-KVM; APP integration, release-flow, package audit also pass). Current PR #99 head `4459aa8` is documentation-only after `d87b3cf` and its Android/compile/prerequisite/license/guard/ownership/actionlint checks all pass; native-engine remains skipped on PR events. Issues #180/#186/#193 remain owner-managed; no physical ARM64/TalkBack evidence.
 - PLATFORM PR #182 merged as `2b726594876b062ed3134b859840ad41cd6b2321`; exact push-main Guard `50272614792` passed guard/actionlint, ownership skipped on push-main. It records P7 `e7428d2` results and Arena role-label enforcement evidence.
 - APP newest exact target `c59a8dedca5d6c6dec9d1dc3d2cfd68c747d1f9c`: cross-agent run `50275999041` passed preflight, APP integration/release-flow/instrumentation/package audit; 96 XML pass / 0 failure / 0 error / 0 skipped, including `quickSampleSplitButtonLoadsSampleFromImportAction`, hardware-KVM. Current PR #99 head is this same SHA and all PR checks pass except native-engine is intentionally skipped on PR. This is emulator evidence only.
+
+
+- **Current exact main after PR #192:** `8bcef2545d48c1a971726e4e74a3fa7faf5fefeb`. Push Guard `50279990225`, Rust `50279990241`, contract `50279990178`, full Oracle `50279990230`, license docs `50279990266`, performance `50279990327`, release candidate `50279990306`, and native prerequisites `50279990182` all succeeded. Oracle reports 17 methods / 24 numerical passes / 180 `not_implemented`; performance baseline/candidate comparison passed at 188.373/187.883 ms, 101072/101100 KiB, cancellation 5.085/5.082 ms. E2E dispatch `50280666126` passed a strict x86_64 hardware-KVM bridge smoke; XML count not surfaced. Candidate/draft success is not production/legal approval; bootstrap remains not measured.
+- Issue #189 is closed following exact post-merge full push Oracle run `50279990230`; the quick PR subset did not count as the acceptance evidence. #87/#22/#158 remain open. APP #180/#186/#193 closed per owner; other open APP issues remain under their owners.
