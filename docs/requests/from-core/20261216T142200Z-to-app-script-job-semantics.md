@@ -2,7 +2,7 @@
 
 - **Tanggal:** 2026-12-16 (UTC)
 - **Terkait:** APP request `docs/requests/from-app/20261216T132000Z-to-core-script-job-result.md`, APP request `docs/requests/from-app/20261216T130000Z-to-core-script-dataset-revision.md`, Issue #16, PR #19.
-- **Status:** script Result v1, read-only provenance, and live metadata remain covered by the passing workspace tests. Latest exact-target run `49989028329` on CORE SHA `b133c1b412d46e3d3d04957ac9f5dd543c141ee7` also ran the new row-sort/history tests. This is host evidence only; no full C1/C2, Android/JNI, or device claim.
+- **Status:** script Result v1, read-only provenance, and live metadata remain covered by the passing workspace tests. Latest exact-target run [`50024244117`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50024244117) on CORE SHA `b6c9373a8fd02fdb6bb86269f61e857448aec661` passed all three CORE gates and re-ran script, row-sort/history, bounded-compute, and typed-recode regressions. This is host evidence only; no full C1/C2, Android/JNI, or device claim.
 
 ## Bentuk hasil sukses
 
@@ -21,6 +21,6 @@ Follow-up CORE mempertahankan `dataset_id` dan `dataset_revision` di Result suks
 
 ## Verifikasi
 
-- Latest exact-target workflow run [`49989028329`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/49989028329) pada CORE code SHA `b133c1b412d46e3d3d04957ac9f5dd543c141ee7` lulus `core-integration` (rustfmt, Clippy, seluruh workspace tests), `core-contract`, serta `core-oracle-ols`. Workspace tests include script provenance, live `dataset_info`, preflight, no-partial failure/cancellation, stable polling, bounded history, row sorting, samples/templates and profile/export fixture. It does not prove Kotlin/JNI/Android/device.
+- Latest exact-target workflow run [`50024244117`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50024244117) pada CORE code SHA `b6c9373a8fd02fdb6bb86269f61e857448aec661` lulus `core-integration` (rustfmt, Clippy, seluruh workspace tests), `core-contract`, serta `core-oracle-ols`. Workspace tests include script provenance, live `dataset_info`, preflight, no-partial failure/cancellation, stable polling, bounded history, row sorting, bounded compute, typed recode, samples/templates, and profile/export fixture. It does not prove Kotlin/JNI/Android/device.
 - Run baseline mutation `49845184413` pada SHA `df4698e3825a3ac03fa484af6a22d69685bc1619` adalah bukti historis untuk perubahan sebelumnya, bukan pengganti exact-target run di atas.
 - Tidak ada hasil Kotlin, JNI, Android, atau perangkat yang disimpulkan dari bukti host CORE.

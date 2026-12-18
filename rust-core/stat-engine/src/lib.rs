@@ -9,7 +9,7 @@ use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use stat_data::{Column, ColumnData, Dataset, Value};
+use stat_data::{Column, ColumnData, DataError, Dataset, Value, MAX_FREQUENCY_WEIGHT_TOTAL};
 use stat_linalg::{LinalgError, Matrix};
 
 mod registry;
@@ -250,6 +250,258 @@ fn summarize_column_inner(
     }
 }
 
+/// Computes numeric descriptives using integer frequency weights. The returned
+/// `n` is the effective replicated-case count; `missing` counts omitted raw
+/// rows (missing value or missing weight), not the frequency sum of omissions.
+pub fn summarize_column_frequency_weighted(
+    column: &Column,
+    weights: &[Option<u64>],
+) -> Result<DescriptiveSummary, EngineError> {
+    summarize_column_frequency_weighted_inner(column, weights, None)
+}
+
+/// Cancellable frequency-weighted numeric descriptives.
+pub fn summarize_column_frequency_weighted_cancellable(
+    column: &Column,
+    weights: &[Option<u64>],
+    cancelled: &AtomicBool,
+) -> Result<DescriptiveSummary, EngineError> {
+    summarize_column_frequency_weighted_inner(column, weights, Some(cancelled))
+}
+
+fn summarize_column_frequency_weighted_inner(
+    column: &Column,
+    weights: &[Option<u64>],
+    cancelled: Option<&AtomicBool>,
+) -> Result<DescriptiveSummary, EngineError> {
+    check_cancelled(cancelled)?;
+    if !matches!(column.data(), ColumnData::F64(_) | ColumnData::I64(_)) {
+        return Err(EngineError::NumericColumnRequired(column.name().to_owned()));
+    }
+    if weights.len() != column.data().len() {
+        return Err(EngineError::InvalidRequest(format!(
+            "frequency weights have {} rows; expected {}",
+            weights.len(),
+            column.data().len()
+        )));
+    }
+    checked_frequency_weight_total(weights)?;
+
+    let mut observed = Vec::new();
+    observed
+        .try_reserve_exact(weights.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut missing = 0_usize;
+    let mut effective_n = 0_u64;
+    let mut mean = 0.0_f64;
+    let mut sum_squared_deviations = 0.0_f64;
+
+    for (row, weight) in weights.iter().enumerate() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let Some(weight) = *weight else {
+            missing += 1;
+            continue;
+        };
+        if weight == 0 {
+            continue;
+        }
+        let Some(value) = numeric_value_at(column, row)? else {
+            missing += 1;
+            continue;
+        };
+        effective_n = effective_n
+            .checked_add(weight)
+            .filter(|total| *total <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest("frequency-weight total exceeds 2^53".to_owned())
+            })?;
+        let weight_f64 = weight as f64;
+        let delta = value - mean;
+        if !delta.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: row });
+        }
+        let next_mean = mean + delta * (weight_f64 / effective_n as f64);
+        let delta_after_update = value - next_mean;
+        let increment = weight_f64 * delta * delta_after_update;
+        sum_squared_deviations += increment;
+        if !next_mean.is_finite() || !increment.is_finite() || !sum_squared_deviations.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: row });
+        }
+        mean = next_mean;
+        observed.push((value, weight));
+    }
+    if effective_n == 0 {
+        return Err(EngineError::EmptySample);
+    }
+
+    sort_frequency_values_cancellable(&mut observed, cancelled)?;
+    let min = observed[0].0;
+    let max = observed[observed.len() - 1].0;
+    let q1 = frequency_quantile_type7(&observed, effective_n, 0.25)
+        .ok_or_else(|| EngineError::InvalidRequest("invalid weighted quartile rank".to_owned()))?;
+    let median = frequency_quantile_type7(&observed, effective_n, 0.50)
+        .ok_or_else(|| EngineError::InvalidRequest("invalid weighted median rank".to_owned()))?;
+    let q3 = frequency_quantile_type7(&observed, effective_n, 0.75)
+        .ok_or_else(|| EngineError::InvalidRequest("invalid weighted quartile rank".to_owned()))?;
+    let iqr = q3 - q1;
+    if !iqr.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate {
+            index: observed.len(),
+        });
+    }
+    let n = usize::try_from(effective_n).map_err(|_| {
+        EngineError::InvalidRequest(
+            "effective frequency count exceeds this platform's range".to_owned(),
+        )
+    })?;
+    let sample_std_dev = if effective_n > 1 {
+        Some((sum_squared_deviations.max(0.0) / (effective_n - 1) as f64).sqrt())
+    } else {
+        None
+    };
+    let standard_error_mean = sample_std_dev.map(|std_dev| std_dev / (effective_n as f64).sqrt());
+    check_cancelled(cancelled)?;
+    Ok(DescriptiveSummary {
+        n,
+        missing,
+        mean,
+        sample_std_dev,
+        standard_error_mean,
+        min,
+        q1,
+        median,
+        q3,
+        max,
+        iqr,
+    })
+}
+
+fn checked_frequency_weight_total(weights: &[Option<u64>]) -> Result<u64, EngineError> {
+    let mut total = 0_u64;
+    for (index, weight) in weights.iter().enumerate() {
+        if let Some(weight) = weight {
+            total = total
+                .checked_add(*weight)
+                .filter(|total| *total <= MAX_FREQUENCY_WEIGHT_TOTAL)
+                .ok_or_else(|| {
+                    EngineError::InvalidRequest(format!(
+                        "frequency-weight total exceeds 2^53 at row {index}"
+                    ))
+                })?;
+        }
+    }
+    Ok(total)
+}
+
+fn frequency_order_statistic(values: &[(f64, u64)], rank: u64) -> Option<f64> {
+    let mut cumulative = 0_u64;
+    for (value, weight) in values {
+        cumulative = cumulative.checked_add(*weight)?;
+        if rank < cumulative {
+            return Some(*value);
+        }
+    }
+    None
+}
+
+fn frequency_quantile_type7(
+    values: &[(f64, u64)],
+    effective_n: u64,
+    probability: f64,
+) -> Option<f64> {
+    if effective_n == 0 || values.is_empty() {
+        return None;
+    }
+    if effective_n == 1 {
+        return Some(values[0].0);
+    }
+    let location = (effective_n - 1) as f64 * probability;
+    let lower = location.floor() as u64;
+    let upper = location.ceil() as u64;
+    let low = frequency_order_statistic(values, lower)?;
+    if lower == upper {
+        return Some(low);
+    }
+    let high = frequency_order_statistic(values, upper)?;
+    let fraction = location - lower as f64;
+    let difference = high - low;
+    let quantile = if difference.is_finite() {
+        low + difference * fraction
+    } else {
+        low * (1.0 - fraction) + high * fraction
+    };
+    quantile.is_finite().then_some(quantile)
+}
+
+fn sort_frequency_values_cancellable(
+    values: &mut [(f64, u64)],
+    cancelled: Option<&AtomicBool>,
+) -> Result<(), EngineError> {
+    check_cancelled(cancelled)?;
+    let len = values.len();
+    if len < 2 {
+        return check_cancelled(cancelled);
+    }
+    let mut source = Vec::new();
+    source
+        .try_reserve_exact(len)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for (index, value) in values.iter().enumerate() {
+        if index & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        source.push(*value);
+    }
+    let mut target = Vec::new();
+    target
+        .try_reserve_exact(len)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    target.resize(len, (0.0, 0));
+
+    let mut run_width = 1_usize;
+    loop {
+        let mut start = 0_usize;
+        while start < len {
+            check_cancelled(cancelled)?;
+            let middle = start.saturating_add(run_width).min(len);
+            let end = middle.saturating_add(run_width).min(len);
+            let mut left = start;
+            let mut right = middle;
+            let mut output = start;
+            while left < middle || right < end {
+                if output & 1023 == 0 {
+                    check_cancelled(cancelled)?;
+                }
+                let take_left =
+                    right >= end || (left < middle && source[left].0 <= source[right].0);
+                if take_left {
+                    target[output] = source[left];
+                    left += 1;
+                } else {
+                    target[output] = source[right];
+                    right += 1;
+                }
+                output += 1;
+            }
+            start = end;
+        }
+        std::mem::swap(&mut source, &mut target);
+        if run_width >= len - run_width {
+            break;
+        }
+        run_width *= 2;
+    }
+    for (index, value) in source.iter().enumerate() {
+        if index & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        values[index] = *value;
+    }
+    check_cancelled(cancelled)
+}
+
 fn numeric_values(
     column: &Column,
     cancelled: Option<&AtomicBool>,
@@ -289,6 +541,23 @@ fn numeric_value_at(column: &Column, row: usize) -> Result<Option<f64>, EngineEr
         }
     }
     Ok(value)
+}
+
+fn dataset_frequency_weights(
+    dataset: &Dataset,
+    cancelled: Option<&AtomicBool>,
+) -> Result<Option<Vec<Option<u64>>>, EngineError> {
+    let result = match cancelled {
+        Some(flag) => dataset.frequency_weights_cancellable(flag),
+        None => dataset.frequency_weights(),
+    };
+    result.map_err(|error| match error {
+        DataError::Cancelled => EngineError::Cancelled,
+        DataError::AllocationFailed => EngineError::AllocationFailed,
+        other => EngineError::InvalidRequest(format!(
+            "active frequency-weight configuration is invalid: {other}"
+        )),
+    })
 }
 
 fn sort_f64_cancellable(
@@ -413,6 +682,9 @@ pub struct OlsResult {
 
 /// Fits OLS to a predictor matrix. If `include_intercept` is true, a leading
 /// constant column is added; callers must not add a second intercept themselves.
+/// Consecutive power columns `x, x², …, xᵈ` are solved in a centered/scaled
+/// polynomial basis and their estimates and standard errors are transformed
+/// back to the requested raw-power basis.
 pub fn fit_ols(
     predictors: &Matrix,
     response: &[f64],
@@ -468,72 +740,81 @@ fn fit_ols_inner(
             parameters: n_parameters,
         });
     }
-    let design_len = nobs
-        .checked_mul(n_parameters)
-        .ok_or(EngineError::AllocationFailed)?;
-    let mut design_values = Vec::new();
-    design_values
-        .try_reserve_exact(design_len)
-        .map_err(|_| EngineError::AllocationFailed)?;
+    let (coefficients, standard_error_factors, fitted_values, residuals) = if let Some(basis) =
+        centered_polynomial_basis(predictors, include_intercept, cancelled)?
+    {
+        let (basis_coefficients, standard_error_factors) = match cancelled {
+            Some(flag) => basis
+                .design
+                .solve_least_squares_with_standard_error_factors_for_transform_cancellable(
+                    response,
+                    &basis.coefficient_transform,
+                    flag,
+                )?,
+            None => basis
+                .design
+                .solve_least_squares_with_standard_error_factors_for_transform(
+                    response,
+                    &basis.coefficient_transform,
+                )?,
+        };
+        let coefficients =
+            transform_coefficients(&basis.coefficient_transform, &basis_coefficients, cancelled)?;
+        let (fitted_values, residuals) = fitted_and_residuals_with_product_compensation(
+            &basis.design,
+            &basis_coefficients,
+            response,
+            cancelled,
+        )?;
+        (
+            coefficients,
+            standard_error_factors,
+            fitted_values,
+            residuals,
+        )
+    } else {
+        let design_len = nobs
+            .checked_mul(n_parameters)
+            .ok_or(EngineError::AllocationFailed)?;
+        let mut design_values = Vec::new();
+        design_values
+            .try_reserve_exact(design_len)
+            .map_err(|_| EngineError::AllocationFailed)?;
 
-    for row in 0..nobs {
-        if row & 1023 == 0 {
-            check_cancelled(cancelled)?;
-        }
-        if include_intercept {
-            design_values.push(1.0);
-        }
-        for col in 0..predictors.cols() {
-            if col & 1023 == 0 {
+        for row in 0..nobs {
+            if row & 1023 == 0 {
                 check_cancelled(cancelled)?;
             }
-            let value = predictors.as_slice()[row * predictors.cols() + col];
-            if !value.is_finite() {
-                return Err(EngineError::NonFiniteInput { index: row });
+            if include_intercept {
+                design_values.push(1.0);
             }
-            design_values.push(value);
+            for col in 0..predictors.cols() {
+                if col & 1023 == 0 {
+                    check_cancelled(cancelled)?;
+                }
+                let value = predictors.as_slice()[row * predictors.cols() + col];
+                if !value.is_finite() {
+                    return Err(EngineError::NonFiniteInput { index: row });
+                }
+                design_values.push(value);
+            }
         }
-    }
 
-    let design = Matrix::new(nobs, n_parameters, design_values)?;
-    let (coefficients, standard_error_factors) = match cancelled {
-        Some(flag) => {
-            design.solve_least_squares_with_standard_error_factors_cancellable(response, flag)?
-        }
-        None => design.solve_least_squares_with_standard_error_factors(response)?,
+        let design = Matrix::new(nobs, n_parameters, design_values)?;
+        let (coefficients, standard_error_factors) = match cancelled {
+            Some(flag) => design
+                .solve_least_squares_with_standard_error_factors_cancellable(response, flag)?,
+            None => design.solve_least_squares_with_standard_error_factors(response)?,
+        };
+        let (fitted_values, residuals) =
+            fitted_and_residuals(&design, &coefficients, response, cancelled)?;
+        (
+            coefficients,
+            standard_error_factors,
+            fitted_values,
+            residuals,
+        )
     };
-    let mut fitted_values = Vec::new();
-    let mut residuals = Vec::new();
-    fitted_values
-        .try_reserve_exact(nobs)
-        .map_err(|_| EngineError::AllocationFailed)?;
-    residuals
-        .try_reserve_exact(nobs)
-        .map_err(|_| EngineError::AllocationFailed)?;
-
-    for (row, response_value) in response.iter().enumerate() {
-        if row & 1023 == 0 {
-            check_cancelled(cancelled)?;
-        }
-        let mut fitted = 0.0_f64;
-        let mut compensation = 0.0_f64;
-        for (col, coefficient) in coefficients.iter().enumerate() {
-            if col & 1023 == 0 {
-                check_cancelled(cancelled)?;
-            }
-            let value = design.as_slice()[row * n_parameters + col] * coefficient;
-            let adjusted = value - compensation;
-            let next = fitted + adjusted;
-            compensation = (next - fitted) - adjusted;
-            fitted = next;
-        }
-        let residual = *response_value - fitted;
-        if !fitted.is_finite() || !residual.is_finite() {
-            return Err(EngineError::NonFiniteIntermediate { index: row });
-        }
-        fitted_values.push(fitted);
-        residuals.push(residual);
-    }
 
     let sse = sum_squares(residuals.iter().copied(), cancelled)?;
     let tss = if include_intercept {
@@ -599,6 +880,774 @@ fn fit_ols_inner(
     })
 }
 
+/// Fits homoskedastic OLS with integer frequency weights. Returned `nobs` and
+/// degrees of freedom use the effective replicated-case count; fitted values
+/// and residuals contain one entry per positive-weight input row.
+pub fn fit_frequency_weighted_ols(
+    predictors: &Matrix,
+    response: &[f64],
+    weights: &[Option<u64>],
+    include_intercept: bool,
+) -> Result<OlsResult, EngineError> {
+    fit_frequency_weighted_ols_inner(predictors, response, weights, include_intercept, None)
+}
+
+/// Cancellable frequency-weighted OLS. The weighted QR solve is performed on
+/// square-root-scaled rows and does not expand replicated cases in memory.
+pub fn fit_frequency_weighted_ols_cancellable(
+    predictors: &Matrix,
+    response: &[f64],
+    weights: &[Option<u64>],
+    include_intercept: bool,
+    cancelled: &AtomicBool,
+) -> Result<OlsResult, EngineError> {
+    fit_frequency_weighted_ols_inner(
+        predictors,
+        response,
+        weights,
+        include_intercept,
+        Some(cancelled),
+    )
+}
+
+fn fit_frequency_weighted_ols_inner(
+    predictors: &Matrix,
+    response: &[f64],
+    weights: &[Option<u64>],
+    include_intercept: bool,
+    cancelled: Option<&AtomicBool>,
+) -> Result<OlsResult, EngineError> {
+    check_cancelled(cancelled)?;
+    let raw_rows = predictors.rows();
+    if response.len() != raw_rows {
+        return Err(EngineError::ResponseLengthMismatch {
+            expected: raw_rows,
+            actual: response.len(),
+        });
+    }
+    if weights.len() != raw_rows {
+        return Err(EngineError::InvalidRequest(format!(
+            "frequency weights have {} rows; expected {raw_rows}",
+            weights.len()
+        )));
+    }
+    if predictors.cols() == 0 && !include_intercept {
+        return Err(EngineError::NoPredictors);
+    }
+    let effective_n = checked_frequency_weight_total(weights)?;
+    if effective_n == 0 {
+        return Err(EngineError::EmptySample);
+    }
+    let n_parameters = predictors
+        .cols()
+        .checked_add(if include_intercept { 1 } else { 0 })
+        .ok_or(EngineError::AllocationFailed)?;
+    let effective_n_usize = usize::try_from(effective_n).map_err(|_| {
+        EngineError::InvalidRequest(
+            "effective frequency count exceeds this platform's range".to_owned(),
+        )
+    })?;
+    let mut positive_rows = 0_usize;
+    for (row, weight) in weights.iter().enumerate() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        if weight.is_some_and(|weight| weight > 0) {
+            positive_rows += 1;
+        }
+    }
+    if effective_n_usize <= n_parameters || positive_rows < n_parameters {
+        return Err(EngineError::TooFewObservations {
+            observations: effective_n_usize.min(positive_rows),
+            parameters: n_parameters,
+        });
+    }
+
+    let predictor_len = positive_rows
+        .checked_mul(predictors.cols())
+        .ok_or(EngineError::AllocationFailed)?;
+    let mut predictor_values = Vec::new();
+    predictor_values
+        .try_reserve_exact(predictor_len)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut response_values = Vec::new();
+    response_values
+        .try_reserve_exact(positive_rows)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut positive_weights = Vec::new();
+    positive_weights
+        .try_reserve_exact(positive_rows)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut sqrt_weights = Vec::new();
+    sqrt_weights
+        .try_reserve_exact(positive_rows)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for row in 0..raw_rows {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let Some(weight) = weights[row].filter(|weight| *weight > 0) else {
+            continue;
+        };
+        let outcome = response[row];
+        if !outcome.is_finite() {
+            return Err(EngineError::NonFiniteInput { index: row });
+        }
+        for col in 0..predictors.cols() {
+            if col & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            let value = predictors.as_slice()[row * predictors.cols() + col];
+            if !value.is_finite() {
+                return Err(EngineError::NonFiniteInput { index: row });
+            }
+            predictor_values.push(value);
+        }
+        response_values.push(outcome);
+        positive_weights.push(weight);
+        sqrt_weights.push((weight as f64).sqrt());
+    }
+    let raw_predictors = Matrix::new(positive_rows, predictors.cols(), predictor_values)?;
+    let raw_design = if let Some(basis) =
+        centered_polynomial_basis(&raw_predictors, include_intercept, cancelled)?
+    {
+        let weighted_design = scale_design_rows(&basis.design, &sqrt_weights, cancelled)?;
+        let mut weighted_response = Vec::new();
+        weighted_response
+            .try_reserve_exact(positive_rows)
+            .map_err(|_| EngineError::AllocationFailed)?;
+        for (row, (value, sqrt_weight)) in response_values.iter().zip(&sqrt_weights).enumerate() {
+            if row & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            weighted_response.push(scale_by_sqrt_weight(*value, *sqrt_weight, row)?);
+        }
+        let (basis_coefficients, standard_error_factors) = match cancelled {
+            Some(flag) => weighted_design
+                .solve_least_squares_with_standard_error_factors_for_transform_cancellable(
+                    &weighted_response,
+                    &basis.coefficient_transform,
+                    flag,
+                )?,
+            None => weighted_design.solve_least_squares_with_standard_error_factors_for_transform(
+                &weighted_response,
+                &basis.coefficient_transform,
+            )?,
+        };
+        let coefficients =
+            transform_coefficients(&basis.coefficient_transform, &basis_coefficients, cancelled)?;
+        let (fitted_values, residuals) = fitted_and_residuals_with_product_compensation(
+            &basis.design,
+            &basis_coefficients,
+            &response_values,
+            cancelled,
+        )?;
+        let fit = frequency_weighted_ols_diagnostics(
+            effective_n,
+            n_parameters,
+            include_intercept,
+            coefficients,
+            standard_error_factors,
+            fitted_values,
+            residuals,
+            &response_values,
+            &positive_weights,
+            &sqrt_weights,
+            cancelled,
+        )?;
+        return Ok(fit);
+    } else {
+        let design_len = positive_rows
+            .checked_mul(n_parameters)
+            .ok_or(EngineError::AllocationFailed)?;
+        let mut design_values = Vec::new();
+        design_values
+            .try_reserve_exact(design_len)
+            .map_err(|_| EngineError::AllocationFailed)?;
+        for row in 0..positive_rows {
+            if row & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            if include_intercept {
+                design_values.push(1.0);
+            }
+            let start = row * predictors.cols();
+            design_values
+                .extend_from_slice(&raw_predictors.as_slice()[start..start + predictors.cols()]);
+        }
+        Matrix::new(positive_rows, n_parameters, design_values)?
+    };
+
+    let weighted_design = scale_design_rows(&raw_design, &sqrt_weights, cancelled)?;
+    let mut weighted_response = Vec::new();
+    weighted_response
+        .try_reserve_exact(positive_rows)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for (row, (value, sqrt_weight)) in response_values.iter().zip(&sqrt_weights).enumerate() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        weighted_response.push(scale_by_sqrt_weight(*value, *sqrt_weight, row)?);
+    }
+    let (coefficients, standard_error_factors) = match cancelled {
+        Some(flag) => weighted_design.solve_least_squares_with_standard_error_factors_cancellable(
+            &weighted_response,
+            flag,
+        )?,
+        None => {
+            weighted_design.solve_least_squares_with_standard_error_factors(&weighted_response)?
+        }
+    };
+    let (fitted_values, residuals) =
+        fitted_and_residuals(&raw_design, &coefficients, &response_values, cancelled)?;
+    frequency_weighted_ols_diagnostics(
+        effective_n,
+        n_parameters,
+        include_intercept,
+        coefficients,
+        standard_error_factors,
+        fitted_values,
+        residuals,
+        &response_values,
+        &positive_weights,
+        &sqrt_weights,
+        cancelled,
+    )
+}
+
+fn scale_design_rows(
+    design: &Matrix,
+    sqrt_weights: &[f64],
+    cancelled: Option<&AtomicBool>,
+) -> Result<Matrix, EngineError> {
+    if design.rows() != sqrt_weights.len() {
+        return Err(EngineError::InvalidRequest(
+            "frequency weights do not match the design rows".to_owned(),
+        ));
+    }
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(design.as_slice().len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for (row, sqrt_weight) in sqrt_weights.iter().copied().enumerate() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        for col in 0..design.cols() {
+            let value = design.as_slice()[row * design.cols() + col];
+            values.push(scale_by_sqrt_weight(value, sqrt_weight, row)?);
+        }
+    }
+    Matrix::new(design.rows(), design.cols(), values).map_err(EngineError::from)
+}
+
+fn scale_by_sqrt_weight(value: f64, sqrt_weight: f64, row: usize) -> Result<f64, EngineError> {
+    let scaled = value * sqrt_weight;
+    if !scaled.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: row });
+    }
+    Ok(scaled)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn frequency_weighted_ols_diagnostics(
+    effective_n: u64,
+    n_parameters: usize,
+    include_intercept: bool,
+    coefficients: Vec<f64>,
+    standard_error_factors: Vec<f64>,
+    fitted_values: Vec<f64>,
+    residuals: Vec<f64>,
+    response: &[f64],
+    weights: &[u64],
+    sqrt_weights: &[f64],
+    cancelled: Option<&AtomicBool>,
+) -> Result<OlsResult, EngineError> {
+    let df_residual_u64 = effective_n
+        .checked_sub(u64::try_from(n_parameters).map_err(|_| EngineError::AllocationFailed)?)
+        .ok_or(EngineError::TooFewObservations {
+            observations: usize::try_from(effective_n).unwrap_or(usize::MAX),
+            parameters: n_parameters,
+        })?;
+    let nobs = usize::try_from(effective_n).map_err(|_| {
+        EngineError::InvalidRequest(
+            "effective frequency count exceeds this platform's range".to_owned(),
+        )
+    })?;
+    let df_residual = usize::try_from(df_residual_u64).map_err(|_| {
+        EngineError::InvalidRequest(
+            "residual degrees of freedom exceed this platform's range".to_owned(),
+        )
+    })?;
+    let sse = frequency_weighted_sum_squares(&residuals, sqrt_weights, 0.0, cancelled)?;
+    let weighted_mean = if include_intercept {
+        Some(weighted_online_mean(
+            response,
+            weights,
+            effective_n,
+            cancelled,
+        )?)
+    } else {
+        None
+    };
+    let tss = frequency_weighted_sum_squares(
+        response,
+        sqrt_weights,
+        weighted_mean.unwrap_or(0.0),
+        cancelled,
+    )?;
+    let r_squared = if tss > 0.0 {
+        let value = 1.0 - sse / tss;
+        if value.is_finite() {
+            Some(value)
+        } else {
+            return Err(EngineError::NonFiniteIntermediate { index: 0 });
+        }
+    } else {
+        None
+    };
+    let adjusted_r_squared = r_squared.map(|r2| {
+        let numerator_df = if include_intercept {
+            (effective_n - 1) as f64
+        } else {
+            effective_n as f64
+        };
+        1.0 - (1.0 - r2) * numerator_df / df_residual_u64 as f64
+    });
+    if adjusted_r_squared.is_some_and(|value| !value.is_finite()) {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let residual_std_error = (sse / df_residual_u64 as f64).sqrt();
+    if !residual_std_error.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let mut coefficient_standard_errors = Vec::new();
+    coefficient_standard_errors
+        .try_reserve_exact(standard_error_factors.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for (index, factor) in standard_error_factors.iter().enumerate() {
+        if index & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let standard_error = residual_std_error * factor;
+        if !standard_error.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index });
+        }
+        coefficient_standard_errors.push(standard_error);
+    }
+    check_cancelled(cancelled)?;
+    Ok(OlsResult {
+        nobs,
+        n_parameters,
+        df_residual,
+        include_intercept,
+        coefficients,
+        coefficient_standard_errors,
+        fitted_values,
+        residuals,
+        sse,
+        tss,
+        r_squared,
+        adjusted_r_squared,
+        residual_std_error,
+    })
+}
+
+fn weighted_online_mean(
+    values: &[f64],
+    weights: &[u64],
+    total_weight: u64,
+    cancelled: Option<&AtomicBool>,
+) -> Result<f64, EngineError> {
+    if values.len() != weights.len() || total_weight == 0 {
+        return Err(EngineError::InvalidRequest(
+            "weighted mean inputs have inconsistent lengths or zero total weight".to_owned(),
+        ));
+    }
+    let mut cumulative = 0_u64;
+    let mut mean = 0.0_f64;
+    for (row, (value, weight)) in values.iter().zip(weights).enumerate() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        cumulative = cumulative.checked_add(*weight).ok_or_else(|| {
+            EngineError::InvalidRequest("frequency-weight total overflow".to_owned())
+        })?;
+        let delta = *value - mean;
+        mean += delta * (*weight as f64 / cumulative as f64);
+        if !mean.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: row });
+        }
+    }
+    if cumulative != total_weight {
+        return Err(EngineError::InvalidRequest(
+            "weighted mean total does not match the frequency sum".to_owned(),
+        ));
+    }
+    Ok(mean)
+}
+
+fn frequency_weighted_sum_squares(
+    values: &[f64],
+    sqrt_weights: &[f64],
+    center: f64,
+    cancelled: Option<&AtomicBool>,
+) -> Result<f64, EngineError> {
+    if values.len() != sqrt_weights.len() {
+        return Err(EngineError::InvalidRequest(
+            "weighted sum-of-squares inputs have inconsistent lengths".to_owned(),
+        ));
+    }
+    let mut scale = 0.0_f64;
+    let mut scaled_sum = 1.0_f64;
+    for (row, (value, sqrt_weight)) in values.iter().zip(sqrt_weights).enumerate() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let centered = *value - center;
+        let weighted = scale_by_sqrt_weight(centered, *sqrt_weight, row)?;
+        let absolute = weighted.abs();
+        if absolute == 0.0 {
+            continue;
+        }
+        if scale < absolute {
+            let ratio = scale / absolute;
+            scaled_sum = 1.0 + scaled_sum * ratio * ratio;
+            scale = absolute;
+        } else {
+            let ratio = absolute / scale;
+            scaled_sum += ratio * ratio;
+        }
+    }
+    let result = if scale == 0.0 {
+        0.0
+    } else {
+        scale * scale * scaled_sum
+    };
+    if !result.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    Ok(result)
+}
+
+struct CenteredPolynomialBasis {
+    design: Matrix,
+    coefficient_transform: Matrix,
+}
+
+/// Builds a centered/scaled polynomial basis only when the supplied columns
+/// are the consecutive raw powers x, x², …, xᵈ. This narrowly scoped
+/// reparameterization avoids changing ordinary multivariate OLS behavior.
+fn centered_polynomial_basis(
+    predictors: &Matrix,
+    include_intercept: bool,
+    cancelled: Option<&AtomicBool>,
+) -> Result<Option<CenteredPolynomialBasis>, EngineError> {
+    let degree = predictors.cols();
+    if !include_intercept || degree < 2 {
+        return Ok(None);
+    }
+
+    let mut minimum = f64::INFINITY;
+    let mut maximum = f64::NEG_INFINITY;
+    for row in 0..predictors.rows() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let value = predictors.as_slice()[row * degree];
+        if !value.is_finite() {
+            return Ok(None);
+        }
+        minimum = minimum.min(value);
+        maximum = maximum.max(value);
+    }
+
+    // Confirm that every later column is the corresponding power of x. The
+    // relative allowance covers the few ulps that differ between power
+    // evaluation strategies (for example, repeated multiplication and pow).
+    for row in 0..predictors.rows() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let base = predictors.as_slice()[row * degree];
+        let mut expected = base;
+        for power in 0..degree {
+            if power & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            let actual = predictors.as_slice()[row * degree + power];
+            if !actual.is_finite() || !expected.is_finite() {
+                return Ok(None);
+            }
+            let magnitude = actual.abs().max(expected.abs());
+            let tolerance = magnitude * (16.0 * f64::EPSILON * (power + 1) as f64);
+            if (actual - expected).abs() > tolerance {
+                return Ok(None);
+            }
+            if power + 1 < degree {
+                expected *= base;
+            }
+        }
+    }
+
+    let center = minimum * 0.5 + maximum * 0.5;
+    if !center.is_finite() {
+        return Ok(None);
+    }
+    let mut maximum_distance = 0.0_f64;
+    for row in 0..predictors.rows() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let distance = (predictors.as_slice()[row * degree] - center).abs();
+        if !distance.is_finite() {
+            return Ok(None);
+        }
+        maximum_distance = maximum_distance.max(distance);
+    }
+    if maximum_distance == 0.0 {
+        return Ok(None);
+    }
+
+    // Keep the transformed powers in a safe range without needlessly
+    // rescaling the common low-degree case. A unit scale is important for
+    // retaining precision when mapping the fitted basis back to raw powers.
+    let safe_radius = (f64::MAX.ln() / (degree as f64 + 1.0)).exp().min(10.0);
+    let scale = if maximum_distance < 1.0 {
+        maximum_distance
+    } else if maximum_distance > safe_radius {
+        maximum_distance / safe_radius
+    } else {
+        1.0
+    };
+    if !scale.is_finite() || scale <= 0.0 {
+        return Ok(None);
+    }
+
+    let parameter_count = degree.checked_add(1).ok_or(EngineError::AllocationFailed)?;
+    let design_len = predictors
+        .rows()
+        .checked_mul(parameter_count)
+        .ok_or(EngineError::AllocationFailed)?;
+    let mut design_values = Vec::new();
+    design_values
+        .try_reserve_exact(design_len)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for row in 0..predictors.rows() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let base = predictors.as_slice()[row * degree];
+        let standardized = (base - center) / scale;
+        if !standardized.is_finite() {
+            return Ok(None);
+        }
+        let mut value = 1.0_f64;
+        for power in 0..parameter_count {
+            if power & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            design_values.push(value);
+            if power + 1 < parameter_count {
+                value *= standardized;
+                if !value.is_finite() {
+                    return Ok(None);
+                }
+            }
+        }
+    }
+
+    let transform_len = parameter_count
+        .checked_mul(parameter_count)
+        .ok_or(EngineError::AllocationFailed)?;
+    let mut transform_values = Vec::new();
+    transform_values
+        .try_reserve_exact(transform_len)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for index in 0..transform_len {
+        if index & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        transform_values.push(0.0);
+    }
+    transform_values[0] = 1.0;
+    for basis_power in 1..parameter_count {
+        check_cancelled(cancelled)?;
+        for raw_power in 0..=basis_power {
+            if raw_power & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            let previous_lower = if raw_power == 0 {
+                0.0
+            } else {
+                transform_values[(raw_power - 1) * parameter_count + basis_power - 1]
+            };
+            let previous_same = if raw_power == basis_power {
+                0.0
+            } else {
+                transform_values[raw_power * parameter_count + basis_power - 1]
+            };
+            let value = (previous_lower - center * previous_same) / scale;
+            if !value.is_finite() {
+                return Ok(None);
+            }
+            transform_values[raw_power * parameter_count + basis_power] = value;
+        }
+    }
+
+    Ok(Some(CenteredPolynomialBasis {
+        design: Matrix::new(predictors.rows(), parameter_count, design_values)?,
+        coefficient_transform: Matrix::new(parameter_count, parameter_count, transform_values)?,
+    }))
+}
+
+fn transform_coefficients(
+    transform: &Matrix,
+    basis_coefficients: &[f64],
+    cancelled: Option<&AtomicBool>,
+) -> Result<Vec<f64>, EngineError> {
+    let mut coefficients = Vec::new();
+    coefficients
+        .try_reserve_exact(transform.rows())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for row in 0..transform.rows() {
+        check_cancelled(cancelled)?;
+        let mut value = 0.0_f64;
+        let mut compensation = 0.0_f64;
+        for (column, coefficient) in basis_coefficients.iter().enumerate() {
+            if column & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            let product = transform.as_slice()[row * transform.cols() + column] * coefficient;
+            if !product.is_finite() {
+                return Err(EngineError::NonFiniteIntermediate { index: row });
+            }
+            let adjusted = product - compensation;
+            let next = value + adjusted;
+            compensation = (next - value) - adjusted;
+            value = next;
+        }
+        if !value.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: row });
+        }
+        coefficients.push(value);
+    }
+    Ok(coefficients)
+}
+
+fn fitted_and_residuals(
+    design: &Matrix,
+    coefficients: &[f64],
+    response: &[f64],
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<f64>, Vec<f64>), EngineError> {
+    let mut fitted_values = Vec::new();
+    let mut residuals = Vec::new();
+    fitted_values
+        .try_reserve_exact(response.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    residuals
+        .try_reserve_exact(response.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+
+    for (row, response_value) in response.iter().enumerate() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let mut fitted = 0.0_f64;
+        let mut compensation = 0.0_f64;
+        for (col, coefficient) in coefficients.iter().enumerate() {
+            if col & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            let product = design.as_slice()[row * design.cols() + col] * coefficient;
+            let adjusted = product - compensation;
+            let next = fitted + adjusted;
+            compensation = (next - fitted) - adjusted;
+            fitted = next;
+        }
+        let residual = *response_value - fitted;
+        if !fitted.is_finite() || !residual.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: row });
+        }
+        fitted_values.push(fitted);
+        residuals.push(residual);
+    }
+    Ok((fitted_values, residuals))
+}
+
+fn fitted_and_residuals_with_product_compensation(
+    design: &Matrix,
+    coefficients: &[f64],
+    response: &[f64],
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<f64>, Vec<f64>), EngineError> {
+    let mut fitted_values = Vec::new();
+    let mut residuals = Vec::new();
+    fitted_values
+        .try_reserve_exact(response.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    residuals
+        .try_reserve_exact(response.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+
+    for (row, response_value) in response.iter().enumerate() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let mut fitted = 0.0_f64;
+        let mut compensation = 0.0_f64;
+        for (col, coefficient) in coefficients.iter().enumerate() {
+            if col & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            let design_value = design.as_slice()[row * design.cols() + col];
+            let product = design_value * coefficient;
+            if !product.is_finite() {
+                return Err(EngineError::NonFiniteIntermediate { index: row });
+            }
+            let product_error = design_value.mul_add(*coefficient, -product);
+            if !product_error.is_finite() {
+                return Err(EngineError::NonFiniteIntermediate { index: row });
+            }
+            add_neumaier_component(&mut fitted, &mut compensation, product, row)?;
+            add_neumaier_component(&mut fitted, &mut compensation, product_error, row)?;
+        }
+        let fitted = fitted + compensation;
+        let residual = *response_value - fitted;
+        if !fitted.is_finite() || !residual.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: row });
+        }
+        fitted_values.push(fitted);
+        residuals.push(residual);
+    }
+    Ok((fitted_values, residuals))
+}
+
+fn add_neumaier_component(
+    sum: &mut f64,
+    compensation: &mut f64,
+    value: f64,
+    index: usize,
+) -> Result<(), EngineError> {
+    let next = *sum + value;
+    if !next.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index });
+    }
+    let error = if (*sum).abs() >= value.abs() {
+        (*sum - next) + value
+    } else {
+        (value - next) + *sum
+    };
+    let next_compensation = *compensation + error;
+    if !next_compensation.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index });
+    }
+    *sum = next;
+    *compensation = next_compensation;
+    Ok(())
+}
+
 fn online_mean(values: &[f64], cancelled: Option<&AtomicBool>) -> Result<f64, EngineError> {
     let mut mean = 0.0_f64;
     for (index, value) in values.iter().enumerate() {
@@ -650,6 +1699,51 @@ fn sum_squares(
     Ok(result)
 }
 
+/// Structural model payload accepted by the v1 request validator. This is a
+/// data contract only; it does not imply that a SEM estimator is available.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SemModelSpecification {
+    pub constructs: Vec<SemConstruct>,
+    pub paths: Vec<SemPath>,
+    pub moderations: Vec<SemModeration>,
+    pub layout: BTreeMap<String, SemLayoutPosition>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SemConstruct {
+    pub id: String,
+    pub name: String,
+    pub mode: String,
+    pub indicators: Vec<String>,
+    pub higher_order: Option<SemHigherOrder>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SemHigherOrder {
+    pub lower: Vec<String>,
+    pub approach: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SemPath {
+    pub from: String,
+    pub to: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SemModeration {
+    pub moderator: String,
+    pub path_from: String,
+    pub path_to: String,
+    pub approach: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SemLayoutPosition {
+    pub x: f64,
+    pub y: f64,
+}
+
 /// Request payload consumed by the typed engine before JSON/UniFFI adaptation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MethodRequest {
@@ -659,6 +1753,9 @@ pub struct MethodRequest {
     pub roles: BTreeMap<String, Vec<String>>,
     pub options: BTreeMap<String, MethodOptionValue>,
     pub seed: u64,
+    /// Optional SEM graph payload. It is parsed and validated at the bridge,
+    /// but analysis is rejected until a corresponding estimator is implemented.
+    pub model: Option<SemModelSpecification>,
 }
 
 impl MethodRequest {
@@ -674,6 +1771,7 @@ impl MethodRequest {
             roles: BTreeMap::new(),
             options: BTreeMap::new(),
             seed: 0,
+            model: None,
         }
     }
 }
@@ -773,6 +1871,14 @@ fn run_method_inner(
         .ok_or_else(|| EngineError::UnknownMethod(request.method_id.clone()))?;
     if descriptor.status == MethodStatus::Planned {
         return Err(EngineError::MethodNotImplemented(request.method_id.clone()));
+    }
+    if request.model.is_some() {
+        if request.method_id.starts_with("sem.") {
+            return Err(EngineError::MethodNotImplemented(request.method_id.clone()));
+        }
+        return Err(EngineError::InvalidRequest(
+            "request.model is only valid for SEM methods".to_owned(),
+        ));
     }
     if !descriptor.profiles_supported.contains(&request.profile) {
         return Err(EngineError::UnsupportedProfile {
@@ -901,6 +2007,7 @@ fn run_summary(
     let variables = request.roles.get("variables").ok_or_else(|| {
         EngineError::InvalidRequest("required role variables is missing".to_owned())
     })?;
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
     let mut rows = Vec::new();
     rows.try_reserve_exact(variables.len())
         .map_err(|_| EngineError::AllocationFailed)?;
@@ -909,7 +2016,10 @@ fn run_summary(
         let column = dataset
             .column(name)
             .ok_or_else(|| EngineError::ColumnNotFound(name.clone()))?;
-        let summary = summarize_column_inner(column, cancelled)?;
+        let summary = match frequency_weights.as_deref() {
+            Some(weights) => summarize_column_frequency_weighted_inner(column, weights, cancelled)?,
+            None => summarize_column_inner(column, cancelled)?,
+        };
         rows.push(vec![
             TableCell::Text(name.clone()),
             TableCell::Integer(summary.n),
@@ -943,9 +2053,16 @@ fn run_summary(
             table_column("iqr", "IQR", "num", 6),
         ],
         rows,
-        notes: vec![
-            "Standard deviation uses denominator n-1; quartiles use Hyndman-Fan type 7.".to_owned(),
-        ],
+        notes: if frequency_weights.is_some() {
+            vec![
+                "Frequency weights treat each positive integer weight as replicated cases; N is the contributing weight sum, sample variance uses N-1, and quartiles use Hyndman-Fan type 7 without expanding rows. Missing counts are raw excluded rows; zero weights are excluded but not missing.".to_owned(),
+            ]
+        } else {
+            vec![
+                "Standard deviation uses denominator n-1; quartiles use Hyndman-Fan type 7."
+                    .to_owned(),
+            ]
+        },
     })])
 }
 
@@ -983,6 +2100,7 @@ fn run_ols(
         Some(MethodOptionValue::Boolean(value)) => *value,
         _ => true,
     };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
     let design_len = dataset
         .row_count()
         .checked_mul(predictors.len())
@@ -999,11 +2117,25 @@ fn run_ols(
     row_values
         .try_reserve_exact(predictors.len())
         .map_err(|_| EngineError::AllocationFailed)?;
+    let mut fit_weights = frequency_weights.as_ref().map(|_| Vec::new());
+    if let Some(weights) = &mut fit_weights {
+        weights
+            .try_reserve_exact(dataset.row_count())
+            .map_err(|_| EngineError::AllocationFailed)?;
+    }
     let mut dropped_rows = 0usize;
 
     for row in 0..dataset.row_count() {
         if row & 1023 == 0 {
             check_cancelled(cancelled)?;
+        }
+        let row_weight = frequency_weights.as_ref().map(|weights| weights[row]);
+        if matches!(row_weight, Some(None)) {
+            dropped_rows += 1;
+            continue;
+        }
+        if matches!(row_weight, Some(Some(0))) {
+            continue;
         }
         let response = numeric_value_at(dependent, row)?;
         row_values.clear();
@@ -1023,19 +2155,35 @@ fn run_ols(
         }
         response_values.push(response.ok_or(EngineError::EmptySample)?);
         design_values.extend_from_slice(&row_values);
+        if let (Some(weights), Some(fit_weights)) = (&frequency_weights, &mut fit_weights) {
+            fit_weights.push(Some(weights[row].ok_or(EngineError::EmptySample)?));
+        }
     }
     if response_values.is_empty() {
         return Err(EngineError::EmptySample);
     }
     let predictors_matrix = Matrix::new(response_values.len(), predictors.len(), design_values)?;
-    let fit = match cancelled {
-        Some(flag) => fit_ols_cancellable(
+    let fit = match (&fit_weights, cancelled) {
+        (Some(weights), Some(flag)) => fit_frequency_weighted_ols_cancellable(
+            &predictors_matrix,
+            &response_values,
+            weights,
+            include_intercept,
+            flag,
+        )?,
+        (Some(weights), None) => fit_frequency_weighted_ols(
+            &predictors_matrix,
+            &response_values,
+            weights,
+            include_intercept,
+        )?,
+        (None, Some(flag)) => fit_ols_cancellable(
             &predictors_matrix,
             &response_values,
             include_intercept,
             flag,
         )?,
-        None => fit_ols(&predictors_matrix, &response_values, include_intercept)?,
+        (None, None) => fit_ols(&predictors_matrix, &response_values, include_intercept)?,
     };
 
     let mut coefficient_rows = Vec::new();
@@ -1115,10 +2263,11 @@ fn run_ols(
                     table_column("standard_error", "Std. Error", "num", 8),
                 ],
                 rows: coefficient_rows,
-                notes: vec![
-                    "Coefficients are estimated by Householder QR; standard errors use the homoskedastic OLS covariance estimate."
-                        .to_owned(),
-                ],
+                notes: vec![if frequency_weights.is_some() {
+                    "Frequency-weighted least squares uses square-root-scaled QR; classical homoskedastic standard errors and residual degrees of freedom use the effective replicated-case count.".to_owned()
+                } else {
+                    "Coefficients are estimated by Householder QR; standard errors use the homoskedastic OLS covariance estimate.".to_owned()
+                }],
             }),
             ResultBlock::Table(TableBlock {
                 id: "ols.fit".to_owned(),
@@ -1128,7 +2277,11 @@ fn run_ols(
                     table_column("value", "Value", "num", 8),
                 ],
                 rows: fit_rows,
-                notes: vec!["R squared is uncentered when no intercept is fitted.".to_owned()],
+                notes: if frequency_weights.is_some() {
+                    vec!["Frequency-weighted fit statistics use effective N equal to the complete-case weight sum; zero weights are excluded without being counted as missing.".to_owned()]
+                } else {
+                    vec!["R squared is uncentered when no intercept is fitted.".to_owned()]
+                },
             }),
         ],
         warnings,
@@ -1153,11 +2306,12 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        fit_ols, fit_ols_cancellable, run_method, summarize_column, summarize_numeric,
-        summarize_numeric_cancellable, CompatibilityProfile, EngineError, MethodOptionValue,
-        MethodRequest, ResultBlock,
+        fit_frequency_weighted_ols, fit_frequency_weighted_ols_cancellable, fit_ols,
+        fit_ols_cancellable, run_method, summarize_column, summarize_column_frequency_weighted,
+        summarize_numeric, summarize_numeric_cancellable, CompatibilityProfile, EngineError,
+        MethodOptionValue, MethodRequest, ResultBlock, SemModelSpecification,
     };
-    use stat_data::{Column, ColumnData, Dataset, Value};
+    use stat_data::{Column, ColumnData, Dataset, DatasetHistory, DatasetOperation, Value};
     use stat_linalg::{LinalgError, Matrix};
 
     fn assert_close(actual: f64, expected: f64, tolerance: f64) {
@@ -1231,6 +2385,287 @@ mod tests {
         assert_eq!(summary.n, 2);
         assert_eq!(summary.missing, 2);
         assert_close(summary.mean, 2.0, 1.0e-12);
+    }
+
+    #[test]
+    fn frequency_weighted_summary_matches_explicit_replication_and_missing_rules() {
+        let column = Column::new(
+            "score",
+            ColumnData::F64(vec![Some(1.0), Some(2.0), None, Some(4.0), Some(99.0)]),
+        )
+        .unwrap()
+        .with_user_missing(vec![Value::F64(99.0)])
+        .unwrap();
+        let weights = [Some(2), Some(1), Some(5), Some(0), None];
+        let weighted = summarize_column_frequency_weighted(&column, &weights).unwrap();
+        let expanded = summarize_numeric(&[Some(1.0), Some(1.0), Some(2.0)]).unwrap();
+        assert_eq!(weighted.n, 3);
+        assert_eq!(weighted.missing, 2);
+        assert_close(weighted.mean, expanded.mean, 1.0e-12);
+        assert_close(
+            weighted.sample_std_dev.unwrap(),
+            expanded.sample_std_dev.unwrap(),
+            1.0e-12,
+        );
+        assert_close(
+            weighted.standard_error_mean.unwrap(),
+            expanded.standard_error_mean.unwrap(),
+            1.0e-12,
+        );
+        assert_close(weighted.min, expanded.min, 1.0e-12);
+        assert_close(weighted.q1, expanded.q1, 1.0e-12);
+        assert_close(weighted.median, expanded.median, 1.0e-12);
+        assert_close(weighted.q3, expanded.q3, 1.0e-12);
+        assert_close(weighted.max, expanded.max, 1.0e-12);
+        assert_close(weighted.iqr, expanded.iqr, 1.0e-12);
+        assert!(matches!(
+            summarize_column_frequency_weighted(&column, &[Some(0); 5]),
+            Err(EngineError::EmptySample)
+        ));
+        assert!(matches!(
+            summarize_column_frequency_weighted(&column, &[Some(1)]),
+            Err(EngineError::InvalidRequest(_))
+        ));
+    }
+
+    #[test]
+    fn frequency_weighted_ols_matches_explicit_replication_in_general_and_polynomial_paths() {
+        let x = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+        let y = [2.0, 4.0, 5.0, 8.0, 9.0, 11.0];
+        let weights = [Some(1_u64), Some(2), Some(1), Some(3), Some(2), Some(1)];
+        let matrix = Matrix::new(x.len(), 1, x.to_vec()).unwrap();
+        let weighted = fit_frequency_weighted_ols(&matrix, &y, &weights, true).unwrap();
+        let cancelled = AtomicBool::new(true);
+        assert!(matches!(
+            fit_frequency_weighted_ols_cancellable(&matrix, &y, &weights, true, &cancelled),
+            Err(EngineError::Cancelled)
+        ));
+        let mut expanded_x = Vec::new();
+        let mut expanded_y = Vec::new();
+        for (row, weight) in weights.iter().enumerate() {
+            for _ in 0..weight.unwrap_or(0) {
+                expanded_x.push(x[row]);
+                expanded_y.push(y[row]);
+            }
+        }
+        let expanded_matrix = Matrix::new(expanded_x.len(), 1, expanded_x).unwrap();
+        let expanded = fit_ols(&expanded_matrix, &expanded_y, true).unwrap();
+        assert_eq!(weighted.nobs, expanded_y.len());
+        assert_eq!(weighted.df_residual, expanded.df_residual);
+        for (actual, expected) in weighted.coefficients.iter().zip(&expanded.coefficients) {
+            assert_close(*actual, *expected, 1.0e-10);
+        }
+        for (actual, expected) in weighted
+            .coefficient_standard_errors
+            .iter()
+            .zip(&expanded.coefficient_standard_errors)
+        {
+            assert_close(*actual, *expected, 1.0e-10);
+        }
+        assert_close(weighted.sse, expanded.sse, 1.0e-10);
+        assert_close(weighted.tss, expanded.tss, 1.0e-10);
+        assert_close(
+            weighted.residual_std_error,
+            expanded.residual_std_error,
+            1.0e-10,
+        );
+
+        let polynomial_x = (0..9).map(|value| value as f64).collect::<Vec<_>>();
+        let polynomial_y = polynomial_x
+            .iter()
+            .enumerate()
+            .map(|(index, value)| {
+                4.0 + 3.0 * value - 0.75 * value * value
+                    + [0.2, -0.1, 0.3, -0.2, 0.1, -0.3, 0.25, -0.15, 0.05][index]
+            })
+            .collect::<Vec<_>>();
+        let polynomial_weights = [
+            Some(1_u64),
+            Some(2),
+            Some(1),
+            Some(3),
+            Some(2),
+            Some(1),
+            Some(2),
+            Some(1),
+            Some(2),
+        ];
+        let mut raw_polynomial_design = Vec::new();
+        for value in &polynomial_x {
+            raw_polynomial_design.extend_from_slice(&[*value, value * value]);
+        }
+        let polynomial_matrix = Matrix::new(polynomial_x.len(), 2, raw_polynomial_design).unwrap();
+        let weighted_polynomial = fit_frequency_weighted_ols(
+            &polynomial_matrix,
+            &polynomial_y,
+            &polynomial_weights,
+            true,
+        )
+        .unwrap();
+        let mut expanded_polynomial_design = Vec::new();
+        let mut expanded_polynomial_y = Vec::new();
+        for row in 0..polynomial_x.len() {
+            for _ in 0..polynomial_weights[row].unwrap_or(0) {
+                expanded_polynomial_design
+                    .extend_from_slice(&[polynomial_x[row], polynomial_x[row] * polynomial_x[row]]);
+                expanded_polynomial_y.push(polynomial_y[row]);
+            }
+        }
+        let expanded_polynomial_matrix =
+            Matrix::new(expanded_polynomial_y.len(), 2, expanded_polynomial_design).unwrap();
+        let expanded_polynomial =
+            fit_ols(&expanded_polynomial_matrix, &expanded_polynomial_y, true).unwrap();
+        assert_eq!(weighted_polynomial.nobs, expanded_polynomial_y.len());
+        for (actual, expected) in weighted_polynomial
+            .coefficients
+            .iter()
+            .zip(&expanded_polynomial.coefficients)
+        {
+            assert_close(*actual, *expected, 1.0e-9);
+        }
+        for (actual, expected) in weighted_polynomial
+            .coefficient_standard_errors
+            .iter()
+            .zip(&expanded_polynomial.coefficient_standard_errors)
+        {
+            assert_close(*actual, *expected, 1.0e-9);
+        }
+        assert_close(weighted_polynomial.sse, expanded_polynomial.sse, 1.0e-9);
+        assert_close(weighted_polynomial.tss, expanded_polynomial.tss, 1.0e-9);
+    }
+
+    #[test]
+    fn weighted_run_method_matches_expanded_summary_and_ols_results() {
+        let x = [1.0, 2.0, 3.0, 4.0, 5.0];
+        let y = [2.0, 3.0, 5.0, 8.0, 9.0];
+        let weights = [1_i64, 2, 0, 3, 1];
+        let raw = Dataset::new(
+            "weighted",
+            "Weighted cases",
+            x.len(),
+            vec![
+                Column::new("x", ColumnData::F64(x.iter().copied().map(Some).collect())).unwrap(),
+                Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect())).unwrap(),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(weights.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".to_owned()),
+            })
+            .unwrap();
+        let weighted_dataset = history.current_dataset();
+
+        let mut expanded_x = Vec::new();
+        let mut expanded_y = Vec::new();
+        for row in 0..x.len() {
+            for _ in 0..weights[row] {
+                expanded_x.push(Some(x[row]));
+                expanded_y.push(Some(y[row]));
+            }
+        }
+        let expanded_dataset = Dataset::new(
+            "expanded",
+            "Explicitly repeated cases",
+            expanded_x.len(),
+            vec![
+                Column::new("x", ColumnData::F64(expanded_x)).unwrap(),
+                Column::new("y", ColumnData::F64(expanded_y)).unwrap(),
+            ],
+        )
+        .unwrap();
+
+        let mut weighted_summary_request = MethodRequest::new(
+            super::DESCRIPTIVES_SUMMARY_ID,
+            "weighted",
+            CompatibilityProfile::Neutral,
+        );
+        weighted_summary_request
+            .roles
+            .insert("variables".to_owned(), vec!["y".to_owned()]);
+        let mut expanded_summary_request = weighted_summary_request.clone();
+        expanded_summary_request.dataset_id = "expanded".to_owned();
+        let weighted_summary = run_method(weighted_dataset, &weighted_summary_request).unwrap();
+        let expanded_summary = run_method(&expanded_dataset, &expanded_summary_request).unwrap();
+        let (ResultBlock::Table(weighted_summary), ResultBlock::Table(expanded_summary)) =
+            (&weighted_summary.blocks[0], &expanded_summary.blocks[0]);
+        assert_eq!(weighted_summary.rows[0][1], expanded_summary.rows[0][1]);
+        for column in [3_usize, 4, 5, 6, 7, 8, 9, 10, 11] {
+            match (
+                &weighted_summary.rows[0][column],
+                &expanded_summary.rows[0][column],
+            ) {
+                (
+                    super::TableCell::Number(Some(actual)),
+                    super::TableCell::Number(Some(expected)),
+                ) => {
+                    assert_close(*actual, *expected, 1.0e-10);
+                }
+                (actual, expected) => assert_eq!(actual, expected),
+            }
+        }
+
+        let mut weighted_ols_request =
+            MethodRequest::new(super::OLS_ID, "weighted", CompatibilityProfile::Neutral);
+        weighted_ols_request
+            .roles
+            .insert("dependent".to_owned(), vec!["y".to_owned()]);
+        weighted_ols_request
+            .roles
+            .insert("predictors".to_owned(), vec!["x".to_owned()]);
+        let mut expanded_ols_request = weighted_ols_request.clone();
+        expanded_ols_request.dataset_id = "expanded".to_owned();
+        let weighted_ols = run_method(weighted_dataset, &weighted_ols_request).unwrap();
+        let expanded_ols = run_method(&expanded_dataset, &expanded_ols_request).unwrap();
+        let (ResultBlock::Table(weighted_coefficients), ResultBlock::Table(expanded_coefficients)) =
+            (&weighted_ols.blocks[0], &expanded_ols.blocks[0]);
+        for (weighted_row, expanded_row) in weighted_coefficients
+            .rows
+            .iter()
+            .zip(&expanded_coefficients.rows)
+        {
+            for column in [1_usize, 2] {
+                match (&weighted_row[column], &expanded_row[column]) {
+                    (
+                        super::TableCell::Number(Some(actual)),
+                        super::TableCell::Number(Some(expected)),
+                    ) => {
+                        assert_close(*actual, *expected, 1.0e-10);
+                    }
+                    (actual, expected) => assert_eq!(actual, expected),
+                }
+            }
+        }
+        let (ResultBlock::Table(weighted_fit), ResultBlock::Table(expanded_fit)) =
+            (&weighted_ols.blocks[1], &expanded_ols.blocks[1]);
+        assert_eq!(weighted_fit.rows[0][1], expanded_fit.rows[0][1]);
+        assert_eq!(weighted_fit.rows[1][1], expanded_fit.rows[1][1]);
+        for row in 2..weighted_fit.rows.len() {
+            match (&weighted_fit.rows[row][1], &expanded_fit.rows[row][1]) {
+                (
+                    super::TableCell::Number(Some(actual)),
+                    super::TableCell::Number(Some(expected)),
+                ) => {
+                    assert_close(*actual, *expected, 1.0e-10);
+                }
+                (actual, expected) => assert_eq!(actual, expected),
+            }
+        }
+        let unsupported = MethodRequest::new(
+            "general.ttest.one_sample",
+            "weighted",
+            CompatibilityProfile::Neutral,
+        );
+        assert!(matches!(
+            run_method(weighted_dataset, &unsupported),
+            Err(EngineError::MethodNotImplemented(_))
+        ));
     }
 
     #[test]
@@ -1330,6 +2765,30 @@ mod tests {
     }
 
     #[test]
+    fn engine_never_silently_ignores_a_sem_model_payload() {
+        let column = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0)])).unwrap();
+        let dataset = Dataset::new("d", "Model guard", 2, vec![column]).unwrap();
+        let mut request = MethodRequest::new(
+            super::DESCRIPTIVES_SUMMARY_ID,
+            "d",
+            CompatibilityProfile::Neutral,
+        );
+        request
+            .roles
+            .insert("variables".to_owned(), vec!["x".to_owned()]);
+        request.model = Some(SemModelSpecification {
+            constructs: Vec::new(),
+            paths: Vec::new(),
+            moderations: Vec::new(),
+            layout: BTreeMap::new(),
+        });
+        assert!(matches!(
+            run_method(&dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+    }
+
+    #[test]
     fn engine_rejects_wrong_profile_dataset_and_option_types() {
         let x = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0)])).unwrap();
         let y = Column::new("y", ColumnData::F64(vec![Some(2.0), Some(3.0), Some(4.0)])).unwrap();
@@ -1402,6 +2861,20 @@ mod tests {
         let result = fit_ols(&predictors, &[2.0, 4.0, 6.0], false).unwrap();
         assert_close(result.coefficients[0], 2.0, 1.0e-12);
         assert_close(result.r_squared.unwrap(), 1.0, 1.0e-12);
+    }
+
+    #[test]
+    fn polynomial_basis_is_not_centered_when_intercept_is_omitted() {
+        let predictors = Matrix::new(
+            5,
+            2,
+            vec![-2.0, 4.0, -1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 2.0, 4.0],
+        )
+        .unwrap();
+        let result = fit_ols(&predictors, &[8.0, 1.0, 0.0, 5.0, 16.0], false).unwrap();
+        assert_close(result.coefficients[0], 2.0, 1.0e-12);
+        assert_close(result.coefficients[1], 3.0, 1.0e-12);
+        assert!(!result.include_intercept);
     }
 
     #[test]
