@@ -920,6 +920,26 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun recodeMissingTargetAndDuplicateNumericKeyAreExplicit() {
+        val dataset = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":0,"n_cols":1,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"x","dtype":"f64","measure":"scale","n_missing":0}]}""")
+        var count = 0
+        compose.setContent { StatForgeTheme { RecodeColumnDialog(dataset, dataset.columns.first(), false,
+            onDismiss = {}, onReview = { _, _, rules, _ -> count = rules.size }) } }
+        compose.onNodeWithTag("recode_output").performScrollTo().performTextInput("coded")
+        compose.onNodeWithTag("recode_output").performImeAction()
+        compose.onNodeWithTag("recode_from").performScrollTo().performTextInput("0")
+        compose.onNodeWithTag("recode_from").performImeAction()
+        compose.onNodeWithTag("recode_to_missing").performScrollTo().performClick()
+        compose.onNodeWithTag("recode_to").assertDoesNotExist()
+        compose.onNodeWithTag("recode_add").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithTag("recode_from").performScrollTo().performTextReplacement("-0.0")
+        compose.onNodeWithTag("recode_from").performImeAction()
+        compose.onNodeWithTag("recode_to_missing").performScrollTo().performClick()
+        compose.onNodeWithTag("recode_add").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("recode_review").performClick()
+        compose.runOnIdle { assertEquals(1, count) }
+    }
+
     @Test fun recodeTypedRuleRequiresReviewAndCanBeCancelled() {
         val controller = WorkspaceController(false) { null }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
