@@ -3720,6 +3720,65 @@ mod tests {
     }
 
     #[test]
+    fn storage_prerequisite_keeps_system_missing_user_missing_and_empty_text_distinct() {
+        let response = Column::new(
+            "response",
+            ColumnData::I64(vec![None, Some(-9), Some(7)]),
+        )
+        .unwrap()
+        .with_label("Response code")
+        .with_measure(Measure::Ordinal)
+        .with_value_labels(BTreeMap::from([
+            ("-9".to_owned(), "No response".to_owned()),
+            ("7".to_owned(), "Observed".to_owned()),
+        ]))
+        .with_user_missing(vec![Value::I64(-9)])
+        .unwrap();
+        let note = Column::new(
+            "note",
+            ColumnData::Str(vec![None, Some(String::new()), Some("ok".to_owned())]),
+        )
+        .unwrap();
+        let dataset = Dataset::new(
+            "storage.prerequisite",
+            "Storage prerequisite",
+            3,
+            vec![response, note],
+        )
+        .unwrap();
+
+        let info = dataset.info();
+        assert_eq!(info.columns[0].n_missing, 2);
+        assert_eq!(info.columns[0].label.as_deref(), Some("Response code"));
+        assert_eq!(info.columns[0].measure, Measure::Ordinal);
+        assert_eq!(
+            info.columns[0].value_labels,
+            BTreeMap::from([
+                ("-9".to_owned(), "No response".to_owned()),
+                ("7".to_owned(), "Observed".to_owned()),
+            ])
+        );
+        assert_eq!(info.columns[0].user_missing, vec![Value::I64(-9)]);
+        assert_eq!(info.columns[1].n_missing, 1);
+
+        let window = dataset.window(0, 3, &[]).unwrap();
+        assert_eq!(
+            window.columns[0].values,
+            vec![None, Some(Value::I64(-9)), Some(Value::I64(7))]
+        );
+        assert_eq!(window.columns[0].user_missing_flags, vec![false, true, false]);
+        assert_eq!(
+            window.columns[1].values,
+            vec![
+                None,
+                Some(Value::Str(String::new())),
+                Some(Value::Str("ok".to_owned())),
+            ]
+        );
+        assert_eq!(window.columns[1].user_missing_flags, vec![false; 3]);
+    }
+
+    #[test]
     fn rejects_invalid_columns_and_non_finite_values() {
         assert!(matches!(
             Column::new("bad", ColumnData::F64(vec![Some(f64::INFINITY)])),
