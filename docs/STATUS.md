@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `c68f29baadeaa3ad7e363ad0dc46a982fa362f8b`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `7f4182eb41d9db507ff89e0adce3b4a831a75bc6`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `c68f29baadeaa3ad7e363ad0dc46a982fa362f8b`;
 
 [Progres lengkap](progress/platform.md)
 
-- Issue #154: UI exact `fbe21b056b21e74902cb4ca70dc79921d182ee19` retry `50238239071` kembali gagal dan kandidat `482c037c98eb55dbbf59f9aa09b52b18a50c79b4` UI `50237680354` juga gagal pencarian semantics row-2 yang sama; masing-masing 87 pass/1 fail XML pada KVM. Kotlin sumber menunjukkan sel berada di LazyColumn dan tes mencari deskripsi langsung sebelum memastikan row termaterialisasi; ini hipotesis test harness, bukan diagnosis atau bukti semantik benar. #154/#99 diinformasikan. JNI `482c` `50237677651` lulus 5 kasus independen.
-- Main exact `ab4207253084d236a38ebd92cb17ded6099927d3` E2E `50237898076` lulus verifier 5 kasus pada x86_64 KVM. Untuk kandidat APP `9f9ddd930d4728710f34c1a59c4207552c1d6b15`, JNI `50238805142` dan UI `50238807988` sedang berjalan saat dicatat; PR #157 compile `50238787508` lulus tetapi belum membuktikan runtime fixture indikator.
-- PR #157 merge `c68f29baadeaa3ad7e363ad0dc46a982fa362f8b`: JNI independen indikator (level raw dengan filter/bobot aktif, referensi, missing, benturan nama, history) lulus untuk APP exact `9f9ddd930d4728710f34c1a59c4207552c1d6b15` pada `50238805142`: enam XML records, 0 failure/error/skipped, x86_64 hardware KVM; kompilasi PR `50239438637` lulus. UI kandidat yang sama `50238807988` gagal 1 dari 89 records pada isu #154; #99/#154 diinformasikan. Ini bukan perangkat fisik atau seluruh kombinasi indikator.
-- Head APP berikutnya `ec296fe5c4bc19454a553826848522e1984e3112` telah didispatch JNI `50239872234` dan UI `50239874807`; hasil belum diketahui saat dicatat. Issue #154 tetap terbuka setelah dua run exact `fbe21b` dan satu run masing-masing `482c` dan `9f9ddd` gagal; source inspection menyarankan kemungkinan materialisasi LazyColumn, belum ada diagnosis terverifikasi.
+- Exact-main Guard run `50240095959` sukses: `actionlint` dan `guard` lulus; `ownership` di-skip untuk event push-main. Exact-main oracle run `50240383012` sukses pada job `generate` dan `summary-engine`, termasuk regenerasi/reproducibility R, perbandingan host OLS/multivariat/NIST/summary, dan coverage gate. Dua regression reporter di-skip kondisional; total fixture/angka tidak diklaim karena log/artefak rinci tidak diambil.
+- Exact-main performance run `50240383283` sukses pada job `performance`, termasuk langkah `Report bootstrap benchmark readiness honestly`. Baseline checkout dan regression reporter di-skip; tidak ada baseline yang diberikan sehingga perbandingan regresi adalah NOT RUN. Pemeriksaan registry pada SHA yang sama masih menandai hanya summary dan OLS sebagai implemented serta `sem.pls.bootstrap` sebagai planned; langkah readiness bukan benchmark 5.000× dan bukan performance pass untuk bootstrap.
+- Exact-main native E2E run `50240383137` sukses pada job `native-engine`: APK native dan test APK terkompilasi, engine x86_64 diverifikasi, real native bridge test pada emulator dan required passing-result verifier lulus. `compile-test` di-skip untuk event dispatch dan step annotate di-skip pada run; tanpa hitungan XML atau mode akselerasi yang tidak terverifikasi. Bukti ini terbatas pada x86_64 emulator, bukan physical ARM64, seluruh API, release, atau lisensi distribusi.
+- Ringkasan exact main `7f4182e`: Guard, oracle, performance, dan native E2E lulus pada tingkat job yang dijelaskan di atas; lokal 19 suite/268 tes dan 12 YAML lulus. Gap #87 (notice/lisensi/distribusi/signing), #22 (ABI handoff), #158 (bootstrap 5.000×), ownership violating-PR, dan DoD APP/CORE tetap terbuka. Completion Audit final belum diklaim; PR eksternal #149/#99 tidak di-merge oleh sesi ini.
 
 ## Katalog
 
