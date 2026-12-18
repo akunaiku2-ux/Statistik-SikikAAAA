@@ -493,3 +493,14 @@ Audited against the authoritative `docs/progress/platform-master-prompt.md` (sam
 - Main exact `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`: Guard push `50250613308` dan Rust push `50250613366` SUCCESS; native E2E push `50250613331` SUCCESS dengan anotasi `hardware-kvm` dan strict verifier delapan metode. `ownership` di-skip pada push-main; Rust juga mencatat tujuh peringatan source-license, bukan audit distribusi.
 - Oracle dispatch `50250652975` SUCCESS (`summary-engine`, `generate`; anotasi 17 metode, 24 pass, 180 `not_implemented`). Performance dispatch `50250659996` SUCCESS dengan baseline `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc`: kandidat 100.000×30 median 196.832 ms/101.040 KiB, baseline 198.512 ms/101.172 KiB, cancel 5.114 ms vs 5.237 ms, `regression_comparison=pass`. Angka berasal dari anotasi run, bukan artifact yang diunduh; planned bukan pass numerik dan bootstrap 5.000× tetap NOT RUN.
 - Validasi lokal tree hasil gabungan: 19 suite/271 tes Python, 12 YAML, repository check 668 tracked files, hash tarball/manifest/byte lisensi, dan `git diff --check` lulus. Tidak ada bukti lokal Cargo/R/JNI; #22/#87/#158/UI #154, ownership negative-PR, physical ARM64, signing/distribusi, serta Completion Audit/DoD tetap terbuka.
+
+### Rerun P7 setelah API pulih — exact tested code SHA `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`
+
+Main kemudian maju ke `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd` melalui PR #168 (source-license evidence docs); run di bawah tetap menunjuk persis SHA kode `d978509`.
+
+- Oracle `50250886899`: workflow sukses; `generate` dan `summary-engine` pass, annotation 17 methods, 24 numerical pass, 180 `not_implemented`; conditional regression reporters skipped.
+- Performance `50250934027`: job sukses, candidate smoke + bootstrap-readiness gate berhasil, tidak ada baseline, jadi regression comparison NOT RUN; benchmark bootstrap 5.000× NOT RUN. Detail log tidak diperoleh (EOF), sehingga tidak mencatat angka timing.
+- Native E2E `50250937484`: job `native-engine` sukses menjalankan build APK/test APK, engine x86_64 validation, emulator test dan required strict verifier. `compile-test` skipped pada dispatch dan annotation skipped; tidak mengklaim XML count/acceleration. Required list delapan metode termasuk profile/export; emulator saja, bukan perangkat fisik ARM64.
+- Exact-main push guard `50250613366`, Rust `50250613308`, native E2E push `50250613331` sebelumnya juga success pada code SHA yang sama. Guard ownership skipped untuk push-main; native push annotation hardware-KVM, tanpa physical ARM64 proof.
+
+Kesimpulan P7 siklus ini: sementara API sudah mengizinkan dispatch; tak ada dasar menutup #22/#87/#158, UI #154, physical ARM64, ownership violating-PR atau CORE/APP DoD. Completion Audit final tetap pending.

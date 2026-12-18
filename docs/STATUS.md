@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -53,3 +53,5 @@ Laporan pembanding mesin aktual tidak tersedia.
   - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)
 - for:platform: 1 (maksimum 100 issue terbaru diperiksa)
   - [\[PLATFORM\] Complete APK third-party notices and distribution licensing review](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/87)
+
+- P7 rerun pada tree kode main `d97850948e2be2c8e5a991c05f9050efc2c9d7ad` (tetap tree kode yang diuji sebelum dokumentasi #168): oracle `50250886899` lulus (17 metode, 24 numerical pass, 180 `not_implemented`); performance `50250934027` lulus tetapi tanpa baseline, NOT RUN comparison; native E2E `50250937484` lulus strict verifier 8 metode di x86_64 emulator. Tidak ada angka XML/performance tambahan yang diklaim; bootstrap 5.000×, physical ARM64, signing dan distribusi tetap terbuka.
