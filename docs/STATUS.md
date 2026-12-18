@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `8f48177e2673f97389d9cedd562722f155ac62f8`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `6589fef9ca63beaf4272f9db3455c0638ed6aa92`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `8f48177e2673f97389d9cedd562722f155ac62f8`;
 
 [Progres lengkap](progress/platform.md)
 
-- Issue #127: retry APP exact `342930abcc1fb74addc6bf3fa7e499baf6823cce` UI `50224421336` kembali gagal tag `recode_cancel_type` (81 lulus/1 gagal XML), dan kandidat `25f8f79db96b257bb53f30976583693362ecb8d6` `50224414990` gagal sama; JNI `50224417967` satu smoke lulus. Semua hardware KVM, penyebab belum ditentukan. Kandidat `7e9626619aadd0fa99331dfb41dad24b254556ab` UI `50225036310` dan JNI `50225039102` masih berjalan; #99 dan #127 diinformasikan.
-- CORE #125 masuk main `ba92028e414e9f3b7be26d2a6fbb0705997b3507`; PR PLATFORM #126 diperbarui agar pemeriksaan host compound-filter juga berjalan pada CI kontrak main. Hasil kandidat `50224653366` bukan pengganti hasil CI main/PR; periksa ulang setelah merge.
-- PR PLATFORM #126 merge `9a182bbe6d57d02ba6f65fa1d8bb73fd46ee82c3`; PR CI `50225795057` dan `50225795080` lulus probe compound filter host terhadap CORE yang sudah digabung, setelah kegagalan PR sebelumnya pada main yang belum memiliki operasi tersebut. Pemeriksa anotasi Rust kini mencakup assertion/left/right secara terbatas, bukan bukti akar masalah.
-- APP `7e9626619aadd0fa99331dfb41dad24b254556ab` UI `50225036310` kembali gagal tag `recode_cancel_type` (81 pass/1 fail XML), JNI `50225039102` satu smoke lulus. APP `5b3a7a10625feb695c2a7b7747f30761248340d4` UI `50225983286` gagal satu tes berbeda: tombol `confirm_script_import` masih ditemukan setelah back (81 pass/1 fail XML); JNI `50225985784` satu smoke lulus. Keduanya hardware KVM; #127 dan #130 mencatat bukti dan ketidakpastian penyebab. Retry exact `5b3a7a...` UI `50226943959` masih berjalan; jangan menyimpulkan stabilitas atau perilaku perangkat fisik.
+- Current main `3b5fe5f` added a focused independent grouped-frequency JNI smoke test via PR #143. Its merge evidence and the main workflow smoke are separate claims. Native bridge prerequisites/release candidate run `50233494328`/`50233494321` passed at previous main SHA `c0d24027`; these jobs evidence candidate packaging/16KB ARM64 and a draft license inventory, not distribution license approval or production signing. The same c0 main E2E run `50233494322` was cancelled when main advanced; do not call it a failure or a pass.
+- PR #143 merge `3b5fe5f4e536c8da4df2d3c7950ede0efd710076`: weighted/split JNI fixture lulus pada APP exact `b49876fc6845f3da5feeb07d6b46d0af78b73fa5` run `50232799673` dan `d1e41eadd2f51a653e113dbb5adc208e4fa35801` run `50232821110`; masing-masing 3 XML records lulus / 0 failure/error/skipped, hardware KVM x86_64. Tes termasuk sample summary, compound filter missing, dan split/weight dengan replikasi manual; bukan bukti fisik arm64 atau semua kasus.
+- Main exact `3b5fe5f4e536c8da4df2d3c7950ede0efd710076`: E2E `50233613751` lulus di hardware KVM dengan verifier yang mewajibkan ketiga tes; oracle `50233998391` melaporkan 24 pass numerik, 180 not_implemented, 17 metode; Rust `50233613777` dan guard `50233613624` lulus. Performance `50233998578` smoke 100.000×30: 241.903 ms, 101012 KiB, pembatalan 5.097 ms; baseline tidak ada, perbandingan regresi tidak dijalankan. Tidak membuktikan bootstrap 5.000× atau distribusi.
+- APP exact `d1e41eadd2f51a653e113dbb5adc208e4fa35801` UI `50232818057` gagal 1 dari 85 XML records pada back-dismiss `confirm_script_import` (#130), retry exact `50233568456` lulus 85/0 failure/error/skipped; keduanya hardware KVM. Penyebab belum dipastikan; #99/#130 diinformasikan. Head selanjutnya `ef45151880d0c11120985960c16d5b7fd34bee8f` sedang diuji UI `50234510743` dan JNI `50234513753`, hasil belum diketahui saat dicatat.
 
 ## Katalog
 

@@ -2,6 +2,9 @@ package id.statforge.platforme2e
 
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import id.statforge.engine.api.EngineException
+import java.io.File
 import id.statforge.engine.api.EngineGatewayLoader
 import org.json.JSONArray
 import org.json.JSONObject
@@ -75,4 +78,164 @@ class NativeEngineSmokeTest {
             }
         }
     }
+    /** Independent, hand-calculated selection through the actual Android/JNI path. */
+    @Test(timeout = 180_000)
+    fun realBridgeFiltersMissingCasesAndRestoresHistory() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File.createTempFile("platform-filter-", ".csv", context.cacheDir)
+        try {
+            file.writeText("x,group,marker\n1,A,0\n,A,1\n-99,A,2\n4,B,3\n5,B,4\n6,,5\n")
+            requireNotNull(EngineGatewayLoader.load()).newSession().use { session ->
+                val initial = JSONObject(session.datasetOpen(file.absolutePath, "csv", "{}"))
+                val id = initial.getString("dataset_id")
+                fun apply(json: String) = JSONObject(session.datasetApply(id, json))
+                fun rows() = JSONObject(session.datasetRows(id, 0, 6, intArrayOf(0, 1, 2)))
+                apply("""{"op":"set_user_missing","column":"x","values":[-99]}""")
+                val before = rows()
+                val cols = before.getJSONArray("columns")
+                val xs = cols.getJSONObject(0)
+                assertEquals("x", xs.getString("name"))
+                assertTrue(xs.getJSONArray("values").isNull(1))
+                assertEquals(-99, xs.getJSONArray("values").getInt(2))
+                assertTrue(xs.getJSONArray("user_missing_flags").getBoolean(2))
+                val request = JSONObject().put("contract", "1.0")
+                    .put("method_id", "general.descriptives.summary").put("dataset_id", id)
+                    .put("profile", "neutral").put("roles", JSONObject().put("variables", JSONArray().put("marker")))
+                    .put("options", JSONObject()).put("seed", 42)
+                fun summary(n: Int, mean: Double) {
+                    session.runMethod(request.toString()).use { job ->
+                        val deadline = SystemClock.elapsedRealtime() + 30_000
+                        while (SystemClock.elapsedRealtime() < deadline) {
+                            val poll = JSONObject(job.poll())
+                            when (poll.getString("state")) {
+                                "succeeded" -> {
+                                    val blocks = poll.getJSONObject("result").getJSONArray("blocks")
+                                    val tables = (0 until blocks.length()).map { blocks.getJSONObject(it) }
+                                        .filter { it.optString("id") == "descriptives.summary" }
+                                    assertEquals(1, tables.size)
+                                    val table = tables.single()
+                                    val keys = table.getJSONArray("columns")
+                                    val indices = (0 until keys.length()).associateBy { keys.getJSONObject(it).getString("key") }
+                                    val data = table.getJSONArray("rows")
+                                    assertEquals(1, data.length())
+                                    val row = data.getJSONArray(0)
+                                    assertEquals("marker", row.getString(indices.getValue("variable")))
+                                    assertEquals(n.toDouble(), row.getDouble(indices.getValue("n")), 0.0)
+                                    assertEquals(0.0, row.getDouble(indices.getValue("missing")), 0.0)
+                                    assertEquals(mean, row.getDouble(indices.getValue("mean")), 1e-10)
+                                    return
+                                }
+                                "queued", "running" -> SystemClock.sleep(50)
+                                else -> throw AssertionError("summary job failed: $poll")
+                            }
+                        }
+                        job.cancel()
+                        throw AssertionError("summary job timed out")
+                    }
+                }
+                // OR selects marker 1,2,3,4; AND replaces it with marker 0.
+                val orInfo = apply("""{"op":"filter_group","logic":"or","conditions":[{"column":"x","comparison":"is_missing"},{"column":"group","comparison":"eq","value":"B"}]}""")
+                assertTrue(orInfo.getBoolean("filter_active"))
+                summary(4, 2.5)
+                val andInfo = apply("""{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"ne","value":-99},{"column":"group","comparison":"ne","value":"B"}]}""")
+                summary(1, 0.0)
+                try {
+                    session.datasetApply(id, """{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"eq","value":"bad"},{"column":"group","comparison":"eq","value":"A"}]}""")
+                    throw AssertionError("type mismatch accepted")
+                } catch (error: EngineException) {
+                    assertEquals("E_TYPE_MISMATCH", JSONObject(error.errorJson).getString("code"))
+                }
+                assertEquals(andInfo.getLong("revision"), rows().getLong("revision"))
+                summary(1, 0.0)
+                val undone = JSONObject(session.datasetUndo(id))
+                assertTrue(undone.getBoolean("filter_active"))
+                summary(4, 2.5)
+                val redone = JSONObject(session.datasetRedo(id))
+                assertTrue(redone.getBoolean("filter_active"))
+                summary(1, 0.0)
+                val after = rows()
+                assertEquals(before.getJSONArray("columns").toString(), after.getJSONArray("columns").toString())
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test(timeout = 180_000)
+    fun realBridgeRunsGroupedFrequencySummary() {
+        val file = File.createTempFile("platform-weight-", ".csv", InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
+        try {
+            file.writeText("region,x,freq\nA,1,1.0\nA,3,2.0\nB,10,1.0\nB,20,1.0\n,4,2.0\n,8,1.0\n")
+            requireNotNull(EngineGatewayLoader.load()).newSession().use { session ->
+                val id = JSONObject(session.datasetOpen(file.absolutePath, "csv", "{}")).getString("dataset_id")
+                fun apply(op: String) = JSONObject(session.datasetApply(id, op))
+                fun rows() = JSONObject(session.datasetRows(id, 0, 6, intArrayOf(0, 1, 2)))
+                val before = rows()
+                val split = apply("""{"op":"split","columns":["region"]}""")
+                assertEquals(0, split.getJSONArray("split_cols").getInt(0))
+                val weighted = apply("""{"op":"weight","column":"freq"}""")
+                assertEquals(2, weighted.getInt("weight_col"))
+                assertEquals(0, weighted.getJSONArray("split_cols").getInt(0))
+                for (invalid in listOf("0.5", "-1")) {
+                    try {
+                        session.datasetApply(id, """{"op":"edit_cell","column":"freq","row":0,"value":$invalid}""")
+                        throw AssertionError("invalid active weight accepted: $invalid")
+                    } catch (error: EngineException) {
+                        assertEquals("E_INVALID_REQUEST", JSONObject(error.errorJson).getString("code"))
+                    }
+                    assertEquals(weighted.getLong("revision"), rows().getLong("revision"))
+                    assertEquals(before.getJSONArray("columns").toString(), rows().getJSONArray("columns").toString())
+                }
+                val request = JSONObject().put("contract", "1.0").put("method_id", "general.descriptives.summary")
+                    .put("dataset_id", id).put("profile", "neutral")
+                    .put("roles", JSONObject().put("variables", JSONArray().put("x"))).put("options", JSONObject()).put("seed", 99)
+                session.runMethod(request.toString()).use { job ->
+                    val deadline = SystemClock.elapsedRealtime() + 30_000
+                    var result: JSONObject? = null
+                    while (SystemClock.elapsedRealtime() < deadline) {
+                        val poll = JSONObject(job.poll())
+                        when (poll.getString("state")) {
+                            "succeeded" -> { result = poll.getJSONObject("result"); break }
+                            "queued", "running" -> SystemClock.sleep(50)
+                            else -> throw AssertionError("weighted summary failed: $poll")
+                        }
+                    }
+                    if (result == null) { job.cancel(); throw AssertionError("weighted summary timed out") }
+                    val blocks = result.getJSONArray("blocks")
+                    assertEquals(3, blocks.length())
+                    // Explicit replication: A=[1,3,3], B=[10,20], missing=[4,4,8].
+                    val means = listOf(7.0 / 3.0, 15.0, 16.0 / 3.0)
+                    val counts = listOf(3.0, 2.0, 3.0)
+                    val medians = listOf(3.0, 15.0, 4.0)
+                    for (i in 0 until 3) {
+                        val block = blocks.getJSONObject(i)
+                        assertEquals("split_group_${i + 1}_descriptives.summary", block.getString("id"))
+                        val group = block.getJSONObject("split_group")
+                        assertEquals(i + 1, group.getInt("index"))
+                        val keys = group.getJSONObject("keys")
+                        if (i == 2) assertTrue(keys.isNull("region")) else assertEquals(listOf("A", "B")[i], keys.getString("region"))
+                        val columns = block.getJSONArray("columns")
+                        val indices = (0 until columns.length()).associateBy { columns.getJSONObject(it).getString("key") }
+                        val data = block.getJSONArray("rows")
+                        assertEquals(1, data.length())
+                        val row = data.getJSONArray(0)
+                        assertEquals("x", row.getString(indices.getValue("variable")))
+                        assertEquals(counts[i], row.getDouble(indices.getValue("n")), 1e-10)
+                        assertEquals(means[i], row.getDouble(indices.getValue("mean")), 1e-10)
+                        assertEquals(medians[i], row.getDouble(indices.getValue("median")), 1e-10)
+                    }
+                }
+                val cleared = apply("""{"op":"weight","column":null}""")
+                assertTrue(cleared.isNull("weight_col"))
+                assertEquals(0, cleared.getJSONArray("split_cols").getInt(0))
+                val undone = JSONObject(session.datasetUndo(id))
+                assertEquals(2, undone.getInt("weight_col"))
+                assertEquals(0, undone.getJSONArray("split_cols").getInt(0))
+                assertEquals(before.getJSONArray("columns").toString(), rows().getJSONArray("columns").toString())
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
 }
