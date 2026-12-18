@@ -8,8 +8,8 @@ from pathlib import Path
 
 def validate(root):
     files = sorted(Path(root).glob('*/*.json'))
-    if len(files) != 216:
-        raise ValueError(f'expected 216 fixtures, got {len(files)}')
+    if len(files) != 228:
+        raise ValueError(f'expected 228 fixtures, got {len(files)}')
     counts = {}
     for path in files:
         fixture = json.loads(path.read_text(), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
@@ -201,6 +201,28 @@ def validate(root):
                 ranks = [1 + sum(v < x for v in absolute) + (sum(v == x for v in absolute)-1)/2 for x in absolute]
                 statistic = sum(rank for rank, diff in zip(ranks,differences) if diff > 0)
             assert math.isclose(expected['statistic'], statistic, abs_tol=1e-10, rel_tol=0)
+            assert 0 <= expected['p_value'] <= 1
+        elif mid == 'general.assumptions.levene':
+            labels, values = columns['group'], columns['value']
+            center = fixture['request']['options']['center']
+            groups = [[v for label, v in zip(labels, values) if label == g]
+                      for g in sorted(set(labels))]
+            centers = [sum(group)/len(group) if center == 'mean' else
+                       (sorted(group)[len(group)//2] if len(group) % 2 else
+                        (sorted(group)[len(group)//2-1] + sorted(group)[len(group)//2]) / 2)
+                       for group in groups]
+            deviations = [[abs(value - centers[i]) for value in group]
+                          for i, group in enumerate(groups)]
+            flattened = [value for group in deviations for value in group]
+            grand = sum(flattened) / len(flattened)
+            between = sum(len(group) * (sum(group)/len(group) - grand)**2
+                          for group in deviations)
+            within = sum(sum((value - sum(group)/len(group))**2 for value in group)
+                         for group in deviations)
+            df1, df2 = len(groups)-1, len(flattened)-len(groups)
+            statistic = (between/df1)/(within/df2)
+            assert math.isclose(expected['statistic'], statistic, abs_tol=1e-10, rel_tol=0)
+            assert expected['df1'] == df1 and expected['df2'] == df2
             assert 0 <= expected['p_value'] <= 1
         elif mid in ('general.nonpar.kruskal_wallis', 'general.assumptions.bartlett'):
             labels, data = columns['group'], columns['value']

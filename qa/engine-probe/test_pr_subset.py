@@ -17,6 +17,7 @@ def load(name):
 ols = load('check_ols')
 summary = load('check_summary')
 explore = load('check_explore')
+levene = load('check_levene')
 coverage = load('check_coverage')
 
 
@@ -24,7 +25,7 @@ class QuickPrSubsetTest(unittest.TestCase):
     def test_explicit_case_selection_is_bounded_and_validated(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for module, prefix in ((ols, 'ols'), (summary, 'summary'), (explore, 'explore')):
+            for module, prefix in ((ols, 'ols'), (summary, 'summary'), (explore, 'explore'), (levene, 'levene')):
                 for number in (1, 2):
                     (root / f'{prefix}_{number:02d}.json').write_text('{}')
                 self.assertEqual([p.name for p in module.select_cases(root, None)],

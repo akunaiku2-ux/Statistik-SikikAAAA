@@ -30,6 +30,7 @@ jobs:
           python3 -m unittest discover -s qa/engine-probe -p 'test_summary.py' -v
           python3 -m unittest discover -s qa/engine-probe -p 'test_explore.py' -v
           python3 -m unittest discover -s qa/engine-probe -p 'test_explore_edges.py' -v
+          python3 -m unittest discover -s qa/engine-probe -p 'test_levene.py' -v
           python3 -m unittest discover -s qa/engine-probe -p 'test_coverage.py' -v
           python3 -m unittest discover -s qa/engine-probe -p 'test_pr_subset.py' -v
       - name: Build direct engine probe
@@ -50,6 +51,12 @@ jobs:
             "$PWD/tools/oracle_r/fixtures/general.descriptives.explore" \
             --cases explore_01.json --output "$RUNNER_TEMP/explore-report.json" \
             --catalog "$RUNNER_TEMP/oracle-catalog.json"
+      - name: Run Levene base-R oracle fixture
+        if: ${{ always() && !cancelled() }}
+        run: |
+          python3 qa/engine-probe/check_levene.py "$PWD/qa/engine-probe/target/debug/statforge-catalog-probe" \
+            "$PWD/tools/oracle_r/fixtures/general.assumptions.levene" \
+            --cases levene_01.json --output "$RUNNER_TEMP/levene-report.json"
       - name: Verify quick-subset coverage fails closed
         if: ${{ always() && !cancelled() }}
         run: |
@@ -60,7 +67,7 @@ jobs:
       - name: Record quick-subset evidence boundary
         if: ${{ always() && !cancelled() }}
         run: |
-          echo 'Quick PR subset only: ols_01.json, summary_01.json, and explore_01.json when explore is implemented. Full R/Rust differential harness, all remaining fixtures, NIST, edge cases, and scheduled/main oracle execution are NOT RUN in this workflow.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Quick PR subset only: ols_01.json, summary_01.json, explore_01.json when explore is implemented, and levene_01.json. Full R/Rust differential harness, all remaining fixtures, NIST, edge cases, and scheduled/main oracle execution are NOT RUN in this workflow.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v6
         if: ${{ always() && !cancelled() }}
         with:
@@ -69,6 +76,7 @@ jobs:
             ${{ runner.temp }}/ols-report.json
             ${{ runner.temp }}/summary-report.json
             ${{ runner.temp }}/explore-report.json
+            ${{ runner.temp }}/levene-report.json
             ${{ runner.temp }}/oracle-catalog.json
             ${{ runner.temp }}/coverage-report.json
             ${{ runner.temp }}/coverage-report.md

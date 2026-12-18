@@ -7,6 +7,7 @@ pub const DESCRIPTIVES_SUMMARY_ID: &str = "general.descriptives.summary";
 pub const DESCRIPTIVES_EXPLORE_ID: &str = "general.descriptives.explore";
 pub const CROSSTABS_ASSOCIATION_ID: &str = "general.crosstabs.association";
 pub const SHAPIRO_WILK_ID: &str = "general.assumptions.shapiro_wilk";
+pub const LEVENE_ID: &str = "general.assumptions.levene";
 pub const OLS_ID: &str = "general.reg.ols";
 
 const METHOD_IDS: &[&str] = &[
@@ -284,8 +285,10 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let is_explore = method_id == DESCRIPTIVES_EXPLORE_ID;
     let is_crosstabs = method_id == CROSSTABS_ASSOCIATION_ID;
     let is_shapiro_wilk = method_id == SHAPIRO_WILK_ID;
+    let is_levene = method_id == LEVENE_ID;
     let is_ols = method_id == OLS_ID;
-    let implemented = is_descriptives || is_explore || is_crosstabs || is_shapiro_wilk || is_ols;
+    let implemented =
+        is_descriptives || is_explore || is_crosstabs || is_shapiro_wilk || is_levene || is_ols;
     let title_en = humanize(&method);
     let title_id = if is_descriptives {
         "Ringkasan deskriptif".to_owned()
@@ -295,6 +298,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Asosiasi tabulasi silang".to_owned()
     } else if is_shapiro_wilk {
         "Uji normalitas Shapiro-Wilk".to_owned()
+    } else if is_levene {
+        "Uji kesamaan varians Levene".to_owned()
     } else if is_ols {
         "Regresi kuadrat terkecil biasa".to_owned()
     } else {
@@ -308,6 +313,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Tabulasi silang kategorikal dengan uji chi-kuadrat Pearson, Fisher eksak 2x2, V Cramér, koefisien kontingensi, Gamma Goodman-Kruskal, dan Somers' D ordinal.".to_owned()
     } else if is_shapiro_wilk {
         "Uji Shapiro-Wilk Royston untuk sampel 3 sampai 5.000 pengamatan, dengan nilai W dan pendekatan p-value finite-sample.".to_owned()
+    } else if is_levene {
+        "Menguji kesamaan varians antar kelompok dengan statistik Levene berbasis deviasi absolut dari mean atau median, serta p-value distribusi F.".to_owned()
     } else if is_ols {
         "Estimasi koefisien OLS ber-rank penuh, statistik kecocokan, dan galat baku klasik koefisien; nilai-p, interval kepercayaan, dan kovarians robust belum tersedia.".to_owned()
     } else {
@@ -321,6 +328,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Categorical cross-tabulation with Pearson chi-square, two-sided 2x2 Fisher exact test, Cramer's V, contingency coefficient, Goodman-Kruskal gamma, and directional ordinal Somers' D.".to_owned()
     } else if is_shapiro_wilk {
         "Royston Shapiro-Wilk normality test for samples of 3 to 5,000 observations, returning W and a finite-sample p-value approximation.".to_owned()
+    } else if is_levene {
+        "Tests equality of variance across groups using Levene statistics based on absolute deviations from group means or medians, with an F-distribution p-value.".to_owned()
     } else if is_ols {
         "Full-rank OLS coefficient estimates, fit statistics, and classical coefficient standard errors; p-values, confidence intervals, and robust covariance are not yet available.".to_owned()
     } else {
@@ -328,6 +337,11 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     };
     let slots = if is_descriptives || is_explore || is_shapiro_wilk {
         vec![numeric_slot("variables", "Variabel", "Variables", 1, 64)]
+    } else if is_levene {
+        vec![
+            numeric_slot("variables", "Variabel", "Variables", 1, 64),
+            categorical_slot("groups", "Kelompok", "Groups"),
+        ]
     } else if is_crosstabs {
         vec![
             categorical_slot("rows", "Baris", "Rows"),
@@ -347,7 +361,26 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else {
         Vec::new()
     };
-    let options = if is_shapiro_wilk {
+    let options = if is_levene {
+        vec![
+            MethodOptionDescriptor {
+                key: "center".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("median".to_owned()),
+                advanced: false,
+                label_id: "Pemusatan deviasi".to_owned(),
+                label_en: "Deviation center".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "na_action".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("omit".to_owned()),
+                advanced: false,
+                label_id: "Penanganan nilai hilang".to_owned(),
+                label_en: "Missing-value action".to_owned(),
+            },
+        ]
+    } else if is_shapiro_wilk {
         vec![MethodOptionDescriptor {
             key: "na_action".to_owned(),
             kind: MethodOptionKind::String,
@@ -469,6 +502,27 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 why_en: "Basis for normal probability plots as distribution diagnostics.".to_owned(),
                 verified: false,
             }]
+        } else if is_levene {
+            vec![
+                MethodReferenceDescriptor {
+                    id: "levene-1960".to_owned(),
+                    citation_text: "Levene, H. (1960). Robust tests for equality of variances. In I. Olkin et al. (Eds.), Contributions to Probability and Statistics (pp. 278–292). Stanford University Press.".to_owned(),
+                    doi: None,
+                    url: None,
+                    why_id: "Rujukan uji Levene untuk kesamaan varians.".to_owned(),
+                    why_en: "Original reference for Levene's test of equal variances.".to_owned(),
+                    verified: false,
+                },
+                MethodReferenceDescriptor {
+                    id: "brown-forsythe-1974".to_owned(),
+                    citation_text: "Brown, M. B., & Forsythe, A. B. (1974). Robust tests for the equality of variances. Journal of the American Statistical Association, 69(346), 364–367.".to_owned(),
+                    doi: None,
+                    url: None,
+                    why_id: "Rujukan varian Brown–Forsythe yang berpusat pada median kelompok.".to_owned(),
+                    why_en: "Reference for the median-centered Brown–Forsythe variant.".to_owned(),
+                    verified: false,
+                },
+            ]
         } else {
             Vec::new()
         },
@@ -528,7 +582,7 @@ fn humanize(value: &str) -> String {
 mod tests {
     use super::{
         method_catalog, method_descriptor, method_ids, MethodStatus, CROSSTABS_ASSOCIATION_ID,
-        DESCRIPTIVES_EXPLORE_ID, OLS_ID, SHAPIRO_WILK_ID,
+        DESCRIPTIVES_EXPLORE_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID,
     };
 
     #[test]
@@ -630,5 +684,17 @@ mod tests {
         assert!(descriptor
             .description_id
             .contains("nilai-p, interval kepercayaan, dan kovarians robust belum tersedia"));
+    }
+    #[test]
+    fn levene_catalog_descriptor_matches_supported_roles_and_options() {
+        let descriptor = method_descriptor(LEVENE_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.slots.len(), 2);
+        assert_eq!(descriptor.slots[0].key, "variables");
+        assert_eq!(descriptor.slots[1].key, "groups");
+        assert_eq!(descriptor.options.len(), 2);
+        assert_eq!(descriptor.options[0].key, "center");
+        assert_eq!(descriptor.options[1].key, "na_action");
+        assert_eq!(descriptor.references.len(), 2);
     }
 }

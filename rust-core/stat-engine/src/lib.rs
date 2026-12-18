@@ -1,8 +1,9 @@
 //! Typed statistical calculations for the StatForge core.
 //!
 //! The engine implements numeric descriptives, categorical cross-tabulation,
-//! and ordinary least squares over the dependency-free `stat-linalg` and
-//! `stat-data` crates; remaining catalogue methods are added incrementally.
+//! categorical cross-tabulation, normality and variance-assumption tests, and
+//! ordinary least squares over dependency-free `stat-linalg` and `stat-data`;
+//! remaining catalogue methods are added incrementally.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -17,7 +18,7 @@ pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
     MethodSlot, MethodStatus, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
-    DESCRIPTIVES_SUMMARY_ID, OLS_ID, SHAPIRO_WILK_ID,
+    DESCRIPTIVES_SUMMARY_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -2175,6 +2176,7 @@ fn run_method_inner(
         ),
         CROSSTABS_ASSOCIATION_ID => run_crosstabs(dataset, request, cancelled)?,
         SHAPIRO_WILK_ID => run_shapiro_wilk(dataset, request, &options_effective, cancelled)?,
+        LEVENE_ID => run_levene(dataset, request, &options_effective, cancelled)?,
         OLS_ID => run_ols(dataset, request, &options_effective, cancelled)?,
         _ => return Err(EngineError::MethodNotImplemented(request.method_id.clone())),
     };
@@ -2281,6 +2283,27 @@ fn validate_method_request(
                 }
             }
             if request.method_id == SHAPIRO_WILK_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == LEVENE_ID && option.key == "center" {
+                match value {
+                    MethodOptionValue::String(center) if center == "median" || center == "mean" => {
+                    }
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "center must be either median or mean".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == LEVENE_ID && option.key == "na_action" {
                 match value {
                     MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
                     _ => {
@@ -3254,6 +3277,313 @@ fn ordinal_stats(
     let denominator = comparable + tied_outcome;
     let somers_d = (denominator > 0.0).then(|| (concordant - discordant) / denominator);
     Ok((gamma, somers_d))
+}
+
+const MAX_LEVENE_GROUPS: usize = 64;
+
+fn run_levene(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let variables = request.roles.get("variables").ok_or_else(|| {
+        EngineError::InvalidRequest("required role variables is missing".to_owned())
+    })?;
+    let group_name = request
+        .roles
+        .get("groups")
+        .and_then(|values| values.first())
+        .ok_or_else(|| EngineError::InvalidRequest("required role groups is missing".to_owned()))?;
+    let group_column = dataset
+        .column(group_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(group_name.clone()))?;
+    if group_column.measure() == stat_data::Measure::Scale {
+        return Err(EngineError::InvalidRequest(format!(
+            "column {} must be nominal or ordinal",
+            group_column.name()
+        )));
+    }
+    let center = match options_effective.get("center") {
+        Some(MethodOptionValue::String(center)) if center == "mean" || center == "median" => {
+            center.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "center must be either median or mean".into(),
+            ))
+        }
+    };
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(action)) if action == "fail" || action == "omit" => {
+            action.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".into(),
+            ))
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut output_rows = Vec::new();
+    output_rows
+        .try_reserve_exact(variables.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut warnings = Vec::new();
+
+    for variable_name in variables {
+        check_cancelled(cancelled)?;
+        if variable_name == group_name {
+            return Err(EngineError::InvalidRequest(
+                "the measured variable and grouping variable must be different".to_owned(),
+            ));
+        }
+        let column = dataset
+            .column(variable_name)
+            .ok_or_else(|| EngineError::ColumnNotFound(variable_name.clone()))?;
+        let mut levels: Vec<Value> = Vec::new();
+        let mut groups: Vec<Vec<(f64, u64)>> = Vec::new();
+        let mut missing_rows = 0usize;
+        for row in 0..dataset.row_count() {
+            if row & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            let weight = match frequency_weights.as_deref() {
+                Some(weights) => match weights[row] {
+                    Some(weight) => weight,
+                    None => {
+                        missing_rows = missing_rows.saturating_add(1);
+                        continue;
+                    }
+                },
+                None => 1,
+            };
+            if weight == 0 {
+                continue;
+            }
+            let (Some(value), Some(group_value)) = (
+                numeric_value_at(column, row)?,
+                category_at(group_column, row),
+            ) else {
+                missing_rows = missing_rows.saturating_add(1);
+                continue;
+            };
+            let group_index = match levels
+                .iter()
+                .position(|level| category_cmp(level, &group_value).is_eq())
+            {
+                Some(index) => index,
+                None => {
+                    if levels.len() >= MAX_LEVENE_GROUPS {
+                        return Err(EngineError::InvalidRequest(format!(
+                            "Levene supports at most {MAX_LEVENE_GROUPS} observed groups"
+                        )));
+                    }
+                    levels
+                        .try_reserve(1)
+                        .map_err(|_| EngineError::AllocationFailed)?;
+                    groups
+                        .try_reserve(1)
+                        .map_err(|_| EngineError::AllocationFailed)?;
+                    levels.push(group_value);
+                    groups.push(Vec::new());
+                    levels.len() - 1
+                }
+            };
+            groups[group_index]
+                .try_reserve(1)
+                .map_err(|_| EngineError::AllocationFailed)?;
+            groups[group_index].push((value, weight));
+        }
+        if na_action == "fail" && missing_rows > 0 {
+            return Err(EngineError::InvalidRequest(format!(
+                "column {variable_name} or grouping column {group_name} contains missing cases; use na_action=omit to exclude them"
+            )));
+        }
+        if levels.len() < 2 {
+            return Err(EngineError::InvalidRequest(format!(
+                "Levene requires at least two observed groups for {variable_name}"
+            )));
+        }
+
+        let mut group_sizes = Vec::new();
+        let mut group_centers = Vec::new();
+        group_sizes
+            .try_reserve_exact(groups.len())
+            .map_err(|_| EngineError::AllocationFailed)?;
+        group_centers
+            .try_reserve_exact(groups.len())
+            .map_err(|_| EngineError::AllocationFailed)?;
+        let mut effective_n = 0u64;
+        for group in &mut groups {
+            if group.is_empty() {
+                return Err(EngineError::InvalidRequest(
+                    "observed group has no usable data".into(),
+                ));
+            }
+            let n = group
+                .iter()
+                .try_fold(0_u64, |sum, (_, weight)| sum.checked_add(*weight))
+                .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+                .ok_or_else(|| {
+                    EngineError::InvalidRequest(
+                        "effective Levene sample size exceeds supported count".into(),
+                    )
+                })?;
+            effective_n = effective_n
+                .checked_add(n)
+                .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+                .ok_or_else(|| {
+                    EngineError::InvalidRequest(
+                        "effective Levene sample size exceeds supported count".into(),
+                    )
+                })?;
+            let center_value = if center == "mean" {
+                group
+                    .iter()
+                    .map(|(value, weight)| value * *weight as f64)
+                    .sum::<f64>()
+                    / n as f64
+            } else {
+                weighted_median(group)?
+            };
+            if !center_value.is_finite() {
+                return Err(EngineError::NonFiniteIntermediate { index: 0 });
+            }
+            group_sizes.push(n);
+            group_centers.push(center_value);
+        }
+        if effective_n <= groups.len() as u64 || group_sizes.contains(&0) {
+            return Err(EngineError::InvalidRequest(
+                "Levene requires positive residual degrees of freedom".to_owned(),
+            ));
+        }
+
+        let mut group_deviation_means = Vec::new();
+        let mut group_deviations = Vec::new();
+        group_deviation_means
+            .try_reserve_exact(groups.len())
+            .map_err(|_| EngineError::AllocationFailed)?;
+        group_deviations
+            .try_reserve_exact(groups.len())
+            .map_err(|_| EngineError::AllocationFailed)?;
+        let mut weighted_deviation_total = 0.0;
+        for (group_index, group) in groups.iter().enumerate() {
+            let mut deviations = Vec::new();
+            deviations
+                .try_reserve_exact(group.len())
+                .map_err(|_| EngineError::AllocationFailed)?;
+            let mut sum = 0.0;
+            for (value, weight) in group {
+                let deviation = (value - group_centers[group_index]).abs();
+                sum += deviation * *weight as f64;
+                deviations.push((deviation, *weight));
+            }
+            let mean = sum / group_sizes[group_index] as f64;
+            if !mean.is_finite() {
+                return Err(EngineError::NonFiniteIntermediate { index: group_index });
+            }
+            weighted_deviation_total += sum;
+            group_deviation_means.push(mean);
+            group_deviations.push(deviations);
+        }
+        let grand_mean = weighted_deviation_total / effective_n as f64;
+        let mut between = 0.0;
+        let mut within = 0.0;
+        for group_index in 0..groups.len() {
+            let n = group_sizes[group_index] as f64;
+            between += n * (group_deviation_means[group_index] - grand_mean).powi(2);
+            for (deviation, weight) in &group_deviations[group_index] {
+                within += *weight as f64 * (deviation - group_deviation_means[group_index]).powi(2);
+            }
+        }
+        let df1 = (groups.len() - 1) as f64;
+        let df2 = (effective_n - groups.len() as u64) as f64;
+        let numerator = between / df1;
+        let denominator = within / df2;
+        let (statistic, p_value) = if denominator == 0.0 {
+            (None, (numerator > 0.0).then_some(0.0))
+        } else {
+            let value = numerator / denominator;
+            if value.is_finite() {
+                let statistic = value.max(0.0);
+                let x = df2 / (df2 + df1 * statistic);
+                (
+                    Some(statistic),
+                    Some(regularized_incomplete_beta(x, df2 * 0.5, df1 * 0.5).clamp(0.0, 1.0)),
+                )
+            } else {
+                (None, Some(0.0))
+            }
+        };
+        output_rows.push(vec![
+            TableCell::Text(variable_name.clone()),
+            TableCell::Integer(groups.len()),
+            TableCell::Number(Some(effective_n as f64)),
+            TableCell::Integer(missing_rows),
+            TableCell::Number(statistic),
+            TableCell::Number(Some(df1)),
+            TableCell::Number(Some(df2)),
+            TableCell::Number(p_value),
+        ]);
+        if missing_rows > 0 {
+            warnings.push(ResultWarning {
+                code: "W_LISTWISE_DELETION".to_owned(),
+                message_id: format!("{missing_rows} baris dengan nilai hilang pada {variable_name} atau {group_name} dikeluarkan."),
+                message_en: format!("{missing_rows} rows with missing values in {variable_name} or {group_name} were omitted."),
+            });
+        }
+    }
+
+    Ok((vec![ResultBlock::Table(TableBlock {
+        id: "assumptions.levene".to_owned(),
+        title: "Levene's test of equality of variances".to_owned(),
+        columns: vec![
+            table_column("variable", "Variable", "text", 0),
+            table_column("groups", "Groups", "int", 0),
+            table_column("n", "N", "int", 0),
+            table_column("missing", "Missing", "int", 0),
+            table_column("statistic", "F", "num", 8),
+            table_column("df1", "df1", "num", 0),
+            table_column("df2", "df2", "num", 0),
+            table_column("p_value", "p-value", "p", 8),
+        ],
+        rows: output_rows,
+        notes: vec![
+            format!("Absolute deviations are centered on each group {center}; the test uses a one-way ANOVA of those deviations."),
+            "When the within-group deviation sum of squares is zero, F is undefined; p is zero only when between-group deviation means differ, and otherwise is undefined.".to_owned(),
+            "Integer frequency weights are handled as replicated cases without expanding the input rows.".to_owned(),
+        ],
+    })], warnings))
+}
+
+fn weighted_median(values: &mut [(f64, u64)]) -> Result<f64, EngineError> {
+    values.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let total = values
+        .iter()
+        .try_fold(0_u64, |sum, (_, weight)| sum.checked_add(*weight))
+        .ok_or_else(|| EngineError::InvalidRequest("weighted median count overflow".to_owned()))?;
+    if total == 0 {
+        return Err(EngineError::EmptySample);
+    }
+    let lower = weighted_order_statistic(values, (total - 1) / 2)?;
+    let upper = weighted_order_statistic(values, total / 2)?;
+    Ok(lower * 0.5 + upper * 0.5)
+}
+
+fn weighted_order_statistic(values: &[(f64, u64)], index: u64) -> Result<f64, EngineError> {
+    let mut cumulative = 0_u64;
+    for (value, weight) in values {
+        cumulative = cumulative.checked_add(*weight).ok_or_else(|| {
+            EngineError::InvalidRequest("weighted median count overflow".to_owned())
+        })?;
+        if index < cumulative {
+            return Ok(*value);
+        }
+    }
+    Err(EngineError::InvalidRequest(
+        "weighted median order statistic is out of range".to_owned(),
+    ))
 }
 
 const MAX_SHAPIRO_OBSERVATIONS: usize = 5_000;
@@ -4571,6 +4901,303 @@ mod tests {
             run_method(&scale_dataset, &invalid),
             Err(EngineError::InvalidRequest(_))
         ));
+    }
+
+    #[test]
+    fn levene_runs_median_and_mean_centered_tests_and_omits_missing_rows() {
+        let values = Column::new(
+            "score",
+            ColumnData::F64(vec![
+                Some(1.0),
+                Some(2.0),
+                Some(3.0),
+                Some(4.0),
+                Some(1.0),
+                Some(2.0),
+                Some(5.0),
+                Some(8.0),
+                None,
+            ]),
+        )
+        .unwrap();
+        let groups = Column::new(
+            "group",
+            ColumnData::Str(vec![
+                Some("a".into()),
+                Some("a".into()),
+                Some("a".into()),
+                Some("a".into()),
+                Some("b".into()),
+                Some("b".into()),
+                Some("b".into()),
+                Some("b".into()),
+                Some("b".into()),
+            ]),
+        )
+        .unwrap()
+        .with_measure(stat_data::Measure::Nominal);
+        let dataset = Dataset::new("levene", "Levene fixture", 9, vec![values, groups]).unwrap();
+        let mut request =
+            MethodRequest::new(super::LEVENE_ID, "levene", CompatibilityProfile::Neutral);
+        request
+            .roles
+            .insert("variables".into(), vec!["score".into()]);
+        request.roles.insert("groups".into(), vec!["group".into()]);
+        let median = run_method(&dataset, &request).unwrap();
+        assert_eq!(median.references.len(), 2);
+        assert_eq!(median.warnings.len(), 1);
+        let ResultBlock::Table(median_table) = &median.blocks[0] else {
+            panic!("Levene output should be a table");
+        };
+        assert_eq!(median_table.id, "assumptions.levene");
+        assert_eq!(median_table.rows[0][1], super::TableCell::Integer(2));
+        assert_eq!(median_table.rows[0][2], super::TableCell::Number(Some(8.0)));
+        assert_eq!(median_table.rows[0][3], super::TableCell::Integer(1));
+        let median_f = number_cell(&median_table.rows[0][4]);
+        let median_p = number_cell(&median_table.rows[0][7]);
+        assert!(median_f > 0.0 && median_f.is_finite());
+        assert!(median_p > 0.0 && median_p < 1.0);
+        assert_eq!(median_table.rows[0][5], super::TableCell::Number(Some(1.0)));
+        assert_eq!(median_table.rows[0][6], super::TableCell::Number(Some(6.0)));
+
+        request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("fail".into()));
+        assert!(matches!(
+            run_method(&dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+        request.options.remove("na_action");
+        request
+            .options
+            .insert("center".into(), MethodOptionValue::String("mean".into()));
+        let mean = run_method(&dataset, &request).unwrap();
+        let ResultBlock::Table(mean_table) = &mean.blocks[0] else {
+            panic!("Levene output should be a table");
+        };
+        assert!(number_cell(&mean_table.rows[0][4]).is_finite());
+        assert_ne!(number_cell(&mean_table.rows[0][4]), median_f);
+
+        request
+            .options
+            .insert("center".into(), MethodOptionValue::String("invalid".into()));
+        assert!(matches!(
+            run_method(&dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+
+        let separated = Dataset::new(
+            "levene-separated",
+            "Zero within-group deviation variation",
+            4,
+            vec![
+                Column::new(
+                    "score",
+                    ColumnData::F64(vec![Some(1.0), Some(3.0), Some(4.0), Some(8.0)]),
+                )
+                .unwrap(),
+                Column::new(
+                    "group",
+                    ColumnData::Str(vec![
+                        Some("a".into()),
+                        Some("a".into()),
+                        Some("b".into()),
+                        Some("b".into()),
+                    ]),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+            ],
+        )
+        .unwrap();
+        let mut separated_request = MethodRequest::new(
+            super::LEVENE_ID,
+            "levene-separated",
+            CompatibilityProfile::Neutral,
+        );
+        separated_request
+            .roles
+            .insert("variables".into(), vec!["score".into()]);
+        separated_request
+            .roles
+            .insert("groups".into(), vec!["group".into()]);
+        let separated_result = run_method(&separated, &separated_request).unwrap();
+        let ResultBlock::Table(separated_table) = &separated_result.blocks[0] else {
+            panic!("Levene output should be a table");
+        };
+        assert_eq!(separated_table.rows[0][4], super::TableCell::Number(None));
+        assert_eq!(
+            separated_table.rows[0][7],
+            super::TableCell::Number(Some(0.0))
+        );
+    }
+
+    #[test]
+    fn frequency_weighted_levene_matches_explicit_replication() {
+        let values = [1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 5.0, 8.0];
+        let groups = ["a", "a", "a", "a", "b", "b", "b", "b"];
+        let weights = [1_i64, 2, 1, 1, 2, 1, 1, 2];
+        let weighted_raw = Dataset::new(
+            "levene-weighted",
+            "Weighted Levene sample",
+            values.len(),
+            vec![
+                Column::new(
+                    "value",
+                    ColumnData::F64(values.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "group",
+                    ColumnData::Str(
+                        groups
+                            .iter()
+                            .map(|value| Some((*value).to_owned()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(weights.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(weighted_raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".to_owned()),
+            })
+            .unwrap();
+        let weighted_dataset = history.current_dataset();
+
+        let mut expanded_values = Vec::new();
+        let mut expanded_groups = Vec::new();
+        for index in 0..values.len() {
+            for _ in 0..weights[index] {
+                expanded_values.push(Some(values[index]));
+                expanded_groups.push(Some(groups[index].to_owned()));
+            }
+        }
+        let expanded_dataset = Dataset::new(
+            "levene-expanded",
+            "Explicitly replicated Levene sample",
+            expanded_values.len(),
+            vec![
+                Column::new("value", ColumnData::F64(expanded_values)).unwrap(),
+                Column::new("group", ColumnData::Str(expanded_groups))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Nominal),
+            ],
+        )
+        .unwrap();
+        let mut weighted_request = MethodRequest::new(
+            super::LEVENE_ID,
+            "levene-weighted",
+            CompatibilityProfile::Neutral,
+        );
+        weighted_request
+            .roles
+            .insert("variables".into(), vec!["value".into()]);
+        weighted_request
+            .roles
+            .insert("groups".into(), vec!["group".into()]);
+        let mut expanded_request = weighted_request.clone();
+        expanded_request.dataset_id = "levene-expanded".to_owned();
+        let weighted = run_method(weighted_dataset, &weighted_request).unwrap();
+        let expanded = run_method(&expanded_dataset, &expanded_request).unwrap();
+        let (ResultBlock::Table(weighted_table), ResultBlock::Table(expanded_table)) =
+            (&weighted.blocks[0], &expanded.blocks[0])
+        else {
+            panic!("Levene output should be a table");
+        };
+        assert_eq!(weighted_table.rows[0][2], expanded_table.rows[0][2]);
+        assert_close(
+            number_cell(&weighted_table.rows[0][4]),
+            number_cell(&expanded_table.rows[0][4]),
+            1.0e-12,
+        );
+        assert_close(
+            number_cell(&weighted_table.rows[0][7]),
+            number_cell(&expanded_table.rows[0][7]),
+            1.0e-12,
+        );
+    }
+
+    #[test]
+    fn levene_matches_all_saved_base_r_reference_fixtures() {
+        let expected_f = [
+            0.30250042857492715,
+            0.3332853371730264,
+            0.36571428571428577,
+            0.39964975344485976,
+            0.4349612770665403,
+            0.4715252887295899,
+            0.5092249322493224,
+            0.547949861907797,
+            0.5875960277309354,
+            0.6280654506875585,
+            0.6692659908423813,
+            0.7111111111111114,
+        ];
+        let expected_p = [
+            0.7444408546104642,
+            0.7229914682314476,
+            0.7011721362127028,
+            0.6791571318043603,
+            0.6571006173891094,
+            0.6351372534798914,
+            0.6133831292983861,
+            0.5919369225878659,
+            0.570881209264146,
+            0.550283856595742,
+            0.5301994461355635,
+            0.5106706841434743,
+        ];
+        let base = [2.0, 4.0, 5.0, 6.0, 8.0];
+        for index in 0..12 {
+            let i = (index + 1) as f64;
+            let values = base
+                .into_iter()
+                .chain(base.map(|value| 1.3 * value + i / 10.0))
+                .chain(base.map(|value| (1.5 + i / 30.0) * value + i / 5.0))
+                .map(Some)
+                .collect::<Vec<_>>();
+            let groups = (0..3)
+                .flat_map(|group| std::iter::repeat_n(Some(["a", "b", "c"][group].to_owned()), 5))
+                .collect::<Vec<_>>();
+            let dataset = Dataset::new(
+                "levene-reference",
+                "Levene R oracle fixture",
+                15,
+                vec![
+                    Column::new("value", ColumnData::F64(values)).unwrap(),
+                    Column::new("group", ColumnData::Str(groups))
+                        .unwrap()
+                        .with_measure(stat_data::Measure::Nominal),
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::LEVENE_ID,
+                "levene-reference",
+                CompatibilityProfile::Neutral,
+            );
+            request
+                .roles
+                .insert("variables".into(), vec!["value".into()]);
+            request.roles.insert("groups".into(), vec!["group".into()]);
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("Levene output should be a table");
+            };
+            assert_eq!(table.rows[0][2], super::TableCell::Number(Some(15.0)));
+            assert_close(number_cell(&table.rows[0][4]), expected_f[index], 1.0e-10);
+            assert_close(number_cell(&table.rows[0][7]), expected_p[index], 1.0e-10);
+        }
     }
 
     #[test]
