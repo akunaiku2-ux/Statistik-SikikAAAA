@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `c2241259fd4b3df4841cf19031be90b0d68acdf1`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `ab4207253084d236a38ebd92cb17ded6099927d3`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `c2241259fd4b3df4841cf19031be90b0d68acdf1`;
 
 [Progres lengkap](progress/platform.md)
 
-- APP `ef45151880d0c11120985960c16d5b7fd34bee8f` UI `50234510743` akhirnya lulus 86 XML records, 0 failure/error/skipped, x86_64 KVM; job `154932165278` dikonfirmasi melalui GraphQL. JNI SHA sama sudah tercatat. #99 diinformasikan; ini bukan bukti SHA sesudahnya.
-- Pengujian lokal: 48 tes kontrak sintetis, 21 workflow, 24 release, 19 cargo-license-gate, 6 lisensi, 7 oracle, 9 E2E, 36 engine-probe dan tes QA terkait lulus; validator menerima 12 YAML. Percobaan awal workflow/kontrak/lisensi gagal import dependensi lokal (PyYAML, jsonschema, license-expression), kemudian dependensi versi CI dipasang sementara ke `/tmp/platform-ci-test` dan tes diulang lulus. Hasil unit sintetis tidak membuktikan runtime JNI, compliance distribusi, atau bootstrap 5000×.
-- PR #147 merge `c2241259fd4b3df4841cf19031be90b0d68acdf1`: fixture compute JNI terkompilasi di PR `50236130739` dan lulus pada kontrol `98f65147e7cfabf00b59be517739719cbd5935cd` untuk kandidat APP `7ce8aff81b24863e2e08341637bc16b9e5e1b558` (`50235636487`) dan `d9ed005f5a3760599495af80cc2f8b61f20eef82` (`50235920732`), masing-masing 4 XML records lulus, tanpa gagal/error/skip, x86_64 hardware KVM. UI `7ce8aff` `50235645324` lulus 86 records; UI `d9ed005` `50235923106` masih berjalan ketika dicatat. Tidak membuktikan semua ekspresi, split/bobot bersama compute, arm64 fisik atau distribusi. #99 diinformasikan.
-- Head APP selanjutnya `7954a4bdb96643f54cdb1a062cb89361af833692`: JNI `50236530884` dan UI `50236533860` didispatch, hasil belum diketahui. Main exact `c2241259fd4b3df4841cf19031be90b0d68acdf1` E2E `50236483156`, Rust `50236483247` dan guard `50236483252` berjalan saat dicatat; jangan pindahkan hasil dari SHA terdahulu.
+- P7: untuk main exact `e25bd45e0f5faa92300793636e9d17391bf3c4b5`, direct dispatch oracle `50236850588` lulus 24 fixture numerik / 180 not_implemented pada 17 metode; planned bukan pass. Performance `50236853127` lulus batas regresi 25% relatif baseline `3b5fe5f4e536c8da4df2d3c7950ede0efd710076`: median kandidat 244.595 ms / 101072 KiB vs baseline 242.797 ms / 101044 KiB, cancel 5.099 / 5.103 ms. Engine sama, ini bukan bukti speedup; bootstrap 5000× belum dijalankan. E2E main `50236856232` masih berjalan ketika dicatat.
+- Menambahkan fixture JNI recode untuk nilai string/numerik, fallback keep/missing, user/system missing, rejection tipe dan signed-zero, undo/redo. Verifier kini mensyaratkan lima kasus; 10 tes verifier lokal lulus. Kompilasi dan eksekusi Android belum diverifikasi, sehingga belum diklaim pass.
+- PR #151 merge `ab4207253084d236a38ebd92cb17ded6099927d3`: fixture recode JNI memeriksa string/numerik, fallback keep/missing, system/user missing, galat tipe dan signed-zero atomik, serta undo/redo. Kompilasi PR `50237054194` dan kandidat APP exact `fbe21b056b21e74902cb4ca70dc79921d182ee19` JNI `50237073621` lulus (5 XML records, 0 failure/error/skipped, x86_64 hardware KVM); ini bukan seluruh recode atau perangkat fisik. UI kandidat sama `50237076215` dan kandidat `482c037c98eb55dbbf59f9aa09b52b18a50c79b4` JNI `50237677651` / UI `50237680354` masih berjalan saat dicatat. #99 diinformasikan.
+- Main exact `e25bd45e0f5faa92300793636e9d17391bf3c4b5`: E2E `50236856232` lulus pada KVM dengan empat tes JNI yang diwajibkan saat itu, sementara oracle `50236850588` dan baseline performance `50236853127` sesuai angka pada catatan sebelumnya. Ini belum membuktikan fixture recode pada main terbaru atau release produksi.
 
 ## Katalog
 

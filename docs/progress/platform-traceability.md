@@ -68,3 +68,7 @@ Main `3b5fe5f4e536c8da4df2d3c7950ede0efd710076` E2E `50233613751` passed the str
 ### P7 computed-column JNI increment
 
 PR #147 merged `c2241259fd4b3df4841cf19031be90b0d68acdf1`. Independent Android/JNI fixture tests zscore, square, lag, missing, filter raw-order semantics, invalid-expression atomicity and undo/redo; exact APP candidates `7ce8aff81b24863e2e08341637bc16b9e5e1b558` and `d9ed005f5a3760599495af80cc2f8b61f20eef82` passed four required JNI cases in `50235636487` and `50235920732` on x86_64 KVM. This does not establish exhaustive compute, weighted/split interactions, physical arm64 or completion of B.4/B.6/B.10.
+
+### P7 typed-recode JNI increment
+
+PR #151 merged `ab4207253084d236a38ebd92cb17ded6099927d3`. Exact APP `fbe21b056b21e74902cb4ca70dc79921d182ee19` independent JNI run `50237073621` passed five cases on x86_64 KVM, including typed recode/fallback, missing, invalid-type and signed-zero rejection, and history. Evidence remains bounded; physical arm64, all recode variants, complete B.4/B.6 and distribution approval remain open.
