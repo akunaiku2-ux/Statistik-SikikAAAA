@@ -6733,14 +6733,12 @@ mod tests {
             request
                 .roles
                 .insert("variables".into(), vec!["x".into(), "y".into()]);
-            request.options.insert(
-                "exact".into(),
-                MethodOptionValue::Boolean(false),
-            );
-            request.options.insert(
-                "continuity".into(),
-                MethodOptionValue::Boolean(false),
-            );
+            request
+                .options
+                .insert("exact".into(), MethodOptionValue::Boolean(false));
+            request
+                .options
+                .insert("continuity".into(), MethodOptionValue::Boolean(false));
             let result = run_method(&dataset, &request).unwrap();
             let ResultBlock::Table(table) = &result.blocks[0] else {
                 panic!("Spearman output should be a table");
