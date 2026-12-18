@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `5afb826bb5dcec9327c2249fc33ccca3375731c2`;
 
 [Progres lengkap](progress/platform.md)
 
-- P7 setelah merge APP #43 (`17a9db3780ae74a53492b9beda199c8784f257f9`) dan CORE #58 (`5afb826bb5dcec9327c2249fc33ccca3375731c2`): oracle manual main `50200287801` lulus regenerasi R dan pembanding host, dengan 24 fixture numerik lulus dan 180 not_implemented pada 17 metode (planned bukan lulus numerik). Unduhan artefak snapshot run sebelumnya `50199438902` gagal EOF; rincian katalog baru belum diverifikasi dan tidak diklaim. Ini bukan JNI atau cakupan statistik menyeluruh.
-- Main exact `5afb826bb5dcec9327c2249fc33ccca3375731c2` dispatch `50200291334` lulus Rust, kontrak host, referensi default dan diagnostik polynomial NIST Filip/Wampler1; split+frequency juga lulus satu fixture terkelompok terhadap data direplikasi. Hasil host terbatas, bukan bukti JNI. Main sebelumnya `8ca5de677c830d59548145227d385e4f744e1486` masih gagal polynomial `50199597257`; #59 kini ditutup dan diberi verifikasi main baru.
-- APP `ab82b9323e7f429667ef394cd6ca1b1005d17f6f` lulus UI `50159573897` dan pengulangan `50199453177` (masing-masing 69 passed/0 failure/error/skipped XML records, tidak dideduplikasi) serta JNI independen `50159578981` (tepat satu smoke); ketiganya hardware KVM. Dua run tidak menjamin stabilitas, bahasa sistem atau perangkat fisik; issue #69 tetap terbuka. APP melanjutkan pada PR #99.
 - Dedicated main E2E `50199833326` pada `5afb826bb5dcec9327c2249fc33ccca3375731c2` lulus pemeriksaan APK x86_64, boot hardware KVM, dan verifier smoke JNI independen. Main release candidate `50199833392` lulus gate; 55 arsip Cargo cocok, tujuh komponen masih diperingatkan tanpa berkas license-like dan atribusi/signing produksi belum dibuktikan (#87). Ini bukan persetujuan distribusi atau bukti arm64/perangkat fisik.
+- Main exact `5afb826bb5dcec9327c2249fc33ccca3375731c2` UI `50200294720` lulus 69 XML records tanpa failure/error/skipped pada hardware KVM; JNI terpisah `50200298018` juga lulus tepat satu smoke. Issue #69 diperbarui tanpa menyatakan aksesibilitas sistem/perangkat fisik terbukti.
+- PR APP #99: kandidat `4340f378ef280dc84aa6a527f8a142fbc59aaffb` gagal kompilasi Kotlin di `StatForgeScreen.kt:1285` pada `50200622690` dan `50200626033`, tanpa eksekusi device; kandidat berikutnya `301f689bc4b55340067831a1a4d888003f3b4518` lulus UI `50201243812` (71 passed/0 failure/error/skipped XML records, tidak dideduplikasi) dan JNI `50201247125` (satu smoke), keduanya hardware KVM; #99 diinformasikan. Bukan bukti semua metode atau distribusi.
+- Audit path pasca-merge PR #58 menemukan perubahan `docs/STATUS.md` yang dimiliki PLATFORM. Issue #101 meminta CORE memakai jalur progres sendiri; branch `arena/` ditetapkan platform sesi dan guard prefix `agent-core/` tidak mengenalinya, sehingga tidak boleh menyimpulkan guard tersebut menegakkan kepemilikan pada branch Arena. Snapshot telah diregenerasi PLATFORM di #100; tidak mengubah riwayat.
 
 ## Katalog
 
@@ -41,7 +41,8 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 ## Issue terbuka
 
-- for:core: 2 (maksimum 100 issue terbaru diperiksa)
+- for:core: 3 (maksimum 100 issue terbaru diperiksa)
+  - [\[CORE\] Avoid edits to PLATFORM-owned status snapshot](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/101)
   - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
 - for:app: 1 (maksimum 100 issue terbaru diperiksa)
