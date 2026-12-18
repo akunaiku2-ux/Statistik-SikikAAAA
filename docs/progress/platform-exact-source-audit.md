@@ -94,3 +94,7 @@ License/ABI source read-back: main `97b8e5409c17b4679c4ec5cd74aba7457f52b7d0`. T
 ## After PR #202 — current main `85cff08`
 
 - Current main `85cff08016d6c3a28e349a720d43518732a1a991` is documentation-only over code SHA `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`, where Oracle/performance/E2E exact runs are documented above. Main Guard `50286001373` passed guard/actionlint; ownership skipped on push-main. No code results are relabeled as if re-run on the docs merge SHA.
+
+## After PR #203 — current main `c122ddf`
+
+- Main `c122ddf304a11d97f66b7938746a386f87ec5427` contains documentation-only PR #203 over unchanged P7 test code `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`. Main Guard `50286256770` passed guard/actionlint; ownership skipped on push-main. No code checks have been relabeled.
