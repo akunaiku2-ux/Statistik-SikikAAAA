@@ -22,10 +22,12 @@ dan `docs/blockers/platform.md` untuk bukti dan keterbatasan terkini.
 - **Oracle R** (`ci-oracle.yml`): full R/Rust differential harness untuk push
   main yang relevan, jadwal mingguan (`37 6 * * 1`), dan dispatch manual. PR
   memakai `ci-oracle-pr.yml`: tes drift/comparator Python serta tepat
-  `ols_01.json` dan `summary_01.json` melalui engine probe. Coverage PR gagal
+  `ols_01.json`, `summary_01.json`, dan `explore_01.json` ketika catalog nyata
+  menandai explore sebagai implemented melalui engine probe. Coverage PR gagal
   bila catalog memiliki metode implemented di luar subset atau laporan melebihi
   subset. Full harness, fixture lain, NIST, dan edge cases pada workflow PR
-  adalah **NOT RUN**; planned bukan pass numerik. Ini pengujian host, bukan JNI
+  adalah **NOT RUN**; planned bukan pass numerik. Explore yang masih planned
+  dilewati secara eksplisit oleh comparator, bukan dianggap lulus numerik. Ini pengujian host, bukan JNI
   atau validasi seluruh metode planned. `ci-cross-agent.yml` juga memiliki
   dispatch CORE untuk target SHA terpisah. Lihat `qa/engine-probe/README.md`.
 - **Lisensi dokumen** (`ci-license-docs.yml`): push/PR untuk

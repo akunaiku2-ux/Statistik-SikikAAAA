@@ -8,8 +8,8 @@ from pathlib import Path
 
 def validate(root):
     files = sorted(Path(root).glob('*/*.json'))
-    if len(files) != 204:
-        raise ValueError(f'expected 204 fixtures, got {len(files)}')
+    if len(files) != 216:
+        raise ValueError(f'expected 216 fixtures, got {len(files)}')
     counts = {}
     for path in files:
         fixture = json.loads(path.read_text(), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
@@ -40,6 +40,37 @@ def validate(root):
                            'max': values[-1], 'iqr': quantile(.75)-quantile(.25)}
             assert expected.keys() == independent.keys()
             assert all(math.isclose(expected[k], v, abs_tol=1e-10, rel_tol=0) for k, v in independent.items())
+        elif mid == 'general.descriptives.explore':
+            source = columns['z']
+            values = sorted(v for v in source if v is not None)
+            n = len(values)
+            mean = sum(values) / n
+            sd = math.sqrt(sum((v - mean)**2 for v in values) / (n-1))
+            def quantile(p):
+                position = (n-1)*p
+                lower = math.floor(position)
+                return values[lower] + (position-lower)*(values[math.ceil(position)]-values[lower])
+            deviations = [v - mean for v in values]
+            m2 = sum(d**2 for d in deviations) / n
+            m3 = sum(d**3 for d in deviations) / n
+            m4 = sum(d**4 for d in deviations) / n
+            g1 = m3 / m2**1.5
+            g2 = m4 / m2**2 - 3
+            independent = {
+                'n': n, 'missing': len(source)-n, 'mean': mean,
+                'sample_std_dev': sd, 'standard_error_mean': sd/math.sqrt(n),
+                'min': values[0], 'q1': quantile(.25), 'median': quantile(.5),
+                'q3': quantile(.75), 'max': values[-1], 'iqr': quantile(.75)-quantile(.25),
+                'skewness': g1 * math.sqrt(n*(n-1)) / (n-2),
+                'kurtosis': ((n+1)*g2+6)*(n-1)/((n-2)*(n-3)),
+                'skewness_standard_error': math.sqrt(6*n*(n-1)/((n-2)*(n+1)*(n+3))),
+                'kurtosis_standard_error': math.sqrt(24*n*(n-1)**2/((n-3)*(n-2)*(n+3)*(n+5))),
+            }
+            assert set(expected) == set(independent) | {'mean_ci95_low', 'mean_ci95_high'}
+            assert all(math.isclose(expected[k], v, abs_tol=1e-10, rel_tol=0)
+                       for k, v in independent.items())
+            assert expected['mean_ci95_low'] <= mean <= expected['mean_ci95_high']
+            assert expected['mean_ci95_low'] < expected['mean_ci95_high']
         elif mid == 'general.reg.ols':
             x, y = columns['x'], columns['y']
             mx, my = sum(x) / len(x), sum(y) / len(y)

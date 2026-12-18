@@ -327,8 +327,10 @@ class WorkflowValidationTest(unittest.TestCase):
                          'qa/engine-probe/**', 'rust-core/**', '.github/workflows/ci-oracle-pr.yml'):
             self.assertIn(required, paths)
         commands = '\n'.join(step.get('run', '') for step in quick['jobs']['quick-pr-subset']['steps'])
-        for required in ('--cases ols_01.json', '--cases summary_01.json', '--pr-subset',
-                         'check_coverage.py', 'python3 qa/oracle/test_fixtures.py tools/oracle_r/fixtures', 'NOT RUN'):
+        for required in ('--cases ols_01.json', '--cases summary_01.json', '--cases explore_01.json',
+                         'check_explore.py', 'test_explore.py', 'test_explore_edges.py',
+                         '--pr-subset', 'check_coverage.py',
+                         'python3 qa/oracle/test_fixtures.py tools/oracle_r/fixtures', 'NOT RUN'):
             self.assertIn(required, commands)
         self.assertNotIn("unittest discover -s qa/oracle -p 'test_fixtures.py'", commands)
         for forbidden in ('generate_multivariate.R', 'check_multi_ols.py', 'check_nist_facade.py',
