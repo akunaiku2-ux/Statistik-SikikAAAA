@@ -247,6 +247,8 @@ private data class PendingCellEdit(val detail: DataCellDetail, val input: String
 private data class MeasureChange(val datasetId: String, val revision: Long, val column: String, val measure: String)
 private data class ColumnRename(val datasetId: String, val revision: Long, val oldName: String, val newName: String)
 private data class ColumnDrop(val datasetId: String, val revision: Long, val column: String)
+private data class FilterTarget(val datasetId: String, val revision: Long, val column: DatasetColumn, val active: Boolean)
+private data class FilterChange(val datasetId: String, val revision: Long, val column: DatasetColumn?, val comparison: String, val input: String)
 private data class SplitChange(val datasetId: String, val revision: Long, val names: List<String>)
 private data class WeightChange(val datasetId: String, val revision: Long, val column: String?)
 private data class RowSort(val datasetId: String, val revision: Long, val column: String, val direction: String)
@@ -263,6 +265,31 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     var cellDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
     var editDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
     var pendingCellEdit by remember { mutableStateOf<PendingCellEdit?>(null) }
+    var filterSetup by remember { mutableStateOf<FilterTarget?>(null) }
+    var pendingFilter by remember { mutableStateOf<FilterChange?>(null) }
+    filterSetup?.let { target ->
+        CaseFilterDialog(target.column, target.active, state.busy, onDismiss = { filterSetup = null }, onReview = { comparison, input ->
+            filterSetup = null
+            pendingFilter = FilterChange(target.datasetId, target.revision, target.column, comparison, input)
+        })
+    }
+    pendingFilter?.let { change ->
+        AlertDialog(onDismissRequest = { pendingFilter = null }, title = { Text(stringResource(R.string.filter_confirmation_title)) },
+            text = { Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                val column = change.column
+                if (column == null) Text(stringResource(R.string.filter_confirm_clear))
+                else {
+                    Text(stringResource(R.string.filter_confirm_set, column.name, stringResource(filterOperatorLabel(change.comparison))))
+                    val operation = caseFilterOperation(column, change.comparison, change.input) as? JsonObject
+                    operation?.get("value")?.let { Text(it.toString()) }
+                }
+                Text(stringResource(R.string.filter_confirmation_help), style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { TextButton(onClick = { pendingFilter = null; controller.setCaseFilter(change.datasetId, change.revision,
+                change.column?.name, change.comparison, change.input) }, enabled = !state.busy,
+                modifier = Modifier.testTag("confirm_filter")) { Text(stringResource(R.string.weight_apply)) } },
+            dismissButton = { TextButton(onClick = { pendingFilter = null }, modifier = Modifier.testTag("cancel_filter")) { Text(stringResource(R.string.cancel)) } })
+    }
     var splitSetup by remember { mutableStateOf<DatasetInfo?>(null) }
     var pendingSplit by remember { mutableStateOf<SplitChange?>(null) }
     splitSetup?.let { snapshot ->
@@ -561,7 +588,9 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 dataset?.let { pendingDrop = ColumnDrop(it.datasetId, it.revision, inspected.column.name) }
             }, canDrop = (dataset?.columns?.size ?: 0) > 1, onSort = { direction ->
                 dataset?.let { pendingSort = RowSort(it.datasetId, it.revision, inspected.column.name, direction) }
-            }, canSort = dataset?.filterActive == false, onSetWeight = {
+            }, canSort = dataset?.filterActive == false, onSetFilter = {
+                dataset?.let { filterSetup = FilterTarget(it.datasetId, it.revision, inspected.column, it.filterActive) }
+            }, onSetWeight = {
                 dataset?.let { pendingWeight = WeightChange(it.datasetId, it.revision, inspected.column.name) }
             }, onAddMissingCode = { input ->
                 dataset?.let { pendingMissingCode = MissingCodeAddition(it.datasetId, it.revision, inspected.column.name, input) }
@@ -626,6 +655,9 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = controller::undo, enabled = !state.busy && dataset.canUndo) { Text(stringResource(R.string.undo)) }
                     OutlinedButton(onClick = controller::redo, enabled = !state.busy && dataset.canRedo) { Text(stringResource(R.string.redo)) }
+                    if (dataset.filterActive) OutlinedButton(onClick = {
+                        pendingFilter = FilterChange(dataset.datasetId, dataset.revision, null, "", "")
+                    }, enabled = !state.busy, modifier = Modifier.testTag("clear_filter")) { Text(stringResource(R.string.filter_clear)) }
                     OutlinedButton(onClick = { splitSetup = dataset }, enabled = !state.busy,
                         modifier = Modifier.testTag("configure_split")) { Text(stringResource(R.string.split_configure)) }
                     if (dataset.splitColumns.isNotEmpty()) OutlinedButton(onClick = {

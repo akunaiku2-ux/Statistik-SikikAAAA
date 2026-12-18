@@ -920,6 +920,25 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun typedCaseFilterRequiresReviewAndCanBeCancelled() {
+        val controller = WorkspaceController(false) { null }
+        val dataset = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":0,"n_cols":1,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"score","dtype":"i64","measure":"scale","n_missing":0}]}""")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset,
+                inspectedColumn = InspectedColumn(dataset.columns.first(), parseColumnProfile("{}"))), controller, false) } }
+            compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_column").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_value").performTextInput("12")
+            compose.onNodeWithTag("filter_value").performImeAction()
+            compose.onNodeWithTag("filter_value").assertIsNotFocused()
+            compose.onNodeWithTag("filter_review").performClick()
+            compose.onNodeWithTag("confirm_filter").assertExists()
+            compose.onNodeWithText("12").assertExists()
+            compose.onNodeWithTag("cancel_filter").performClick()
+            compose.onNodeWithTag("confirm_filter").assertDoesNotExist()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun splitSearchPreservesSelectionsAndClearsKeyboardFocus() {
         val columns = (0..24).map { DatasetColumn(it, "column$it", dtype = "i64", measure = "scale", missingCount = 0) }
         val dataset = DatasetInfo("d", "D", 0, columns.size, 1, false, false, false, null, emptyList(), columns)

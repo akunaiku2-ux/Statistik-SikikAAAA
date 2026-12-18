@@ -242,4 +242,26 @@
     <string name="split_confirm_clear">Hapus konfigurasi grup aktif?</string>
     <string name="split_confirm_set">Kelompokkan analisis berdasarkan kolom berikut secara berurutan:</string>
     <string name="split_confirmation_help">Pengelompokan memengaruhi analisis yang didukung, bukan baris mentah atau CSV. Maksimal 1.024 grup didukung; kegagalan satu grup menggagalkan seluruh analisis. Pengaturan dapat diurungkan selama sesi ini.</string>
+    <string name="filter_setup_title">Filter kasus: %1$s</string>
+    <string name="filter_setup_help">Pilih satu perbandingan bertipe. Filter ini memilih kasus untuk analisis yang didukung.</string>
+    <string name="filter_replaces">Menerapkan filter ini mengganti filter saat ini; predikat tidak digabungkan.</string>
+    <string name="filter_missing_help">Missing sistem dan pengguna hanya cocok dengan perbandingan missing/tidak missing.</string>
+    <string name="filter_eq">Sama dengan</string>
+    <string name="filter_ne">Tidak sama</string>
+    <string name="filter_lt">Kurang dari</string>
+    <string name="filter_lte">Paling banyak</string>
+    <string name="filter_gt">Lebih dari</string>
+    <string name="filter_gte">Paling sedikit</string>
+    <string name="filter_is_missing">Missing</string>
+    <string name="filter_not_missing">Tidak missing</string>
+    <string name="filter_unknown">Perbandingan tidak dikenal</string>
+    <string name="filter_value">Nilai</string>
+    <string name="filter_date_hint">Hari sejak epoch Unix</string>
+    <string name="filter_datetime_hint">Milidetik sejak epoch Unix</string>
+    <string name="filter_invalid">Masukkan nilai yang sesuai dengan tipe kolom.</string>
+    <string name="filter_confirmation_title">Tinjau filter kasus</string>
+    <string name="filter_confirm_clear">Hapus filter kasus yang aktif?</string>
+    <string name="filter_confirm_set">Kolom: %1$s · %2$s</string>
+    <string name="filter_confirmation_help">Filter baru mengganti seleksi lama. Masker adalah snapshot; edit berikutnya tidak menyegarkannya. Kisi, profil, dan CSV tetap mentah. Perubahan dapat diurungkan selama sesi ini.</string>
+    <string name="filter_clear">Hapus filter</string>
 </resources>

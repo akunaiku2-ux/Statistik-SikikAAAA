@@ -420,6 +420,35 @@ class WorkspaceController(
         }
     }
 
+    /** CORE stores a single static case-selection mask; never silently combine predicates. */
+    fun setCaseFilter(expectedId: String, expectedRevision: Long, columnName: String?, comparison: String, input: String) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) throw InputProblem(
+                if (indonesian) "Dataset berubah; pilih ulang filter." else "The dataset changed; choose the filter again.")
+            val dataset = requireNotNull(selected)
+            val operation = if (columnName == null) {
+                if (!dataset.filterActive) throw InputProblem(if (indonesian) "Tidak ada filter aktif." else "No filter is active.")
+                clearCaseFilterOperation()
+            } else {
+                val column = dataset.columns.singleOrNull { it.name == columnName }
+                    ?: throw InputProblem(if (indonesian) "Kolom filter tidak tersedia." else "The filter column is unavailable.")
+                caseFilterOperation(column, comparison, input)
+                    ?: throw InputProblem(if (indonesian) "Nilai atau perbandingan filter tidak valid." else "The filter value or comparison is invalid.")
+            }
+            val updated = mutationResult(verify = { info ->
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && info.columnCount == dataset.columnCount &&
+                    info.columns.map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) } &&
+                    info.filterActive == (columnName != null) && info.weightColumn == dataset.weightColumn &&
+                    info.splitColumns == dataset.splitColumns) { "Unexpected case filter response" }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation.toString()) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
     /** Change ordered group keys atomically; a stale review must never mutate another revision. */
     fun setSplit(expectedId: String, expectedRevision: Long, names: List<String>) {
         if (closing || mutable.value.busy) return

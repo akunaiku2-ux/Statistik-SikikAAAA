@@ -242,4 +242,26 @@
     <string name="split_confirm_clear">Clear the active split configuration?</string>
     <string name="split_confirm_set">Group analyses by these columns in order:</string>
     <string name="split_confirmation_help">Grouping affects supported analyses, not raw rows or CSV. Up to 1,024 groups are supported; a group failure fails the full analysis. This setting is undoable during the session.</string>
+    <string name="filter_setup_title">Filter cases: %1$s</string>
+    <string name="filter_setup_help">Choose one typed comparison. This filter selects cases for supported analyses.</string>
+    <string name="filter_replaces">Applying this filter replaces the current filter; predicates are not combined.</string>
+    <string name="filter_missing_help">System- and user-missing values match only missing/not-missing comparisons.</string>
+    <string name="filter_eq">Equals</string>
+    <string name="filter_ne">Not equal</string>
+    <string name="filter_lt">Less than</string>
+    <string name="filter_lte">At most</string>
+    <string name="filter_gt">Greater than</string>
+    <string name="filter_gte">At least</string>
+    <string name="filter_is_missing">Missing</string>
+    <string name="filter_not_missing">Not missing</string>
+    <string name="filter_unknown">Unknown comparison</string>
+    <string name="filter_value">Value</string>
+    <string name="filter_date_hint">Days since Unix epoch</string>
+    <string name="filter_datetime_hint">Milliseconds since Unix epoch</string>
+    <string name="filter_invalid">Enter a valid value for this column type.</string>
+    <string name="filter_confirmation_title">Review case filter</string>
+    <string name="filter_confirm_clear">Clear the active case filter?</string>
+    <string name="filter_confirm_set">Column: %1$s · %2$s</string>
+    <string name="filter_confirmation_help">A new filter replaces the existing selection. The mask is a snapshot; later edits do not refresh it. Grid, profiles and CSV remain raw. This change is undoable in this session.</string>
+    <string name="filter_clear">Clear filter</string>
 </resources>

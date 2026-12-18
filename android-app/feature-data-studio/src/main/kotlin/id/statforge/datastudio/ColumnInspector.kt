@@ -51,7 +51,7 @@ fun ColumnInspector(
     existingNames: Collection<String> = emptyList(), onRename: ((String) -> Unit)? = null,
     onDrop: (() -> Unit)? = null, canDrop: Boolean = false,
     onSort: ((String) -> Unit)? = null, canSort: Boolean = false,
-    onSetWeight: (() -> Unit)? = null,
+    onSetWeight: (() -> Unit)? = null, onSetFilter: (() -> Unit)? = null,
     onAddMissingCode: ((String) -> Unit)? = null, onRemoveMissingCode: ((Int) -> Unit)? = null,
     onAddValueLabel: ((String, String) -> Unit)? = null, onUpdateValueLabel: ((String, String?) -> Unit)? = null,
 ) {
@@ -85,7 +85,7 @@ fun ColumnInspector(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(column.label?.takeIf { it.isNotBlank() } ?: column.name, style = MaterialTheme.typography.headlineSmall)
             Text("${column.name} · ${column.dtype} · ${column.measure}", style = MaterialTheme.typography.bodyMedium)
-            val hasEditTools = onChangeMeasure != null || onRename != null || onDrop != null || onSort != null || onSetWeight != null ||
+            val hasEditTools = onChangeMeasure != null || onRename != null || onDrop != null || onSort != null || onSetWeight != null || onSetFilter != null ||
                 onAddMissingCode != null || onRemoveMissingCode != null || onAddValueLabel != null || onUpdateValueLabel != null
             if (hasEditTools) {
                 TextButton(onClick = { showEditTools = !showEditTools }, enabled = !busy, modifier = Modifier.testTag("column_edit_tools")) {
@@ -182,6 +182,11 @@ fun ColumnInspector(
                                     onClick = { onChangeMeasure(value) }, label = { Text(stringResource(label)) }, modifier = Modifier.testTag("measure_$value"))
                             }
                         }
+                    }
+                }
+                if (onSetFilter != null && column.dtype in id.statforge.engine.api.SUPPORTED_SPLIT_DTYPES) {
+                    OutlinedButton(onClick = onSetFilter, enabled = !busy, modifier = Modifier.testTag("filter_column")) {
+                        Text(stringResource(R.string.filter_use_column))
                     }
                 }
                 if (onSetWeight != null && column.dtype in setOf("f64", "i64")) {

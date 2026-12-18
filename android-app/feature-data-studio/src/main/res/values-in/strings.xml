@@ -62,4 +62,5 @@
     <string name="show_column_tools">Edit pengaturan kolom</string>
     <string name="hide_column_tools">Sembunyikan pengaturan kolom</string>
     <string name="weight_use_column">Gunakan sebagai bobot frekuensi</string>
+    <string name="filter_use_column">Filter kasus berdasarkan kolom ini</string>
 </resources>
