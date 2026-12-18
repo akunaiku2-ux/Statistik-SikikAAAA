@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `60e613ed2aeb55be1a8f6137fc9d2f15a77c57fd` (exact main after PR #200; it is documentation-only over tested code SHA `833fe712d7395518b4670964349712bf7a931c69`, with post-merge Guard `50283562096`).
+SHA sumber yang diberikan pemanggil: `85cff08016d6c3a28e349a720d43518732a1a991` (exact main after PR #202; P7 code-level Oracle/performance/native-E2E runs are tied to the unchanged code SHA `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`).
 
 ## CORE
 
@@ -80,3 +80,6 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 - **P7 latest exact main `833fe712d7395518b4670964349712bf7a931c69` (after PR #199):** Guard `50281496060`, Rust `50281496207`, contract `50281495837`, Oracle `50281495833`, performance `50281495965` passed. Oracle: 18 methods / 24 numeric pass / 192 `not_implemented`; 12 Explore references are R fixtures only because Explore remains planned. Performance baseline/candidate 100k×30: 229.521/219.611 ms, 101100/101048 KiB, cancel 5.095/5.097 ms; comparison pass. Native E2E `50281704297` passed strict hardware-KVM smoke, no XML count surfaced. APP exact target `b451998b048ad6f420a7e7b6317f406cd9dce337` cross-agent run `50281756654` passed 96/0/0/0 XML on KVM and all APP jobs. No ARM64 physical/TalkBack claim; #87/#22/#158/#191 and upstream DoD remain open.
 - **Issue #189 is CLOSED** after PR #192 merge and full post-merge push Oracle success (`50279990230`); that closes workflow-trigger scope only, not complete oracle method coverage.
+
+
+- **P7 exact current main `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`:** Oracle `50285033680` SUCCESS (18 methods / 24 numeric pass / 192 `not_implemented`; Explore planned); performance `50285033626` SUCCESS (100k×30 158.146 ms / 100928 KiB / cancel 5.081 ms; baseline absent, comparison not run); E2E `50285033070` SUCCESS on hardware-KVM, native smoke, dispatch compile-test skipped; Guard `50283898560` guard/actionlint passed, ownership skipped on push-main. No bootstrap 5,000×, physical ARM64, full ABI, distribution approval or global DoD claim.
