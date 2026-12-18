@@ -24,6 +24,7 @@ def fixture():
     output['invalid'] = {'code': 'E_INVALID_REQUEST', 'message_id': 'invalid', 'message_en': 'invalid',
                          'suggested_actions': [], 'details': {}, 'technical': ''}
     output['invalid_lag'] = copy.deepcopy(output['invalid'])
+    output['too_large'] = copy.deepcopy(output['invalid'])
     return output
 
 
@@ -32,7 +33,7 @@ class ComputeContractTest(unittest.TestCase):
         self.assertEqual(checker.validate(fixture()), [])
 
     def test_mutations_rejected(self):
-        for change in ('zscore', 'square', 'power', 'missing', 'bool', 'revision', 'error', 'atomic', 'undo', 'redo', 'lag', 'lag_error', 'lag_atomic'):
+        for change in ('zscore', 'square', 'power', 'missing', 'bool', 'revision', 'error', 'atomic', 'undo', 'redo', 'lag', 'lag_error', 'lag_atomic', 'max_lag', 'limit_error', 'limit_atomic'):
             value = fixture()
             if change == 'zscore': value['computed']['columns'][1]['values'][0] = -0.5
             if change == 'square': value['computed']['columns'][2]['values'][0] = -4
@@ -47,6 +48,9 @@ class ComputeContractTest(unittest.TestCase):
             if change == 'lag': value['lagged']['columns'][4]['values'][2] = 0
             if change == 'lag_error': value['invalid_lag']['code'] = 'E_INTERNAL'
             if change == 'lag_atomic': value['after_invalid_lag_info']['revision'] = 7
+            if change == 'max_lag': value['max_lag']['columns'][5]['values'][0] = 0
+            if change == 'limit_error': value['too_large']['code'] = 'E_INTERNAL'
+            if change == 'limit_atomic': value['after_too_large']['columns'][0]['values'][0] = 10
             with self.subTest(change=change): self.assertTrue(checker.validate(value))
         self.assertTrue(checker.validate({}))
 

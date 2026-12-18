@@ -66,7 +66,7 @@ Fixture ini tidak membuktikan semua jenis bobot, semua interaksi atau JNI.
 
 Probe `dataset-compute-smoke` memeriksa satu dataset host empat baris: zscore
 sampel `[-1,0,1,null]`, kuadrat `[4,0,4,null]`, `2^3^2=512`,
-`lag(x,2)=[null,null,-2,0]` dan operasi undo/redo; sintaks salah serta offset nol harus menolak tanpa mutasi. Perbandingan numerik
+`lag(x,2)=[null,null,-2,0]`, offset maksimum `1000000` (seluruhnya missing) dan operasi undo/redo; sintaks salah, offset nol serta `1000001` harus menolak tanpa mutasi. Perbandingan numerik
 absolut 1e-10. Ini memeriksa subset ekspresi yang kini tersedia di main, bukan
 seluruh compute, filter/split/bobot, pengujian JNI, atau jaminan statistik umum.
 
