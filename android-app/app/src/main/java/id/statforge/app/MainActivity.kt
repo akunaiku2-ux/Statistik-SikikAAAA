@@ -6,6 +6,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModelProvider
 
 class MainActivity : ComponentActivity() {
@@ -14,9 +17,16 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val isIndonesian = resources.configuration.locales[0].language in setOf("id", "in")
         val controller = ViewModelProvider(this)[WorkspaceViewModel::class.java].controller(isIndonesian)
+        val preferences = getSharedPreferences("statforge_appearance", MODE_PRIVATE)
         setContent {
             val state by controller.state.collectAsState()
-            StatForgeTheme { StatForgeScreen(state, controller, isIndonesian) }
+            var pureBlack by remember { mutableStateOf(preferences.getBoolean("pure_black", false)) }
+            StatForgeTheme(pureBlack = pureBlack) {
+                StatForgeScreen(state, controller, isIndonesian, pureBlack = pureBlack, onPureBlackChange = { enabled ->
+                    pureBlack = enabled
+                    preferences.edit().putBoolean("pure_black", enabled).apply()
+                })
+            }
         }
     }
 }

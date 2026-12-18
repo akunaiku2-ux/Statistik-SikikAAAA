@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SketchSummaryTest {
+    @Test fun incomingPathClassificationReflectsOnlyTheDrawing() {
+        val sketch = Sketch().addConstruct("A").addConstruct("B").addConstruct("C").connect(0, 1).connect(2, 1)
+        assertEquals(setOf(1), nodesWithIncomingPaths(sketch))
+        assertEquals(setOf(1, 2), nodesWithIncomingPaths(sketch.connect(1, 2)))
+        assertEquals(emptySet<Int>(), nodesWithIncomingPaths(sketch.removePath(0, 1).removePath(2, 1)))
+    }
+
     @Test fun reportsIsolatedAndDuplicateNamesWithoutMutatingSketch() {
         val sketch = Sketch().addConstruct("Income").addConstruct("income").addConstruct("Other").connect(0, 2)
         val summary = summarizeSketch(sketch)

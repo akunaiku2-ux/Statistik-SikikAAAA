@@ -36,6 +36,9 @@ class ScriptControllerTest {
             withTimeout(5000) { controller.state.first { it.dataset != null && !it.busy } }
             withContext(dispatcher) { controller.runScript("spss", "DISPLAY DICTIONARY.") }
             assertNull(input)
+            withContext(dispatcher) { controller.runScript("stata", "describe \uD800") }
+            assertNull(input)
+            assertNotNull(controller.state.value.dataset)
             withContext(dispatcher) { controller.runScript("stata", "describe") }
             val output = withTimeout(5000) { controller.state.first { it.result != null && !it.busy } }
             assertEquals(Triple("stata", "describe", "test-dataset"), input)
@@ -44,6 +47,7 @@ class ScriptControllerTest {
             assertNull(output.form)
             assertNotNull(output.notice)
             assertEquals(Workspace.Output, output.workspace)
+            assertEquals(1L, output.completedRuns)
         } finally {
             withContext(dispatcher) { controller.close() }
             withTimeout(5000) { while (!fake.session.closed) delay(10) }
@@ -74,6 +78,7 @@ class ScriptControllerTest {
             assertNull(failed.rows)
             assertNotNull(failed.notice)
             assertFalse(failed.error!!.contains("private diagnostic"))
+            assertEquals(0L, failed.completedRuns)
         } finally {
             withContext(dispatcher) { controller.close() }
             withTimeout(5000) { while (!fake.session.closed) delay(10) }

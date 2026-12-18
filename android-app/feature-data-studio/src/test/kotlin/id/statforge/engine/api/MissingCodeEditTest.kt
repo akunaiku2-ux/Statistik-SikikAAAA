@@ -16,6 +16,15 @@ class MissingCodeEditTest {
         assertFalse(missingCodesMatch("f64", listOf(JsonPrimitive(1)), listOf(JsonPrimitive("1"))))
         assertFalse(missingCodesMatch("i64", listOf(JsonPrimitive(1)), emptyList()))
     }
+    @Test fun removesOnlyTheSelectedSupportedCode() {
+        val original = listOf(JsonPrimitive(1), JsonPrimitive(2), JsonPrimitive(3))
+        assertEquals(listOf(JsonPrimitive(1), JsonPrimitive(3)), removeMissingCode("i64", original, 1))
+        assertNull(removeMissingCode("i64", original, -1))
+        assertNull(removeMissingCode("i64", original, 3))
+        assertNull(removeMissingCode("i64", listOf(JsonPrimitive(1), buildJsonObject { put("range", 2) }), 0))
+        assertNull(removeMissingCode("date", original, 0))
+        assertNull(removeMissingCode("i64", List(1025) { JsonPrimitive(it) }, 0))
+    }
     @Test fun rejectsDuplicateUnknownAndMismatchedCodes() {
         assertNull(appendMissingCode("f64", listOf(Json.parseToJsonElement("1.0")), "1"))
         assertNull(appendMissingCode("i64", listOf(JsonPrimitive("1")), "2"))

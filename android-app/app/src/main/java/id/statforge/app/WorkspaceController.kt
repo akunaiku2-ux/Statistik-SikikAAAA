@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import id.statforge.engine.api.*
 import id.statforge.output.chartToSvg
+import id.statforge.output.chartToPng
 import java.io.File
 import java.util.Locale
 import kotlinx.serialization.json.JsonElement
@@ -54,7 +55,7 @@ class WorkspaceController(
         if (closing || mutable.value.busy || mutable.value.connection == Connection.Ready) return
         // A linkage failure can occur after a session is already open. Invalidate
         // all session-bound metadata before reconnecting, never retain stale results.
-        mutable.update { WorkspaceState(connection = Connection.Loading) }
+        mutable.update { WorkspaceState(connection = Connection.Loading, completedRuns = it.completedRuns) }
         perform {
             val previous = session
             session = null
@@ -138,8 +139,9 @@ class WorkspaceController(
             val file = File.createTempFile("statforge-export-", ".csv", cacheDir)
             try {
                 requireNotNull(session).datasetSave(selected.datasetId, file.absolutePath, "csv")
-                val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
-                output.use { target -> file.inputStream().use { it.copyTo(target) } }
+                writeSelectedDocument({ mode -> resolver.openOutputStream(uri, mode) }) { target ->
+                    file.inputStream().use { it.copyTo(target) }
+                }
                 mutable.update { it.copy(notice = if (indonesian) "Dataset diekspor." else "Dataset exported.") }
             } finally { file.delete() }
         }
@@ -153,11 +155,10 @@ class WorkspaceController(
             val table = requireNotNull(mutable.value.result?.knownBlocks()?.firstOrNull {
                 (it["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "table" && it.toString() == tableJson
             })
-            if (hasUnsupportedTableShape(table)) throw InputProblem(if (indonesian) "Tabel tidak lengkap atau belum didukung untuk ekspor." else "This incomplete or unsupported table cannot be exported.")
+            if (!canExportResultTable(table)) throw InputProblem(if (indonesian) "Tabel tidak lengkap atau belum didukung untuk ekspor." else "This incomplete or unsupported table cannot be exported.")
             val response = requireNotNull(session).exportTable(tableJson, format)
             val contents = decodeTableExport(response, format)
-            val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
-            output.use { it.write(contents.toByteArray(Charsets.UTF_8)) }
+            writeSelectedDocument({ mode -> resolver.openOutputStream(uri, mode) }) { it.write(contents.toByteArray(Charsets.UTF_8)) }
             mutable.update { it.copy(notice = if (indonesian) "Tabel diekspor." else "Table exported.") }
         }
     }
@@ -170,15 +171,31 @@ class WorkspaceController(
                 (it["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "chart" && it.toString() == chartJson
             })
             val svg = chartToSvg(chart) ?: throw InputProblem(if (indonesian) "Grafik tidak dapat diekspor." else "This chart cannot be exported.")
-            val output = resolver.openOutputStream(uri, "w") ?: throw InputProblem(genericError())
-            output.use { it.write(svg.toByteArray(Charsets.UTF_8)) }
+            writeSelectedDocument({ mode -> resolver.openOutputStream(uri, mode) }) { it.write(svg.toByteArray(Charsets.UTF_8)) }
             mutable.update { it.copy(notice = if (indonesian) "Grafik SVG diekspor." else "SVG chart exported.") }
+        }
+    }
+
+    /** Render a bounded PNG only after rechecking the selected result snapshot. */
+    fun exportChartPng(resolver: ContentResolver, uri: Uri, chartJson: String) {
+        if (!readyForExport()) return
+        perform {
+            val chart = requireNotNull(mutable.value.result?.knownBlocks()?.firstOrNull {
+                (it["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "chart" && it.toString() == chartJson
+            })
+            val png = chartToPng(chart) ?: throw InputProblem(if (indonesian) "Grafik tidak dapat diekspor sebagai PNG." else "This chart cannot be exported as PNG.")
+            writeSelectedDocument({ mode -> resolver.openOutputStream(uri, mode) }) { it.write(png) }
+            mutable.update { it.copy(notice = if (indonesian) "Grafik PNG diekspor." else "PNG chart exported.") }
         }
     }
 
     /** Picker callbacks must explain why no bytes were written when the result changed. */
     fun reportStaleOutputExport() {
         if (!closing) mutable.update { it.copy(error = if (indonesian) "Hasil berubah; pilih ulang ekspor." else "The result changed; start the export again.", errorActions = emptyList()) }
+    }
+
+    fun reportStaleDatasetExport() {
+        if (!closing) mutable.update { it.copy(error = if (indonesian) "Dataset berubah; pilih ulang ekspor." else "The dataset changed; start the export again.", errorActions = emptyList()) }
     }
 
     private fun readyForExport(): Boolean {
@@ -452,6 +469,59 @@ class WorkspaceController(
         }
     }
 
+    fun removeMissingCode(expectedId: String, expectedRevision: Long, columnName: String, index: Int) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) {
+                throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang kode missing." else "The dataset changed; choose the missing code again.")
+            }
+            val dataset = requireNotNull(selected)
+            val column = dataset.columns.firstOrNull { it.name == columnName } ?: throw InputProblem(genericError())
+            val codes = removeMissingCode(column.dtype, column.userMissing, index) ?: throw InputProblem(
+                if (indonesian) "Kode missing tidak tersedia atau definisinya belum didukung." else "The missing code is unavailable or its definition is unsupported.")
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("set_user_missing"))
+                put("column", kotlinx.serialization.json.JsonPrimitive(columnName))
+                put("values", kotlinx.serialization.json.JsonArray(codes))
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                val updatedColumn = info.columns.firstOrNull { it.index == column.index && it.name == columnName && it.dtype == column.dtype }
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision && updatedColumn != null &&
+                    missingCodesMatch(column.dtype, codes, updatedColumn.userMissing)) { "Unexpected missing-code removal response" }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
+    fun updateValueLabel(expectedId: String, expectedRevision: Long, columnName: String, code: String, label: String?) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) {
+                throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang label nilai." else "The dataset changed; choose the value label again.")
+            }
+            val dataset = requireNotNull(selected)
+            val column = dataset.columns.firstOrNull { it.name == columnName } ?: throw InputProblem(genericError())
+            val labels = updateValueLabel(column.valueLabels, code, label) ?: throw InputProblem(
+                if (indonesian) "Label nilai tidak tersedia atau tidak valid." else "The value label is unavailable or invalid.")
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("set_value_labels"))
+                put("column", kotlinx.serialization.json.JsonPrimitive(columnName))
+                put("labels", kotlinx.serialization.json.JsonObject(labels.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }))
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                val updatedColumn = info.columns.firstOrNull { it.index == column.index && it.name == columnName }
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision && updatedColumn?.valueLabels == labels) {
+                    "Unexpected value-label update response"
+                }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
     fun closeInspector() { mutable.update { it.copy(inspectedColumn = null) } }
 
     fun showPage(row: Long) = perform {
@@ -511,12 +581,41 @@ class WorkspaceController(
         editForm { form -> toggleSlotColumn(form, slot, column) }
     }
 
+    /** Restore only into the same live dataset snapshot and an empty role mapping. */
+    fun restoreVariableSelection(draft: VariableDraft, expectedId: String, expectedRevision: Long): Boolean {
+        while (true) {
+            if (closing) return false
+            val current = mutable.value
+            if (current.busy) return false
+            val form = current.form ?: return false
+            if (!datasetSnapshotMatches(current.dataset, expectedId, expectedRevision) ||
+                form.dataset.datasetId != expectedId || form.dataset.revision != expectedRevision ||
+                form.roles.values.any { it.isNotEmpty() }) return false
+            val restored = restoreVariableDraft(draft, form) ?: return false
+            val updated = current.copy(form = restored, validation = null, workspace = Workspace.Analyze,
+                notice = if (indonesian) "Pilihan variabel dipulihkan. Periksa dataset dan opsi sebelum menjalankan." else "Variable selection restored. Review the dataset and options before running.")
+            if (mutable.compareAndSet(current, updated)) {
+                scheduleValidation(preserveMessages = true)
+                return true
+            }
+        }
+    }
+
     fun editOption(option: MethodOption, input: String) {
-        if (closing || mutable.value.busy) return
+        if (closing || mutable.value.busy || mutable.value.form?.method?.options?.firstOrNull { it.key == option.key } != option) return
+        if (input.length > MAX_OPTION_INPUT_CHARS) {
+            mutable.update { current ->
+                if (current.busy || current.form?.method?.options?.firstOrNull { it.key == option.key } != option) current
+                else current.copy(invalidOptions = current.invalidOptions + option.key, validation = null,
+                    error = if (indonesian) "Input opsi terlalu panjang; teks sebelumnya dipertahankan. Ubah opsi untuk melanjutkan." else "Option input is too long; the previous text was kept. Edit the option to continue.", errorActions = emptyList())
+            }
+            scheduleValidation(preserveMessages = true)
+            return
+        }
         val parsed = parseOptionInput(option, input)
         mutable.update { current ->
             val form = current.form ?: return@update current
-            if (form.method.options.none { it.key == option.key }) return@update current
+            if (current.busy || form.method.options.firstOrNull { it.key == option.key } != option) return@update current
             current.copy(
                 form = if (parsed != null) form.copy(options = form.options + (option.key to parsed)) else form,
                 optionDrafts = current.optionDrafts + (option.key to input),
@@ -528,10 +627,11 @@ class WorkspaceController(
     }
 
     fun chooseOption(option: MethodOption, value: JsonElement) {
-        if (closing || mutable.value.busy) return
+        if (closing || mutable.value.busy || mutable.value.form?.method?.options?.firstOrNull { it.key == option.key } != option) return
         mutable.update { current ->
             val form = current.form ?: return@update current
             val actual = form.method.options.firstOrNull { it.key == option.key } ?: return@update current
+            if (current.busy || actual != option) return@update current
             val allowed = when (actual.type) {
                 "bool" -> value == kotlinx.serialization.json.JsonPrimitive(true) || value == kotlinx.serialization.json.JsonPrimitive(false)
                 "enum" -> value in actual.choices
@@ -545,9 +645,18 @@ class WorkspaceController(
 
     fun editSeed(input: String) {
         if (closing || mutable.value.busy) return
+        if (input.length > MAX_SEED_INPUT_CHARS) {
+            mutable.update { current ->
+                if (current.busy || current.form == null) current else current.copy(seedInvalid = true, validation = null,
+                    error = if (indonesian) "Input seed terlalu panjang; teks sebelumnya dipertahankan. Ubah seed untuk melanjutkan." else "Seed input is too long; the previous text was kept. Edit the seed to continue.", errorActions = emptyList())
+            }
+            scheduleValidation(preserveMessages = true)
+            return
+        }
         val parsed = input.toULongOrNull()
         mutable.update { current ->
             val form = current.form ?: return@update current
+            if (current.busy) return@update current
             current.copy(form = if (parsed != null) form.copy(seed = parsed) else form, seedDraft = input, seedInvalid = parsed == null, validation = null)
         }
         scheduleValidation()
@@ -614,7 +723,7 @@ class WorkspaceController(
                 if (closing || cancelRequested.get()) runner.cancel()
                 val outcome = runner.run { progress -> mutable.update { it.copy(progress = progress.progress.coerceIn(0, 100)) } }
                 when (outcome) {
-                    is AnalysisOutcome.Success -> mutable.update { it.copy(result = outcome.result, workspace = Workspace.Output) }
+                    is AnalysisOutcome.Success -> mutable.update { it.copy(result = outcome.result, workspace = Workspace.Output, completedRuns = it.completedRuns + 1) }
                     is AnalysisOutcome.Invalid -> mutable.update { it.copy(validation = outcome.validation) }
                     is AnalysisOutcome.Failed -> reportJobError(outcome.error)
                     AnalysisOutcome.Cancelled -> Unit
@@ -628,7 +737,7 @@ class WorkspaceController(
     fun runScript(language: String, source: String) {
         val current = mutable.value
         if (current.busy || language !in setOf("stata", "spss", "eviews") || source.isBlank() || source.length > MAX_SCRIPT_CHARS ||
-            current.methods.none { it.id == "script.run.$language" && it.status == "implemented" }) return
+            !isValidScriptUnicode(source) || current.methods.none { it.id == "script.run.$language" && it.status == "implemented" }) return
         val datasetId = current.dataset?.datasetId
         val cancelRequested = AtomicBoolean(false)
         perform(cancelRequested) {
@@ -638,7 +747,7 @@ class WorkspaceController(
             try {
                 if (closing || cancelRequested.get()) runner.cancel()
                 when (val outcome = runner.run { progress -> mutable.update { it.copy(progress = progress.progress.coerceIn(0, 100)) } }) {
-                    is AnalysisOutcome.Success -> mutable.update { it.copy(result = outcome.result, workspace = Workspace.Output) }
+                    is AnalysisOutcome.Success -> mutable.update { it.copy(result = outcome.result, workspace = Workspace.Output, completedRuns = it.completedRuns + 1) }
                     is AnalysisOutcome.Failed -> reportJobError(outcome.error)
                     is AnalysisOutcome.Invalid -> mutable.update { it.copy(validation = outcome.validation) }
                     AnalysisOutcome.Cancelled -> Unit
@@ -753,6 +862,7 @@ data class WorkspaceState(
     val workspace: Workspace = Workspace.Data,
     val busy: Boolean = false,
     val jobActive: Boolean = false,
+    val completedRuns: Long = 0,
     val progress: Int? = null,
     val error: String? = null,
     val errorActions: List<String> = emptyList(),

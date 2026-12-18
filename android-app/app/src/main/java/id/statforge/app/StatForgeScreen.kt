@@ -2,16 +2,21 @@ package id.statforge.app
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -28,10 +33,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import id.statforge.engine.api.*
@@ -39,6 +52,7 @@ import id.statforge.canvas.ModelSketch
 import id.statforge.datastudio.ColumnInspector
 import id.statforge.output.ResultChart
 import id.statforge.output.canExportChartSvg
+import id.statforge.output.canExportChartPng
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,18 +62,63 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
-import java.security.MessageDigest
 
 @Composable
-fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
+fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean,
+                    pureBlack: Boolean = false, onPureBlackChange: ((Boolean) -> Unit)? = null) {
+    val haptic = LocalHapticFeedback.current
+    // Dialogs and sheets register their own back handlers in their own windows.
+    // A completed gesture from a non-Data workspace returns to Data; cancelling
+    // the gesture does not navigate. Preserve workspace-local saveable state.
+    val backWorkspace = state.workspace
+    PredictiveBackHandler(enabled = state.connection == Connection.Ready && backWorkspace != Workspace.Data) { progress ->
+        progress.collect { /* No preview animation yet. */ }
+        if (controller.state.value.connection == Connection.Ready && controller.state.value.workspace == backWorkspace) {
+            controller.navigate(Workspace.Data)
+        }
+    }
+    var acknowledgedRuns by remember(controller) { mutableLongStateOf(state.completedRuns) }
+    LaunchedEffect(state.completedRuns) {
+        if (state.completedRuns != acknowledgedRuns) {
+            acknowledgedRuns = state.completedRuns
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
+    var appearanceOpen by rememberSaveable { mutableStateOf(false) }
+    if (appearanceOpen && onPureBlackChange != null) {
+        AlertDialog(
+            onDismissRequest = { appearanceOpen = false },
+            title = { Text(stringResource(R.string.appearance_title)) },
+            text = {
+                val switchLabel = stringResource(R.string.appearance_pure_black)
+                Column(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(switchLabel, Modifier.weight(1f))
+                        Switch(checked = pureBlack, onCheckedChange = onPureBlackChange,
+                            modifier = Modifier.semantics { contentDescription = switchLabel }.testTag("appearance_pure_black"))
+                    }
+                    Text(stringResource(R.string.appearance_pure_black_help), style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(onClick = { appearanceOpen = false }) { Text(stringResource(R.string.dismiss)) } },
+        )
+    }
     val workspaceStateHolder = rememberSaveableStateHolder()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
         Scaffold(
-            topBar = { Text(stringResource(R.string.app_name), modifier = Modifier.statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.headlineSmall) },
+            topBar = {
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(stringResource(R.string.app_name), modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                    if (onPureBlackChange != null) TextButton(onClick = { appearanceOpen = true }, modifier = Modifier.testTag("appearance_settings")) {
+                        Text(stringResource(R.string.appearance_title))
+                    }
+                }
+            },
             bottomBar = {
                 if (!wide && state.connection == Connection.Ready) {
-                    NavigationBar {
+                    NavigationBar(modifier = Modifier.testTag("navigation_bar")) {
                         Workspace.entries.forEach { destination ->
                             NavigationBarItem(
                                 selected = state.workspace == destination,
@@ -75,7 +134,7 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
         ) { padding ->
             Row(Modifier.fillMaxSize().padding(padding)) {
                 if (wide && state.connection == Connection.Ready) {
-                    NavigationRail {
+                    NavigationRail(modifier = Modifier.testTag("navigation_rail")) {
                         Workspace.entries.forEach { destination ->
                             NavigationRailItem(
                                 selected = state.workspace == destination,
@@ -97,18 +156,20 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                     }
                     state.notice?.let { message ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(message, Modifier.weight(1f))
+                            Text(message, Modifier.weight(1f).heightIn(max = 120.dp).verticalScroll(rememberScrollState())
+                                .semantics { liveRegion = LiveRegionMode.Polite }.testTag("notice_content"))
                             TextButton(onClick = controller::dismissError) { Text(stringResource(R.string.dismiss)) }
                         }
                     }
                     state.error?.let { message ->
-                        Column {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(message, Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
-                                TextButton(onClick = controller::dismissError) { Text(stringResource(R.string.dismiss)) }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f).heightIn(max = 120.dp).verticalScroll(rememberScrollState())
+                                .semantics { liveRegion = LiveRegionMode.Polite }.testTag("error_content")) {
+                                Text(message, color = MaterialTheme.colorScheme.error)
+                                if (state.errorActions.isNotEmpty()) Text(stringResource(R.string.suggested_actions), style = MaterialTheme.typography.labelMedium)
+                                state.errorActions.forEach { label -> Text("• $label", style = MaterialTheme.typography.bodySmall) }
                             }
-                            if (state.errorActions.isNotEmpty()) Text(stringResource(R.string.suggested_actions), style = MaterialTheme.typography.labelMedium)
-                            state.errorActions.forEach { label -> Text("• $label", style = MaterialTheme.typography.bodySmall) }
+                            TextButton(onClick = controller::dismissError, modifier = Modifier.testTag("dismiss_error")) { Text(stringResource(R.string.dismiss)) }
                         }
                     }
                     when (state.connection) {
@@ -186,8 +247,11 @@ private data class ColumnRename(val datasetId: String, val revision: Long, val o
 private data class ColumnDrop(val datasetId: String, val revision: Long, val column: String)
 private data class RowSort(val datasetId: String, val revision: Long, val column: String, val direction: String)
 private data class MissingCodeAddition(val datasetId: String, val revision: Long, val column: String, val input: String)
+private data class MissingCodeRemoval(val datasetId: String, val revision: Long, val column: String, val index: Int)
 private data class ValueLabelAddition(val datasetId: String, val revision: Long, val column: String, val code: String, val label: String)
+private data class ValueLabelChange(val datasetId: String, val revision: Long, val column: String, val code: String, val label: String?)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
     val dataset = state.dataset
@@ -251,7 +315,36 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     var pendingDrop by remember { mutableStateOf<ColumnDrop?>(null) }
     var pendingSort by remember { mutableStateOf<RowSort?>(null) }
     var pendingMissingCode by remember { mutableStateOf<MissingCodeAddition?>(null) }
+    var pendingMissingRemoval by remember { mutableStateOf<MissingCodeRemoval?>(null) }
+    pendingMissingRemoval?.let { change ->
+        AlertDialog(
+            onDismissRequest = { pendingMissingRemoval = null },
+            title = { Text(stringResource(R.string.confirm_missing_removal_title)) },
+            text = { Text(stringResource(R.string.confirm_missing_removal_description, change.index + 1, change.column)) },
+            confirmButton = { TextButton(onClick = {
+                pendingMissingRemoval = null
+                controller.removeMissingCode(change.datasetId, change.revision, change.column, change.index)
+            }, enabled = !state.busy, modifier = Modifier.testTag("confirm_missing_removal")) { Text(stringResource(R.string.confirm_missing_removal_action)) } },
+            dismissButton = { TextButton(onClick = { pendingMissingRemoval = null }, modifier = Modifier.testTag("cancel_missing_removal")) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     var pendingValueLabel by remember { mutableStateOf<ValueLabelAddition?>(null) }
+    var pendingLabelChange by remember { mutableStateOf<ValueLabelChange?>(null) }
+    pendingLabelChange?.let { change ->
+        val removing = change.label == null
+        AlertDialog(
+            onDismissRequest = { pendingLabelChange = null },
+            title = { Text(stringResource(if (removing) R.string.confirm_label_remove_title else R.string.confirm_label_change_title)) },
+            text = { Text(stringResource(if (removing) R.string.confirm_label_remove_description else R.string.confirm_label_change_description, change.code, change.column)) },
+            confirmButton = { TextButton(onClick = {
+                pendingLabelChange = null
+                controller.updateValueLabel(change.datasetId, change.revision, change.column, change.code, change.label)
+            }, enabled = !state.busy, modifier = Modifier.testTag("confirm_label_change")) {
+                Text(stringResource(if (removing) R.string.confirm_label_remove_action else R.string.confirm_label_change_action))
+            } },
+            dismissButton = { TextButton(onClick = { pendingLabelChange = null }, modifier = Modifier.testTag("cancel_label_change")) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     pendingValueLabel?.let { change ->
         AlertDialog(
             onDismissRequest = { pendingValueLabel = null },
@@ -407,6 +500,19 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
         exportRevision = null
         if (uri != null) controller.exportCsv(context.contentResolver, uri, context.cacheDir, id, revision)
     }
+    var confirmDatasetCsv by rememberSaveable { mutableStateOf(false) }
+    if (confirmDatasetCsv) AlertDialog(
+        onDismissRequest = { confirmDatasetCsv = false; exportDatasetId = null; exportRevision = null },
+        title = { Text(stringResource(R.string.csv_export_title)) },
+        text = { Text(stringResource(R.string.csv_export_confirmation)) },
+        confirmButton = { TextButton(onClick = {
+            confirmDatasetCsv = false
+            if (datasetSnapshotMatches(controller.state.value.dataset, exportDatasetId, exportRevision)) exportLauncher.launch("statforge.csv")
+            else { exportDatasetId = null; exportRevision = null; controller.reportStaleDatasetExport() }
+        }, enabled = !state.busy, modifier = Modifier.testTag("confirm_dataset_csv")) { Text(stringResource(R.string.csv_export_continue)) } },
+        dismissButton = { TextButton(onClick = { confirmDatasetCsv = false; exportDatasetId = null; exportRevision = null },
+            modifier = Modifier.testTag("cancel_dataset_csv")) { Text(stringResource(R.string.cancel)) } },
+    )
     val horizontal = rememberScrollState()
     state.inspectedColumn?.let { inspected ->
         ColumnInspector(inspected.column, inspected.profile, controller::closeInspector,
@@ -421,11 +527,33 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 dataset?.let { pendingSort = RowSort(it.datasetId, it.revision, inspected.column.name, direction) }
             }, canSort = dataset?.filterActive == false, onAddMissingCode = { input ->
                 dataset?.let { pendingMissingCode = MissingCodeAddition(it.datasetId, it.revision, inspected.column.name, input) }
+            }, onRemoveMissingCode = { index ->
+                dataset?.let { pendingMissingRemoval = MissingCodeRemoval(it.datasetId, it.revision, inspected.column.name, index) }
             }, onAddValueLabel = { code, label ->
                 dataset?.let { pendingValueLabel = ValueLabelAddition(it.datasetId, it.revision, inspected.column.name, code, label) }
+            }, onUpdateValueLabel = { code, label ->
+                dataset?.let { pendingLabelChange = ValueLabelChange(it.datasetId, it.revision, inspected.column.name, code, label) }
             })
     }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    var requestedRow by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(requestedRow, state.rows, state.busy) {
+        val target = requestedRow ?: return@LaunchedEffect
+        if (state.busy) return@LaunchedEffect
+        val rows = state.rows
+        if (rows != null && target >= rows.offset && target - rows.offset < rows.rowCount) {
+            // Rows are followed by one footer item; wait for the new lazy layout
+            // before calculating the target index from its actual item count.
+            withFrameNanos { }
+            val rowIndex = listState.layoutInfo.totalItemsCount - 1 - rows.rowCount + (target - rows.offset).toInt()
+            val headerSize = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "dataset_headers" }?.size
+                ?: with(density) { 48.dp.roundToPx() }
+            if (rowIndex >= 0) listState.scrollToItem(rowIndex, scrollOffset = -headerSize)
+        }
+        requestedRow = null
+    }
+    LazyColumn(state = listState, modifier = Modifier.testTag("data_list"), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.data), style = MaterialTheme.typography.headlineSmall) }
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -434,8 +562,8 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 if (dataset != null) OutlinedButton(onClick = {
                     exportDatasetId = dataset.datasetId
                     exportRevision = dataset.revision
-                    exportLauncher.launch("statforge.csv")
-                }, enabled = !state.busy) { Text(stringResource(R.string.export_csv)) }
+                    confirmDatasetCsv = true
+                }, enabled = !state.busy, modifier = Modifier.testTag("export_dataset_csv")) { Text(stringResource(R.string.export_csv)) }
             }
         }
         if (dataset != null && state.samples.isNotEmpty()) item {
@@ -484,13 +612,15 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                         enabled = !state.busy && state.columnOffset + COLUMN_WINDOW_SIZE < dataset.columns.size) { Text(stringResource(R.string.next_columns)) }
                 }
             }
-            item {
-                Row(Modifier.horizontalScroll(horizontal)) {
+            stickyHeader(key = "dataset_headers") {
+                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).testTag("data_grid_header")) {
                     Text("#", Modifier.width(64.dp), style = MaterialTheme.typography.labelLarge)
-                    val headers = state.rows?.columns?.map { it.index to it.name } ?: columnWindow(dataset.columns, state.columnOffset).map { it.index to it.name }
-                    headers.forEach { (index, name) ->
-                        TextButton(onClick = { controller.inspectColumn(index) }, enabled = !state.busy, modifier = Modifier.width(140.dp).testTag("column_header_$index")) {
-                            Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    Row(Modifier.weight(1f).horizontalScroll(horizontal)) {
+                        val headers = state.rows?.columns?.map { it.index to it.name } ?: columnWindow(dataset.columns, state.columnOffset).map { it.index to it.name }
+                        headers.forEach { (index, name) ->
+                            TextButton(onClick = { controller.inspectColumn(index) }, enabled = !state.busy, modifier = Modifier.width(140.dp).testTag("column_header_$index")) {
+                                Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 }
@@ -501,11 +631,12 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 val target = rowInput.toLongOrNull()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = rowInput, onValueChange = { if (it.length <= 19) rowInput = it },
-                        label = { Text(stringResource(R.string.row_number)) }, modifier = Modifier.weight(1f),
+                        label = { Text(stringResource(R.string.row_number)) }, modifier = Modifier.weight(1f).testTag("jump_row_input"),
                         singleLine = true, enabled = !state.busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         isError = rowInput.isNotEmpty() && (target == null || target !in 1..dataset.rowCount))
-                    OutlinedButton(onClick = { target?.let { controller.showPage(it - 1) } },
-                        enabled = !state.busy && target != null && target in 1..dataset.rowCount) { Text(stringResource(R.string.go_to_row)) }
+                    OutlinedButton(onClick = { target?.let { requestedRow = it - 1; controller.showPage(it - 1) } },
+                        enabled = !state.busy && target != null && target in 1..dataset.rowCount,
+                        modifier = Modifier.testTag("jump_row_go")) { Text(stringResource(R.string.go_to_row)) }
                 }
                 if (rows == null) TextButton(onClick = { controller.showPage(0) }, enabled = !state.busy) { Text(stringResource(R.string.retry_rows)) }
             }
@@ -514,25 +645,29 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                     Text(stringResource(R.string.user_missing_legend), style = MaterialTheme.typography.bodySmall)
                 }
                 items(rows.rowCount) { index ->
-                    Row(Modifier.horizontalScroll(horizontal)) {
-                        Text((rows.offset + index + 1).toString(), Modifier.width(64.dp))
-                        rows.columns.forEach { column ->
-                            val value = column.values.getOrNull(index)
-                            val missing = cellMissing(value, column.userMissingFlags.getOrNull(index) == true)
-                            val unsupported = value != null && value !is JsonPrimitive
-                            val raw = if (unsupported) stringResource(R.string.cell_unsupported) else cellText(value)
-                            val description = when (missing) {
-                                CellMissing.NONE -> stringResource(R.string.data_cell, column.name, rows.offset + index + 1, raw)
-                                CellMissing.SYSTEM -> stringResource(R.string.system_missing_cell, column.name, rows.offset + index + 1)
-                                CellMissing.USER -> stringResource(R.string.user_missing_cell, column.name, rows.offset + index + 1, raw)
-                                CellMissing.SYSTEM_AND_USER -> stringResource(R.string.both_missing_cell, column.name, rows.offset + index + 1)
+                    Row(Modifier.fillMaxWidth()) {
+                        Text((rows.offset + index + 1).toString(), Modifier.width(64.dp).testTag("data_row_id_${rows.offset + index}"),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
+                        Row(Modifier.weight(1f).horizontalScroll(horizontal).testTag("data_row_values_${rows.offset + index}")) {
+                            rows.columns.forEach { column ->
+                                val value = column.values.getOrNull(index)
+                                val missing = cellMissing(value, column.userMissingFlags.getOrNull(index) == true)
+                                val unsupported = value != null && value !is JsonPrimitive
+                                val raw = if (unsupported) stringResource(R.string.cell_unsupported) else cellText(value)
+                                val description = when (missing) {
+                                    CellMissing.NONE -> stringResource(R.string.data_cell, column.name, rows.offset + index + 1, raw)
+                                    CellMissing.SYSTEM -> stringResource(R.string.system_missing_cell, column.name, rows.offset + index + 1)
+                                    CellMissing.USER -> stringResource(R.string.user_missing_cell, column.name, rows.offset + index + 1, raw)
+                                    CellMissing.SYSTEM_AND_USER -> stringResource(R.string.both_missing_cell, column.name, rows.offset + index + 1)
+                                }
+                                val display = if (missing == CellMissing.USER || missing == CellMissing.SYSTEM_AND_USER) "$raw †" else raw
+                                val actionLabel = stringResource(R.string.open_cell_detail)
+                                Text(display, Modifier.width(140.dp).heightIn(min = 48.dp)
+                                    .clickable(onClickLabel = actionLabel) { cellDetail = DataCellDetail(dataset.datasetId, dataset.revision, column.name,
+                                        dataset.columns.firstOrNull { it.index == column.index }?.dtype.orEmpty(), rows.offset + index + 1, raw, missing, unsupported) }
+                                    .semantics { contentDescription = description }.testTag("data_cell_${column.index}_${rows.offset + index}"),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            val display = if (missing == CellMissing.USER || missing == CellMissing.SYSTEM_AND_USER) "$raw †" else raw
-                            val actionLabel = stringResource(R.string.open_cell_detail)
-                            Text(display, Modifier.width(140.dp).heightIn(min = 48.dp)
-                                .clickable(onClickLabel = actionLabel) { cellDetail = DataCellDetail(dataset.datasetId, dataset.revision, column.name,
-                                    dataset.columns.firstOrNull { it.index == column.index }?.dtype.orEmpty(), rows.offset + index + 1, raw, missing, unsupported) }
-                                .semantics { contentDescription = description }.testTag("data_cell_${column.index}_${rows.offset + index}"), maxLines = 1)
                         }
                     }
                 }
@@ -554,7 +689,7 @@ private fun AnalyzeScreen(state: WorkspaceState, controller: WorkspaceController
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !console, onClick = { console = false }, label = { Text(stringResource(R.string.procedures)) })
-            FilterChip(selected = console, onClick = { console = true }, label = { Text(stringResource(R.string.script_console)) })
+            FilterChip(selected = console, onClick = { console = true }, label = { Text(stringResource(R.string.script_console)) }, modifier = Modifier.testTag("open_script_console"))
         }
         tabState.SaveableStateProvider(if (console) "console" else "procedures") {
             if (console) ScriptConsole(state, controller) else ProcedureScreen(state, controller, indonesian)
@@ -562,8 +697,29 @@ private fun AnalyzeScreen(state: WorkspaceState, controller: WorkspaceController
     }
 }
 
+private data class VariableRestoreTarget(val datasetId: String, val revision: Long, val serialized: String)
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
+    val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val variablePrefs = remember(context) { context.getSharedPreferences("statforge_variable_draft", android.content.Context.MODE_PRIVATE) }
+    fun readVariableDraft() = runCatching { variablePrefs.getString("latest", null) }.getOrElse { "!unreadable!" }
+    var savedVariables by remember(variablePrefs) { mutableStateOf(readVariableDraft()) }
+    DisposableEffect(variablePrefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "latest" || key == null) savedVariables = readVariableDraft()
+        }
+        variablePrefs.registerOnSharedPreferenceChangeListener(listener)
+        // Close the gap between the initial read and listener registration.
+        savedVariables = readVariableDraft()
+        onDispose { variablePrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    var variableSaveFailed by remember { mutableStateOf(false) }
+    var pendingVariableRestore by remember { mutableStateOf<VariableRestoreTarget?>(null) }
+    var variableRestoreFailed by remember { mutableStateOf(false) }
+    var discardVariableTarget by remember { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var expert by rememberSaveable { mutableStateOf(false) }
     val dataset = state.dataset
@@ -572,28 +728,32 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
         Text(stringResource(R.string.select_data_first), Modifier.padding(vertical = 24.dp))
     } else if (form == null) {
         Column(Modifier.fillMaxSize()) {
-            OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text(stringResource(R.string.search)) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            val filtered = state.methods.filter { method ->
-                val title = if (indonesian) method.titleId else method.titleEn
-                title.contains(query, ignoreCase = true) || method.family.contains(query, ignoreCase = true)
-            }
+            OutlinedTextField(value = query, onValueChange = { if (it.length <= 256) query = it }, label = { Text(stringResource(R.string.search)) },
+                supportingText = { Text(stringResource(R.string.method_search_hint)) },
+                modifier = Modifier.fillMaxWidth().testTag("method_search"), singleLine = true)
+            val groups = remember(state.methods, query) { filterMethodCatalog(state.methods, query) }
             LazyColumn(contentPadding = PaddingValues(vertical = 12.dp)) {
-                items(filtered, key = { it.id }) { method ->
-                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                        Text("${method.tier} / ${method.family}", style = MaterialTheme.typography.labelSmall)
-                        TextButton(onClick = { controller.chooseMethod(method) }, enabled = !state.busy && isMethodSelectable(method), modifier = Modifier.testTag("method_${method.id}")) {
-                            val availability = when {
-                                method.status != "implemented" -> " · ${stringResource(R.string.coming_soon)}"
-                                method.profilesSupported.isEmpty() -> " · ${stringResource(R.string.method_no_profile)}"
-                                else -> ""
+                groups.forEach { group ->
+                    stickyHeader {
+                        Text("${group.tier} / ${group.family}", Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(vertical = 6.dp),
+                            style = MaterialTheme.typography.labelLarge)
+                    }
+                    items(group.methods, key = { it.id }) { method ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            TextButton(onClick = { controller.chooseMethod(method) }, enabled = !state.busy && isMethodSelectable(method), modifier = Modifier.testTag("method_${method.id}")) {
+                                val availability = when {
+                                    method.status != "implemented" -> " · ${stringResource(R.string.coming_soon)}"
+                                    method.profilesSupported.isEmpty() -> " · ${stringResource(R.string.method_no_profile)}"
+                                    else -> ""
+                                }
+                                Text((if (indonesian) method.titleId else method.titleEn) + availability)
                             }
-                            Text((if (indonesian) method.titleId else method.titleEn) + availability)
+                            val description = if (indonesian) method.descriptionId else method.descriptionEn
+                            if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodySmall)
                         }
-                        val description = if (indonesian) method.descriptionId else method.descriptionEn
-                        if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                if (filtered.isEmpty()) item { Text(stringResource(R.string.no_methods)) }
+                if (groups.isEmpty()) item { Text(stringResource(R.string.no_methods)) }
             }
         }
     } else {
@@ -605,11 +765,76 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
             Text(stringResource(R.string.profile))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 form.method.profilesSupported.forEach { profile ->
-                    FilterChip(selected = profile == form.profile, onClick = { controller.selectProfile(profile) }, label = { Text(profile) }, enabled = !state.busy)
+                    FilterChip(selected = profile == form.profile, onClick = {
+                        if (profile != form.profile) {
+                            controller.selectProfile(profile)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    }, label = { Text(profile) }, enabled = !state.busy)
                 }
             }
+            val savedDraft = remember(savedVariables) { savedVariables?.let(::decodeVariableDraft) }
+            val canRestoreVariables = remember(savedDraft, form) {
+                savedDraft != null && form.roles.values.none { it.isNotEmpty() } && restoreVariableDraft(savedDraft, form) != null
+            }
+            pendingVariableRestore?.let { target ->
+                AlertDialog(
+                    onDismissRequest = { pendingVariableRestore = null },
+                    title = { Text(stringResource(R.string.variable_draft_restore_title)) },
+                    text = { Text(stringResource(R.string.variable_draft_restore_explanation)) },
+                    confirmButton = { TextButton(onClick = {
+                        pendingVariableRestore = null
+                        val draft = if (readVariableDraft() == target.serialized) decodeVariableDraft(target.serialized) else null
+                        variableRestoreFailed = draft == null || !controller.restoreVariableSelection(draft, target.datasetId, target.revision)
+                    }, modifier = Modifier.testTag("confirm_variable_restore")) { Text(stringResource(R.string.variable_draft_restore)) } },
+                    dismissButton = { TextButton(onClick = { pendingVariableRestore = null }) { Text(stringResource(R.string.cancel)) } },
+                )
+            }
+            discardVariableTarget?.let { target ->
+                AlertDialog(
+                    onDismissRequest = { discardVariableTarget = null },
+                    title = { Text(stringResource(R.string.variable_draft_discard_title)) },
+                    text = { Text(stringResource(R.string.variable_draft_discard_explanation)) },
+                    confirmButton = { TextButton(onClick = {
+                        discardVariableTarget = null
+                        val removed = readVariableDraft() == target && runCatching { variablePrefs.edit().remove("latest").apply(); true }.getOrDefault(false)
+                        if (removed) { savedVariables = null; variableSaveFailed = false } else { savedVariables = readVariableDraft(); variableSaveFailed = true }
+                    }, modifier = Modifier.testTag("confirm_discard_variable_draft")) { Text(stringResource(R.string.variable_draft_discard)) } },
+                    dismissButton = { TextButton(onClick = { discardVariableTarget = null }) { Text(stringResource(R.string.cancel)) } },
+                )
+            }
+            if (savedVariables != null && savedDraft == null) {
+                Text(stringResource(R.string.variable_draft_unreadable), color = MaterialTheme.colorScheme.error)
+            } else if (canRestoreVariables) {
+                OutlinedButton(onClick = {
+                    val raw = savedVariables
+                    if (raw != null) { pendingVariableRestore = VariableRestoreTarget(form.dataset.datasetId, form.dataset.revision, raw); variableRestoreFailed = false }
+                }, enabled = !state.busy,
+                    modifier = Modifier.testTag("restore_variable_draft")) { Text(stringResource(R.string.variable_draft_restore)) }
+            }
+            if (savedVariables != null) TextButton(onClick = { discardVariableTarget = savedVariables }, modifier = Modifier.testTag("discard_variable_draft")) { Text(stringResource(R.string.variable_draft_discard)) }
+            if (variableSaveFailed) Text(stringResource(R.string.variable_draft_save_failed), color = MaterialTheme.colorScheme.error)
+            if (variableRestoreFailed) Text(stringResource(R.string.variable_draft_restore_failed), color = MaterialTheme.colorScheme.error)
+            Text(stringResource(R.string.variable_draft_auto_save), style = MaterialTheme.typography.bodySmall)
             form.method.slots.forEach { slot ->
-                SlotColumnPicker(form, slot, state.busy, controller, indonesian)
+                SlotColumnPicker(form, slot, state.busy, indonesian) { slotKey, column ->
+                    val before = controller.state.value.form
+                    val intended = before?.let { toggleSlotColumn(it, slotKey, column) }
+                    controller.toggleColumn(slotKey, column)
+                    val after = controller.state.value.form
+                    if (before != null && intended != before && after != null && after == intended && (savedVariables == null || savedDraft != null)) {
+                        val currentStored = readVariableDraft()
+                        if (currentStored != savedVariables) {
+                            savedVariables = currentStored
+                            variableSaveFailed = true
+                        } else {
+                            val encoded = encodeVariableDraft(after)
+                            val saved = encoded != null && runCatching { variablePrefs.edit().putString("latest", encoded).apply(); true }.getOrDefault(false)
+                            if (saved) savedVariables = encoded
+                            variableSaveFailed = !saved
+                        }
+                    }
+                }
             }
             val expertLabel = stringResource(R.string.expert_mode)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -629,7 +854,7 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                     label = { Text(stringResource(R.string.seed)) },
                     isError = state.seedInvalid, enabled = !state.busy,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    supportingText = { if (state.seedInvalid) Text(stringResource(R.string.invalid_value)) },
+                    supportingText = { Text(stringResource(if (state.seedInvalid) R.string.invalid_value else R.string.seed_limit_hint)) },
                 )
             }
             if (form.problems().isNotEmpty()) Text(stringResource(R.string.incomplete_form), color = MaterialTheme.colorScheme.error)
@@ -646,7 +871,7 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
                     if (label.isNotBlank()) Text("• ${safeEngineMessage(label, indonesian)}", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).testTag("analysis_actions"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = controller::validate, enabled = !state.busy && form.problems().isEmpty() && state.invalidOptions.isEmpty() && !state.seedInvalid) { Text(stringResource(R.string.check)) }
                 Button(onClick = controller::run, enabled = !state.busy && !state.validating && state.validation?.ok == true && state.validation.issues.none { it.severity == "error" }, modifier = Modifier.testTag("run_analysis")) { Text(stringResource(R.string.run)) }
             }
@@ -656,42 +881,89 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
 }
 
 /** A bounded page avoids composing every column of a wide dataset at once. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SlotColumnPicker(form: AnalysisForm, slot: MethodSlot, busy: Boolean, controller: WorkspaceController, indonesian: Boolean) {
+private fun SlotColumnPicker(form: AnalysisForm, slot: MethodSlot, busy: Boolean, indonesian: Boolean, onToggle: (String, String) -> Unit) {
     val dataset = form.dataset
     val slotLabel = if (indonesian) slot.labelId else slot.labelEn
+    var sheetOpen by rememberSaveable(dataset.datasetId, dataset.revision, form.method.id, slot.key) { mutableStateOf(false) }
     var search by rememberSaveable(dataset.datasetId, dataset.revision, form.method.id, slot.key) { mutableStateOf("") }
     var page by rememberSaveable(dataset.datasetId, dataset.revision, form.method.id, slot.key) { mutableIntStateOf(0) }
-    val matches = remember(dataset.columns, slot.accepts, search) { matchingSlotColumns(dataset.columns, slot, search) }
-    val range = slotColumnRange(matches.size, page)
-    val currentPage = range?.first?.div(SLOT_COLUMN_PAGE_SIZE) ?: 0
+    var selectedPage by rememberSaveable(dataset.datasetId, dataset.revision, form.method.id, slot.key) { mutableIntStateOf(0) }
     Text(slotLabel, style = MaterialTheme.typography.titleMedium)
     val selected = form.roles[slot.key].orEmpty()
     Text(stringResource(R.string.slot_selected_count, selected.size, maxOf(slot.min, if (slot.required) 1 else 0), slot.max), style = MaterialTheme.typography.bodySmall)
-    if (selected.size >= slot.max && slot.max > 0) Text(stringResource(R.string.slot_selection_limit), style = MaterialTheme.typography.bodySmall)
-    OutlinedTextField(value = search, onValueChange = { if (it.length <= 200) { search = it; page = 0 } },
-        label = { Text(stringResource(R.string.search_slot_columns, slotLabel)) }, enabled = !busy, singleLine = true,
-        modifier = Modifier.fillMaxWidth().testTag("slot_search_${slot.key}"))
-    if (range == null) Text(stringResource(R.string.no_slot_columns), style = MaterialTheme.typography.bodySmall)
-    else {
-        range.forEach { index ->
-            val column = matches[index]
-            val columnLabel = column.label?.takeIf { it.isNotBlank() } ?: column.name
-            val accessibleLabel = "$slotLabel: $columnLabel" + if (columnLabel != column.name) " (${column.name})" else ""
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                Checkbox(checked = column.name in selected, onCheckedChange = { controller.toggleColumn(slot.key, column.name) },
-                    enabled = !busy && (column.name in selected || selected.size < slot.max),
-                    modifier = Modifier.testTag("slot_${slot.key}_${column.index}").semantics { contentDescription = accessibleLabel })
-                Text(columnLabel, Modifier.padding(top = 12.dp))
+    if (selected.isNotEmpty()) {
+        val preview = remember(selected) { selectedSlotPreview(selected) }
+        Text(stringResource(R.string.slot_preview, preview.names.joinToString(", ")), modifier = Modifier.testTag("slot_preview_${slot.key}"), style = MaterialTheme.typography.bodySmall)
+        if (preview.remaining > 0) Text(stringResource(R.string.slot_preview_more, preview.remaining), style = MaterialTheme.typography.bodySmall)
+        if (preview.truncated) Text(stringResource(R.string.slot_preview_truncated), style = MaterialTheme.typography.bodySmall)
+    }
+    OutlinedButton(onClick = { sheetOpen = true }, enabled = !busy, modifier = Modifier.testTag("slot_open_${slot.key}")) {
+        Text(stringResource(R.string.slot_choose_variables, slotLabel))
+    }
+    if (sheetOpen) ModalBottomSheet(onDismissRequest = { sheetOpen = false }, modifier = Modifier.testTag("slot_sheet_${slot.key}")) {
+        val focusManager = LocalFocusManager.current
+        val matches = remember(dataset.columns, slot.accepts, search) { matchingSlotColumns(dataset.columns, slot, search) }
+        val range = slotColumnRange(matches.size, page)
+        val currentPage = range?.first?.div(SLOT_COLUMN_PAGE_SIZE) ?: 0
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(slotLabel, Modifier.weight(1f).padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = { sheetOpen = false }, modifier = Modifier.testTag("slot_done_${slot.key}")) { Text(stringResource(R.string.slot_done)) }
             }
-        }
-        if (matches.size > SLOT_COLUMN_PAGE_SIZE) {
-            Text(stringResource(R.string.slot_column_range, range.first + 1, range.last + 1, matches.size), style = MaterialTheme.typography.bodySmall)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { page = currentPage - 1 }, enabled = !busy && currentPage > 0,
-                    modifier = Modifier.testTag("slot_previous_${slot.key}")) { Text(stringResource(R.string.previous)) }
-                OutlinedButton(onClick = { page = currentPage + 1 }, enabled = !busy && range.last + 1 < matches.size,
-                    modifier = Modifier.testTag("slot_next_${slot.key}")) { Text(stringResource(R.string.next)) }
+            Text(stringResource(R.string.slot_selected_count, selected.size, maxOf(slot.min, if (slot.required) 1 else 0), slot.max), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.slot_sheet_immediate), style = MaterialTheme.typography.bodySmall)
+            val selectedRange = slotColumnRange(selected.size, selectedPage, pageSize = 20)
+            if (selectedRange != null) {
+                Text(stringResource(R.string.slot_selected_heading), style = MaterialTheme.typography.labelLarge)
+                selectedRange.forEach { index ->
+                    val name = selected[index]
+                    TextButton(onClick = { onToggle(slot.key, name) }, enabled = !busy,
+                        modifier = Modifier.testTag("slot_remove_${slot.key}_$index")) {
+                        Text(stringResource(R.string.slot_remove_selected, name, slotLabel))
+                    }
+                }
+                if (selected.size > 20) {
+                    val selectedCurrentPage = selectedRange.first / 20
+                    Text(stringResource(R.string.slot_selected_range, selectedRange.first + 1, selectedRange.last + 1, selected.size), style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { selectedPage = selectedCurrentPage - 1 }, enabled = !busy && selectedCurrentPage > 0,
+                            modifier = Modifier.testTag("slot_selected_previous_${slot.key}")) { Text(stringResource(R.string.previous)) }
+                        OutlinedButton(onClick = { selectedPage = selectedCurrentPage + 1 }, enabled = !busy && selectedRange.last + 1 < selected.size,
+                            modifier = Modifier.testTag("slot_selected_next_${slot.key}")) { Text(stringResource(R.string.next)) }
+                    }
+                }
+            }
+            if (selected.size >= slot.max && slot.max > 0) Text(stringResource(R.string.slot_selection_limit), style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(value = search, onValueChange = { if (it.length <= 200) { search = it; page = 0 } },
+                label = { Text(stringResource(R.string.search_slot_columns, slotLabel)) }, enabled = !busy, singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                modifier = Modifier.fillMaxWidth().testTag("slot_search_${slot.key}"))
+            if (range == null) Text(stringResource(R.string.no_slot_columns), style = MaterialTheme.typography.bodySmall)
+            else {
+                range.forEach { index ->
+                    val column = matches[index]
+                    val columnLabel = column.label?.takeIf { it.isNotBlank() } ?: column.name
+                    val accessibleLabel = "$slotLabel: $columnLabel" + if (columnLabel != column.name) " (${column.name})" else ""
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                        Checkbox(checked = column.name in selected, onCheckedChange = { onToggle(slot.key, column.name) },
+                            enabled = !busy && (column.name in selected || selected.size < slot.max),
+                            modifier = Modifier.testTag("slot_${slot.key}_${column.index}").semantics { contentDescription = accessibleLabel })
+                        Text(columnLabel, Modifier.padding(top = 12.dp))
+                    }
+                }
+                if (matches.size > SLOT_COLUMN_PAGE_SIZE) {
+                    Text(stringResource(R.string.slot_column_range, range.first + 1, range.last + 1, matches.size), style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.horizontalScroll(rememberScrollState()).testTag("slot_page_actions_${slot.key}"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { page = currentPage - 1 }, enabled = !busy && currentPage > 0,
+                            modifier = Modifier.testTag("slot_previous_${slot.key}")) { Text(stringResource(R.string.previous)) }
+                        OutlinedButton(onClick = { page = currentPage + 1 }, enabled = !busy && range.last + 1 < matches.size,
+                            modifier = Modifier.testTag("slot_next_${slot.key}")) { Text(stringResource(R.string.next)) }
+                    }
+                }
             }
         }
     }
@@ -703,58 +975,102 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
     var stataSource by rememberSaveable { mutableStateOf("") }
     var spssSource by rememberSaveable { mutableStateOf("") }
     var eviewsSource by rememberSaveable { mutableStateOf("") }
+    // A rejected paste must not leave an old, apparently runnable draft in its place.
+    var stataTooLong by rememberSaveable { mutableStateOf(false) }
+    var spssTooLong by rememberSaveable { mutableStateOf(false) }
+    var eviewsTooLong by rememberSaveable { mutableStateOf(false) }
+    fun setTooLong(target: String, value: Boolean) {
+        when (target) { "stata" -> stataTooLong = value; "spss" -> spssTooLong = value; else -> eviewsTooLong = value }
+    }
     var importLanguage by rememberSaveable { mutableStateOf<String?>(null) }
+    var importDigest by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmImport by rememberSaveable { mutableStateOf(false) }
+    var importStale by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var importError by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val target = importLanguage
+        val expectedDigest = importDigest
         importLanguage = null
-        if (uri != null && target != null) {
+        importDigest = null
+        if (uri != null && target != null && expectedDigest != null) {
             importing = true
             importError = false
+            importStale = false
             scope.launch {
                 val text = withContext(Dispatchers.IO) {
                     runCatching { context.contentResolver.openInputStream(uri)?.use(::readScriptDocument) }.getOrNull()
                 }
-                if (text == null) importError = true else when (target) {
-                    "stata" -> stataSource = text
-                    "spss" -> spssSource = text
-                    "eviews" -> eviewsSource = text
+                val current = when (target) { "stata" -> stataSource; "spss" -> spssSource; else -> eviewsSource }
+                if (text == null) importError = true
+                else if (!scriptSnapshotMatches(expectedDigest, current)) importStale = true
+                else {
+                    when (target) {
+                        "stata" -> stataSource = text
+                        "spss" -> spssSource = text
+                        "eviews" -> eviewsSource = text
+                    }
+                    setTooLong(target, false)
                 }
                 importing = false
             }
         }
     }
     val source = when (language) { "stata" -> stataSource; "spss" -> spssSource; else -> eviewsSource }
+    val sourceTooLong = when (language) { "stata" -> stataTooLong; "spss" -> spssTooLong; else -> eviewsTooLong }
+    val invalidUnicode = remember(source) { !isValidScriptUnicode(source) }
     fun updateSource(value: String) {
-        if (value.length <= MAX_SCRIPT_CHARS) when (language) {
-            "stata" -> stataSource = value
-            "spss" -> spssSource = value
-            else -> eviewsSource = value
+        val edit = applyScriptEdit(ScriptEdit(source, sourceTooLong), value)
+        setTooLong(language, edit.rejectedTooLong)
+        when (language) {
+            "stata" -> stataSource = edit.text
+            "spss" -> spssSource = edit.text
+            else -> eviewsSource = edit.text
         }
     }
     val available = state.methods.any { it.id == "script.run.$language" && it.status == "implemented" }
+    fun beginImport() {
+        importLanguage = language
+        importDigest = scriptTextDigest(source)
+        importStale = false
+        importer.launch(arrayOf("*/*"))
+    }
+    if (confirmImport) AlertDialog(
+        onDismissRequest = { confirmImport = false },
+        title = { Text(stringResource(R.string.script_replace_title)) },
+        text = { Text(stringResource(R.string.script_replace_description)) },
+        confirmButton = { TextButton(onClick = { confirmImport = false; beginImport() }, modifier = Modifier.testTag("confirm_script_import")) { Text(stringResource(R.string.import_script)) } },
+        dismissButton = { TextButton(onClick = { confirmImport = false }, modifier = Modifier.testTag("cancel_script_import")) { Text(stringResource(R.string.cancel)) } },
+    )
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.script_notice), style = MaterialTheme.typography.bodySmall)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).testTag("script_language_actions"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("stata", "spss", "eviews").forEach { choice ->
-                FilterChip(selected = language == choice, onClick = { language = choice }, label = { Text(choice) }, enabled = !state.busy && !importing)
+                FilterChip(selected = language == choice, onClick = { language = choice }, label = { Text(choice) }, enabled = !state.busy && !importing, modifier = Modifier.testTag("script_language_$choice"))
             }
         }
         if (!available) Text(stringResource(R.string.script_unavailable))
-        OutlinedButton(onClick = { importLanguage = language; importer.launch(arrayOf("*/*")) },
-            enabled = !state.busy && !importing) { Text(stringResource(R.string.import_script)) }
+        OutlinedButton(onClick = { if (source.isNotEmpty()) confirmImport = true else beginImport() },
+            enabled = !state.busy && !importing, modifier = Modifier.testTag("import_script")) { Text(stringResource(R.string.import_script)) }
         if (importing) Text(stringResource(R.string.importing_script))
         if (importError) Text(stringResource(R.string.script_import_failed), color = MaterialTheme.colorScheme.error)
+        if (importStale) Text(stringResource(R.string.script_import_stale), color = MaterialTheme.colorScheme.error)
         val snippet = when (language) { "stata" -> "describe"; "spss" -> "DISPLAY DICTIONARY."; else -> "' EViews" }
-        OutlinedButton(onClick = { updateSource(source + (if (source.isBlank()) "" else "\n") + snippet) }, enabled = !state.busy && !importing) {
+        val withSnippet = remember(source, snippet) { appendScriptSnippet(source, snippet) }
+        OutlinedButton(onClick = { withSnippet?.let(::updateSource) }, enabled = !state.busy && !importing && !sourceTooLong && !invalidUnicode && withSnippet != null,
+            modifier = Modifier.testTag("insert_script_snippet")) {
             Text(stringResource(R.string.insert_snippet, snippet))
         }
+        if (withSnippet == null) Text(stringResource(R.string.script_snippet_limit), style = MaterialTheme.typography.bodySmall)
+        if (sourceTooLong) Text(stringResource(R.string.script_edit_too_long), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("script_edit_too_long"))
+        if (invalidUnicode) Text(stringResource(R.string.script_invalid_unicode), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("script_invalid_unicode"))
         OutlinedTextField(value = source, onValueChange = ::updateSource,
-            label = { Text(stringResource(R.string.script_source)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp), enabled = !state.busy && !importing)
-        Button(onClick = { controller.runScript(language, source) }, enabled = !state.busy && !importing && available && source.isNotBlank()) {
+            label = { Text(stringResource(R.string.script_source)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp).testTag("script_source"),
+            isError = sourceTooLong || invalidUnicode, enabled = !state.busy && !importing)
+        Button(onClick = { controller.runScript(language, source) }, enabled = !state.busy && !importing && !sourceTooLong && !invalidUnicode && available && source.isNotBlank(),
+            modifier = Modifier.testTag("run_script")) {
             Text(stringResource(R.string.run))
         }
     }
@@ -792,7 +1108,7 @@ private fun OptionEditor(option: MethodOption, form: AnalysisForm, state: Worksp
                 label = { Text(label) },
                 enabled = !state.busy,
                 isError = option.key in state.invalidOptions,
-                supportingText = { if (option.key in state.invalidOptions) Text(stringResource(R.string.invalid_value)) },
+                supportingText = { Text(stringResource(if (option.key in state.invalidOptions) R.string.invalid_value else R.string.option_limit_hint)) },
                 // Text input permits negative numbers and scientific notation on all keyboards.
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 modifier = Modifier.fillMaxWidth(),
@@ -814,23 +1130,27 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
         tableDigest = null
         val block = index?.let { state.result?.blocks?.getOrNull(it) }
         if (uri != null) {
-            if (block != null && digest != null && blockDigest(block) == digest) controller.exportTableDocument(context.contentResolver, uri, block.toString(), format)
+            if (block != null && resultBlockSnapshotMatches(digest, block)) controller.exportTableDocument(context.contentResolver, uri, block.toString(), format)
             else controller.reportStaleOutputExport()
         }
     }
     var chartIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     var chartDigest by rememberSaveable { mutableStateOf<String?>(null) }
-    val svg = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/svg+xml")) { uri ->
+    fun exportSelectedChart(uri: Uri?, format: String) {
         val index = chartIndex
         val digest = chartDigest
         chartIndex = null
         chartDigest = null
         val block = index?.let { state.result?.blocks?.getOrNull(it) }
         if (uri != null) {
-            if (block != null && digest != null && blockDigest(block) == digest) controller.exportChartSvg(context.contentResolver, uri, block.toString())
-            else controller.reportStaleOutputExport()
+            if (block != null && resultBlockSnapshotMatches(digest, block)) {
+                if (format == "png") controller.exportChartPng(context.contentResolver, uri, block.toString())
+                else controller.exportChartSvg(context.contentResolver, uri, block.toString())
+            } else controller.reportStaleOutputExport()
         }
     }
+    val svg = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/svg+xml")) { uri -> exportSelectedChart(uri, "svg") }
+    val png = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri -> exportSelectedChart(uri, "png") }
     val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         exportSelectedTable(uri, "csv")
     }
@@ -840,6 +1160,21 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
     val latex = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-tex")) { uri ->
         exportSelectedTable(uri, "latex_booktabs")
     }
+    var confirmTableCsv by rememberSaveable { mutableStateOf(false) }
+    if (confirmTableCsv) AlertDialog(
+        onDismissRequest = { confirmTableCsv = false; tableIndex = null; tableDigest = null },
+        title = { Text(stringResource(R.string.csv_export_title)) },
+        text = { Text(stringResource(R.string.csv_export_confirmation)) },
+        confirmButton = { TextButton(onClick = {
+            confirmTableCsv = false
+            val current = tableIndex?.let { state.result?.blocks?.getOrNull(it) }
+            if (current != null && resultBlockSnapshotMatches(tableDigest, current) && canExportResultTable(current)) {
+                csv.launch("statforge-table.csv")
+            } else { tableIndex = null; tableDigest = null; controller.reportStaleOutputExport() }
+        }, enabled = !state.busy, modifier = Modifier.testTag("confirm_table_csv")) { Text(stringResource(R.string.csv_export_continue)) } },
+        dismissButton = { TextButton(onClick = { confirmTableCsv = false; tableIndex = null; tableDigest = null },
+            modifier = Modifier.testTag("cancel_table_csv")) { Text(stringResource(R.string.cancel)) } },
+    )
     val result = state.result
     if (result == null) {
         Text(stringResource(R.string.no_output), Modifier.padding(vertical = 24.dp))
@@ -855,15 +1190,15 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
             }
         }
         itemsIndexed(result.blocks) { index, block ->
-            ResultBlock(block, state.busy, onChartExport = {
+            ResultBlock(block, state.busy, onChartExport = { format ->
                 chartIndex = index
-                chartDigest = blockDigest(block)
-                svg.launch("statforge-chart.svg")
+                chartDigest = resultBlockDigest(block)
+                if (format == "png") png.launch("statforge-chart.png") else svg.launch("statforge-chart.svg")
             }) { format ->
                 tableIndex = index
-                tableDigest = blockDigest(block)
+                tableDigest = resultBlockDigest(block)
                 when (format) {
-                    "csv" -> csv.launch("statforge-table.csv")
+                    "csv" -> confirmTableCsv = true
                     "html" -> html.launch("statforge-table.html")
                     "latex_booktabs" -> latex.launch("statforge-table.tex")
                 }
@@ -940,7 +1275,7 @@ private fun ReferenceCard(reference: JournalReference, indonesian: Boolean) {
 }
 
 @Composable
-private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> Unit, onExport: (String) -> Unit) {
+private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: (String) -> Unit, onExport: (String) -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     val kind = cellText(block["type"])
     val blockId = (block["id"] as? JsonPrimitive)?.content.orEmpty()
@@ -967,12 +1302,19 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
                 val columns = block["columns"] as? JsonArray
                 val rows = block["rows"] as? JsonArray
                 val unsupportedShape = remember(block) { hasUnsupportedTableShape(block) }
+                val exportable = remember(block) { canExportResultTable(block) }
                 if (unsupportedShape) {
                     Text(stringResource(R.string.table_shape_unsupported), color = MaterialTheme.colorScheme.error)
                 }
                 val range = resultRowWindow(rows?.size ?: 0, page)
                 Column(Modifier.horizontalScroll(rememberScrollState()).testTag("result_table_content_$blockId")) {
-                    Row { columns?.forEach { Text(cellText((it as? JsonObject)?.get("label")), Modifier.width(120.dp), style = MaterialTheme.typography.labelLarge) } }
+                    Row { columns?.forEachIndexed { index, column ->
+                        val spec = column as? JsonObject
+                        val header = listOf(spec?.get("label"), spec?.get("key"))
+                            .mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content }
+                            .firstOrNull { it.isNotBlank() } ?: stringResource(R.string.result_column_number, index + 1)
+                        Text(header, Modifier.width(120.dp), style = MaterialTheme.typography.labelLarge)
+                    } }
                     range?.forEach { rowIndex ->
                         Row {
                             (rows?.getOrNull(rowIndex) as? JsonArray)?.forEachIndexed { index, cell ->
@@ -980,8 +1322,9 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
                                 val format = (spec?.get("format") as? JsonPrimitive)?.content
                                 val decimals = (spec?.get("decimals") as? JsonPrimitive)?.intOrNull
                                 val rendered = formatResultCell(cell, format, decimals, locale, stringResource(R.string.result_cell_unsupported))
-                                val label = (spec?.get("label") as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
-                                    ?: stringResource(R.string.result_column_number, index + 1)
+                                val label = listOf(spec?.get("label"), spec?.get("key"))
+                                    .mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content }
+                                    .firstOrNull { it.isNotBlank() } ?: stringResource(R.string.result_column_number, index + 1)
                                 val description = stringResource(R.string.result_table_cell, rowIndex + 1, label, rendered)
                                 Text(rendered, Modifier.width(120.dp).semantics { contentDescription = description }, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
                             }
@@ -990,23 +1333,34 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: () -> U
                 }
                 if (range != null && rows != null && rows.size > 50) {
                     Text(stringResource(R.string.result_row_range, range.first + 1, range.last + 1, rows.size), Modifier.testTag("result_row_range_$blockId"), style = MaterialTheme.typography.bodySmall)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()).testTag("result_page_actions_$blockId"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { page-- }, enabled = page > 0, modifier = Modifier.testTag("result_previous_$blockId")) { Text(stringResource(R.string.previous)) }
                         OutlinedButton(onClick = { page++ }, enabled = range.last + 1 < rows.size, modifier = Modifier.testTag("result_next_$blockId")) { Text(stringResource(R.string.next)) }
                     }
                 }
                 (block["notes"] as? JsonArray)?.forEach { note -> Text(cellText(note), style = MaterialTheme.typography.bodySmall) }
+                if (!exportable) Text(stringResource(R.string.table_export_unavailable), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                else {
+                    Text(stringResource(R.string.table_export_notice), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.csv_formula_warning), style = MaterialTheme.typography.bodySmall)
+                }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onExport("csv") }, enabled = !busy && !unsupportedShape) { Text(stringResource(R.string.export_table_csv)) }
-                    OutlinedButton(onClick = { onExport("html") }, enabled = !busy && !unsupportedShape) { Text(stringResource(R.string.export_table_html)) }
-                    OutlinedButton(onClick = { onExport("latex_booktabs") }, enabled = !busy && !unsupportedShape) { Text(stringResource(R.string.export_table_latex)) }
+                    OutlinedButton(onClick = { onExport("csv") }, enabled = !busy && exportable) { Text(stringResource(R.string.export_table_csv)) }
+                    OutlinedButton(onClick = { onExport("html") }, enabled = !busy && exportable) { Text(stringResource(R.string.export_table_html)) }
+                    OutlinedButton(onClick = { onExport("latex_booktabs") }, enabled = !busy && exportable) { Text(stringResource(R.string.export_table_latex)) }
                 }
             }
             "model_result" -> ModelResultContent(block, blockId)
             "chart" -> {
                 ResultChart(block)
-                val canExport = remember(block) { canExportChartSvg(block) }
-                OutlinedButton(onClick = onChartExport, enabled = !busy && canExport) { Text(stringResource(R.string.export_chart_svg)) }
+                val canSvg = remember(block) { canExportChartSvg(block) }
+                val canPng = remember(block) { canExportChartPng(block) }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onChartExport("svg") }, enabled = !busy && canSvg) { Text(stringResource(R.string.export_chart_svg)) }
+                    OutlinedButton(onClick = { onChartExport("png") }, enabled = !busy && canPng, modifier = Modifier.testTag("export_chart_png")) { Text(stringResource(R.string.export_chart_png)) }
+                }
+                if (!canSvg) Text(stringResource(R.string.chart_svg_unavailable), style = MaterialTheme.typography.bodySmall)
+                if (!canPng) Text(stringResource(R.string.chart_png_unavailable), style = MaterialTheme.typography.bodySmall)
             }
             else -> Text(stringResource(R.string.block_unavailable))
         }
@@ -1041,12 +1395,12 @@ private fun ModelResultContent(block: JsonObject, blockId: String) {
         }
         Column(Modifier.fillMaxWidth().testTag("model_row_${blockId}_$index")) {
             Text(label, style = MaterialTheme.typography.labelMedium)
-            Text(value, style = MaterialTheme.typography.bodyMedium)
+            Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
         }
     }
     if (rows.size > 50) {
         Text(stringResource(R.string.result_row_range, range.first + 1, range.last + 1, rows.size), Modifier.testTag("model_range_$blockId"), style = MaterialTheme.typography.bodySmall)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).testTag("model_page_actions_$blockId"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { page-- }, enabled = page > 0, modifier = Modifier.testTag("model_previous_$blockId")) { Text(stringResource(R.string.previous)) }
             OutlinedButton(onClick = { page++ }, enabled = range.last + 1 < rows.size, modifier = Modifier.testTag("model_next_$blockId")) { Text(stringResource(R.string.next)) }
         }
@@ -1068,6 +1422,3 @@ private fun cellText(value: kotlinx.serialization.json.JsonElement?): String = w
     is JsonPrimitive -> value.content
     else -> "—"
 }
-
-private fun blockDigest(block: JsonObject): String = MessageDigest.getInstance("SHA-256")
-    .digest(block.toString().toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }

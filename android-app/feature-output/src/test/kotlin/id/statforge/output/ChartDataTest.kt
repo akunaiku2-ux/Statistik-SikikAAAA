@@ -65,6 +65,16 @@ class ChartDataTest {
         assertFalse(optionalEmpty.hasInvalidCoordinates)
     }
 
+    @Test fun malformedOptionalCoordinateFieldsCannotDisappearSilently() {
+        fun chart(extra: String) = parseChart(Json.parseToJsonElement(
+            """{"series":[{"kind":"line","x":[1,2],"y":[3,4],$extra}]}"""
+        ).jsonObject)
+        assertTrue(chart(""""lo":42,"hi":42""").hasInvalidCoordinates)
+        assertTrue(chart(""""lo":{},"hi":[]""").hasInvalidCoordinates)
+        assertFalse(chart(""""lo":null,"hi":null""").hasInvalidCoordinates)
+        assertFalse(chart(""""lo":[],"hi":[]""").hasInvalidCoordinates)
+    }
+
     @Test fun unpairedAndReversedConfidenceBoundsAreFlagged() {
         fun parse(json: String) = parseChart(Json.parseToJsonElement(json).jsonObject)
         assertTrue(parse("""{"series":[{"kind":"line","x":[1],"y":[3],"lo":[2],"hi":[null]}]}""").hasInvalidCoordinates)

@@ -32,3 +32,8 @@ internal fun summarizeSketch(sketch: Sketch): SketchSummary {
     val cycle = sketch.nodes.indices.any { visit(it) }
     return SketchSummary(touched.indices.filterNot { touched[it] }, duplicates, cycle)
 }
+
+/** A visual graph property only; it is not a claim of SEM validation. */
+internal fun nodesWithIncomingPaths(sketch: Sketch): Set<Int> = sketch.paths.asSequence()
+    .filter { (from, to) -> from in sketch.nodes.indices && to in sketch.nodes.indices }
+    .map { it.second }.toSet()

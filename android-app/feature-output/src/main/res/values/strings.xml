@@ -1,5 +1,5 @@
 <resources>
-    <string name="chart_unavailable">This chart has no displayable numeric data.</string>
+    <string name="chart_unavailable">This chart cannot be drawn at this numeric scale, or has no displayable numeric data.</string>
     <string name="chart_hint">Tap the chart to inspect the nearest point.</string>
     <string name="chart_description">Chart of numeric results. Tap to inspect the nearest point.</string>
     <string name="show_chart_values">Show chart values</string>
@@ -8,7 +8,10 @@
     <string name="chart_next">Next values</string>
     <string name="chart_value_range">Values %1$d–%2$d of %3$d</string>
     <string name="chart_unsupported">This chart contains an unsupported series and cannot be displayed safely.</string>
-    <string name="chart_annotations_omitted">Chart annotations are not displayed. SVG export is unavailable for this chart.</string>
-    <string name="chart_invalid_coordinates">Some chart coordinates could not be represented and are omitted. SVG export is unavailable.</string>
+    <string name="chart_annotations_omitted">Chart annotations are not displayed. SVG and PNG exports are unavailable for this chart.</string>
+    <string name="chart_invalid_coordinates">Some chart coordinates could not be represented and are omitted. SVG and PNG exports are unavailable.</string>
     <string name="chart_too_dense">This chart is too dense to draw clearly. Inspect its values below.</string>
+    <string name="chart_previous_point">Previous point</string>
+    <string name="chart_next_point">Next point</string>
+    <string name="chart_selected_position">Point %1$d of %2$d</string>
 </resources>

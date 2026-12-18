@@ -30,3 +30,19 @@ fun toggleSlotColumn(form: AnalysisForm, slotKey: String, columnName: String): A
     if (column.dtype !in slot.accepts.dtypes || column.measure !in slot.accepts.measures || assigned.size >= slot.max) return form
     return form.copy(roles = form.roles + (slotKey to (assigned + columnName)))
 }
+
+/** A small form summary only; the sheet retains complete names and all selections. */
+data class SelectedSlotPreview(val names: List<String>, val remaining: Int, val truncated: Boolean)
+
+fun selectedSlotPreview(names: List<String>, maxNames: Int = 3, maxChars: Int = 80): SelectedSlotPreview {
+    require(maxNames > 0 && maxChars > 0)
+    var truncated = false
+    val visible = names.take(maxNames).map { name ->
+        if (name.length <= maxChars) name else {
+            truncated = true
+            val end = if (name[maxChars - 1].isHighSurrogate() && name[maxChars].isLowSurrogate()) maxChars - 1 else maxChars
+            name.substring(0, end) + "…"
+        }
+    }
+    return SelectedSlotPreview(visible, names.size - visible.size, truncated)
+}

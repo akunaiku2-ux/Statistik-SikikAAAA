@@ -21,8 +21,19 @@ class SlotColumnsTest {
         assertEquals(30..59, slotColumnRange(61, 1))
         assertEquals(60..60, slotColumnRange(61, Int.MAX_VALUE))
         assertEquals((Int.MAX_VALUE - 1)..(Int.MAX_VALUE - 1), slotColumnRange(Int.MAX_VALUE, Int.MAX_VALUE, 1))
+        assertEquals(0..19, slotColumnRange(41, 0, 20))
+        assertEquals(20..39, slotColumnRange(41, 1, 20))
+        assertEquals(40..40, slotColumnRange(41, 99, 20))
         assertThrows(IllegalArgumentException::class.java) { slotColumnRange(1, 0, 0) }
     }
+    @Test fun selectedPreviewIsBoundedAndNeverSplitsSurrogatePairs() {
+        assertEquals(SelectedSlotPreview(emptyList(), 0, false), selectedSlotPreview(emptyList()))
+        assertEquals(SelectedSlotPreview(listOf("a", "b", "c"), 1, false), selectedSlotPreview(listOf("a", "b", "c", "d")))
+        assertEquals(SelectedSlotPreview(listOf("ab…"), 0, true), selectedSlotPreview(listOf("ab😀c"), maxChars = 3))
+        assertEquals(SelectedSlotPreview(listOf("ab😀"), 0, false), selectedSlotPreview(listOf("ab😀"), maxChars = 4))
+        assertThrows(IllegalArgumentException::class.java) { selectedSlotPreview(listOf("a"), maxChars = 0) }
+    }
+
     @Test fun toggleRejectsUnknownIncompatibleAndExcessButAllowsRemoval() {
         val columns = listOf(column(0, "a"), column(1, "b"), column(2, "bad", dtype = "str"))
         val data = DatasetInfo("d", "Dataset", 1, 3, 1, false, false, false, splitColumns = emptyList(), columns = columns)
