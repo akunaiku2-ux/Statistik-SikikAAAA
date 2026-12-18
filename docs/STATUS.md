@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `83e7f32f24e52e1305b236f45226288e68010efc`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `d0d48b295bec33b0c5fd940e3634565f85302431`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `83e7f32f24e52e1305b236f45226288e68010efc`;
 
 [Progres lengkap](progress/platform.md)
 
-- Setelah catatan P7 dipush, PR #206 head `19b6ea2f2112794ecc0c1ef1dd4b3c195119407b` memperbarui status/progres saja; fresh GitHub PR rollup diperiksa: `actionlint`, `guard`, `ownership`, `native-prerequisites`, `performance`, `quick-pr-subset`, `rust`, `schema`, `script-contract` semuanya PASS. Run IDs berurutan: Guard `50295844072`, native prerequisites `50295844101`, perf `50295844138`, quick subset `50295844191`, Rust `50295844358`, contract `50295844525`. `report-regression` SKIPPED. Performance median 100k×30 baseline/candidate 255.892/256.929 ms, RSS 101320/101396 KiB, cancel 5.090/5.091 ms, regression comparison PASS. 118 planned registry methods returned E_METHOD_NOT_IMPLEMENTED in schema annotation; this is honest planned behavior, not method coverage. Exact PR #206 stays OPEN.
-- Exact immutable APP current-head instrumentation run `50292472301` ultimately TIMED OUT at 40m in `Run instrumentation on x86_64 emulator`; no JUnit XML/device case results. Target `2552d0fb3481b807a660f197092d718fb6db483c` preflight passed; APP build/integration/release-flow and package audit succeeded, but no instrumentation acceptance. Opened APP-owned issue #209 with run, SHA and bounded evidence; no APP files changed. This is a current blocker for APP emulator DoD pending owner investigation/retest; it does not block PLATFORM's separate summary oracle PR acceptance.
-- Post-merge exact-main Oracle exposed a PLATFORM-owned Explore boundary expectation mismatch at main `83e7f32f24e52e1305b236f45226288e68010efc`: run `50299576409` R `generate` SUCCESS, but `summary-engine` failed only `Check direct engine explore boundary behavior when implemented`. Constant sample `n=4` returned defined normal-theory skewness/kurtosis SEs, while PLATFORM checker expected null. Formula review: SEs depend on `n`, not observed variance; both are defined for n=4. Corrected `qa/engine-probe/check_explore_edges.py` expected values (1.01418510567422; 2.6186146828319083) and added a test that rejects null, without touching CORE. Hosted revalidation is pending; no local test run claimed.
-- Validasi hosted koreksi Explore pada PR #210: Oracle dispatch `50299973851` pada exact head `6fef121` sukses pada `generate` dan `summary-engine`; keenam Explore boundary cases lulus, termasuk constant SE yang kini expected-defined. Quick PR subset `50299965790`, performance `50299965747` (baseline/candidate 262.983/259.109 ms, 101388/101436 KiB, cancel 5.100/5.100 ms; comparison pass), Rust `50299965923`, contract `50299965784`, guard/actionlint `50299965733` juga lulus. Ownership job mula-mula gagal karena PR #210 dibuat tanpa label role; label `for:platform` telah ditambahkan melalui GitHub API, tetapi rerun workflow memakai snapshot event lama dan tetap gagal. Meminta fresh PR synchronize event untuk mengevaluasi role label terbaru; ownership belum hijau di PR.
+- Exact merge-head main CI: Guard `50300606421`, contracts `50300606407`, Rust `50300606446`, performance `50300606426`, and R Oracle `50300606486` SUCCESS. Oracle both `summary-engine` and `generate` PASS, including real R fixture generation/drift and Explore boundary checks. Harness count annotation: 18 methods / 36 numerical passes / 180 not implemented; this is not full registry coverage. Contract annotation still identifies 118 planned IDs returning E_METHOD_NOT_IMPLEMENTED honestly.
+- Performance baseline/candidate 100k×30: 147.466/147.326 ms; RSS 101432/101392 KiB; cancellation 5.078/5.072 ms; regression comparison PASS. Bootstrap 5000× remains NOT RUN.
+- Native prerequisites/license audit warnings continue to say APK dependency attribution is incomplete and Cargo source inventory is not a distribution audit. Issue #87 remains open. APP issue #209 remains open after exact `2552d0f` emulator instrumentation timed out at 40 minutes without XML; no CORE/APP path edited. CORE #22/#158/#191/#197 remain open.
+- Next: maintain P7 monitoring on current main, continue scoped PLATFORM audit/oracle work, and re-evaluate blocker status after owner updates. PR #210's own criterion is merged/verified; this does not complete Agen-3 master DoD.
 
 ## Katalog
 

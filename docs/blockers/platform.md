@@ -78,3 +78,5 @@ Diperbarui 2026-12-18.
 - **Post-PR #202 current main:** `85cff08016d6c3a28e349a720d43518732a1a991` is docs-only over P7 tested code `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`; Guard `50286001373` guard/actionlint passed, ownership skipped on main push. Code-level test results above remain accurately tied to the tested SHA.
 
 - **Post-PR #203:** current main `c122ddf304a11d97f66b7938746a386f87ec5427` is documentation-only over P7 tested code `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`; Guard `50286256770` guard/actionlint passed; ownership skipped on main push.
+
+- **P7 post-#210:** Explore boundary comparator discrepancy on main `83e7f32` was caused by PLATFORM expecting null standard errors for constant n=4 data; corrected in PR #210, merged as `d0d48b2`. Exact-main Oracle `50300606486` then passed R generation and summary-engine Explore edges. This resolves that test expectation defect only. Persistent gaps remain: #87 license/distribution approval; #22/#158/#191/#197 CORE-owned; APP exact head instrumentation timeout now tracked in #209 (40-minute x86_64 emulator timeout, no XML). Do not treat missing XML as test pass/failure; await APP diagnosis and rerun.
