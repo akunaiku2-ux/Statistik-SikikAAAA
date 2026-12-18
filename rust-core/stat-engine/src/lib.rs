@@ -18,9 +18,8 @@ pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
     MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID,
-    CROSSTABS_ASSOCIATION_ID,
-    DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID,
-    TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
+    CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, LEVENE_ID, OLS_ID,
+    SHAPIRO_WILK_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -4155,12 +4154,16 @@ fn run_twoway_anova(
         .roles
         .get("factor_a")
         .and_then(|values| values.first())
-        .ok_or_else(|| EngineError::InvalidRequest("required role factor_a is missing".to_owned()))?;
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("required role factor_a is missing".to_owned())
+        })?;
     let factor_b_name = request
         .roles
         .get("factor_b")
         .and_then(|values| values.first())
-        .ok_or_else(|| EngineError::InvalidRequest("required role factor_b is missing".to_owned()))?;
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("required role factor_b is missing".to_owned())
+        })?;
     if dependent_name == factor_a_name
         || dependent_name == factor_b_name
         || factor_a_name == factor_b_name
@@ -4288,7 +4291,8 @@ fn run_twoway_anova(
     cells.resize_with(cell_count, Vec::new);
     for (a_index, b_index, value, weight) in observations {
         let cell = &mut cells[a_index * levels_b.len() + b_index];
-        cell.try_reserve(1).map_err(|_| EngineError::AllocationFailed)?;
+        cell.try_reserve(1)
+            .map_err(|_| EngineError::AllocationFailed)?;
         cell.push((value, weight));
     }
     let mut effective_n = 0_u64;
@@ -4310,7 +4314,8 @@ fn run_twoway_anova(
             })?;
         if n == 0 {
             return Err(EngineError::InvalidRequest(
-                "two-way ANOVA requires every factor combination to contain observations".to_owned(),
+                "two-way ANOVA requires every factor combination to contain observations"
+                    .to_owned(),
             ));
         }
         if let Some(expected_n) = cell_n {
@@ -4352,12 +4357,12 @@ fn run_twoway_anova(
     let mut means_a = vec![0.0; factor_a_count];
     let mut means_b = vec![0.0; factor_b_count];
     let mut grand_total = 0.0;
-    for a_index in 0..factor_a_count {
-        for b_index in 0..factor_b_count {
+    for (a_index, mean_a) in means_a.iter_mut().enumerate() {
+        for (b_index, mean_b) in means_b.iter_mut().enumerate() {
             let cell_index = a_index * factor_b_count + b_index;
             let cell_total = cell_means[cell_index] * replicates_per_cell as f64;
-            means_a[a_index] += cell_total;
-            means_b[b_index] += cell_total;
+            *mean_a += cell_total;
+            *mean_b += cell_total;
             grand_total += cell_total;
         }
     }
@@ -4378,21 +4383,21 @@ fn run_twoway_anova(
     let mut ss_b = 0.0;
     let mut ss_interaction = 0.0;
     let mut ss_error = 0.0;
-    for a_index in 0..factor_a_count {
+    for mean_a in &means_a {
         ss_a += factor_b_count as f64
             * replicates_per_cell as f64
-            * (means_a[a_index] - grand_mean).powi(2);
+            * (*mean_a - grand_mean).powi(2);
     }
-    for b_index in 0..factor_b_count {
+    for mean_b in &means_b {
         ss_b += factor_a_count as f64
             * replicates_per_cell as f64
-            * (means_b[b_index] - grand_mean).powi(2);
+            * (*mean_b - grand_mean).powi(2);
     }
-    for a_index in 0..factor_a_count {
-        for b_index in 0..factor_b_count {
+    for (a_index, mean_a) in means_a.iter().enumerate() {
+        for (b_index, mean_b) in means_b.iter().enumerate() {
             check_cancelled(cancelled)?;
             let cell_index = a_index * factor_b_count + b_index;
-            let interaction = cell_means[cell_index] - means_a[a_index] - means_b[b_index] + grand_mean;
+            let interaction = cell_means[cell_index] - *mean_a - *mean_b + grand_mean;
             ss_interaction += replicates_per_cell as f64 * interaction.powi(2);
             for (value, weight) in &cells[cell_index] {
                 ss_error += *weight as f64 * (*value - cell_means[cell_index]).powi(2);
@@ -4429,11 +4434,6 @@ fn run_twoway_anova(
         )
     })?;
     let mse = ss_error / df_error_u64 as f64;
-    let n_rows = usize::try_from(effective_n).map_err(|_| {
-        EngineError::InvalidRequest(
-            "effective ANOVA sample size exceeds the result-table integer range".to_owned(),
-        )
-    })?;
     let terms = [
         ("Factor A", df_a, ss_a),
         ("Factor B", df_b, ss_b),
@@ -4450,7 +4450,14 @@ fn run_twoway_anova(
                 let x = df_error_u64 as f64 / (df_error_u64 as f64 + df as f64 * statistic);
                 (
                     Some(statistic),
-                    Some(regularized_incomplete_beta(x, df_error_u64 as f64 * 0.5, df as f64 * 0.5).clamp(0.0, 1.0)),
+                    Some(
+                        regularized_incomplete_beta(
+                            x,
+                            df_error_u64 as f64 * 0.5,
+                            df as f64 * 0.5,
+                        )
+                        .clamp(0.0, 1.0),
+                    ),
                 )
             } else {
                 (None, Some(0.0))
@@ -4732,11 +4739,6 @@ fn run_oneway_anova(
         }
     };
     let eta_squared = ss_between / ss_total;
-    let n_rows = usize::try_from(effective_n).map_err(|_| {
-        EngineError::InvalidRequest(
-            "effective ANOVA sample size exceeds the result-table integer range".to_owned(),
-        )
-    })?;
     if !ms_between.is_finite() || !ms_within.is_finite() || !eta_squared.is_finite() {
         return Err(EngineError::NonFiniteIntermediate { index: 0 });
     }
