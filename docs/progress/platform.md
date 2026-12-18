@@ -533,3 +533,10 @@ Kesimpulan P7 siklus ini: sementara API sudah mengizinkan dispatch; tak ada dasa
 - Performance dispatch `50254728640`: job success untuk 100.000×30, 223.065 ms, peak RSS 101,012 KiB, cancel 5.093 ms. Baseline null, `regression_comparison=not_run`; bootstrap 5.000× tidak dijalankan.
 - Native E2E dispatch `50254728755`: `native-engine` success; real bridge test dan required strict-result verifier lulus, annotation mode `hardware-kvm`. `compile-test` dilewati pada dispatch, XML count tidak surfaced. Verifier membutuhkan seluruh delapan metode, namun tidak menyatakan hitungan record dari run ini. Tetap bukan physical ARM64.
 - Issue #22 dan #158 diperbarui dengan hasil exact-main ini; keduanya tetap OPEN karena batas cakupan/acceptance di atas. #87 tetap menahan distribusi; DoD CORE/APP, physical ARM64, ownership negative-PR dan Completion Audit final belum tercapai.
+
+## 2026-12-18 — Cross-agent target preflight (PR #173)
+
+- PR #173 (`PLATFORM: validate cross-agent target before checkout`) telah di-merge squash sebagai `cfc57e6080d9be1f0a2093083f38d48fd01296c1`; push-main Guard `50256880104` SUCCESS untuk `guard` dan `actionlint`, dengan `ownership` di-skip pada push-main.
+- Job `validate-target` tunggal memverifikasi SHA melalui GitHub API sebelum checkout kandidat; semua job APP/CORE kandidat bergantung padanya. SHA yang tidak dapat diakses membuat preflight gagal dan job kandidat skip, dengan token hanya pada step preflight.
+- Hosted positive run `50256242175` pada head `455d20d4cbf61ab59c0ec69669c644a0c5cdec24` lulus untuk preflight, APP/CORE integration, dan package audit; Guard `50256242214` dan Rust `50256242155` juga lulus. Negative dispatch `50256000829` dengan SHA nol gagal pada preflight dengan anotasi yang jelas dan seluruh job kandidat di-skip—hasil negatif yang diharapkan, bukan kegagalan produk.
+- Validasi lokal pada tree hasil rebase: 19 suite/272 tes, 12 YAML, repository check 668 file, bridge readiness, dan diff checks lulus. Tidak ada perubahan kode APP/CORE dan tidak ada klaim penutupan #87/#22/#158 atau Completion Audit lintas-agen.
