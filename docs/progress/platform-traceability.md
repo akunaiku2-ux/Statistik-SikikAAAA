@@ -226,3 +226,11 @@ This traceability refresh does **not** close the mandated final Completion Audit
 | A.3/B.10 completion | CORE #22/#158, PLATFORM #87, and global APP/CORE DoD remain outstanding | Final Completion Audit is still not closable; the two-pass review above is interim, not the required final approval. |
 
 Issue #189 acceptance is specifically complete: merge plus exact full push-main run. Its closure does not close broad oracle coverage or B.10.
+### Explore oracle prerequisite increment — 2026-12-18 (interim, not completion)
+
+| Requirement | PLATFORM implementation | Evidence and boundary |
+|---|---|---|
+| B.5 independent R references for the next method | `tools/oracle_r/generate.R`, 12 `general.descriptives.explore` fixtures, `qa/oracle/test_fixtures.py` | Local WebR generated 216 references; local validator and drift check passed. Native GitHub-hosted R confirmation remains required. |
+| Real-engine comparator and honest planned status | `qa/engine-probe/check_explore.py`, `check_explore_edges.py`, catalog/coverage/subset changes and oracle-workflow wiring | 51 local engine-probe tests passed, including fail-closed catalog and boundary-validation tests. Explore remains `planned`; no numerical engine result is claimed. |
+| Independent Rust harness support | `qa/oracle-harness/src/main.rs` explore request/extraction/comparison keys | Source inspection only locally; Cargo/Rust compilation and execution are **NOT RUN** locally and require the hosted PR/main checks. |
+| Ownership and follow-through | PR #192 merged as `for:platform`; this increment is limited to PLATFORM paths | Explore implementation must be a separate CORE PR. Quick PR subset, exact-main/scheduled oracle, E2E/license gates, and final Completion Audit remain separate requirements. |

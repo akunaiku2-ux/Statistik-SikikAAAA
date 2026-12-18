@@ -14,6 +14,8 @@ Snapshot `fixtures/` dihasilkan dengan webR 0.6.1, R 4.6.0 pada WebAssembly; mas
 
 Dua belas kasus `general.descriptives.summary` menggunakan base R (`mean`, `sd`, dan `quantile(type=7)`), dengan nilai duplikat, panjang data bervariasi, serta system-missing pada sebagian kasus. `qa/engine-probe/check_summary.py` memetakan tabel hasil engine dan membandingkan 11 statistik pada toleransi absolut `1e-10`. Hasil engine nyata dan regenerasi native R harus dikonfirmasi oleh CI; ini bukan tes JNI atau referensi profil lain.
 
+Dua belas kasus `general.descriptives.explore` merekam mean, SD, median, IQR, skewness ter-adjust Fisher–Pearson, excess kurtosis ter-adjust, standard error, dan mean confidence interval. Generator memakai fungsi base R sendiri; belum ada klaim validasi e1071. Comparator juga memeriksa struktur tabel dan histogram engine sebagai kontrak keluaran, tetapi fixture ini **tidak menyediakan referensi numerik histogram R** dan pemeriksaan itu bukan validasi distribusi bin. Snapshot dibuat secara lokal dengan webR 0.6.1/R 4.6.0 dan validator Python lulus 216 fixture, tetapi **belum merupakan bukti GitHub-hosted native R, validasi numerik Rust engine, atau penerimaan engine**. `qa/engine-probe/check_explore.py` menolak fixture/kontrak/tabel yang tidak lengkap dan hanya melewati comparator saat catalog nyata masih `planned`. CI native R serta engine harus mengonfirmasi hasil pada SHA yang diuji.
+
 CI `49826308597` meregenerasi 120 fixture di native R dan lulus 12/12 kasus OLS serta 12/12 deskriptif melalui job Rust nyata. Guard pada run yang sama memastikan setiap ID katalog berstatus implemented memiliki adaptor dan laporan lulus untuk fixture-nya; ini bukan bukti seluruh profil dan kasus tepi.
 
 

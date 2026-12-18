@@ -63,6 +63,42 @@ for (i in seq_len(12L)) {
                   min = min(present), q1 = quartiles[1], median = quartiles[2],
                   q3 = quartiles[3], max = max(present), iqr = quartiles[3] - quartiles[1]))
 
+  # Exploratory descriptives use the same base-R basic statistics plus
+  # adjusted Fisher-Pearson type-2 moments and a Student-t mean interval.
+  explore_values <- c(-4, -1, -1, 0, 2, 3, 8, 13, 21, 34)[seq_len(6L + (i %% 4L))] + i / 10
+  if (i %% 3L == 0L) explore_values <- append(explore_values, NA_real_, after = 2L)
+  explore_present <- explore_values[!is.na(explore_values)]
+  explore_n <- length(explore_present)
+  explore_mean <- mean(explore_present)
+  explore_deviations <- explore_present - explore_mean
+  explore_m2 <- sum(explore_deviations^2) / explore_n
+  explore_m3 <- sum(explore_deviations^3) / explore_n
+  explore_m4 <- sum(explore_deviations^4) / explore_n
+  explore_g1 <- explore_m3 / explore_m2^1.5
+  explore_g2 <- explore_m4 / explore_m2^2 - 3
+  explore_skewness <- explore_g1 * sqrt(explore_n * (explore_n - 1)) / (explore_n - 2)
+  explore_kurtosis <- ((explore_n + 1) * explore_g2 + 6) * (explore_n - 1) /
+    ((explore_n - 2) * (explore_n - 3))
+  explore_skewness_se <- sqrt(6 * explore_n * (explore_n - 1) /
+    ((explore_n - 2) * (explore_n + 1) * (explore_n + 3)))
+  explore_kurtosis_se <- sqrt(24 * explore_n * (explore_n - 1)^2 /
+    ((explore_n - 3) * (explore_n - 2) * (explore_n + 3) * (explore_n + 5)))
+  explore_quartiles <- unname(quantile(explore_present, probs = c(.25, .5, .75), type = 7))
+  explore_ci <- unname(t.test(explore_present, conf.level = 0.95)$conf.int)
+  explore_json <- lapply(explore_values, function(v) if (is.na(v)) NULL else v)
+  write_case('general.descriptives.explore', sprintf('explore_%02d', i), list(z = explore_json),
+             list(variables = I('z')), structure(list(), names = character()),
+             list(n = explore_n, missing = sum(is.na(explore_values)),
+                  mean = explore_mean, sample_std_dev = sd(explore_present),
+                  standard_error_mean = sd(explore_present) / sqrt(explore_n),
+                  min = min(explore_present), q1 = explore_quartiles[1],
+                  median = explore_quartiles[2], q3 = explore_quartiles[3],
+                  max = max(explore_present), iqr = explore_quartiles[3] - explore_quartiles[1],
+                  skewness = explore_skewness, kurtosis = explore_kurtosis,
+                  skewness_standard_error = explore_skewness_se,
+                  kurtosis_standard_error = explore_kurtosis_se,
+                  mean_ci95_low = explore_ci[1], mean_ci95_high = explore_ci[2]))
+
   x <- seq_len(12L) - 6.5
   y <- 3 + i / 7 + (1.25 + i / 20) * x + rep(c(-1, 0.5, 0.25, 0.25), 3)
   fit <- lm(y ~ x)
@@ -206,4 +242,4 @@ for (i in seq_len(12L)) {
                   proportion2 = unname(eigen[2] / sum(eigen)),
                   proportion3 = unname(eigen[3] / sum(eigen))))
 }
-cat('Generated 204 base-R fixtures in', out, '\n')
+cat('Generated 216 base-R fixtures in', out, '\n')
