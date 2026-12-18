@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `dfeec2c764c2c2257d4bf0631e6d6c0c0a9e0685`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `6686f04b1b25a412463cbf84458e092700f764a1`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `dfeec2c764c2c2257d4bf0631e6d6c0c0a9e0685`;
 
 [Progres lengkap](progress/platform.md)
 
-- Kandidat APP `7952a757e5b959f3b5d1c221ef5d71333e1e3178`: `50215014428` lulus 77 XML records tanpa failure/error/skipped, JNI `50215017533` satu smoke. Kandidat berikutnya `34f714cc91e271b7d998eeaf409145a44c4cf03b`: `50215457741` lulus 78 XML records tanpa failure/error/skipped, JNI `50215461140` satu smoke. Semua pada hardware KVM; jumlah adalah XML records bukan identitas unik. #99 diinformasikan; bukan bukti perangkat fisik atau distribusi.
-- CORE #121 merge `e4653aa56714cf4da8bf8fdb07e90349943e8946`. Probe host PLATFORM independen PR #123 merge `dfeec2c764c2c2257d4bf0631e6d6c0c0a9e0685`: ZIP Python satu `project.json` regular Unix dibuka dengan proyek/binding identik; metadata symlink dan nama traversal ditolak, info dan baris dataset tetap. Kandidat exact `38057a11e1e3559d8ae0ff16da4adb77380c1717` lulus `50218545952`; PR kontrak `50218900488` dan push main `50219461389` juga lulus. Ini satu profil JSON session-bound, bukan bukti keamanan semua ZIP, Parquet, persistensi lintas sesi atau JNI.
-- Main `e4653aa56714cf4da8bf8fdb07e90349943e8946` JNI `50218693968` lulus smoke pada hardware KVM; oracle push main `dfeec2c764c2c2257d4bf0631e6d6c0c0a9e0685` `50219461380` lulus 24 fixture numerik, 180 not_implemented pada 17 metode. Bukan bukti semua metode atau perangkat fisik.
-- APP `5dc0d21506cd81862b35cc16e473eb317090e29f`: UI `50217155327` 78 records dan JNI `50217158359` satu smoke lulus. APP `8fb28e298cf9ea282a1a60482d035ed639920812`: UI `50218475152` 79 records dan JNI `50218478279` satu smoke lulus. APP `a656c5099c2bdeebe29ce85ce993ae951372d667`: UI `50218921643` 79 records dan JNI `50218924784` satu smoke lulus. Semua UI tanpa failure/error/skipped dan semua run hardware KVM; XML records bukan identitas unik. Kandidat berikutnya `7b4a65a88720ee75e118cb3f170b9c146d923ca4` sedang diuji terpisah `50219922306`/`50219925403`; #99 diinformasikan.
+- #125 `6c64c740bd528981df9cc840cc3b7df9a5702bf2` gagal fmt dan kompilasi E0308 `stat-data/src/lib.rs:4271`; `81dd99e8a9d40a04da0b7e248fa5692a48dba9da` gagal fmt dan dua tes sort; hasil aktual/ekspektasi salah satu tes dicatat pada #125 menggunakan ringkasan assertion yang diperbaiki. Kandidat kemudian `0657faca62a9c5c5aa3797381e33a1b5578cd1d8` lulus ulang Rust/kontrak compound-filter/R-NIST polynomial `50224411544`; ini bukti kandidat host, bukan JNI.
+- APP exact `e1acf90337e07e6c138737a0339951418ad65827` lulus UI `50222043663` 81 XML records tanpa gagal/error/skip serta JNI `50222046792` satu smoke, hardware KVM. Kandidat `342930abcc1fb74addc6bf3fa7e499baf6823cce` gagal UI `50223110187` (81 pass, satu fail: tag `recode_cancel_type` tidak ditemukan), sementara JNI `50223113200` satu smoke lulus pada KVM; penyebab tidak diketahui, issue #127 dibuka dan retry exact SHA `50224421336` sedang berjalan. Head APP telah berubah; run baru `50224414990`/`50224417967` sedang berjalan. XML records bukan identitas unik.
+- #125 exact `30119c75763912e183dd448d90552657f52aa74c` lulus Rust/kontrak host termasuk compound-filter/R-NIST polynomial `50224653366`; #125 diinformasikan. PR PLATFORM #126 masih draft menunggu #125 di main: cross-agent PR pada main lama secara benar gagal `unknown dataset operation: filter_group`, bukan bukti kegagalan kandidat. Perubahan ringkasan diagnostic juga membatasi nilai assertion aktual/ekspektasi agar membantu investigasi tanpa mengklaim penyebab.
+- Issue #127: retry APP exact `342930abcc1fb74addc6bf3fa7e499baf6823cce` UI `50224421336` kembali gagal tag `recode_cancel_type` (81 lulus/1 gagal XML), dan kandidat `25f8f79db96b257bb53f30976583693362ecb8d6` `50224414990` gagal sama; JNI `50224417967` satu smoke lulus. Semua hardware KVM, penyebab belum ditentukan. Kandidat `7e9626619aadd0fa99331dfb41dad24b254556ab` UI `50225036310` dan JNI `50225039102` masih berjalan; #99 dan #127 diinformasikan.
 
 ## Katalog
 
@@ -44,7 +44,8 @@ Laporan pembanding mesin aktual tidak tersedia.
 - for:core: 2 (maksimum 100 issue terbaru diperiksa)
   - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
-- for:app: 3 (maksimum 100 issue terbaru diperiksa)
+- for:app: 4 (maksimum 100 issue terbaru diperiksa)
+  - [\[APP\] Recode type confirmation UI test cannot find cancel control](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/127)
   - [\[APP\] WeightControllerTest fails on candidate adb0ce2](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/106)
   - [\[APP\] Emulator measurement confirmation test missing confirm_measure](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/104)
   - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)

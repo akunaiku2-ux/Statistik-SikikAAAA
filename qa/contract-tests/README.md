@@ -84,3 +84,8 @@ identitas dan binding diperiksa tersendiri. Ini bukan bukti interoperabilitas
 umum, Parquet, persistensi lintas sesi, pemeriksaan semua arsip berbahaya, atau
 JNI. Jalur ini digunakan pada CI kontrak dan dispatch lintas agen; hasil CI nyata harus
 diperiksa sebelum menyatakan lulus.
+
+Probe host `filter-group-smoke` memeriksa sebuah kelompok AND dan OR terhadap
+n/missing/mean yang dihitung manual, penggantian mask, penolakan grup satu
+kondisi tanpa perubahan seleksi/baris, serta undo/redo. Ini satu fixture, bukan
+pengujian semua jenis perbandingan/missing, parser skrip, atau JNI.
