@@ -2,6 +2,8 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
+SHA sumber yang diberikan pemanggil: `435bf9131626c1c0c161a566a5b48289cb322a09`; verifikasi asal input dan konteks run CI.
+
 ## CORE
 
 [Progres lengkap](progress/core.md)
@@ -24,10 +26,10 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 [Progres lengkap](progress/platform.md)
 
-**Blockers/next action:** continue P7 with current-main exact-SHA Actions checks and oracle, then refresh progress and status. Close #87 only after source/license and distribution evidence; close #22 only after tested ABI handoff; do not close APP/CORE issues on their behalf. The current branch starts at `5a5c15c` and changes remain on this branch. No evidence here authorizes claiming a PR merge or current-head CI success.
-- **Current main audit (2026-12-18, exact SHA `5a5c15ce71feb0d2bfe42af887091d57e44a2c1c`):** GitHub Actions runs `50230411592` Guard, `50230411648` Rust checks, `50230411618` Contract schema checks, `50230411670` R oracle fixtures, and `50230411610` Engine performance smoke all completed successfully. Job detail: guard `actionlint`/`guard` pass but ownership is skipped for this non-agent-prefixed branch; oracle summary-engine and generation pass while regression reporters are skipped; contract script/schema pass; perf smoke passes while regression reporter is skipped; Rust check passes. This exact-main evidence supports these gates only, not full R numerical coverage, ownership enforcement, bootstrap 5,000×, or release.
-- Latest recorded native Android E2E `50227345453` succeeded at older exact SHA `de9683b2941558fa2c2bf561bf4c4d8a3c97affd` (`native-engine` pass, `compile-test` skipped); it is not proof at current SHA `5a5c15c`. The cross-agent run `50228528365` failed `core-integration` at `1689915`; the other jobs were skipped. Do not use it as current-main failure evidence because current-main Rust run above passes, but investigate/record it if still relevant to the failed candidate SHA.
-- GitHub inventory now: only open PR #99; open issues include #22 and #87 in PLATFORM-adjacent scope, plus APP/CORE issues documented in audit. `docs/master-prompts/03-AGEN-3-PLATFORM-ci-bridge-oracle.md` is byte-identical to the prompt under `docs/progress/` (SHA-256 `4f1b5f614ec75410c84ceb68e2a3c2be1dc113ee18346a0563c144e7bf507bec`).
+- PR #136 merge `5a5c15ce71feb0d2bfe42af887091d57e44a2c1c`: fixture host compound-filter untuk system/user missing, `ne`, atomic rejection dan history lulus CI engine nyata `50230187158`. Run awal `50229884103` gagal karena checker PLATFORM salah mengharapkan `E_INVALID_REQUEST` untuk nilai predicate bertipe salah; kontrak CORE menetapkan `E_TYPE_MISMATCH`, diperbaiki dan diuji mutasi sebelum rerun. Ini fixture terbatas, bukan JNI atau seluruh semantik missing.
+- APP exact `fe44069411237457ccdafdf5aea2070fd782334d` UI `50227502805` lulus 82 XML records dan JNI `50227505645` satu smoke, masing-masing tanpa failure/error/skipped pada hardware KVM; REST kembali tersedia dan anotasi mengonfirmasi hitungan. Head `b49876fc6845f3da5feeb07d6b46d0af78b73fa5` diuji UI `50230458892` dan JNI `50230461898`, hasil belum diketahui saat pencatatan; #99 diinformasikan.
+- Dispatch CORE `50228528365` gagal rustfmt pada `stat-data/src/lib.rs` di kandidat yang diuji (anotasi job `154912770032`); SHA target belum dapat dipastikan dari metadata yang tersedia dan tidak disamakan dengan SHA workflow. Job kontrak dan oracle run itu lulus. Jangan mengatribusikan hasil ini ke main atau kandidat tertentu tanpa bukti.
+- **P7 setelah pembaruan main**: sesudah audit exact `5a5c15c`, main maju ke `435bf913` (PR #137). Guard run `50230696850` lulus; cross-agent `50230759962` masih queued ketika dicek. Belum ada exact-head Rust/oracle/contract/perf report pada SHA ini ketika catatan ditulis. Audit ini tidak menganggap hasil pada `5a5c15c` sebagai bukti `435bf913`.
 
 ## Katalog
 
