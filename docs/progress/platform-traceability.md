@@ -95,3 +95,12 @@ PR #157 merged `c68f29baadeaa3ad7e363ad0dc46a982fa362f8b`. Independent JNI `5023
 - Local validation on the rebased tree: 19 unittest suites / 271 tests passed, including 14 E2E verifier tests; 12 workflow YAML files passed; repository check passed for 668 tracked files; `git diff --check` passed. No local Kotlin/JNI result is claimed.
 - Hosted evidence for previous head `9297eaa2808e83f71e048697518e40196490f3b7` (Guard, Rust, compile-test, and candidate E2E SUCCESS) is historical and is not evidence for the rebased head. New exact-head evidence must be recorded separately on PR #163; the PR native-engine job is intentionally skipped.
 - Remaining boundaries: no physical ARM64, exhaustive API/profile coverage, bootstrap 5,000×, production signing, distribution approval, or final Completion Audit is established. Issues #22, #87, #158, UI #154 and upstream DoD gaps remain open.
+
+### P7 exact-main evidence refresh — native candidate scope
+
+| Gate | Exact evidence | Bounded result and remaining gap |
+|---|---|---|
+| B.5 oracle | Main `3385664246f6570833b82d7e9092468376a7b94b`, run `50245630429`: `summary-engine` and `generate` SUCCESS. Annotation reports 17 methods, 24 passes, and 180 `not_implemented`. | Artifact download returned EOF; these are annotation counts, not a downloaded report or proof of all profiles/methods. Planned cases are not numerical passes. |
+| B.6 performance | Main `3385664`, run `50245671715`, baseline `55d76ee0e03e4466cf5086bab531a0fddc99b24d`: candidate median 235.632 ms/100,960 KiB vs baseline 236.000 ms/101,080 KiB; cancel 5.086 ms; `regression_comparison=pass`. | Same-runner 100,000×30 smoke only. Bootstrap 5,000× remains NOT RUN; no JNI/Android or release conclusion. |
+| B.2/B.3 guard | Main `3385664` push Guard `50245598584` and main `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc` push Guard `50245785381` SUCCESS. | `ownership` is skipped for push-main; this is not a violating-PR exercise or evidence for the candidate head. |
+| B.7/B.10 status and DoD | Local native-only tree: 19 suites/271 tests, 12 YAML, 668 tracked files, 15 guard tests, and bridge readiness prerequisites passed. `docs/STATUS.md` is regenerated with real GraphQL issues; catalog/oracle machine inputs remain unavailable because artifacts could not be downloaded. | No global completion or final Completion Audit is claimed. #22/#87/#158, UI #154, physical ARM64, production signing/distribution, ownership negative-PR, and upstream APP/CORE DoD remain open. |
