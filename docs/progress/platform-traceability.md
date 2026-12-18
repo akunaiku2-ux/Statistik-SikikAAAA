@@ -250,3 +250,20 @@ Issue #189 acceptance is specifically complete: merge plus exact full push-main 
 
 - Current `main` is `60e613ed2aeb55be1a8f6137fc9d2f15a77c57fd`; PR #200 changed only PLATFORM documentation, so last tested code SHA remains `833fe712d7395518b4670964349712bf7a931c69` (exact Oracle/Rust/contract/performance/E2E evidence above). Main Guard `50283562096` passed guard/actionlint; ownership skipped on push-main.
 - Status documents are updated to current main while tests retain their exact source SHA. #87/#22/#158/#191 and broader CORE/APP DoD remain open; #189 is closed after its accepted post-merge main oracle execution. This is not final DoD closure.
+
+## P7 repeat evidence — current main `3a47417`
+
+| Requirement | Exact-source evidence | Boundary/status |
+|---|---|---|
+| B.2 current-stack detection and exact-main pipeline | Main tree contains Rust/Cargo, Android Gradle/JDK, R/`r-lib/actions/setup-r`, Python and shell; caches reviewed in workflows. Guard `50283898560` pass; Oracle `50285033680` pass; E2E `50285033070` pass. | Perf `50285033626` pass with no baseline; docs-only main change did not trigger normal path-filtered push tests, so oracle/perf/E2E explicitly dispatched to exact SHA. |
+| B.4 bridge smoke | E2E `50285033070`, native-engine SUCCESS, hardware-KVM annotation. | x86_64 emulator only; dispatch compile-test skipped; no physical ARM64 or full ABI claim. |
+| B.5 independent oracle | Oracle `50285033680`, R generate/harness pass; 18 methods, 24 numeric pass, 192 not implemented. | Existing 12 Explore references remain references only; planned method not numerically implemented. |
+| B.6 performance | `50285033626`: 100k×30, 158.146 ms, 100928 KiB, cancellation 5.081 ms. | No baseline comparison. Bootstrap 5000× not run. |
+| B.6 contracts/release/licensing | Contract and release pipelines unchanged; prior exact-code evidence at `833fe71` documented above; current-source release is not asserted by this cycle. Issue #87 remains open. | Existing release candidate is not legal, signing, attribution or distribution approval. |
+| P7 cross-agent monitoring | GitHub current open issues: #197/#190/#158/#55/#22 (CORE), #191 (shared), #99 (APP PR), #87 (PLATFORM). | Owner acceptance remains open; PLATFORM did not touch owner paths. |
+
+### Interim two-pass prompt audit (not a completion certificate)
+
+**Pass 1 — section-by-section:** A identity/scope and ownership honored; B.2–B.7 paths/workflows/docs reviewed and existing implementations/evidence linked above; B.8 fallback applies (engine planned gaps reported, not fake pass); B.9 phase order work was undertaken and P7 repeated on current SHA; B.10 items 1–2 have merged CI/guard evidence, items 3–6 partially evidenced with unresolved acceptance gaps, item 7 docs/current-status updated but final completion not met. Remaining gaps: bootstrap 5000×, full coverage, physical ABI/device, release/legal/signing, cross-agent owner DoDs. No final report is authorized.
+
+**Pass 2 — adversarial evidence audit:** Dispatch run metadata and check annotations read back for exact SHA; skipped jobs were not counted as pass. The Oracle count clearly distinguishes planned/not-implemented; performance has no baseline; E2E hardware-KVM is not physical ARM64; APP workflow target is a separate SHA; release candidate success does not equal legal approval. Exact-source attribution and current SHA are recorded separately. Remaining unresolved work is assigned to external owner acceptance (#87/#191 and CORE/APP issues) and platform-run missing bootstrap/full physical-device evidence; fallback actions (repeat oracle, perf, E2E, inspect workflows, document exact evidence, push docs via PR) have been taken. Thus audit has two passes, but the Completion Audit gate stays **OPEN** until DoD is met or every residual becomes a hard blocker after three distinct attempted paths; peer-owned work is not treated as a final sign-off.
