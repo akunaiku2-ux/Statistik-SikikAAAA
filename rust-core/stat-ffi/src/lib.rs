@@ -3043,7 +3043,7 @@ impl NumericExpression {
                 let value = match function {
                     NumericFunction::Lag(offset) => {
                         argument.evaluate(dataset, row.checked_sub(*offset)?, zscore_stats)?
-                    },
+                    }
                     NumericFunction::Diff => {
                         let previous_row = row.checked_sub(1)?;
                         let current = argument.evaluate(dataset, row, zscore_stats)?;
@@ -3998,12 +3998,13 @@ impl<'a> NumericExpressionParser<'a> {
         let nested_depth = self.next_depth(depth)?;
         let argument = self.parse_sum(nested_depth)?;
         self.skip_whitespace();
-        let function = if matches!(function, NumericFunction::Lag(_)) && self.peek_character() == Some(',') {
-            self.consume_character();
-            NumericFunction::Lag(self.parse_lag_offset()?)
-        } else {
-            function
-        };
+        let function =
+            if matches!(function, NumericFunction::Lag(_)) && self.peek_character() == Some(',') {
+                self.consume_character();
+                NumericFunction::Lag(self.parse_lag_offset()?)
+            } else {
+                function
+            };
         self.skip_whitespace();
         if self.take_character() != Some(')') {
             return Err(self.syntax_error("expected ')' after function argument"));
@@ -7977,8 +7978,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![Some(false); 4]
         );
-        let lag_two_window =
-            parse_json(&session.dataset_rows("d1", 0, 4, &[11]).unwrap()).unwrap();
+        let lag_two_window = parse_json(&session.dataset_rows("d1", 0, 4, &[11]).unwrap()).unwrap();
         let lag_two_column = &lag_two_window
             .get("columns")
             .and_then(JsonValue::as_array)
