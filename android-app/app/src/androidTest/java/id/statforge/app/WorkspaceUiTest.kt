@@ -1108,6 +1108,45 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun pairedFilterSendsDifferentColumnAndTypedBooleanToGateway() {
+        val fake = FakeEngineGateway()
+        val sent = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val source = """{"dataset_id":"d","name":"D","n_rows":0,"n_cols":2,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"score","dtype":"i64","measure":"scale","n_missing":0},{"index":1,"name":"eligible","dtype":"bool","measure":"nominal","n_missing":0}]}"""
+        val session = object : EngineSession by fake.session {
+            override fun loadSampleDataset(sampleId: String) = source
+            override fun datasetColumnProfile(datasetId: String, col: Int) = "{}"
+            override fun datasetApply(datasetId: String, opJson: String): String {
+                sent.set(opJson)
+                return source.replace("\"revision\":1", "\"revision\":2").replace("\"filter_active\":false", "\"filter_active\":true")
+            }
+        }
+        val controller = WorkspaceController(false) { object : EngineGateway by fake { override fun newSession() = session } }
+        try {
+            compose.setContent { val state by controller.state.collectAsState(); StatForgeTheme { StatForgeScreen(state, controller, false) } }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.runOnIdle { controller.loadSample("sample.test") }
+            compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
+            compose.runOnIdle { controller.inspectColumn(0) }
+            compose.waitUntil(10_000) { controller.state.value.inspectedColumn != null && !controller.state.value.busy }
+            compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_column").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_value").performScrollTo().performTextInput("12")
+            compose.onNodeWithTag("filter_value").performImeAction()
+            compose.onNodeWithTag("filter_second_toggle").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_second_choose_column").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_second_column_1").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_second_bool_true").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_review").performClick()
+            compose.onNodeWithTag("confirm_filter").performClick()
+            compose.waitUntil(10_000) { controller.state.value.dataset?.revision == 2L && !controller.state.value.busy }
+            compose.runOnIdle {
+                assertEquals("""{"op":"filter_group","logic":"and","conditions":[{"column":"score","comparison":"eq","value":12},{"column":"eligible","comparison":"eq","value":true}]}""", sent.get())
+                assertTrue(controller.state.value.dataset!!.filterActive)
+            }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun pairedFilterConfirmationSendsReviewedConditionsToGateway() {
         val fake = FakeEngineGateway()
         val sent = java.util.concurrent.atomic.AtomicReference<String?>(null)
