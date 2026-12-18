@@ -628,6 +628,13 @@ Kesimpulan P7 siklus ini: sementara API sudah mengizinkan dispatch; tak ada dasa
 
 ## Post-PR #194 main read-back
 
-- PR #194 merged as `475b7f21fe334ef588f6886f1d1a1fa0d95cd7e6` on 2026-12-18 10:25 UTC. Push Guard `50275741859` passed `guard` and `actionlint`; ownership skipped on push-main. `docs/STATUS.md` now identifies this exact current main SHA and explicitly ties code-level P7 evidence to `e7428d2` because #182/#194 are documentation-only merges.
-- APP exact code fix `d87b3cf` has full instrumentation success `50274058186` (95/0/0/0), while current PR #99 head `4459aa8` is docs-only after the tested code and all PR checks pass; native device job skipped by PR configuration. APP-owned issues #180/#186/#193 remain open for owner disposition, despite no reproduction on the exact tested SHA.
+- PR #194 merged as `475b7f21fe334ef588f6886f1d1a1fa0d95cd7e6` on 2026-12-18 10:25 UTC. Push Guard `50275741859` passed `guard` and `actionlint`; ownership skipped on push-main. `docs/STATUS.md` identifies this exact current main SHA and ties code-level P7 evidence to `e7428d2` because #182/#194 are documentation-only merges.
+- APP exact code fix `d87b3cf` has full instrumentation success `50274058186` (95/0/0/0), while PR #99 advanced after this tested code; exact source changes after `d87` must not inherit the pass without review. Current APP PR checks at its latest head were running for Android/compile/prerequisites when read. APP-owned issues #180/#186/#193 remain open for owner disposition, despite no reproduction on the exact tested SHA.
 - PR #192 implementing issue #189 remains OPEN with all listed checks green. Exact full main/scheduled oracle for the revised configuration is still pending merge and main-event execution; quick PR subset must not be counted as full oracle.
+
+## 2026-12-18 — Exact verification of APP quick sample split action
+
+- PR #99 current exact head `c59a8dedca5d6c6dec9d1dc3d2cfd68c747d1f9c` adds an APP quick sample split import action and test (`quickSampleSplitButtonLoadsSampleFromImportAction`). Dispatched cross-agent run `50275999041` with this exact SHA and instrumentation enabled; preflight, APP integration, release-flow, instrumentation and package audit all passed. Annotation: 96 XML pass/0 failure/0 error/0 skipped on hardware-KVM; it names the new split action and existing split-selection test as passed.
+- Current PR #99 head equals the tested SHA; all code-oriented PR checks pass, with native-engine skipped for PR event. This is exact emulator evidence, not physical ARM64/TalkBack.
+- Reconciled the documentation branch with `origin/main` `475b7f2` after PR #194; keeping the current source SHA in STATUS and recording this newer exact candidate. PR #195 was conflicting before sync; the merge commit will refresh its checks. PR #194's post-merge Guard `50275741859` passed actionlint and guard; push-main ownership skipped.
+- APP issues #180/#186/#193 remain open under their owner despite exact subsequent passing suites; PLATFORM has posted the run evidence and made no APP source edits. #87, #22, #158 and remaining physical/release evidence are still open.
