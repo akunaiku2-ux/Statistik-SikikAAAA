@@ -113,9 +113,10 @@ class WorkspaceUiTest {
         var width by mutableStateOf(360.dp)
         try {
             compose.setContent {
+                val controllerState by controller.state.collectAsState()
                 StatForgeTheme {
                     Box(Modifier.requiredWidth(width).height(600.dp)) {
-                        StatForgeScreen(WorkspaceState(connection = Connection.Ready), controller, false)
+                        StatForgeScreen(controllerState.copy(connection = Connection.Ready), controller, false)
                     }
                 }
             }
