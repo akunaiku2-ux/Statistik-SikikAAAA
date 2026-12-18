@@ -119,3 +119,11 @@ PR #157 merged `c68f29baadeaa3ad7e363ad0dc46a982fa362f8b`. Independent JNI `5023
 ### Follow-up rerun after documentation-only main advancement
 
 The exact tested code SHA remains `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`; main later advanced to `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd` with source-license evidence documentation. On the unchanged code tree, oracle `50250886899`, performance `50250934027`, and native E2E `50250937484` succeeded. Oracle annotated 17 methods / 24 passes / 180 not implemented; perf had no baseline and bootstrap not run; the required eight-method emulator verifier passed without claiming XML count or physical ARM64. This adds monitoring evidence only and does not close final audit gaps.
+
+### Exact-main release evidence after PR #168 — `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`
+
+| Requirement / gate | Exact evidence | Bounded result and remaining gap |
+|---|---|---|
+| B.2/B.6 release candidate | Push-main Guard `50251685779`, native-prerequisites `50251685807`, and release `50251685818` SUCCESS on `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`. | Guard/actionlint, ARM64/16 KiB, bridge/JVM, POM/Cargo audits, incomplete license draft, native byte evidence, and checksum binding passed. This is candidate evidence, not production signing or distribution approval. |
+| B.6 license/APK attribution | Release artifacts `17206946850`, `17206653749`, `17206342861`, and `17206234679` exist in metadata; annotations report 55 Cargo archives matched/0 unverified, seven source-license warnings, and three native library entries. | Candidate artifact download returned EOF, so no direct APK/content/hash inspection is claimed. Dependency-to-variant attribution, complete NOTICE, GPL/A.9 resolution, and production signing remain open in #87. |
+| B.7/B.10 status and DoD | The exact-SHA release evidence was recorded in issue #87 and in PLATFORM progress/blocker/traceability documents; `docs/STATUS.md` is regenerated with source SHA `734785598fa11fc9db24712f445279ece1c4dcdd` and real open issues. | #87 remains OPEN; #22/#158, UI #154, ownership negative-PR, physical ARM64, bootstrap 5,000×, and upstream APP/CORE DoD remain open. No final Completion Audit is claimed. |

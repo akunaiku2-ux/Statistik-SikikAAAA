@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `734785598fa11fc9db24712f445279ece1c4dcdd`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`;
 
 [Progres lengkap](progress/platform.md)
 
-- Branch `arena/74b6ba6f-statistik-sikikaaaa` disiapkan di atas main `d97850948e2be2c8e5a991c05f9050efc2c9d7ad` untuk PR lisensi terpisah. `docs/licenses/README.md` mencatat hash tarball, manifest, dan byte salinan UniFFI `39baae76c21fc47603f890d702072254592f7dd8` serta `r-efi` `c0371abfefa6e779867c378f62f750747e320ca9`; pilihan awal r-efi adalah MIT dan UniFFI tetap MPL-2.0. Ini bukan pemetaan dependensi-ke-APK, notice lengkap, penyelesaian GPL-3.0 versus A.9, signing, atau approval distribusi; issue #87 tetap terbuka.
-- Main exact `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`: Guard push `50250613308` dan Rust push `50250613366` SUCCESS; native E2E push `50250613331` SUCCESS dengan anotasi `hardware-kvm` dan strict verifier delapan metode. `ownership` di-skip pada push-main; Rust juga mencatat tujuh peringatan source-license, bukan audit distribusi.
-- Oracle dispatch `50250652975` SUCCESS (`summary-engine`, `generate`; anotasi 17 metode, 24 pass, 180 `not_implemented`). Performance dispatch `50250659996` SUCCESS dengan baseline `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc`: kandidat 100.000×30 median 196.832 ms/101.040 KiB, baseline 198.512 ms/101.172 KiB, cancel 5.114 ms vs 5.237 ms, `regression_comparison=pass`. Angka berasal dari anotasi run, bukan artifact yang diunduh; planned bukan pass numerik dan bootstrap 5.000× tetap NOT RUN.
-- Validasi lokal tree hasil gabungan: 19 suite/271 tes Python, 12 YAML, repository check 668 tracked files, hash tarball/manifest/byte lisensi, dan `git diff --check` lulus. Tidak ada bukti lokal Cargo/R/JNI; #22/#87/#158/UI #154, ownership negative-PR, physical ARM64, signing/distribusi, serta Completion Audit/DoD tetap terbuka.
+- PR #168 (`platform: verify upstream license source evidence`) telah di-merge dengan squash sebagai `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`; bukti source-license UniFFI/r-efi kini berada di main, sedangkan issue #87 tetap terbuka untuk audit distribusi lengkap.
+- Main exact `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`: Guard push `50251685779`, native-prerequisites `50251685807`, dan release candidate `50251685818` SUCCESS. Release menjalankan audit POM/Cargo, draft lisensi, build ARM64, bukti byte native, dan binding checksum; ini bukan bukti signing produksi atau approval distribusi.
+- Artifact `statforge-android-candidate` (`17206946850`) dan artefak audit lisensi tersedia secara metadata, tetapi unduhan kandidat kembali EOF. Anotasi mencatat 55 archive Cargo cocok/0 unverified, tujuh peringatan source-license, dan tiga library native; isi APK dan hash tidak diperiksa langsung di sandbox.
+- Issue #87 dikomentari dengan bukti exact-SHA dan acceptance yang tersisa: pemetaan seluruh dependensi ke APK/variant, NOTICE lengkap, resolusi GPL-3.0/A.9 dengan approval akuntabel, serta signing produksi dan verifikasi hash. Gap #22/#158/UI #154, ownership negative-PR, physical ARM64, bootstrap 5.000×, dan Completion Audit/DoD lintas-agen tetap terbuka.
 
 ## Katalog
 
