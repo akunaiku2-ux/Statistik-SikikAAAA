@@ -1,8 +1,8 @@
 # Hambatan APP
 
-## Catatan blocker terkini — 2026-12-18 (code/test candidate ea4231f)
+## Catatan blocker terkini — 2026-12-18 (APP code/test `ea4231f`; merge-head `62c1d8b`)
 
-- PR #99 tetap OPEN pada branch Arena tetap `arena/45b7c666-statistik-sikikaaaa`; source/test SHA `ea4231feff6aca8fa74072e73e6a02f80851a982`. Exact PR checks lulus Android, compile-test, native-prerequisites, guard, actionlint, ownership dan runtime-license-audit; `native-engine` skipped. Merge status terakhir dibaca CLEAN di HEAD dokumen sebelumnya; current PR state tetap OPEN.
+- PR #99 OPEN di branch Arena tetap `arena/45b7c666-statistik-sikikaaaa`; source/test APP SHA `ea4231feff6aca8fa74072e73e6a02f80851a982`; current HEAD `62c1d8b698beba4ef1a245cc3afd5c01d16ee45a` menggabungkan `origin/main=c122ddf`. Diff upstream telah diperiksa dan hanya memuat `.github`, dokumen PLATFORM, `qa`, `scripts`, dan `tools`; source/test APP tidak berubah. Sesaat setelah push, `gh pr checks 99` melaporkan belum ada checks untuk merge-head; jangan menganggap bukti `ea4231f` sebagai check baru pada merge-head.
 - Full exact-target run 50283326207 sukses: 97/0/0/0 XML records hardware-KVM; quick-sample, 3-tap, grid-missing dan activity recreation bernama pada annotation. Guided/Expert test baru ada dalam suite tetapi tidak dinyatakan per-test oleh annotation. Kandidat `5a295f7` sebelumnya gagal 50278574528 (94 pass/2 fail): target menu 48×40dp serta missing-code dialog timeout. Target minimum diperbaiki dengan sizeIn 48×48dp; missing-code timeout lulus pada rerun tanpa diagnosis root cause.
 - Exact real JNI smoke `ea4231f` run 50284595145 sukses; check 155099386805 memverifikasi bridge smoke, 8/0/0/0 XML, hardware-KVM, delapan operasi terpilih. Bukan seluruh metode/API, ARM64 fisik, atau benchmark; artifact XML unduh EOF.
 
