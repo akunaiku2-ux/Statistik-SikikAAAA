@@ -521,8 +521,9 @@ class WorkspaceController(
                 if (!dataset.filterActive) throw InputProblem(if (indonesian) "Tidak ada filter aktif." else "No filter is active.")
                 clearCaseFilterOperation()
             } else {
-                val column = dataset.columns.singleOrNull { it.name == columnName }
-                    ?: throw InputProblem(if (indonesian) "Kolom filter tidak tersedia." else "The filter column is unavailable.")
+                if (!validSplitName(dataset, columnName)) throw InputProblem(
+                    if (indonesian) "Kolom filter tidak tersedia." else "The filter column is unavailable.")
+                val column = dataset.columns.single { it.name == columnName }
                 caseFilterOperation(column, comparison, input)
                     ?: throw InputProblem(if (indonesian) "Nilai atau perbandingan filter tidak valid." else "The filter value or comparison is invalid.")
             }
