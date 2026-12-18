@@ -49,24 +49,28 @@ fun CaseFilterDialog(column: DatasetColumn, active: Boolean, busy: Boolean, onDi
             Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(if (active) R.string.filter_replaces else R.string.filter_setup_help), style = MaterialTheme.typography.bodySmall)
                 Text(stringResource(R.string.filter_missing_help), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.filter_condition_first), style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     operators.forEach { operator ->
+                        val label = stringResource(filterOperatorLabel(operator))
+                        val description = stringResource(R.string.filter_condition_accessible, 1, label)
                         FilterChip(selected = comparison == operator, onClick = { comparison = operator }, enabled = !busy,
-                            label = { Text(stringResource(filterOperatorLabel(operator))) }, modifier = Modifier.testTag("filter_op_$operator"))
+                            label = { Text(label) }, modifier = Modifier.semantics { contentDescription = description }.testTag("filter_op_$operator"))
                     }
                 }
                 if (comparison !in setOf("is_missing", "is_not_missing")) {
                     if (column.dtype == "bool") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("true", "false").forEach { value ->
+                                val description = stringResource(R.string.filter_condition_accessible, 1, value)
                                 FilterChip(selected = input == value, onClick = { input = value }, enabled = !busy,
-                                    label = { Text(value) }, modifier = Modifier.testTag("filter_bool_$value"))
+                                    label = { Text(value) }, modifier = Modifier.semantics { contentDescription = description }.testTag("filter_bool_$value"))
                             }
                         }
                     } else {
                         val hint = when (column.dtype) { "date" -> R.string.filter_date_hint; "datetime" -> R.string.filter_datetime_hint; else -> R.string.filter_value }
                         OutlinedTextField(value = input, onValueChange = { if (it.length <= 4096) input = it },
-                            label = { Text(stringResource(hint)) }, enabled = !busy, singleLine = true,
+                            label = { Text(stringResource(R.string.filter_condition_accessible, 1, stringResource(hint))) }, enabled = !busy, singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
                             isError = !valid, modifier = Modifier.fillMaxWidth().testTag("filter_value"))
@@ -78,6 +82,7 @@ fun CaseFilterDialog(column: DatasetColumn, active: Boolean, busy: Boolean, onDi
                     modifier = Modifier.semantics { contentDescription = secondLabel }.testTag("filter_second_toggle")); Text(secondLabel, Modifier.padding(start = 8.dp, top = 12.dp)) }
                 if (secondEnabled) {
                     Text(stringResource(R.string.filter_second_help), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.filter_condition_second), style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("and", "or").forEach { item ->
                             FilterChip(selected = logic == item, onClick = { logic = item }, enabled = !busy,
@@ -87,22 +92,25 @@ fun CaseFilterDialog(column: DatasetColumn, active: Boolean, busy: Boolean, onDi
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         operators.forEach { operator ->
+                            val label = stringResource(filterOperatorLabel(operator))
+                            val description = stringResource(R.string.filter_condition_accessible, 2, label)
                             FilterChip(selected = secondComparison == operator, onClick = { secondComparison = operator }, enabled = !busy,
-                                label = { Text(stringResource(filterOperatorLabel(operator))) }, modifier = Modifier.testTag("filter_second_op_$operator"))
+                                label = { Text(label) }, modifier = Modifier.semantics { contentDescription = description }.testTag("filter_second_op_$operator"))
                         }
                     }
                     if (secondComparison !in setOf("is_missing", "is_not_missing")) {
                         if (column.dtype == "bool") {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("true", "false").forEach { value ->
+                                    val description = stringResource(R.string.filter_condition_accessible, 2, value)
                                     FilterChip(selected = secondInput == value, onClick = { secondInput = value }, enabled = !busy,
-                                        label = { Text(value) }, modifier = Modifier.testTag("filter_second_bool_$value"))
+                                        label = { Text(value) }, modifier = Modifier.semantics { contentDescription = description }.testTag("filter_second_bool_$value"))
                                 }
                             }
                         } else {
                             val hint = when (column.dtype) { "date" -> R.string.filter_date_hint; "datetime" -> R.string.filter_datetime_hint; else -> R.string.filter_value }
                             OutlinedTextField(value = secondInput, onValueChange = { if (it.length <= 4096) secondInput = it },
-                                label = { Text(stringResource(hint)) }, enabled = !busy, singleLine = true,
+                                label = { Text(stringResource(R.string.filter_condition_accessible, 2, stringResource(hint))) }, enabled = !busy, singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
                                 isError = !secondValid, modifier = Modifier.fillMaxWidth().testTag("filter_second_value"))
                         }

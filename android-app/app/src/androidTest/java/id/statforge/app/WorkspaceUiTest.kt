@@ -951,6 +951,9 @@ class WorkspaceUiTest {
         compose.onNodeWithTag("filter_value").performScrollTo().performTextInput("1")
         compose.onNodeWithTag("filter_value").performImeAction()
         compose.onNodeWithTag("filter_second_toggle").performScrollTo().performClick()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        compose.onNodeWithTag("filter_second_op_eq").assertContentDescriptionEquals(
+            context.getString(R.string.filter_condition_accessible, 2, context.getString(R.string.filter_eq)))
         compose.onNodeWithTag("filter_review").assertIsNotEnabled()
         compose.onNodeWithTag("filter_logic_or").performScrollTo().performClick()
         compose.onNodeWithTag("filter_second_value").performScrollTo().performTextInput("5")

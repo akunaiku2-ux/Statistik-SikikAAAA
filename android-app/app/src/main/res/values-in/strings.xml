@@ -316,4 +316,7 @@
     <string name="filter_second_help">Kedua kondisi menggunakan kolom ini; mask baru menggantikan filter yang ada.</string>
     <string name="filter_logic_and">Semua kondisi (AND)</string>
     <string name="filter_logic_or">Salah satu kondisi (OR)</string>
+    <string name="filter_condition_first">Kondisi pertama</string>
+    <string name="filter_condition_second">Kondisi kedua</string>
+    <string name="filter_condition_accessible">Kondisi %1$d: %2$s</string>
 </resources>

@@ -316,4 +316,7 @@
     <string name="filter_second_help">Both conditions use this column; the new mask replaces any existing filter.</string>
     <string name="filter_logic_and">All conditions (AND)</string>
     <string name="filter_logic_or">Any condition (OR)</string>
+    <string name="filter_condition_first">First condition</string>
+    <string name="filter_condition_second">Second condition</string>
+    <string name="filter_condition_accessible">Condition %1$d: %2$s</string>
 </resources>
