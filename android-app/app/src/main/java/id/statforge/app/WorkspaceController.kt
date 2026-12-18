@@ -101,28 +101,33 @@ class WorkspaceController(
             val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getString(0) else null
             } ?: uri.lastPathSegment.orEmpty()
-            // Reject unsupported codecs before copying or calling the mutating engine API.
-            val format = datasetImportFormat(name) ?: throw InputProblem(
-                if (indonesian) "Impor dataset pada build ini hanya mendukung file CSV atau TSV. File proyek belum dapat dibuka di sini."
-                else "Dataset import in this build supports CSV or TSV only. Project files cannot be opened here yet.")
-            val file = File.createTempFile("statforge-import-", ".$format", cacheDir)
-            var retained = false
-            try {
-                val input = resolver.openInputStream(uri) ?: throw InputProblem(genericError())
+            val dataset = withDatasetImportFormat(
+                displayName = name,
+                unsupported = {
+                    throw InputProblem(
+                        if (indonesian) "Impor dataset pada build ini hanya mendukung file CSV atau TSV. File proyek belum dapat dibuka di sini."
+                        else "Dataset import in this build supports CSV or TSV only. Project files cannot be opened here yet.")
+                },
+            ) { format ->
+                val file = File.createTempFile("statforge-import-", ".$format", cacheDir)
+                var retained = false
                 try {
-                    input.use { source -> file.outputStream().use { target -> copyImportWithReserve(source, target, cacheDir::getUsableSpace) } }
-                } catch (_: InsufficientImportSpace) {
-                    throw InputProblem(if (indonesian) "Ruang penyimpanan sementara tidak cukup untuk impor." else "Not enough temporary storage space to import this file.")
+                    val input = resolver.openInputStream(uri) ?: throw InputProblem(genericError())
+                    try {
+                        input.use { source -> file.outputStream().use { target -> copyImportWithReserve(source, target, cacheDir::getUsableSpace) } }
+                    } catch (_: InsufficientImportSpace) {
+                        throw InputProblem(if (indonesian) "Ruang penyimpanan sementara tidak cukup untuk impor." else "Not enough temporary storage space to import this file.")
+                    }
+                    // The engine may commit before returning an error or an unreadable response.
+                    // Keep the private copy until the session closes even in that uncertain case.
+                    temporaryFiles.add(file)
+                    retained = true
+                    mutationResult { requireNotNull(session).datasetOpen(file.absolutePath, format, "{}") }
+                } finally {
+                    if (!retained) file.delete()
                 }
-                // The engine may commit before returning an error or an unreadable response.
-                // Keep the private copy until the session closes even in that uncertain case.
-                temporaryFiles.add(file)
-                retained = true
-                val dataset = mutationResult { requireNotNull(session).datasetOpen(file.absolutePath, format, "{}") }
-                showDataset(dataset)
-            } finally {
-                if (!retained) file.delete()
             }
+            showDataset(dataset)
         }
     }
 
