@@ -35,6 +35,25 @@ fun RecodeColumnDialog(dataset: DatasetInfo, source: DatasetColumn, busy: Boolea
     var keep by remember(dataset, source) { mutableStateOf(false) }
     // Empty strings are valid rule values, so track editing rather than testing for nonempty text.
     var draftEdited by remember(dataset, source) { mutableStateOf(false) }
+    var pendingType by remember(dataset, source) { mutableStateOf<String?>(null) }
+    fun changeType(type: String) {
+        targetType = type
+        rules = emptyList()
+        from = ""
+        to = ""
+        toMissing = false
+        draftEdited = false
+        keep = false
+    }
+    pendingType?.let { type ->
+        AlertDialog(onDismissRequest = { pendingType = null },
+            title = { Text(stringResource(R.string.recode_change_type_title)) },
+            text = { Text(stringResource(R.string.recode_change_type_warning, type)) },
+            confirmButton = { TextButton(onClick = { pendingType = null; changeType(type) }, enabled = !busy,
+                modifier = Modifier.testTag("recode_confirm_type")) { Text(stringResource(R.string.recode_change_type_confirm)) } },
+            dismissButton = { TextButton(onClick = { pendingType = null },
+                modifier = Modifier.testTag("recode_cancel_type")) { Text(stringResource(R.string.cancel)) } })
+    }
     val otherwise = if (keep) "keep" else "missing"
     val draft = RecodeRuleInput(from, to, toMissing)
     val valid = recodeColumnOperation(dataset, source.name, output, targetType, rules, otherwise) != null
@@ -53,7 +72,9 @@ fun RecodeColumnDialog(dataset: DatasetInfo, source: DatasetColumn, busy: Boolea
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("str", "i64", "f64", "bool", "date", "datetime").forEach { type ->
                         FilterChip(selected = targetType == type, enabled = !busy, onClick = {
-                            if (targetType != type) { targetType = type; rules = emptyList(); to = ""; keep = false }
+                            if (targetType != type) {
+                                if (rules.isNotEmpty() || draftEdited) pendingType = type else changeType(type)
+                            }
                         }, label = { Text(type) }, modifier = Modifier.testTag("recode_type_$type"))
                     }
                 }
