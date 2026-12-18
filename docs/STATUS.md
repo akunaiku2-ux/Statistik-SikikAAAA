@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `7f4182eb41d9db507ff89e0adce3b4a831a75bc6`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `7f4182eb41d9db507ff89e0adce3b4a831a75bc6`;
 
 [Progres lengkap](progress/platform.md)
 
-- Exact-main Guard run `50240095959` sukses: `actionlint` dan `guard` lulus; `ownership` di-skip untuk event push-main. Exact-main oracle run `50240383012` sukses pada job `generate` dan `summary-engine`, termasuk regenerasi/reproducibility R, perbandingan host OLS/multivariat/NIST/summary, dan coverage gate. Dua regression reporter di-skip kondisional; total fixture/angka tidak diklaim karena log/artefak rinci tidak diambil.
-- Exact-main performance run `50240383283` sukses pada job `performance`, termasuk langkah `Report bootstrap benchmark readiness honestly`. Baseline checkout dan regression reporter di-skip; tidak ada baseline yang diberikan sehingga perbandingan regresi adalah NOT RUN. Pemeriksaan registry pada SHA yang sama masih menandai hanya summary dan OLS sebagai implemented serta `sem.pls.bootstrap` sebagai planned; langkah readiness bukan benchmark 5.000× dan bukan performance pass untuk bootstrap.
-- Exact-main native E2E run `50240383137` sukses pada job `native-engine`: APK native dan test APK terkompilasi, engine x86_64 diverifikasi, real native bridge test pada emulator dan required passing-result verifier lulus. `compile-test` di-skip untuk event dispatch dan step annotate di-skip pada run; tanpa hitungan XML atau mode akselerasi yang tidak terverifikasi. Bukti ini terbatas pada x86_64 emulator, bukan physical ARM64, seluruh API, release, atau lisensi distribusi.
-- Ringkasan exact main `7f4182e`: Guard, oracle, performance, dan native E2E lulus pada tingkat job yang dijelaskan di atas; lokal 19 suite/268 tes dan 12 YAML lulus. Gap #87 (notice/lisensi/distribusi/signing), #22 (ABI handoff), #158 (bootstrap 5.000×), ownership violating-PR, dan DoD APP/CORE tetap terbuka. Completion Audit final belum diklaim; PR eksternal #149/#99 tidak di-merge oleh sesi ini.
+- Cakupan PR #163 dipisahkan dari unit lisensi: head native-only berbasis main `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc` memuat hanya profile/export, strict JUnit verifier, sort #165, dan dokumentasi terkait. Unit lisensi tetap tersimpan sebagai commit `30bd3cc36a1776ba2f2e5be5bcbeb3796fc1c20d` untuk PR PLATFORM terpisah; PR #163 belum di-merge.
+- Main exact `3385664246f6570833b82d7e9092468376a7b94b`: Guard push `50245598584` SUCCESS. Oracle `50245630429` SUCCESS pada `summary-engine` dan `generate`; anotasi melaporkan 17 metode, 24 pass, dan 180 `not_implemented`. Performance `50245671715` SUCCESS dengan baseline `55d76ee0e03e4466cf5086bab531a0fddc99b24d`: kandidat 100.000×30 median 235.632 ms/100.960 KiB, baseline 236.000 ms/101.080 KiB, cancel 5.086 ms, `regression_comparison=pass`. Artefak oracle tidak dapat diunduh (endpoint Azure EOF), sehingga angka anotasi tidak dijadikan input katalog/oracle `status.py` dan tidak ada jumlah XML yang diklaim. Bootstrap 5.000× tetap NOT RUN.
+- Main exact `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc`: Guard push `50245785381` SUCCESS (`actionlint` dan `guard`; `ownership` di-skip untuk push-main). Hasil ini tidak dipindahkan ke head kandidat PR #163.
+- Validasi lokal tree native-only: 19 suite/271 tes Python lulus, 12 workflow YAML dan repository check 668 tracked files lulus, `check_bridge_readiness.py` melaporkan `ready: true` untuk prasyarat saja, dan 15 tes guard lulus. Tidak ada bukti lokal Cargo/R/JNI; #22/#87/#158/UI #154, ownership negative-PR, physical ARM64, signing/distribusi, serta Completion Audit/DoD tetap terbuka.
 
 ## Katalog
 
@@ -42,15 +42,14 @@ Laporan pembanding mesin aktual tidak tersedia.
 ## Issue terbuka
 
 - for:core: 3 (maksimum 100 issue terbaru diperiksa)
-  - [\[CORE\] Provide bootstrap implementation and 5000-replicate performance evidence](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/158)
-  - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
-- for:app: 6 (maksimum 100 issue terbaru diperiksa)
-  - [\[APP\] Grid system-missing UI test cannot find row semantics on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/154)
-  - [\[APP\] Back-dismiss script import UI assertion fails on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/130)
-  - [\[APP\] Recode type confirmation UI test cannot find cancel control](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/127)
-  - [\[APP\] WeightControllerTest fails on candidate adb0ce2](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/106)
-  - [\[APP\] Emulator measurement confirmation test missing confirm_measure](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/104)
+  - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
+  - [\[CORE\] Provide bootstrap implementation and 5000-replicate performance evidence](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/158)
+- for:app: 5 (maksimum 100 issue terbaru diperiksa)
   - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)
+  - [\[APP\] Emulator measurement confirmation test missing confirm_measure](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/104)
+  - [\[APP\] WeightControllerTest fails on candidate adb0ce2](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/106)
+  - [\[APP\] Back-dismiss script import UI assertion fails on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/130)
+  - [\[APP\] Grid system-missing UI test cannot find row semantics on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/154)
 - for:platform: 1 (maksimum 100 issue terbaru diperiksa)
   - [\[PLATFORM\] Complete APK third-party notices and distribution licensing review](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/87)

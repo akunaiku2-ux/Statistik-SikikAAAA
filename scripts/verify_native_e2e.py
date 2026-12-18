@@ -15,7 +15,8 @@ COMPUTE_METHOD = 'realBridgeComputesRawColumnsWithFilterAndHistory'
 RECODE_METHOD = 'realBridgeRecodesTypedMissingValuesAndHistory'
 DUMMY_METHOD = 'realBridgeCreatesIndicatorsFromRawCasesAndMissing'
 SORT_METHOD = 'realBridgeSortsMultipleKeysWithFilterWeightAndHistory'
-REQUIRED_METHODS = (METHOD, FILTER_METHOD, WEIGHT_METHOD, COMPUTE_METHOD, RECODE_METHOD, DUMMY_METHOD, SORT_METHOD)
+PROFILE_METHOD = 'realBridgeProfilesAndExportsGoldenV1Shapes'
+REQUIRED_METHODS = (METHOD, FILTER_METHOD, WEIGHT_METHOD, COMPUTE_METHOD, RECODE_METHOD, DUMMY_METHOD, SORT_METHOD, PROFILE_METHOD)
 
 
 def verify(directory):
