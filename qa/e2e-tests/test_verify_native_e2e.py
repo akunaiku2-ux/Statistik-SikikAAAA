@@ -56,7 +56,7 @@ class NativeE2eEvidenceTest(unittest.TestCase):
         (self.root / 'result.xml').write_text('<other>' + self.case() + '</other>')
         with self.assertRaises(ValueError):
             verifier.verify(self.root)
-        (self.root / 'result.xml').write_text('<testsuites tests="2" failures="0"><testsuite tests="2" errors="0">' + self.case() + self.case(name=verifier.FILTER_METHOD) + self.case(name=verifier.WEIGHT_METHOD) + self.case(name=verifier.COMPUTE_METHOD) + '</testsuite></testsuites>')
+        (self.root / 'result.xml').write_text('<testsuites tests="4" failures="0"><testsuite tests="4" errors="0">' + self.case() + self.case(name=verifier.FILTER_METHOD) + self.case(name=verifier.WEIGHT_METHOD) + self.case(name=verifier.COMPUTE_METHOD) + '</testsuite></testsuites>')
         self.assertEqual(verifier.verify(self.root)[0]['state'], 'passed')
 
     def test_filter_case_must_also_be_present_once_and_pass(self):
