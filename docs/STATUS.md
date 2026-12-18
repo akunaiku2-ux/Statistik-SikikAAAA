@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `f6122b2b82089a221c02adc4aded7d907cc3916c`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `8daa2de718c98414551bfff7bf65dc1e1863b370`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `f6122b2b82089a221c02adc4aded7d907cc3916c`;
 
 [Progres lengkap](progress/platform.md)
 
-- Diagnostik Gradle PR #105 merge `d5225c19dfc4935b98019cf32de84f3a890f8eab`: 13 tes lokal dan CI lulus; compile-test mula-mula menerima HTTP 429 Maven Central, retry `50204126785` lulus (kompilasi saja). Terbukti pada `50204134182`: nama unit test gagal diangkat dari log tanpa nilai asersi. Issue #106 mencatat `WeightControllerTest > weightChangesAndStaleRequestsAreGuarded` pada `adb0ce2` dan `6a40a40`; pada `6a40a40` anotasi test juga menunjukkan ekspektasi string `null` vs null aktual, bukan kesimpulan akar masalah.
-- UI `adb0ce2` dua kali gagal TestTag `confirm_measure` (`50203154280`, `50203953667`); kandidat `6a40a4066a0cde9b23d26658fdacb1c5351e4a9c` juga gagal sama `50204626795` (masing-masing 71 pass/1 fail XML records, hardware KVM). #104 tetap terbuka; unit test #106 terpisah. Kandidat berikutnya `78ae7513b12d3a0aa8edfa5a672880c633f93b44` lulus unit/lint/debug `50205260082`, tanpa instrumentasi; APP head berubah lagi.
-- APP `40fa12b421c90e15716f73b1e39d6da76376601b` UI `50205833788` lulus 73 XML records tanpa failure/error/skipped; JNI `50205837457` satu smoke lulus, keduanya hardware KVM. Unit/lint/debug lulus pada kedua dispatch; #104/#106 dan #99 diinformasikan. Ini bukti kandidat terbatas, bukan perangkat fisik atau distribusi.
-- Setelah CORE #108 merge main `f6122b2b82089a221c02adc4aded7d907cc3916c`, oracle push `50206628748` lulus (24 numeric fixture, 180 not_implemented), dan dispatch host `50206777308` lulus Rust, kontrak, split+weight dan polynomial Filip/Wampler1. Dedicated main JNI `50206628758` lulus satu smoke hardware KVM; tidak menguji zscore/power baru secara independen, semua metode atau perangkat fisik. Satu dispatch salah SHA sempat dibatalkan sebelum diganti dengan SHA hasil `git rev-parse`.
+- P7 pasca CORE #108/#111: menambahkan probe host independen untuk ekspresi `zscore(x)` pada `[-2,0,2,null]`, `x^2`, dan right-associative `2^3^2`; checker juga menolak sintaks salah secara atomik serta memeriksa undo/redo dan output missing. Dua workflow kontrak memakai checker yang sama dan gagal tertutup. 40 tes kontrak sintetis dan 18 tes workflow lokal lulus; Rust/engine nyata belum diuji lokal dan bukti CI masih menunggu. Ini fixture terbatas, bukan seluruh compute/filter/bobot atau JNI.
+- PR #112 merge `387d882b1cb442b9069bb7806638cd7520c34b2d`: probe compute independen lulus pada CORE exact `8daa2de718c98414551bfff7bf65dc1e1863b370` dalam kontrak `50209207234` dan dispatch `50209213133`; zscore, kuadrat, asosiasi pangkat, missing, invalid atomik serta undo/redo diuji pada satu fixture host. Dispatch juga lulus Rust dan oracle polynomial; bukan JNI atau seluruh compute. #111 diinformasikan.
+- Main exact `8daa2de718c98414551bfff7bf65dc1e1863b370` lulus oracle push `50208648383` (24 numeric fixtures, 180 not_implemented, 17 metode) dan JNI `50208648180` (smoke x86_64 hardware KVM). Release candidate `50208648226` lulus gate dan membandingkan 55 arsip Cargo; 6 komponen tanpa file terkumpul dan 7 peringatan tanpa file license-like masih menuntut tinjauan (#87). Ini bukan persetujuan distribusi.
+- APP `8333e3cffe0cbad6e16f26ee1ec81d7a8bbf018b`: UI `50208774253` lulus 74 XML records / 0 failure/error/skipped, JNI `50208777666` lulus tepat satu smoke, keduanya hardware KVM. Head berubah ke `5b236c52a955962e6ded7b0b394408b880d84dde`; UI `50209419054` dan JNI `50209422313` masih berjalan. #99 diinformasikan. Catatan ini tidak membuktikan perangkat fisik atau semua metode.
 
 ## Katalog
 
