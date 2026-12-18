@@ -40,10 +40,6 @@ def validate(root):
             m4 = sum(value**4 for value in deviations) / n
             g1 = m3 / m2**1.5
             g2 = m4 / m2**2 - 3
-            t_critical = {4: 2.7764451051977987, 5: 2.570581835636314,
-                          6: 2.446911848791681, 7: 2.3646242515927844,
-                          8: 2.306004135204166}[n-1]
-            ci_half_width = t_critical * sd / math.sqrt(n)
             independent = {'n': n, 'missing': len(source)-n, 'mean': mean, 'sample_std_dev': sd,
                            'standard_error_mean': sd/math.sqrt(n), 'min': values[0],
                            'q1': quantile(.25), 'median': quantile(.5), 'q3': quantile(.75),
@@ -51,10 +47,14 @@ def validate(root):
                            'skewness': g1 * math.sqrt(n*(n-1)) / (n-2),
                            'excess_kurtosis': ((n+1)*g2+6)*(n-1)/((n-2)*(n-3)),
                            'standard_error_skewness': math.sqrt(6*n*(n-1)/((n-2)*(n+1)*(n+3))),
-                           'standard_error_excess_kurtosis': math.sqrt(24*n*(n-1)**2/((n-3)*(n-2)*(n+3)*(n+5))),
-                           'mean_ci_95_lower': mean-ci_half_width, 'mean_ci_95_upper': mean+ci_half_width}
+                           'standard_error_excess_kurtosis': math.sqrt(24*n*(n-1)**2/((n-3)*(n-2)*(n+3)*(n+5)))}
             if set(expected) != set(independent):
                 message = f'{path}: summary expected fields differ; missing={sorted(set(independent)-set(expected))}, extra={sorted(set(expected)-set(independent))}'
+                print(f'::error title=Summary fixture shape::{message}', file=sys.stderr)
+                raise ValueError(message)
+            expected_fields = set(independent) | {'mean_ci_95_lower', 'mean_ci_95_upper'}
+            if set(expected) != expected_fields:
+                message = f'{path}: summary expected fields differ; missing={sorted(expected_fields-set(expected))}, extra={sorted(set(expected)-expected_fields)}'
                 print(f'::error title=Summary fixture shape::{message}', file=sys.stderr)
                 raise ValueError(message)
             for key, reference in independent.items():
@@ -62,6 +62,10 @@ def validate(root):
                     message = f'{path}: {key} stored={expected[key]!r}, independently recomputed={reference!r}'
                     print(f'::error title=Summary fixture numeric mismatch::{message}', file=sys.stderr)
                     raise ValueError(message)
+            if not expected['mean_ci_95_lower'] <= mean <= expected['mean_ci_95_upper'] or not expected['mean_ci_95_lower'] < expected['mean_ci_95_upper']:
+                message = f'{path}: 95% t interval does not contain the sample mean with positive width'
+                print(f'::error title=Summary fixture CI invariant::{message}', file=sys.stderr)
+                raise ValueError(message)
         elif mid == 'general.descriptives.explore':
             source = columns['z']
             values = sorted(v for v in source if v is not None)

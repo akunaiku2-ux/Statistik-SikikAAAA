@@ -372,7 +372,12 @@ fn compare(
     Ok(differences)
 }
 
-fn run_case(fixture: &J, method: &str, status: &str, extended_summary: bool) -> Res<(String, Vec<J>)> {
+fn run_case(
+    fixture: &J,
+    method: &str,
+    status: &str,
+    extended_summary: bool,
+) -> Res<(String, Vec<J>)> {
     let session = new_session();
     session.register_dataset(dataset(fixture)?)?;
     let request = if status == "planned" {
@@ -398,7 +403,12 @@ fn run_case(fixture: &J, method: &str, status: &str, extended_summary: bool) -> 
         }
         return Ok(("not_implemented".into(), Vec::new()));
     }
-    let differences = compare(fixture, method, &extract(method, &poll, extended_summary)?, extended_summary)?;
+    let differences = compare(
+        fixture,
+        method,
+        &extract(method, &poll, extended_summary)?,
+        extended_summary,
+    )?;
     Ok((
         (if differences.is_empty() {
             "pass"
