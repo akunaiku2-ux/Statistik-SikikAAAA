@@ -2,6 +2,9 @@
 
 ## Status terkini — 2026-12-18
 
+- Sync sesi: `git fetch --all` membawa main `97b8e54`; merge commit `86d32ca` sudah dipush ke branch aktif. PR checks untuk merge-head lulus (Android, compile-test, guard, prerequisites, runtime audit, ownership, actionlint; native-engine skipped). Source/test APP identik dengan code head `95a6ac1`; exact-candidate instrumentation dispatch kembali terkena HTTP 403 GitHub API rate limit, sehingga tidak ada hasil emulator baru. Issue #180 diberi pembaruan dan tetap terbuka.
+- Perubahan source terbaru mengganti NavigationBar telepon dengan `WorkspacePillNavigation` berlabel, selected-tab semantics, inset system dan minimum item height 48dp. PR compile/test pada merge head belum memvalidasi perubahan baru; perlu CI compile dan instrumented run sebelum menyebutnya benar. Tablet tetap rail, belum split-pane.
+
 - Main `cfc57e6` berhasil digabung bersih ke APP branch `82017cf`; ancestry terverifikasi. PR #99 checks wajib lulus (run group 50256999519/50256999514/50256999512/50256999511), `native-engine` skipped; PR tetap terbuka karena DoD belum lengkap.
 - Candidate `82017cf` UI run 50257003745 passed 92/0/0/0 XML records dan JNI run 50257003715 passed 8/0/0/0 dengan native smoke terverifikasi, keduanya x86_64 hardware-KVM. Ini bukan ARM64 fisik, TalkBack, benchmark FPS/heap, atau release signoff.
 - Boundary chart test 5.000 titik pada `c199d47` masuk suite UI full-run 50254896193 (92/0/0/0), dan tetap ada pada candidate `82017cf` (92/0/0/0). Artifact test gagal diunduh (`EOF`); tidak ada laporan per-test khusus untuk test boundary. Jangan nyatakan benchmark atau kasus itu terisolasi.

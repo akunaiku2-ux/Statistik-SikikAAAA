@@ -9,6 +9,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,10 +28,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -120,17 +123,7 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
             },
             bottomBar = {
                 if (!wide && state.connection == Connection.Ready) {
-                    NavigationBar(modifier = Modifier.testTag("navigation_bar")) {
-                        Workspace.entries.forEach { destination ->
-                            NavigationBarItem(
-                                selected = state.workspace == destination,
-                                modifier = Modifier.testTag("workspace_${destination.name}"),
-                                onClick = { controller.navigate(destination) },
-                                icon = { WorkspaceIcon(destination) },
-                                label = { Text(stringResource(destination.label())) },
-                            )
-                        }
-                    }
+                    WorkspacePillNavigation(state.workspace, controller::navigate)
                 }
             },
         ) { padding ->
@@ -192,6 +185,50 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                                 Workspace.Output -> OutputScreen(state, controller, indonesian)
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Compact phone navigation rendered as a floating pill; items expose selected tab semantics and >=48dp targets. */
+@Composable
+private fun WorkspacePillNavigation(selectedWorkspace: Workspace, onNavigate: (Workspace) -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag("navigation_bar"),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 3.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            Workspace.entries.forEach { destination ->
+                val selected = selectedWorkspace == destination
+                Column(
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        .background(
+                            color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                            shape = MaterialTheme.shapes.extraLarge,
+                        )
+                        .selectable(selected = selected, role = Role.Tab, onClick = { onNavigate(destination) })
+                        .testTag("workspace_${destination.name}").padding(horizontal = 2.dp, vertical = 4.dp),
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    val contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                    androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides contentColor) {
+                        WorkspaceIcon(destination)
+                        Text(
+                            text = stringResource(destination.label()),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }

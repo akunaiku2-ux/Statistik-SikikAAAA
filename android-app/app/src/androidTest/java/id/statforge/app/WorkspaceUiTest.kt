@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -120,6 +121,8 @@ class WorkspaceUiTest {
             }
             compose.onNodeWithTag("navigation_bar").assertExists()
             compose.onNodeWithTag("navigation_rail").assertDoesNotExist()
+            compose.onNodeWithTag("workspace_Data").assertIsSelected()
+            compose.onNodeWithTag("workspace_Analyze").performClick().assertIsSelected()
             compose.runOnIdle { width = 840.dp }
             compose.onNodeWithTag("navigation_rail").assertExists()
             compose.onNodeWithTag("navigation_bar").assertDoesNotExist()
