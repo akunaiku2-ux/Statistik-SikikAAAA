@@ -65,4 +65,4 @@ Sources: [Arrow Rust 60.2.0 workspace manifest](https://github.com/apache/arrow-
 
 ## Validation status
 
-The in-memory semantic regression is added in this prerequisite increment. Local Cargo/Rust tools are unavailable; its hosted workspace result is pending. No Parquet parser/writer, codec fixture, dependency, or Parquet support claim exists yet.
+The in-memory semantic regression is added in this prerequisite increment. Local Cargo/Rust tools are unavailable. Exact-target run [`50228528365`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50228528365) targeted source SHA `20732105302bb4ef69ee1fb0b06890f6d84e78d0` and failed `core-integration` with rustfmt layout differences in the new test; those were corrected in commit `d647bd17b58095db2aafc79c9f09779fb950ddf3`. A follow-up exact-target dispatch for that full SHA was blocked before run creation by GitHub API rate limiting (HTTP 403), so hosted validation of the fix is pending. No Parquet parser/writer, codec fixture, dependency, or Parquet support claim exists yet.
