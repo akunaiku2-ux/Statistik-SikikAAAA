@@ -17,7 +17,7 @@ pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
     MethodSlot, MethodStatus, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
-    DESCRIPTIVES_SUMMARY_ID, OLS_ID,
+    DESCRIPTIVES_SUMMARY_ID, OLS_ID, SHAPIRO_WILK_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -2174,6 +2174,7 @@ fn run_method_inner(
             Vec::new(),
         ),
         CROSSTABS_ASSOCIATION_ID => run_crosstabs(dataset, request, cancelled)?,
+        SHAPIRO_WILK_ID => run_shapiro_wilk(dataset, request, &options_effective, cancelled)?,
         OLS_ID => run_ols(dataset, request, &options_effective, cancelled)?,
         _ => return Err(EngineError::MethodNotImplemented(request.method_id.clone())),
     };
@@ -2275,6 +2276,16 @@ fn validate_method_request(
                     _ => {
                         return Err(EngineError::InvalidRequest(
                             "histogram_bins must be an integer from 1 through 64".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == SHAPIRO_WILK_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
                         ));
                     }
                 }
@@ -3245,6 +3256,253 @@ fn ordinal_stats(
     Ok((gamma, somers_d))
 }
 
+const MAX_SHAPIRO_OBSERVATIONS: usize = 5_000;
+
+fn run_shapiro_wilk(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let variables = request.roles.get("variables").ok_or_else(|| {
+        EngineError::InvalidRequest("required role variables is missing".to_owned())
+    })?;
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(action)) if action == "fail" || action == "omit" => {
+            action.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ))
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut rows = Vec::new();
+    rows.try_reserve_exact(variables.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut warnings = Vec::new();
+    for name in variables {
+        check_cancelled(cancelled)?;
+        let column = dataset
+            .column(name)
+            .ok_or_else(|| EngineError::ColumnNotFound(name.clone()))?;
+        let mut values = Vec::new();
+        values
+            .try_reserve_exact(MAX_SHAPIRO_OBSERVATIONS)
+            .map_err(|_| EngineError::AllocationFailed)?;
+        let mut missing = 0usize;
+        for row in 0..column.data().len() {
+            if row & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            let weight = match frequency_weights.as_deref() {
+                Some(weights) => match weights[row] {
+                    Some(weight) => weight,
+                    None => {
+                        missing = missing.saturating_add(1);
+                        continue;
+                    }
+                },
+                None => 1,
+            };
+            if weight == 0 {
+                continue;
+            }
+            let Some(value) = numeric_value_at(column, row)? else {
+                missing = missing.saturating_add(1);
+                continue;
+            };
+            if weight > (MAX_SHAPIRO_OBSERVATIONS - values.len()) as u64 {
+                return Err(EngineError::InvalidRequest(format!(
+                    "Shapiro-Wilk supports at most {MAX_SHAPIRO_OBSERVATIONS} effective observations per variable"
+                )));
+            }
+            values.extend(std::iter::repeat_n(value, weight as usize));
+        }
+        if na_action == "fail" && missing > 0 {
+            return Err(EngineError::InvalidRequest(format!(
+                "column {name} contains {missing} missing cases; use na_action=omit to exclude them"
+            )));
+        }
+        if values.len() < 3 {
+            return Err(EngineError::InvalidRequest(format!(
+                "Shapiro-Wilk requires at least 3 effective observations for {name}"
+            )));
+        }
+        sort_f64_cancellable(&mut values, cancelled)?;
+        let (statistic, p_value) = shapiro_wilk_statistic(&values, cancelled)?;
+        rows.push(vec![
+            TableCell::Text(name.clone()),
+            TableCell::Integer(values.len()),
+            TableCell::Integer(missing),
+            TableCell::Number(Some(statistic)),
+            TableCell::Number(Some(p_value)),
+        ]);
+        if missing > 0 {
+            warnings.push(ResultWarning {
+                code: "W_LISTWISE_DELETION".to_owned(),
+                message_id: format!("{missing} baris dengan nilai hilang pada {name} dikeluarkan."),
+                message_en: format!("{missing} rows with missing values in {name} were omitted."),
+            });
+        }
+    }
+    check_cancelled(cancelled)?;
+    Ok((vec![ResultBlock::Table(TableBlock {
+        id: "assumptions.shapiro_wilk".to_owned(),
+        title: "Shapiro-Wilk normality test".to_owned(),
+        columns: vec![
+            table_column("variable", "Variable", "text", 0),
+            table_column("n", "N", "int", 0),
+            table_column("missing", "Missing", "int", 0),
+            table_column("statistic", "W", "num", 10),
+            table_column("p_value", "p-value", "p", 10),
+        ],
+        rows,
+        notes: vec![
+            "W coefficients and finite-sample p-values use Royston's AS R94 approximation; p-values are approximate, not exact.".to_owned(),
+            "Effective sample size must be between 3 and 5,000. Integer frequency weights are treated as replicated cases within that bound.".to_owned(),
+        ],
+    })], warnings))
+}
+
+fn shapiro_wilk_statistic(
+    sorted: &[f64],
+    cancelled: Option<&AtomicBool>,
+) -> Result<(f64, f64), EngineError> {
+    let n = sorted.len();
+    if !(3..=MAX_SHAPIRO_OBSERVATIONS).contains(&n) {
+        return Err(EngineError::InvalidRequest(format!(
+            "Shapiro-Wilk requires 3 through {MAX_SHAPIRO_OBSERVATIONS} observations"
+        )));
+    }
+    let scale = sorted
+        .iter()
+        .map(|value| value.abs())
+        .fold(0.0_f64, f64::max);
+    if scale == 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "Shapiro-Wilk is undefined for a constant sample".to_owned(),
+        ));
+    }
+    let scaled = sorted
+        .iter()
+        .map(|value| *value / scale)
+        .collect::<Vec<_>>();
+    let mut mean = 0.0;
+    for (index, value) in scaled.iter().enumerate() {
+        if index & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        mean += (*value - mean) / (index + 1) as f64;
+    }
+    let sum_squares = scaled
+        .iter()
+        .map(|value| (value - mean).powi(2))
+        .sum::<f64>();
+    if !sum_squares.is_finite() || sum_squares <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "Shapiro-Wilk is undefined for a constant sample".to_owned(),
+        ));
+    }
+    let half = n / 2;
+    let mut coefficients = Vec::new();
+    coefficients
+        .try_reserve_exact(half)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    if n == 3 {
+        coefficients.push(std::f64::consts::FRAC_1_SQRT_2);
+    } else {
+        let mut expected = Vec::new();
+        expected
+            .try_reserve_exact(half)
+            .map_err(|_| EngineError::AllocationFailed)?;
+        let mut expected_squares = 0.0;
+        for i in 1..=half {
+            let probability = (i as f64 - 0.375) / (n as f64 + 0.25);
+            let value = inverse_standard_normal(probability);
+            expected_squares += 2.0 * value * value;
+            expected.push(value);
+        }
+        let expected_norm = expected_squares.sqrt();
+        let reciprocal_sqrt_n = 1.0 / (n as f64).sqrt();
+        let a1 = polynomial(
+            &[0.0, 0.221157, -0.147981, -2.071190, 4.434685, -2.706056],
+            reciprocal_sqrt_n,
+        ) - expected[0] / expected_norm;
+        coefficients.push(a1);
+        if n > 5 {
+            let a2 = polynomial(
+                &[0.0, 0.042981, -0.293762, -1.752461, 5.682633, -3.582633],
+                reciprocal_sqrt_n,
+            ) - expected[1] / expected_norm;
+            let factor = ((1.0 - 2.0 * (a1.powi(2) + a2.powi(2)))
+                / (expected_squares - 2.0 * (expected[0].powi(2) + expected[1].powi(2))))
+            .sqrt();
+            coefficients.push(a2);
+            coefficients.extend(expected[2..].iter().map(|value| -value * factor));
+        } else {
+            let factor =
+                ((1.0 - 2.0 * a1.powi(2)) / (expected_squares - 2.0 * expected[0].powi(2))).sqrt();
+            coefficients.extend(expected[1..].iter().map(|value| -value * factor));
+        }
+    }
+    let mut numerator = 0.0;
+    for (i, coefficient) in coefficients.iter().enumerate() {
+        numerator += coefficient * (scaled[n - 1 - i] - scaled[i]);
+    }
+    let w = (numerator * numerator / sum_squares).clamp(0.0, 1.0);
+    let p = shapiro_wilk_p_value(w, n)?;
+    if !w.is_finite() || !p.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    Ok((w, p.clamp(0.0, 1.0)))
+}
+
+fn polynomial(coefficients: &[f64], x: f64) -> f64 {
+    coefficients
+        .iter()
+        .rev()
+        .fold(0.0, |value, coefficient| value * x + coefficient)
+}
+
+fn shapiro_wilk_p_value(w: f64, n: usize) -> Result<f64, EngineError> {
+    if n == 3 {
+        let p = (6.0 / std::f64::consts::PI) * (w.sqrt().asin() - (0.75_f64).sqrt().asin());
+        return Ok(p.clamp(0.0, 1.0));
+    }
+    let mut y = (1.0 - w).ln();
+    let (mean, standard_deviation) = if n <= 11 {
+        let gamma = -2.273 + 0.459 * n as f64;
+        if y >= gamma {
+            return Ok(0.0);
+        }
+        y = -(gamma - y).ln();
+        let n = n as f64;
+        let mean = polynomial(&[0.5440, -0.39978, 0.025054, -0.0006714], n);
+        let log_sd = polynomial(&[1.3822, -0.77857, 0.062767, -0.0020322], n);
+        (mean, log_sd.exp())
+    } else {
+        let log_n = (n as f64).ln();
+        let mean = polynomial(&[-1.5861, -0.31082, -0.083751, 0.0038915], log_n);
+        let log_sd = polynomial(&[-0.4803, -0.082676, 0.0030302], log_n);
+        (mean, log_sd.exp())
+    };
+    let z = (y - mean) / standard_deviation;
+    standard_normal_survival(z)
+}
+
+fn standard_normal_survival(z: f64) -> Result<f64, EngineError> {
+    if z.abs() >= 38.0 {
+        return Ok(if z > 0.0 { 0.0 } else { 1.0 });
+    }
+    let tail = gamma_q(0.5, z * z / 2.0)
+        .filter(|value| value.is_finite())
+        .ok_or(EngineError::NonFiniteIntermediate { index: 0 })?
+        * 0.5;
+    Ok(if z >= 0.0 { tail } else { 1.0 - tail })
+}
+
 fn run_ols(
     dataset: &Dataset,
     request: &MethodRequest,
@@ -3492,6 +3750,13 @@ mod tests {
     };
     use stat_data::{Column, ColumnData, Dataset, DatasetHistory, DatasetOperation, Value};
     use stat_linalg::{LinalgError, Matrix};
+
+    fn number_cell(cell: &super::TableCell) -> f64 {
+        match cell {
+            super::TableCell::Number(Some(value)) => *value,
+            other => panic!("expected numeric cell, found {other:?}"),
+        }
+    }
 
     fn assert_close(actual: f64, expected: f64, tolerance: f64) {
         assert!(
@@ -4304,6 +4569,143 @@ mod tests {
             .insert("columns".into(), vec!["outcome".into()]);
         assert!(matches!(
             run_method(&scale_dataset, &invalid),
+            Err(EngineError::InvalidRequest(_))
+        ));
+    }
+
+    #[test]
+    fn shapiro_wilk_matches_royston_reference_fixture() {
+        let values = [
+            -2.4, -1.7, -1.1, -0.6, -0.3, 0.0, 0.2, 0.4, 0.7, 1.0, 1.5, 2.52,
+        ];
+        let column =
+            Column::new("x", ColumnData::F64(values.into_iter().map(Some).collect())).unwrap();
+        let dataset =
+            Dataset::new("shapiro", "Shapiro fixture", values.len(), vec![column]).unwrap();
+        let mut request = MethodRequest::new(
+            super::SHAPIRO_WILK_ID,
+            "shapiro",
+            CompatibilityProfile::Neutral,
+        );
+        request.roles.insert("variables".into(), vec!["x".into()]);
+        let result = run_method(&dataset, &request).unwrap();
+        assert_eq!(result.blocks.len(), 1);
+        assert_eq!(result.references.len(), 2);
+        let ResultBlock::Table(table) = &result.blocks[0] else {
+            panic!("Shapiro-Wilk result should be a table");
+        };
+        assert_eq!(table.id, "assumptions.shapiro_wilk");
+        assert_eq!(table.rows[0][1], super::TableCell::Integer(12));
+        assert_close(number_cell(&table.rows[0][3]), 0.99521017956824387, 1.0e-10);
+        assert_close(number_cell(&table.rows[0][4]), 0.9999995684841857, 1.0e-10);
+    }
+
+    #[test]
+    fn shapiro_wilk_matches_all_saved_royston_fixture_values() {
+        let last_values = [
+            2.52, 2.54, 2.56, 2.58, 2.60, 2.62, 2.64, 2.66, 2.68, 2.70, 2.72, 2.74,
+        ];
+        let expected_w = [
+            0.99521017956824387,
+            0.99517667272347188,
+            0.99511992830001868,
+            0.99504028971839380,
+            0.99493809855455420,
+            0.99481369446574910,
+            0.99466741511950900,
+            0.99449959612571160,
+            0.99431057097168970,
+            0.99410067096030570,
+            0.99387022515094630,
+            0.99361956030337410,
+        ];
+        let expected_p = [
+            0.99999956848418570,
+            0.99999953751295070,
+            0.99999948068413420,
+            0.99999939083798240,
+            0.99999925620549880,
+            0.99999905848467910,
+            0.99999876985779120,
+            0.99999834851581970,
+            0.99999773208233860,
+            0.99999682811863140,
+            0.99999550064772840,
+            0.99999355136858940,
+        ];
+        for index in 0..last_values.len() {
+            let values = vec![
+                -2.4,
+                -1.7,
+                -1.1,
+                -0.6,
+                -0.3,
+                0.0,
+                0.2,
+                0.4,
+                0.7,
+                1.0,
+                1.5,
+                last_values[index],
+            ];
+            let (w, p) = super::shapiro_wilk_statistic(&values, None).unwrap();
+            assert_close(w, expected_w[index], 1.0e-10);
+            assert_close(p, expected_p[index], 1.0e-10);
+        }
+        let (w, p) = super::shapiro_wilk_statistic(&[1.0, 2.0, 3.0], None).unwrap();
+        assert_close(w, 1.0, 1.0e-12);
+        assert_close(p, 1.0, 1.0e-12);
+    }
+
+    #[test]
+    fn shapiro_wilk_missing_policy_and_constant_sample_are_explicit() {
+        let column = Column::new(
+            "x",
+            ColumnData::F64(vec![Some(1.0), Some(2.0), None, Some(4.0)]),
+        )
+        .unwrap();
+        let dataset = Dataset::new("shapiro-missing", "Shapiro missing", 4, vec![column]).unwrap();
+        let mut request = MethodRequest::new(
+            super::SHAPIRO_WILK_ID,
+            "shapiro-missing",
+            CompatibilityProfile::Neutral,
+        );
+        request.roles.insert("variables".into(), vec!["x".into()]);
+        assert!(matches!(
+            run_method(&dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+        request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("omit".into()));
+        let result = run_method(&dataset, &request).unwrap();
+        let ResultBlock::Table(table) = &result.blocks[0] else {
+            panic!("table expected")
+        };
+        assert_eq!(table.rows[0][1], super::TableCell::Integer(3));
+        assert_eq!(table.rows[0][2], super::TableCell::Integer(1));
+        let constant = [2.0; 4];
+        let dataset = Dataset::new(
+            "shapiro-constant",
+            "Constant sample",
+            constant.len(),
+            vec![Column::new(
+                "x",
+                ColumnData::F64(constant.into_iter().map(Some).collect()),
+            )
+            .unwrap()],
+        )
+        .unwrap();
+        let mut constant_request = MethodRequest::new(
+            super::SHAPIRO_WILK_ID,
+            "shapiro-constant",
+            CompatibilityProfile::Neutral,
+        );
+        constant_request
+            .roles
+            .insert("variables".into(), vec!["x".into()]);
+        assert!(matches!(
+            run_method(&dataset, &constant_request),
             Err(EngineError::InvalidRequest(_))
         ));
     }

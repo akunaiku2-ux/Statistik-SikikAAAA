@@ -6,6 +6,7 @@ use stat_data::{DataType, Measure};
 pub const DESCRIPTIVES_SUMMARY_ID: &str = "general.descriptives.summary";
 pub const DESCRIPTIVES_EXPLORE_ID: &str = "general.descriptives.explore";
 pub const CROSSTABS_ASSOCIATION_ID: &str = "general.crosstabs.association";
+pub const SHAPIRO_WILK_ID: &str = "general.assumptions.shapiro_wilk";
 pub const OLS_ID: &str = "general.reg.ols";
 
 const METHOD_IDS: &[&str] = &[
@@ -282,8 +283,9 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let is_descriptives = method_id == DESCRIPTIVES_SUMMARY_ID;
     let is_explore = method_id == DESCRIPTIVES_EXPLORE_ID;
     let is_crosstabs = method_id == CROSSTABS_ASSOCIATION_ID;
+    let is_shapiro_wilk = method_id == SHAPIRO_WILK_ID;
     let is_ols = method_id == OLS_ID;
-    let implemented = is_descriptives || is_explore || is_crosstabs || is_ols;
+    let implemented = is_descriptives || is_explore || is_crosstabs || is_shapiro_wilk || is_ols;
     let title_en = humanize(&method);
     let title_id = if is_descriptives {
         "Ringkasan deskriptif".to_owned()
@@ -291,6 +293,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Eksplorasi distribusi".to_owned()
     } else if is_crosstabs {
         "Asosiasi tabulasi silang".to_owned()
+    } else if is_shapiro_wilk {
+        "Uji normalitas Shapiro-Wilk".to_owned()
     } else if is_ols {
         "Regresi kuadrat terkecil biasa".to_owned()
     } else {
@@ -302,6 +306,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Tabel ringkasan numerik dengan histogram berbasis jumlah bin yang dapat dikonfigurasi dan plot kuantil normal untuk setiap variabel numerik.".to_owned()
     } else if is_crosstabs {
         "Tabulasi silang kategorikal dengan uji chi-kuadrat Pearson, Fisher eksak 2x2, V Cramér, koefisien kontingensi, Gamma Goodman-Kruskal, dan Somers' D ordinal.".to_owned()
+    } else if is_shapiro_wilk {
+        "Uji Shapiro-Wilk Royston untuk sampel 3 sampai 5.000 pengamatan, dengan nilai W dan pendekatan p-value finite-sample.".to_owned()
     } else if is_ols {
         "Estimasi koefisien OLS ber-rank penuh, statistik kecocokan, dan galat baku klasik koefisien; nilai-p, interval kepercayaan, dan kovarians robust belum tersedia.".to_owned()
     } else {
@@ -313,12 +319,14 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Numeric summary table, configurable equal-width histogram, and normal quantile plot for each numeric variable.".to_owned()
     } else if is_crosstabs {
         "Categorical cross-tabulation with Pearson chi-square, two-sided 2x2 Fisher exact test, Cramer's V, contingency coefficient, Goodman-Kruskal gamma, and directional ordinal Somers' D.".to_owned()
+    } else if is_shapiro_wilk {
+        "Royston Shapiro-Wilk normality test for samples of 3 to 5,000 observations, returning W and a finite-sample p-value approximation.".to_owned()
     } else if is_ols {
         "Full-rank OLS coefficient estimates, fit statistics, and classical coefficient standard errors; p-values, confidence intervals, and robust covariance are not yet available.".to_owned()
     } else {
         "This method is registered but not yet implemented.".to_owned()
     };
-    let slots = if is_descriptives || is_explore {
+    let slots = if is_descriptives || is_explore || is_shapiro_wilk {
         vec![numeric_slot("variables", "Variabel", "Variables", 1, 64)]
     } else if is_crosstabs {
         vec![
@@ -339,7 +347,16 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else {
         Vec::new()
     };
-    let options = if is_explore {
+    let options = if is_shapiro_wilk {
+        vec![MethodOptionDescriptor {
+            key: "na_action".to_owned(),
+            kind: MethodOptionKind::String,
+            default: MethodOptionValue::String("fail".to_owned()),
+            advanced: false,
+            label_id: "Penanganan nilai hilang".to_owned(),
+            label_en: "Missing-value action".to_owned(),
+        }]
+    } else if is_explore {
         vec![MethodOptionDescriptor {
             key: "histogram_bins".to_owned(),
             kind: MethodOptionKind::Integer,
@@ -421,6 +438,27 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                     verified: false,
                 },
             ]
+        } else if is_shapiro_wilk {
+            vec![
+                MethodReferenceDescriptor {
+                    id: "shapiro-wilk-1965".to_owned(),
+                    citation_text: "Shapiro, S. S., & Wilk, M. B. (1965). An analysis of variance test for normality (complete samples). Biometrika, 52(3/4), 591–611.".to_owned(),
+                    doi: None,
+                    url: None,
+                    why_id: "Rujukan asli statistik Shapiro-Wilk untuk menguji normalitas sampel lengkap.".to_owned(),
+                    why_en: "Original reference for the Shapiro-Wilk statistic for testing normality in complete samples.".to_owned(),
+                    verified: false,
+                },
+                MethodReferenceDescriptor {
+                    id: "royston-1995".to_owned(),
+                    citation_text: "Royston, P. (1995). Remark AS R94: A remark on Algorithm AS 181: The W-test for normality. Applied Statistics, 44(4), 547–551.".to_owned(),
+                    doi: None,
+                    url: None,
+                    why_id: "Rujukan koefisien dan pendekatan p-value finite-sample yang digunakan.".to_owned(),
+                    why_en: "Reference for the coefficient and finite-sample p-value approximations used.".to_owned(),
+                    verified: false,
+                },
+            ]
         } else if is_explore {
             vec![MethodReferenceDescriptor {
                 id: "wilk-gnanadesikan-1968".to_owned(),
@@ -490,7 +528,7 @@ fn humanize(value: &str) -> String {
 mod tests {
     use super::{
         method_catalog, method_descriptor, method_ids, MethodStatus, CROSSTABS_ASSOCIATION_ID,
-        DESCRIPTIVES_EXPLORE_ID, OLS_ID,
+        DESCRIPTIVES_EXPLORE_ID, OLS_ID, SHAPIRO_WILK_ID,
     };
 
     #[test]
@@ -555,6 +593,23 @@ mod tests {
             .references
             .iter()
             .all(|reference| !reference.verified));
+    }
+
+    #[test]
+    fn shapiro_wilk_catalog_descriptor_matches_supported_roles_and_missing_policy() {
+        let descriptor = method_descriptor(SHAPIRO_WILK_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.slots.len(), 1);
+        assert_eq!(descriptor.slots[0].key, "variables");
+        assert_eq!(descriptor.slots[0].min, 1);
+        assert_eq!(descriptor.slots[0].max, 64);
+        assert_eq!(descriptor.options.len(), 1);
+        assert_eq!(descriptor.options[0].key, "na_action");
+        assert_eq!(
+            descriptor.options[0].default,
+            super::MethodOptionValue::String("fail".into())
+        );
+        assert_eq!(descriptor.references.len(), 2);
     }
 
     #[test]
