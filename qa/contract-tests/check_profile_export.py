@@ -68,6 +68,27 @@ ERROR_CODES = {
     'invalid_table': 'E_INVALID_REQUEST',
 }
 
+EXPECTED_ROWS = {
+    'dataset_id': 'profile-v1',
+    'revision': 2,
+    'offset': 0,
+    'row_count': 4,
+    'columns': [
+        {
+            'index': 0,
+            'name': 'score',
+            'values': [1.0, None, 3.0, 99.0],
+            'user_missing_flags': [False, False, False, True],
+        },
+        {
+            'index': 1,
+            'name': 'group',
+            'values': ['red', 'blue', 'red', None],
+            'user_missing_flags': [False, True, False, False],
+        },
+    ],
+}
+
 
 def same_json(actual, expected):
     """Compare JSON values without treating booleans as numbers."""
@@ -91,14 +112,19 @@ def validate(value):
         serialized = json.dumps(value, ensure_ascii=False, allow_nan=False)
         if 'panicked at' in serialized.casefold():
             errors.append('panic text in response')
-        for name in ('before', 'after'):
+        for name, schema in (
+            ('before', 'dataset-info'),
+            ('after', 'dataset-info'),
+            ('before_rows', 'rows-window'),
+            ('after_rows', 'rows-window'),
+        ):
             if name not in value:
                 errors.append(f'{name}: response missing')
                 continue
             errors.extend(
                 f'{name}: {error.message[:200]}'
                 for error in Draft202012Validator(
-                    SCHEMAS['dataset-info'], registry=REGISTRY
+                    SCHEMAS[schema], registry=REGISTRY
                 ).iter_errors(value[name])
             )
         for name in ERROR_CODES:
@@ -120,8 +146,14 @@ def validate(value):
         for name, expected_code in ERROR_CODES.items():
             if not isinstance(value.get(name), dict) or value[name].get('code') != expected_code:
                 errors.append(f'{name}: expected {expected_code}')
-        if value.get('before') != value.get('after'):
+        if not same_json(value.get('before'), value.get('after')):
             errors.append('read-only profile/export calls changed dataset metadata')
+        if not same_json(value.get('before_rows'), EXPECTED_ROWS):
+            errors.append('before_rows: raw fixture mismatch')
+        if not same_json(value.get('after_rows'), EXPECTED_ROWS):
+            errors.append('after_rows: raw fixture mismatch')
+        if not same_json(value.get('before_rows'), value.get('after_rows')):
+            errors.append('read-only profile/export calls changed raw dataset rows')
         info = value.get('before')
         if isinstance(info, dict) and (
             info.get('dataset_id') != 'profile-v1'
@@ -147,7 +179,7 @@ def main():
     if errors:
         print('\n'.join(errors), file=sys.stderr)
         return 1
-    print('::notice::Host profile/export: numeric and categorical profiles, CSV/HTML/LaTeX bytes, error paths, and read-only metadata passed; not JNI.')
+    print('::notice::Host profile/export: numeric and categorical profiles, CSV/HTML/LaTeX bytes, error paths, and read-only metadata/raw rows passed; not JNI.')
     return 0
 
 
