@@ -43,6 +43,8 @@ SHA sumber yang diberikan pemanggil: `ae03624f7761991e0c99a5d769571b7aa8d914ee` 
 
 - Cross-agent UI failure on workflow head `28d60e6`: run `50258516545` failed `app-instrumentation` because `WorkspaceUiTest.visibleWorkspaceActionsMeetFortyEightDpTouchTargetAtCompactAndWideWidths` reported Import file at 116×40 dp on a 320 dp screen, below 48 dp. XML summary: 92 passed / 1 failure / 0 error / 0 skipped on x86_64 hardware-KVM. APP issue **#178** is OPEN; dispatch candidate SHA and root cause are not established. APP must reproduce/fix and rerun the exact full suite; no physical ARM64, release approval, or Completion Audit is claimed.
 
+- Cross-agent instrumentation compile failure on workflow head `5d8fe70`: run `50259906325` failed `:app:compileDebugAndroidTestKotlin` with `UNRESOLVED_IMPORT` for `ExperimentalComposeUiHostApi` at candidate `WorkspaceUiTest.kt:20`; no instrumentation cases or device execution were proven. APP issue **#180** is OPEN; dispatch candidate SHA and root cause are not established. APP must inspect the import/opt-in/dependencies and rerun the exact compile and full suite; no physical ARM64, release approval, or Completion Audit is claimed.
+
 ## Katalog
 
 Katalog mesin aktual tidak tersedia.
@@ -57,7 +59,8 @@ Laporan pembanding mesin aktual tidak tersedia.
   - [\[CORE\] Provide bootstrap implementation and 5000-replicate performance evidence](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/158)
   - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
-- for:app: 6 (maksimum 100 issue terbaru diperiksa)
+- for:app: 7 (maksimum 100 issue terbaru diperiksa)
+  - [\[APP\] Instrumentation compile fails on ExperimentalComposeUiHostApi import](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/180)
   - [\[APP\] Import file touch target is 40dp high at 320dp width](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/178)
   - [\[APP\] Grid system-missing UI test cannot find row semantics on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/154)
   - [\[APP\] Back-dismiss script import UI assertion fails on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/130)

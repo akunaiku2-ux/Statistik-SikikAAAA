@@ -564,3 +564,10 @@ Kesimpulan P7 siklus ini: sementara API sudah mengizinkan dispatch; tak ada dasa
 - `WorkspaceUiTest.visibleWorkspaceActionsMeetFortyEightDpTouchTargetAtCompactAndWideWidths` failed because the **Import file** action was `116.0x40.0 dp` at `320.0.dp`, below the 48 dp requirement. The XML summary was **92 passed / 1 failure / 0 error / 0 skipped** on x86_64 hardware-KVM; these are records, not deduplicated test identities.
 - APP issue [#178](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/178) was opened with the run and assertion, and cross-linked from issue #69. The run API did not expose the dispatch `commit_sha`, so no exact APP source SHA or root cause is inferred.
 - Fallback: APP must reproduce and fix the issue on an immutable candidate, then rerun the exact candidate and full instrumentation suite. PLATFORM will use the target preflight for an exact rerun when that candidate SHA is available. This is emulator evidence only, not physical ARM64, release approval, or Completion Audit evidence.
+
+## Cross-agent instrumentation compile failure — run `50259906325`
+
+- Run `50259906325` on workflow head `5d8fe70a706646a7af3f7415113cb3b748f86c82` failed in `app-instrumentation` while assembling the instrumentation APK; target validation, APP integration, APP release-flow, and package audit passed, while CORE jobs were skipped.
+- `:app:compileDebugAndroidTestKotlin` failed with `UNRESOLVED_IMPORT` for `ExperimentalComposeUiHostApi` at candidate `WorkspaceUiTest.kt:20`. The annotation states that no instrumentation test cases were found and device execution is not proven.
+- APP issue [#180](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/180) was opened with the compiler annotation. The run API did not expose the dispatch `commit_sha`, so no exact APP source SHA or root cause is inferred.
+- Fallback: APP must inspect the test import, required opt-in/API level, and resolved Compose dependencies, correct the issue without weakening assertions, and rerun the exact candidate compile plus full instrumentation suite. This run did not reach emulator execution and provides no physical ARM64 or release evidence.
