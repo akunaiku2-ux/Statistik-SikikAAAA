@@ -167,6 +167,19 @@ class WorkflowValidationTest(unittest.TestCase):
             self.assertIn('exit 1', step['run'])
             self.assertNotEqual(step.get('continue-on-error'), 'true')
 
+    def test_multi_sort_probe_uses_independent_checker(self):
+        root = Path(__file__).resolve().parents[2] / '.github/workflows'
+        for filename, job in (('ci-contract.yml', 'schema'), ('ci-cross-agent.yml', 'core-contract')):
+            data = module.yaml.load((root / filename).read_text(), Loader=module.yaml.BaseLoader)
+            steps = {step.get('name'): step for step in data['jobs'][job]['steps']}
+            step = steps['Check bounded multi-key sort and aligned state']
+            self.assertIn('dataset-multi-sort-smoke', step['run'])
+            self.assertIn('qa/contract-tests/check_multi_sort.py', step['run'])
+            if filename == 'ci-cross-agent.yml':
+                self.assertIn('control/qa/contract-tests/check_multi_sort.py', step['run'])
+            self.assertIn('exit 1', step['run'])
+            self.assertNotEqual(step.get('continue-on-error'), 'true')
+
     def test_weight_probe_uses_weight_checker(self):
         root = Path(__file__).resolve().parents[2] / '.github/workflows'
         for filename, job in (('ci-contract.yml','schema'), ('ci-cross-agent.yml','core-contract')):
