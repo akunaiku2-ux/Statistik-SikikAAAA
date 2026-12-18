@@ -603,6 +603,21 @@ jobs:
             python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/compute-check.log" CORE-compute
             exit 1
           fi
+      - name: Check bounded compound case selection
+        run: |
+          if ! cargo run --quiet --manifest-path candidate/qa/engine-probe/Cargo.toml -- filter-group-smoke > "$RUNNER_TEMP/filter-group.json" 2> "$RUNNER_TEMP/filter-group-probe.log"; then
+            cat "$RUNNER_TEMP/filter-group-probe.log"
+            python3 control/scripts/summarize_rust_check.py "$RUNNER_TEMP/filter-group-probe.log" CORE-filter-probe
+            exit 1
+          fi
+          if python3 control/qa/contract-tests/check_filter_group.py "$RUNNER_TEMP/filter-group.json" > "$RUNNER_TEMP/filter-group-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/filter-group-check.log"
+            cat "$RUNNER_TEMP/filter-group-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/filter-group-check.log"
+            python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/filter-group-check.log" CORE-filter
+            exit 1
+          fi
       - name: Check bounded project ZIP producer compatibility
         run: |
           workdir="$(mktemp -d "$RUNNER_TEMP/project-archive.XXXXXX")"
