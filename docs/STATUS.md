@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `627be923160a85a241f298d038b34f51e6ff4271` (exact latest main).
+SHA sumber yang diberikan pemanggil: `28d60e633c48432492990bf6cba35ca279709554` (exact latest main; P7 code tests at `627be92`, subsequent PR #173/#175 add cross-agent preflight and docs).
 
 ## CORE
 
@@ -34,6 +34,10 @@ SHA sumber yang diberikan pemanggil: `627be923160a85a241f298d038b34f51e6ff4271` 
 - P7 rerun code SHA `16afa60e2430e3506653eaabf29b53128b96b417` (main is now `c6d6830`, documentation-only follow-up): Guard `50252451135` passed; oracle `50253012978` passed (17 methods, 24 numerical passes, 180 not implemented); performance `50253012928` passed with 100k×30 at 237.552 ms/101,188 KiB/cancel 5.089 ms, no baseline; native E2E `50253012916` passed the strict required-result verifier but no XML count or acceleration annotation. Separate cross-agent UI run `50251893853` reported 91/0/0/0 on hardware KVM; workflow control SHA `9460b5c`, but dispatch APP SHA not exposed in available metadata, so do not infer it. #87/#22/#158, physical ARM64 and full Completion DoD remain open.
 
 - Exact-main rerun at `627be92`: Guard `50254036953` passed; oracle `50254728694` jobs passed (17 methods, 24 numerical passes, 180 `not_implemented`); performance `50254728640` passed, 100k×30 at 223.065 ms / 101,012 KiB / 5.093 ms cancel, no baseline; native E2E `50254728755` passed strict verifier and `hardware-kvm` annotation, but no XML record count surfaced. No bootstrap 5,000×, physical ARM64, or distribution approval is inferred. #87/#22/#158 and upstream DoD remain open.
+
+- Cross-agent target preflight (PR #173, merged as `cfc57e6`): rebased head `455d20d` passed hosted APP/CORE integration, package audit, Guard, Rust, and actionlint; negative dispatch `50256000829` rejected an all-zero target before checkout and skipped every candidate job. Push-main Guard `50256880104` passed. This is CI fail-closed evidence only; no APP/CORE source change, physical ARM64, distribution approval, bootstrap 5,000×, or global Completion Audit is claimed.
+
+- Cross-agent preflight update on workflow SHA `cfc57e6080d9be1f0a2093083f38d48fd01296c1`: positive dispatches `50257003715`/`50257003745` passed target validation and all APP jobs, including app/package audit. Native smoke emitted 8/0/0/0 XML records with `hardware-kvm`; full UI emitted 92/0/0/0 with `hardware-kvm`. Dispatch APP target SHA is not exposed by run metadata, so no target commit is inferred. Negative zero-SHA run `50256000829` failed only at preflight and skipped candidate jobs, as intended. Latest main Guard `50257251651` passed guard/actionlint; ownership skipped on push-main. None closes ARM64, GPL/distribution, signing, bootstrap or upstream DoD gaps.
 
 ## Katalog
 

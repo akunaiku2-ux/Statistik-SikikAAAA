@@ -147,3 +147,16 @@ Pass 2: checked scope boundaries: no claim planned methods pass, no regression c
 **Round 1 evidence check:** latest exact SHA confirmed by `gh run view`: Guard `50254036953`; oracle `50254728694` (`summary-engine`/`generate` success; 17 methods / 24 numerical / 180 not implemented); performance `50254728640` (100k×30 223.065 ms, 101012 KiB RSS, 5.093 ms cancel, no baseline); native E2E `50254728755` (job success, strict required-result step success, `hardware-kvm` annotation, no XML count). Regression-report jobs and E2E compile-test were skipped per event conditions.
 
 **Round 2 skeptical check:** no fixture planned result counted as a pass; no baseline comparison or 5,000× bootstrap claim; no XML record count inferred; x86_64 KVM is not physical ARM64; guard push is not ownership violation exercise. Updated #22/#158 with the latest immutable-SHA boundaries. #87 and upstream CORE/APP DoD remain unresolved, so final Completion Audit cannot pass.
+
+### Cross-agent target preflight — `cfc57e6080d9be1f0a2093083f38d48fd01296c1`
+
+| Requirement / gate | Exact evidence | Bounded result and remaining gap |
+|---|---|---|
+| B.2 CI diagnostics | PR #173 added one `validate-target` API preflight and made every candidate job depend on it. Positive run `50256242175` passed preflight, APP/CORE integration, and package audit; Guard `50256242214` and Rust `50256242155` passed. Negative dispatch `50256000829` rejected an all-zero SHA before checkout and skipped every candidate job. Push-main Guard `50256880104` passed on merge `cfc57e6080d9be1f0a2093083f38d48fd01296c1`. | The invalid-SHA failure is now explicit and fail-closed. This does not invalidate or reinterpret earlier product runs and does not close #87/#22/#158, physical ARM64, bootstrap, signing/distribution, ownership negative-PR, or cross-agent DoD. |
+| B.7/B.10 documentation | Rebased head `455d20d4cbf61ab59c0ec69669c644a0c5cdec24` passed 19 suites/272 tests, 12 YAML, 668 tracked files, bridge readiness, and diff checks. The change is limited to PLATFORM workflow, workflow tests, and CI documentation. | No APP/CORE source change and no global Completion Audit claim. |
+
+### Supplemental two-pass review — cross-agent target preflight at latest main `28d60e6`
+
+**Pass 1:** Read the merged preflight workflow and its dependencies, positive runs `50257003715`/`50257003745`, expected-negative zero-SHA run `50256000829`, and latest main Guard `50257251651`. The preflight job passed on positive runs; APP integration/release/package audit passed; one JNI smoke run reported 8/0/0/0 and `hardware-kvm`, and the UI run reported 92/0/0/0 with `hardware-kvm`, including the missing-value grid assertion. The negative target failed before checkout and skipped dependent candidate jobs.
+
+**Pass 2:** Checked attribution and limitations: run head is workflow SHA `cfc57e6`, while API does not expose dispatch `commit_sha`; therefore no exact APP-target SHA is asserted. Positive preflight proves the supplied ref was accessible, not its identity from this report. Negative zero SHA proves fail-closed preflight only, not branch ownership/ruleset protection. KVM emulator evidence is not physical ARM64; package audit is debug candidate, not distribution approval. #87/#22/#158 and upstream completion remain open; final DoD still fails.
