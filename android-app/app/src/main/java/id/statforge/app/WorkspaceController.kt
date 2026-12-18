@@ -575,7 +575,7 @@ class WorkspaceController(
                 throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang pengurutan." else "The dataset changed; choose the sort again.")
             }
             val dataset = requireNotNull(selected)
-            if (dataset.filterActive || dataset.columns.none { it.name == columnName }) throw InputProblem(
+            if (dataset.filterActive || !validSplitName(dataset, columnName)) throw InputProblem(
                 if (indonesian) "Pengurutan tidak tersedia untuk dataset ini." else "Sorting is unavailable for this dataset.")
             val operation = kotlinx.serialization.json.buildJsonObject {
                 put("op", kotlinx.serialization.json.JsonPrimitive("sort"))
@@ -585,7 +585,9 @@ class WorkspaceController(
             val updated = mutationResult(verify = { info ->
                 require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
                     info.rowCount == dataset.rowCount && info.columnCount == dataset.columnCount &&
-                    info.columns.map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) }) {
+                    info.columns.map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) } &&
+                    info.filterActive == dataset.filterActive && info.weightColumn == dataset.weightColumn &&
+                    info.splitColumns == dataset.splitColumns) {
                     "Unexpected sort response"
                 }
             }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
