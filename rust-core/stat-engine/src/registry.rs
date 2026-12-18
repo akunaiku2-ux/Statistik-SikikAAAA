@@ -819,9 +819,9 @@ fn humanize(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        method_catalog, method_descriptor, method_ids, MethodStatus, ANOVA_ONEWAY_ID,
-        BARTLETT_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, LEVENE_ID,
-        OLS_ID, SHAPIRO_WILK_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
+        method_catalog, method_descriptor, method_ids, MethodStatus, ANOVA_ONEWAY_ID, BARTLETT_ID,
+        CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID,
+        TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
     };
 
     #[test]

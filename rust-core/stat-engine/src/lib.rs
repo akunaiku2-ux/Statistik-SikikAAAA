@@ -17,9 +17,9 @@ mod registry;
 pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
-    MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, BARTLETT_ID,
-    CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, LEVENE_ID,
-    OLS_ID, SHAPIRO_WILK_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
+    MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, BARTLETT_ID, CROSSTABS_ASSOCIATION_ID,
+    DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID,
+    TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
