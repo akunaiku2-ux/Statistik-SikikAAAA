@@ -77,12 +77,8 @@ jobs:
           fi
           rustfmt --edition 2021 --emit stdout qa/oracle-harness/src/main.rs > "$RUNNER_TEMP/oracle-harness-formatted.rs"
           diff -u qa/oracle-harness/src/main.rs "$RUNNER_TEMP/oracle-harness-formatted.rs" > "$RUNNER_TEMP/oracle-harness-rustfmt.diff" || true
-          while IFS= read -r line; do
-            escaped=${line//'%'/'%25'}
-            escaped=${escaped//$'\r'/'%0D'}
-            escaped=${escaped//$'\n'/'%0A'}
-            echo "::error title=Rustfmt required change::$escaped"
-          done < "$RUNNER_TEMP/oracle-harness-rustfmt.diff"
+          escaped=$(python3 -c 'import sys; print(sys.stdin.read().replace("%", "%25").replace(chr(13), "%0D").replace(chr(10), "%0A"), end="")' < "$RUNNER_TEMP/oracle-harness-rustfmt.diff")
+          echo "::error title=Rustfmt required changes::$escaped"
           exit 1
       - name: Run independent Rust fixture harness through engine JSON facade
         run: |
