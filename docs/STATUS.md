@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `0b7f1ea4f69a3c556c608a31b260fcb8e654730d`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `e292202223edaef95c247659254650a8a5b45448`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `0b7f1ea4f69a3c556c608a31b260fcb8e654730d`;
 
 [Progres lengkap](progress/platform.md)
 
-- Dispatched hosted native E2E `50306893494` at exact `0b7f1ea`: run SUCCESS. Native bridge build, x86_64 APK/acceleration checks, emulator execution and required-result verifier passed. `compile-test` was SKIPPED by dispatch design and instrumentation annotation was also SKIPPED; raw logs returned EOF, so no test count or annotation is asserted. This is an x86_64 KVM smoke, not physical ARM64 or full UI instrumentation.
-- Updated PLATFORM-owned progress, blockers, traceability and generated status records in this branch; no local build/test is represented as a GitHub run. Follow-up remains P7; #87/#191 and CORE/APP acceptance remain unresolved, so Completion Audit is not final.
-- Submitted this documentation-only P7 refresh as PR #214 from the current PLATFORM branch. The branch was rebased narrowly onto exact `origin/main` (without replaying already-merged history) and pushed at `809866f`; Guard run `50307789023` passed guard, ownership and actionlint. PR #214 remains OPEN pending normal review/merge; this is not a completion declaration.
-- APP monitoring follow-up: `gh pr view 99` confirms exact current APP head remains `2552d0fb3481b807a660f197092d718fb6db483c`; Android, compile-test, native-prerequisite, runtime-license, Guard/ownership/actionlint checks pass, while PR native-engine is skipped. Re-dispatched the issue #209 instrumentation workflow against that immutable candidate as run `50308823074` (`target=app`, instrumentation enabled, native smoke disabled, KVM-only); it was QUEUED at last read. This rerun is intended to collect a fresh result, not to diagnose or erase the prior 40-minute timeout `50292472301`. Await terminal results before updating issue/status; no APP source changes.
+- Exact-main NIST source run `50310675568` passed. Exact-main native E2E `50310674756` was IN_PROGRESS at last read during native-enabled APK compilation; its compile-test job was skipped by dispatch design. Do not yet report E2E outcome.
+- CORE PR #208 remains at `2891e85`; quick subset fails while all other applicable observed checks pass or are skipped by design. Existing comment `7841379757` remains current; CORE source was not modified.
+- APP exact target `2552d0f` instrumentation rerun `50308823074`: target preflight, APP integration, debug release-flow and package audit now pass; `app-instrumentation` remains IN_PROGRESS at the emulator run step, with no XML result yet. Issue #209 updated in comment `7842419312`; this rerun is not a diagnosis and no APP files were edited.
+- Working branch is the required `arena/25da5e00-statistik-sikikaaaa`. Continue P7; final completion remains unsupported by #87/#191/#22/#158, #208 coverage failure, pending APP instrumentation, and unverified full CORE/APP DoD.
 
 ## Katalog
 
