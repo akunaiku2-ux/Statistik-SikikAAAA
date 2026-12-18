@@ -744,6 +744,42 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun sampleQuickTemplateReachesFirstResultInThreeTaps() {
+        val fake = FakeEngineGateway()
+        val gateway = object : EngineGateway by fake {
+            override fun listSampleDatasets() = """[{"id":"sample.test","title_id":"Contoh","title_en":"Example","description_id":"Test","description_en":"Test","suitable_for":["general.example.summary"],"quick_templates":[{"sample_id":"sample.test","template_id":"sample.test.summary.v1","template_version":1,"method_id":"general.example.summary","profile":"neutral","roles":{"variables":["score"]},"options":{}}]}]"""
+        }
+        val controller = WorkspaceController(indonesian = false) { gateway }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, indonesian = false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+
+            // Tap 1: load the built-in sample.
+            compose.onNodeWithTag("sample_sample.test").performClick()
+            compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
+            // Tap 2: choose the sample's typed template; it fills a reviewable form, not a run.
+            compose.onNodeWithTag("sample_method_general.example.summary").performScrollTo()
+                .assertTextContains("prefill for review", substring = true).performClick()
+            compose.waitUntil(10_000) { controller.state.value.validation?.ok == true && !controller.state.value.validating }
+            compose.runOnIdle {
+                assertEquals(listOf("score"), controller.state.value.form?.roles?.get("variables"))
+                assertEquals(0, fake.session.runCount)
+            }
+            // Tap 3: explicitly run the already reviewed, validated template.
+            compose.onNodeWithTag("analysis_actions").performScrollTo()
+            compose.onNodeWithTag("run_analysis").performScrollTo().assertIsEnabled().performClick()
+            compose.waitUntil(10_000) { controller.state.value.workspace == Workspace.Output && controller.state.value.result != null && !controller.state.value.busy }
+            compose.runOnIdle {
+                assertEquals(1, fake.session.runCount)
+                assertEquals("general.example.summary", controller.state.value.result?.methodId)
+            }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun importReplacementCanBeCancelledBeforeOpeningPicker() {
         val controller = WorkspaceController(false) { FakeEngineGateway() }
         try {
@@ -789,7 +825,10 @@ class WorkspaceUiTest {
     }
 
     @Test fun sampleToResultAndAllWorkspaces() {
-        val gateway = FakeEngineGateway()
+        val fake = FakeEngineGateway()
+        val gateway = object : EngineGateway by fake {
+            override fun listSampleDatasets() = """[{"id":"sample.test","title_id":"Contoh","title_en":"Example","description_id":"Test","description_en":"Test","suitable_for":["general.example.summary"],"quick_templates":[{"sample_id":"sample.test","template_id":"sample.test.summary.v1","template_version":1,"method_id":"general.example.summary","profile":"neutral","roles":{"variables":["score"]},"options":{}}]}]"""
+        }
         val controller = WorkspaceController(indonesian = false) { gateway }
         try {
             compose.setContent {
@@ -806,16 +845,15 @@ class WorkspaceUiTest {
             }
             compose.onNodeWithTag("sample_sample.test").performClick()
             compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
-            compose.onNodeWithTag("sample_method_general.example.summary").performScrollTo().performClick()
-            compose.onNodeWithTag("slot_open_variables").performScrollTo().performClick()
-            compose.onNodeWithContentDescription("Variables: Score (score)").performScrollTo().assertExists()
-            compose.onNodeWithTag("slot_variables_0").performScrollTo().performClick()
+            compose.onNodeWithTag("sample_method_general.example.summary").performScrollTo()
+                .assertTextContains("prefill for review", substring = true).performClick()
             compose.waitUntil(10_000) { controller.state.value.validation?.ok == true && !controller.state.value.validating }
-            compose.onNodeWithTag("slot_done_variables").performScrollTo().performClick()
-            compose.onNodeWithTag("slot_preview_variables").performScrollTo().assertTextContains("score", substring = true)
+            compose.runOnIdle { assertEquals(listOf("score"), controller.state.value.form?.roles?.get("variables")) }
+            // One tap loads the sample, one selects its reviewed template, one runs it.
             compose.onNodeWithTag("analysis_actions").performScrollTo()
             compose.onNodeWithTag("run_analysis").performScrollTo().assertIsEnabled().performClick()
             compose.waitUntil(10_000) { controller.state.value.workspace == Workspace.Output && controller.state.value.result != null && !controller.state.value.busy }
+            compose.runOnIdle { assertEquals(1, fake.session.runCount) }
             compose.onNodeWithTag("result_block_summary").assertExists()
             compose.onNodeWithTag("result_table_content_summary").assertExists()
             compose.onNodeWithTag("result_toggle_summary").performClick()
