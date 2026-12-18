@@ -45,15 +45,6 @@ fun RecodeColumnDialog(dataset: DatasetInfo, source: DatasetColumn, busy: Boolea
         draftEdited = false
         keep = false
     }
-    pendingType?.let { type ->
-        AlertDialog(onDismissRequest = { pendingType = null },
-            title = { Text(stringResource(R.string.recode_change_type_title)) },
-            text = { Text(stringResource(R.string.recode_change_type_warning, type)) },
-            confirmButton = { TextButton(onClick = { pendingType = null; changeType(type) }, enabled = !busy,
-                modifier = Modifier.testTag("recode_confirm_type")) { Text(stringResource(R.string.recode_change_type_confirm)) } },
-            dismissButton = { TextButton(onClick = { pendingType = null },
-                modifier = Modifier.testTag("recode_cancel_type")) { Text(stringResource(R.string.cancel)) } })
-    }
     val otherwise = if (keep) "keep" else "missing"
     val draft = RecodeRuleInput(from, to, toMissing)
     val valid = recodeColumnOperation(dataset, source.name, output, targetType, rules, otherwise) != null
@@ -115,4 +106,13 @@ fun RecodeColumnDialog(dataset: DatasetInfo, source: DatasetColumn, busy: Boolea
         confirmButton = { TextButton(onClick = { onReview(output, targetType, rules.toList(), otherwise) }, enabled = !busy && valid && !draftEdited,
             modifier = Modifier.testTag("recode_review")) { Text(stringResource(R.string.split_review)) } },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.testTag("recode_cancel")) { Text(stringResource(R.string.cancel)) } })
+    pendingType?.let { type ->
+        AlertDialog(onDismissRequest = { pendingType = null },
+            title = { Text(stringResource(R.string.recode_change_type_title)) },
+            text = { Text(stringResource(R.string.recode_change_type_warning, type)) },
+            confirmButton = { TextButton(onClick = { pendingType = null; changeType(type) }, enabled = !busy,
+                modifier = Modifier.testTag("recode_confirm_type")) { Text(stringResource(R.string.recode_change_type_confirm)) } },
+            dismissButton = { TextButton(onClick = { pendingType = null },
+                modifier = Modifier.testTag("recode_cancel_type")) { Text(stringResource(R.string.cancel)) } })
+    }
 }
