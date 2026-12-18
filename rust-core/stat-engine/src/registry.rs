@@ -12,6 +12,7 @@ pub const BARTLETT_ID: &str = "general.assumptions.bartlett";
 pub const TTEST_ONE_SAMPLE_ID: &str = "general.ttest.one_sample";
 pub const TTEST_INDEPENDENT_ID: &str = "general.ttest.independent";
 pub const TTEST_PAIRED_ID: &str = "general.ttest.paired";
+pub const ANOVA_ONEWAY_ID: &str = "general.anova.oneway";
 pub const OLS_ID: &str = "general.reg.ols";
 
 const METHOD_IDS: &[&str] = &[
@@ -294,6 +295,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let is_ttest_one_sample = method_id == TTEST_ONE_SAMPLE_ID;
     let is_ttest_independent = method_id == TTEST_INDEPENDENT_ID;
     let is_ttest_paired = method_id == TTEST_PAIRED_ID;
+    let is_anova_oneway = method_id == ANOVA_ONEWAY_ID;
     let is_ols = method_id == OLS_ID;
     let implemented = is_descriptives
         || is_explore
@@ -304,6 +306,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         || is_ttest_one_sample
         || is_ttest_independent
         || is_ttest_paired
+        || is_anova_oneway
         || is_ols;
     let title_en = humanize(&method);
     let title_id = if is_descriptives {
@@ -324,6 +327,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Uji t dua sampel independen".to_owned()
     } else if is_ttest_paired {
         "Uji t berpasangan".to_owned()
+    } else if is_anova_oneway {
+        "ANOVA satu arah".to_owned()
     } else if is_ols {
         "Regresi kuadrat terkecil biasa".to_owned()
     } else {
@@ -347,6 +352,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Membandingkan rerata dua kelompok independen dengan uji Welch atau varians gabungan serta interval kepercayaan untuk perbedaan rerata.".to_owned()
     } else if is_ttest_paired {
         "Menguji rerata selisih pasangan pengukuran terkait menggunakan distribusi t Student dan interval kepercayaan untuk perubahan rerata.".to_owned()
+    } else if is_anova_oneway {
+        "Menguji kesamaan rerata beberapa kelompok independen dengan ANOVA satu arah, tabel SS/df/MS, statistik F, p-value, dan eta kuadrat.".to_owned()
     } else if is_ols {
         "Estimasi koefisien OLS ber-rank penuh, statistik kecocokan, dan galat baku klasik koefisien; nilai-p, interval kepercayaan, dan kovarians robust belum tersedia.".to_owned()
     } else {
@@ -370,6 +377,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Compares two independent group means using Welch's or pooled-variance t-test with an interval for the mean difference.".to_owned()
     } else if is_ttest_paired {
         "Tests the mean difference between paired measurements using Student's t distribution and a confidence interval for the mean change.".to_owned()
+    } else if is_anova_oneway {
+        "Tests equality of independent group means with one-way ANOVA, reporting sums of squares, degrees of freedom, mean squares, F, p-value, and eta squared.".to_owned()
     } else if is_ols {
         "Full-rank OLS coefficient estimates, fit statistics, and classical coefficient standard errors; p-values, confidence intervals, and robust covariance are not yet available.".to_owned()
     } else {
@@ -386,6 +395,11 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         vec![
             numeric_slot("first", "Pengukuran pertama", "First measurement", 1, 1),
             numeric_slot("second", "Pengukuran kedua", "Second measurement", 1, 1),
+        ]
+    } else if is_anova_oneway {
+        vec![
+            numeric_slot("dependent", "Variabel dependen", "Dependent variable", 1, 1),
+            categorical_slot("group", "Kelompok", "Group"),
         ]
     } else if is_levene {
         vec![
@@ -416,7 +430,16 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else {
         Vec::new()
     };
-    let options = if is_ttest_independent {
+    let options = if is_anova_oneway {
+        vec![MethodOptionDescriptor {
+            key: "na_action".to_owned(),
+            kind: MethodOptionKind::String,
+            default: MethodOptionValue::String("fail".to_owned()),
+            advanced: false,
+            label_id: "Penanganan nilai hilang".to_owned(),
+            label_en: "Missing-value action".to_owned(),
+        }]
+    } else if is_ttest_independent {
         vec![
             MethodOptionDescriptor {
                 key: "var_equal".to_owned(),
@@ -694,6 +717,16 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 why_en: "Reference for Welch's unequal-variance two-sample t-test.".to_owned(),
                 verified: false,
             }]
+        } else if is_anova_oneway {
+            vec![MethodReferenceDescriptor {
+                id: "fisher-1925-anova".to_owned(),
+                citation_text: "Fisher, R. A. (1925). Statistical Methods for Research Workers. Oliver and Boyd.".to_owned(),
+                doi: None,
+                url: None,
+                why_id: "Rujukan metode analisis varians untuk membandingkan rerata kelompok.".to_owned(),
+                why_en: "Reference for analysis of variance as a method for comparing group means.".to_owned(),
+                verified: false,
+            }]
         } else if is_ttest_paired {
             vec![MethodReferenceDescriptor {
                 id: "student-1908-paired".to_owned(),
@@ -788,7 +821,7 @@ mod tests {
     use super::{
         method_catalog, method_descriptor, method_ids, MethodStatus, BARTLETT_ID,
         CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID,
-        TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
+        TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID, ANOVA_ONEWAY_ID,
     };
 
     #[test]
@@ -956,4 +989,17 @@ mod tests {
         assert_eq!(descriptor.options[2].key, "na_action");
         assert_eq!(descriptor.references.len(), 1);
     }
+
+    #[test]
+    fn one_way_anova_catalog_descriptor_exposes_response_and_group_roles() {
+        let descriptor = method_descriptor(ANOVA_ONEWAY_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.slots.len(), 2);
+        assert_eq!(descriptor.slots[0].key, "dependent");
+        assert_eq!(descriptor.slots[1].key, "group");
+        assert_eq!(descriptor.options.len(), 1);
+        assert_eq!(descriptor.options[0].key, "na_action");
+        assert_eq!(descriptor.references.len(), 1);
+    }
+
 }

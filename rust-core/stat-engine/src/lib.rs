@@ -19,7 +19,7 @@ pub use registry::{
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
     MethodSlot, MethodStatus, BARTLETT_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
     DESCRIPTIVES_SUMMARY_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID, TTEST_INDEPENDENT_ID,
-    TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
+    TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID, ANOVA_ONEWAY_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -2186,6 +2186,7 @@ fn run_method_inner(
             run_independent_ttest(dataset, request, &options_effective, cancelled)?
         }
         TTEST_PAIRED_ID => run_paired_ttest(dataset, request, &options_effective, cancelled)?,
+        ANOVA_ONEWAY_ID => run_oneway_anova(dataset, request, &options_effective, cancelled)?,
         OLS_ID => run_ols(dataset, request, &options_effective, cancelled)?,
         _ => return Err(EngineError::MethodNotImplemented(request.method_id.clone())),
     };
@@ -2425,6 +2426,16 @@ fn validate_method_request(
                 }
             }
             if request.method_id == TTEST_PAIRED_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == ANOVA_ONEWAY_ID && option.key == "na_action" {
                 match value {
                     MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
                     _ => {
@@ -4111,6 +4122,271 @@ fn run_one_sample_ttest(
             "Integer frequency weights are handled as replicated observations without expanding stored rows.".to_owned(),
         ],
     })], warnings))
+}
+
+const MAX_ANOVA_GROUPS: usize = 64;
+
+fn run_oneway_anova(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let dependent_name = request
+        .roles
+        .get("dependent")
+        .and_then(|values| values.first())
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("required role dependent is missing".to_owned())
+        })?;
+    let group_name = request
+        .roles
+        .get("group")
+        .and_then(|values| values.first())
+        .ok_or_else(|| EngineError::InvalidRequest("required role group is missing".to_owned()))?;
+    if dependent_name == group_name {
+        return Err(EngineError::InvalidRequest(
+            "dependent and grouping variables must be different".to_owned(),
+        ));
+    }
+    let dependent = dataset
+        .column(dependent_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(dependent_name.clone()))?;
+    let group_column = dataset
+        .column(group_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(group_name.clone()))?;
+    if group_column.measure() == stat_data::Measure::Scale {
+        return Err(EngineError::InvalidRequest(format!(
+            "column {} must be nominal or ordinal",
+            group_column.name()
+        )));
+    }
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(action)) if action == "fail" || action == "omit" => {
+            action.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut levels: Vec<Value> = Vec::new();
+    let mut groups: Vec<Vec<(f64, u64)>> = Vec::new();
+    let mut missing_rows = 0_usize;
+    for row in 0..dataset.row_count() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(weights) => match weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing_rows = missing_rows.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        let (Some(value), Some(group_value)) = (
+            numeric_value_at(dependent, row)?,
+            category_at(group_column, row),
+        ) else {
+            missing_rows = missing_rows.saturating_add(1);
+            continue;
+        };
+        let group_index = match levels
+            .iter()
+            .position(|level| category_cmp(level, &group_value).is_eq())
+        {
+            Some(index) => index,
+            None => {
+                if levels.len() >= MAX_ANOVA_GROUPS {
+                    return Err(EngineError::InvalidRequest(format!(
+                        "one-way ANOVA supports at most {MAX_ANOVA_GROUPS} observed groups"
+                    )));
+                }
+                levels
+                    .try_reserve(1)
+                    .map_err(|_| EngineError::AllocationFailed)?;
+                groups
+                    .try_reserve(1)
+                    .map_err(|_| EngineError::AllocationFailed)?;
+                levels.push(group_value);
+                groups.push(Vec::new());
+                levels.len() - 1
+            }
+        };
+        groups[group_index]
+            .try_reserve(1)
+            .map_err(|_| EngineError::AllocationFailed)?;
+        groups[group_index].push((value, weight));
+    }
+    if na_action == "fail" && missing_rows > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "column {dependent_name} or grouping column {group_name} contains missing cases; use na_action=omit to exclude them"
+        )));
+    }
+    if groups.len() < 2 {
+        return Err(EngineError::InvalidRequest(
+            "one-way ANOVA requires at least two observed groups".to_owned(),
+        ));
+    }
+
+    let mut group_sizes = Vec::new();
+    let mut group_means = Vec::new();
+    group_sizes
+        .try_reserve_exact(groups.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    group_means
+        .try_reserve_exact(groups.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut effective_n = 0_u64;
+    let mut weighted_total = 0.0;
+    for (group_index, group) in groups.iter().enumerate() {
+        check_cancelled(cancelled)?;
+        let n = group
+            .iter()
+            .try_fold(0_u64, |sum, (_, weight)| sum.checked_add(*weight))
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective ANOVA sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        let sum = group
+            .iter()
+            .map(|(value, weight)| value * *weight as f64)
+            .sum::<f64>();
+        let mean = sum / n as f64;
+        if n == 0 || !sum.is_finite() || !mean.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: group_index });
+        }
+        effective_n = effective_n
+            .checked_add(n)
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective ANOVA sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        weighted_total += sum;
+        group_sizes.push(n);
+        group_means.push(mean);
+    }
+    if effective_n <= groups.len() as u64 {
+        return Err(EngineError::InvalidRequest(
+            "one-way ANOVA requires positive within-group degrees of freedom".to_owned(),
+        ));
+    }
+    let grand_mean = weighted_total / effective_n as f64;
+    if !grand_mean.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let mut ss_between = 0.0;
+    let mut ss_within = 0.0;
+    for (group_index, group) in groups.iter().enumerate() {
+        check_cancelled(cancelled)?;
+        ss_between += group_sizes[group_index] as f64 * (group_means[group_index] - grand_mean).powi(2);
+        for (value, weight) in group {
+            ss_within += *weight as f64 * (*value - group_means[group_index]).powi(2);
+        }
+    }
+    if !ss_between.is_finite() || !ss_within.is_finite() || ss_between < 0.0 || ss_within < 0.0 {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let ss_total = ss_between + ss_within;
+    if !ss_total.is_finite() || ss_total <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "one-way ANOVA is undefined when all response values are identical".to_owned(),
+        ));
+    }
+    let df_between = (groups.len() - 1) as f64;
+    let df_within = (effective_n - groups.len() as u64) as f64;
+    let ms_between = ss_between / df_between;
+    let ms_within = ss_within / df_within;
+    let (f_statistic, p_value) = if ms_within == 0.0 {
+        (None, (ms_between > 0.0).then_some(0.0))
+    } else {
+        let statistic = ms_between / ms_within;
+        if statistic.is_finite() {
+            let x = df_within / (df_within + df_between * statistic);
+            (
+                Some(statistic),
+                Some(regularized_incomplete_beta(x, df_within * 0.5, df_between * 0.5).clamp(0.0, 1.0)),
+            )
+        } else {
+            (None, Some(0.0))
+        }
+    };
+    let eta_squared = ss_between / ss_total;
+    let n_rows = usize::try_from(effective_n).map_err(|_| {
+        EngineError::InvalidRequest(
+            "effective ANOVA sample size exceeds the result-table integer range".to_owned(),
+        )
+    })?;
+    if !ms_between.is_finite() || !ms_within.is_finite() || !eta_squared.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let warnings = if missing_rows > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!(
+                "{missing_rows} baris dengan nilai hilang pada {dependent_name} atau {group_name} dikeluarkan."
+            ),
+            message_en: format!(
+                "{missing_rows} rows with missing values in {dependent_name} or {group_name} were omitted."
+            ),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "anova.oneway".to_owned(),
+            title: "One-Way Analysis of Variance".to_owned(),
+            columns: vec![
+                table_column("groups", "Groups", "int", 0),
+                table_column("n", "N", "int", 0),
+                table_column("missing", "Missing", "int", 0),
+                table_column("df_between", "Between df", "num", 0),
+                table_column("df_within", "Within df", "num", 0),
+                table_column("ss_between", "Between SS", "num", 8),
+                table_column("ss_within", "Within SS", "num", 8),
+                table_column("ss_total", "Total SS", "num", 8),
+                table_column("ms_between", "Between MS", "num", 8),
+                table_column("ms_within", "Within MS", "num", 8),
+                table_column("f_statistic", "F", "num", 8),
+                table_column("p_value", "p-value", "p", 8),
+                table_column("eta_squared", "Eta squared", "num", 8),
+            ],
+            rows: vec![vec![
+                TableCell::Integer(groups.len()),
+                TableCell::Integer(n_rows),
+                TableCell::Integer(missing_rows),
+                TableCell::Number(Some(df_between)),
+                TableCell::Number(Some(df_within)),
+                TableCell::Number(Some(ss_between)),
+                TableCell::Number(Some(ss_within)),
+                TableCell::Number(Some(ss_total)),
+                TableCell::Number(Some(ms_between)),
+                TableCell::Number(Some(ms_within)),
+                TableCell::Number(f_statistic),
+                TableCell::Number(p_value),
+                TableCell::Number(Some(eta_squared)),
+            ]],
+            notes: vec![
+                "Classical fixed-effects one-way ANOVA; integer frequency weights are treated as replicated cases without row expansion."
+                    .to_owned(),
+            ],
+        })],
+        warnings,
+    ))
 }
 
 fn run_bartlett(
@@ -6540,6 +6816,160 @@ mod tests {
             super::TableCell::Number(Some(_))
         ));
         assert_eq!(table.rows[0][11], super::TableCell::Number(None));
+        assert_eq!(result.warnings.len(), 1);
+    }
+
+    #[test]
+    fn one_way_anova_matches_all_saved_base_r_reference_values() {
+        let expected_f = [
+            0.028148148148148214,
+            0.11259259259259283,
+            0.2533333333333336,
+            0.4503703703703707,
+            0.7037037037037038,
+            1.013333333333334,
+            1.3792592592592605,
+            1.8014814814814812,
+            2.2800000000000016,
+            2.814814814814817,
+            3.4059259259259256,
+            4.053333333333336,
+        ];
+        let expected_p = [
+            0.9723083158840076,
+            0.8944473824506797,
+            0.7802576338002947,
+            0.6477383207689006,
+            0.5140657125859002,
+            0.3920672962416795,
+            0.2889554491809056,
+            0.20694026965775325,
+            0.14478563713387477,
+            0.09945539461739376,
+            0.06737490670817843,
+            0.04519048552836991,
+        ];
+        let base = [2.0, 4.0, 5.0, 6.0, 8.0];
+        for index in 0..12 {
+            let case = (index + 1) as f64;
+            let mut values = Vec::new();
+            let mut groups = Vec::new();
+            for (label, shift) in [("a", 0.0), ("b", case / 5.0), ("c", case / 3.0)] {
+                for value in base {
+                    values.push(Some(value + shift));
+                    groups.push(Some(label.to_owned()));
+                }
+            }
+            let group_column = Column::new("group", ColumnData::Str(groups))
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal);
+            let dataset = Dataset::new(
+                "oneway-anova-reference",
+                "One-way ANOVA R reference",
+                values.len(),
+                vec![
+                    Column::new("value", ColumnData::F64(values)).unwrap(),
+                    group_column,
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::ANOVA_ONEWAY_ID,
+                "oneway-anova-reference",
+                CompatibilityProfile::Neutral,
+            );
+            request.roles.insert("dependent".into(), vec!["value".into()]);
+            request.roles.insert("group".into(), vec!["group".into()]);
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("one-way ANOVA output should be a table");
+            };
+            assert_eq!(table.id, "anova.oneway");
+            assert_eq!(table.rows[0][0], super::TableCell::Integer(3));
+            assert_eq!(table.rows[0][1], super::TableCell::Integer(15));
+            assert_close(number_cell(&table.rows[0][3]), 2.0, 1.0e-12);
+            assert_close(number_cell(&table.rows[0][4]), 12.0, 1.0e-12);
+            assert_close(number_cell(&table.rows[0][10]), expected_f[index], 1.0e-10);
+            assert_close(number_cell(&table.rows[0][11]), expected_p[index], 1.0e-10);
+        }
+    }
+
+    #[test]
+    fn one_way_anova_handles_missing_cases_frequency_weights_and_constant_response() {
+        let raw = Dataset::new(
+            "oneway-anova-weighted",
+            "Weighted one-way ANOVA sample",
+            7,
+            vec![
+                Column::new(
+                    "value",
+                    ColumnData::F64(vec![
+                        Some(1.0),
+                        Some(2.0),
+                        Some(4.0),
+                        Some(5.0),
+                        Some(7.0),
+                        Some(9.0),
+                        None,
+                    ]),
+                )
+                .unwrap(),
+                Column::new(
+                    "group",
+                    ColumnData::Str(
+                        ["a", "a", "b", "b", "c", "c", "c"]
+                            .into_iter()
+                            .map(|group| Some(group.to_owned()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(vec![
+                        Some(2),
+                        Some(1),
+                        Some(1),
+                        Some(2),
+                        Some(2),
+                        Some(1),
+                        Some(3),
+                    ]),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".into()),
+            })
+            .unwrap();
+        let dataset = history.current_dataset();
+        let mut request = MethodRequest::new(
+            super::ANOVA_ONEWAY_ID,
+            "oneway-anova-weighted",
+            CompatibilityProfile::Neutral,
+        );
+        request.roles.insert("dependent".into(), vec!["value".into()]);
+        request.roles.insert("group".into(), vec!["group".into()]);
+        assert!(matches!(
+            run_method(dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+        request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("omit".into()));
+        let result = run_method(dataset, &request).unwrap();
+        let ResultBlock::Table(table) = &result.blocks[0] else {
+            panic!("table expected");
+        };
+        assert_eq!(table.rows[0][1], super::TableCell::Integer(9));
+        assert_eq!(table.rows[0][2], super::TableCell::Integer(1));
+        assert!(matches!(table.rows[0][10], super::TableCell::Number(Some(_))));
+        assert!(matches!(table.rows[0][11], super::TableCell::Number(Some(_))));
         assert_eq!(result.warnings.len(), 1);
     }
 
