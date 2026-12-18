@@ -1,6 +1,6 @@
 # CORE-0014: Bounded fixed-offset `lag` in numeric `compute`
 
-- **Status:** accepted bounded C2 extension; hosted Rust/CORE validation pending.
+- **Status:** accepted bounded C2 extension; exact-target hosted Rust/CORE validation passed at source SHA `19eb454852880493d818ad792bf417abd91e8215` in run [`50209909064`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50209909064).
 - **Date:** 2026-12-16 UTC.
 - **Scope:** `dataset_apply`'s safe numeric `compute` parser/evaluator only.
 - **Related decisions:** [CORE-0006](CORE-0006-safe-numeric-compute.md), [CORE-0003](CORE-0003-dataset-mutation-history.md).
@@ -19,4 +19,4 @@ A fixed literal offset is useful for common short-lag transforms while keeping e
 
 ## Regression evidence
 
-The direct FFI regression checks default and explicit one-row behavior, offset two over nested expressions, source missingness, and raw order while filter and Split Group are active. Boundary tests accept the maximum offset and reject zero, signed, fractional, and over-limit values plus extra arguments; failed requests preserve both dataset metadata and rows. The shared operation fixture pins a two-row lag at revision 20 and rejects invalid offsets. The hosted Rust/CORE results will be recorded here after they complete; the source change is not yet claimed as compiled or tested.
+The direct FFI regression checks default and explicit one-row behavior, offset two over nested expressions, source missingness, and raw order while filter and Split Group are active. Boundary tests accept the maximum offset and reject zero, signed, fractional, and over-limit values plus extra arguments; failed requests preserve both dataset metadata and rows. The shared operation fixture pins a two-row lag at revision 20 and rejects invalid offsets. Exact-target run [`50209909064`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50209909064) tested code SHA `19eb454852880493d818ad792bf417abd91e8215`; `core-integration` (rustfmt, Clippy, workspace tests), `core-contract`, and `core-oracle-ols` all passed. The optional polynomial diagnostic and APP jobs were skipped. Local Cargo/Rust tools are unavailable; pinned Tree-sitter parsing, fixture JSON parsing/sequential revision checks, and `git diff --check` passed as supplementary static checks. This is host-only evidence, not JNI/device validation, and does not complete C1/C2.
