@@ -2937,6 +2937,7 @@ const MAX_COMPUTE_EXPRESSION_BYTES: usize = 4_096;
 const MAX_COMPUTE_EXPRESSION_DEPTH: usize = 64;
 const MAX_COMPUTE_EXPRESSION_NODES: usize = 256;
 const MAX_COMPUTE_ZSCORE_NODES: usize = 8;
+const MAX_COMPUTE_LAG_OFFSET: usize = 1_000_000;
 const MAX_EXACT_COMPUTE_INTEGER: i64 = 9_007_199_254_740_992;
 
 #[derive(Debug)]
@@ -2976,7 +2977,7 @@ enum BinaryNumericOperator {
 
 #[derive(Debug, Clone, Copy)]
 enum NumericFunction {
-    Lag,
+    Lag(usize),
     Diff,
     ZScore,
     Abs,
@@ -3040,8 +3041,8 @@ impl NumericExpression {
                 zscore_index,
             } => {
                 let value = match function {
-                    NumericFunction::Lag => {
-                        argument.evaluate(dataset, row.checked_sub(1)?, zscore_stats)?
+                    NumericFunction::Lag(offset) => {
+                        argument.evaluate(dataset, row.checked_sub(*offset)?, zscore_stats)?
                     }
                     NumericFunction::Diff => {
                         let previous_row = row.checked_sub(1)?;
@@ -3052,7 +3053,7 @@ impl NumericExpression {
                     _ => argument.evaluate(dataset, row, zscore_stats)?,
                 };
                 let result = match function {
-                    NumericFunction::Lag | NumericFunction::Diff => value,
+                    NumericFunction::Lag(_) | NumericFunction::Diff => value,
                     NumericFunction::ZScore => {
                         let index = (*zscore_index)?;
                         let stats = zscore_stats.get(index)?.as_ref()?;
@@ -3981,7 +3982,7 @@ impl<'a> NumericExpressionParser<'a> {
         depth: usize,
     ) -> Result<NumericExpression, BridgeError> {
         let function = match name.to_ascii_lowercase().as_str() {
-            "lag" => NumericFunction::Lag,
+            "lag" => NumericFunction::Lag(1),
             "diff" => NumericFunction::Diff,
             "zscore" => NumericFunction::ZScore,
             "abs" => NumericFunction::Abs,
@@ -3996,6 +3997,14 @@ impl<'a> NumericExpressionParser<'a> {
         self.consume_character();
         let nested_depth = self.next_depth(depth)?;
         let argument = self.parse_sum(nested_depth)?;
+        self.skip_whitespace();
+        let function =
+            if matches!(function, NumericFunction::Lag(_)) && self.peek_character() == Some(',') {
+                self.consume_character();
+                NumericFunction::Lag(self.parse_lag_offset()?)
+            } else {
+                function
+            };
         self.skip_whitespace();
         if self.take_character() != Some(')') {
             return Err(self.syntax_error("expected ')' after function argument"));
@@ -4016,6 +4025,30 @@ impl<'a> NumericExpressionParser<'a> {
             argument: Box::new(argument),
             zscore_index,
         })
+    }
+
+    fn parse_lag_offset(&mut self) -> Result<usize, BridgeError> {
+        self.skip_whitespace();
+        let start = self.offset;
+        while self
+            .peek_character()
+            .is_some_and(|character| character.is_ascii_digit())
+        {
+            self.consume_character();
+        }
+        if start == self.offset {
+            return Err(self.syntax_error("lag offset must be a positive integer literal"));
+        }
+        let offset = self.source[start..self.offset]
+            .parse::<usize>()
+            .map_err(|_| self.syntax_error("lag offset is outside the supported range"))?;
+        if offset == 0 {
+            return Err(self.syntax_error("lag offset must be greater than zero"));
+        }
+        if offset > MAX_COMPUTE_LAG_OFFSET {
+            return Err(self.syntax_error("lag offset exceeds the 1000000-row limit"));
+        }
+        Ok(offset)
     }
 
     fn next_depth(&self, depth: usize) -> Result<usize, BridgeError> {
@@ -6469,25 +6502,32 @@ mod tests {
             )
             .unwrap();
         session
-            .dataset_apply(
-                "lag",
-                r#"{"op":"compute","new_column":"lag_x","expression":"lag(x)"}"#,
-            )
+            .dataset_apply("lag", r#"{"op":"split","columns":["x"]}"#)
             .unwrap();
-        session
-            .dataset_apply(
-                "lag",
-                r#"{"op":"compute","new_column":"lag_expr","expression":"LAG(x + 10)"}"#,
-            )
-            .unwrap();
+        for (new_column, expression) in [
+            ("lag_x", "lag(x)"),
+            ("lag_expr", "LAG(x + 10)"),
+            ("lag_x_2", "lag(x, 2)"),
+            ("lag_expr_2", "LAG(x + 10, 2)"),
+        ] {
+            let request = format!(
+                r#"{{"op":"compute","new_column":"{new_column}","expression":"{expression}"}}"#
+            );
+            session.dataset_apply("lag", &request).unwrap();
+        }
 
-        let rows = parse_json(&session.dataset_rows("lag", 0, 6, &[1, 2]).unwrap()).unwrap();
+        let rows = parse_json(&session.dataset_rows("lag", 0, 6, &[1, 2, 3, 4]).unwrap()).unwrap();
         let columns = rows.get("columns").and_then(JsonValue::as_array).unwrap();
         for (column_index, expected) in [
             (0, vec![None, Some(1.0), Some(2.0), None, Some(4.0), None]),
             (
                 1,
                 vec![None, Some(11.0), Some(12.0), None, Some(14.0), None],
+            ),
+            (2, vec![None, None, Some(1.0), Some(2.0), None, Some(4.0)]),
+            (
+                3,
+                vec![None, None, Some(11.0), Some(12.0), None, Some(14.0)],
             ),
         ] {
             let values = columns[column_index]
@@ -6511,12 +6551,115 @@ mod tests {
         }
 
         let info = parse_json(&session.dataset_info("lag").unwrap()).unwrap();
-        assert_eq!(info.get("revision").and_then(JsonValue::as_u64), Some(3));
-        assert_eq!(info.get("n_cols").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(info.get("revision").and_then(JsonValue::as_u64), Some(6));
+        assert_eq!(info.get("n_cols").and_then(JsonValue::as_u64), Some(5));
         assert_eq!(
             info.get("filter_active").and_then(JsonValue::as_bool),
             Some(true)
         );
+        assert_eq!(
+            info.get("split_cols")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_u64)
+                .collect::<Vec<_>>(),
+            vec![Some(0)]
+        );
+    }
+
+    #[test]
+    fn compute_lag_offsets_are_bounded_positive_integer_literals_and_atomic() {
+        let session = new_session();
+        let dataset = Dataset::new(
+            "lag.offset",
+            "Lag offset bounds",
+            3,
+            vec![Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0)])).unwrap()],
+        )
+        .unwrap();
+        session.register_dataset(dataset).unwrap();
+
+        let maximum_offset = super::MAX_COMPUTE_LAG_OFFSET;
+        let maximum_request = format!(
+            r#"{{"op":"compute","new_column":"maximum_lag","expression":"lag(x, {maximum_offset})"}}"#
+        );
+        let maximum_result = parse_json(
+            &session
+                .dataset_apply("lag.offset", &maximum_request)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            maximum_result.get("revision").and_then(JsonValue::as_u64),
+            Some(1)
+        );
+        let maximum_rows =
+            parse_json(&session.dataset_rows("lag.offset", 0, 3, &[1]).unwrap()).unwrap();
+        assert_eq!(
+            maximum_rows
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_f64)
+                .collect::<Vec<_>>(),
+            vec![None, None, None]
+        );
+        let explicit_one_request =
+            r#"{"op":"compute","new_column":"one_lag","expression":"lag(x, 1)"}"#;
+        session
+            .dataset_apply("lag.offset", explicit_one_request)
+            .unwrap();
+        let rows_before_invalid =
+            parse_json(&session.dataset_rows("lag.offset", 0, 3, &[1, 2]).unwrap()).unwrap();
+        assert_eq!(
+            rows_before_invalid
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[1]
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_f64)
+                .collect::<Vec<_>>(),
+            vec![None, Some(1.0), Some(2.0)]
+        );
+        let info_before_invalid = parse_json(&session.dataset_info("lag.offset").unwrap()).unwrap();
+
+        let mut invalid_expressions = vec![
+            "lag(x, 0)".to_owned(),
+            "lag(x, -1)".to_owned(),
+            "lag(x, +2)".to_owned(),
+            "lag(x, 1.5)".to_owned(),
+            "abs(x, 2)".to_owned(),
+        ];
+        invalid_expressions.push(format!("lag(x, {})", maximum_offset + 1));
+        for (index, expression) in invalid_expressions.iter().enumerate() {
+            let request = format!(
+                r#"{{"op":"compute","new_column":"invalid_{index}","expression":"{expression}"}}"#
+            );
+            let error = session.dataset_apply("lag.offset", &request).unwrap_err();
+            assert_eq!(
+                bridge_error_code(&error),
+                "E_INVALID_REQUEST",
+                "{expression}"
+            );
+            assert_eq!(
+                parse_json(&session.dataset_info("lag.offset").unwrap()).unwrap(),
+                info_before_invalid,
+                "invalid lag expression mutated dataset info: {expression}"
+            );
+            assert_eq!(
+                parse_json(&session.dataset_rows("lag.offset", 0, 3, &[1, 2]).unwrap()).unwrap(),
+                rows_before_invalid,
+                "invalid lag expression mutated dataset rows: {expression}"
+            );
+        }
     }
 
     #[test]
@@ -7638,7 +7781,7 @@ mod tests {
             info_after_supported
                 .get("n_cols")
                 .and_then(JsonValue::as_u64),
-            Some(11)
+            Some(12)
         );
         assert_eq!(
             info_after_supported
@@ -7796,6 +7939,20 @@ mod tests {
                 .and_then(JsonValue::as_u64),
             Some(2)
         );
+        assert_eq!(
+            info_columns[11].get("name").and_then(JsonValue::as_str),
+            Some("lag_two_x")
+        );
+        assert_eq!(
+            info_columns[11].get("dtype").and_then(JsonValue::as_str),
+            Some("f64")
+        );
+        assert_eq!(
+            info_columns[11]
+                .get("n_missing")
+                .and_then(JsonValue::as_u64),
+            Some(2)
+        );
         let square_window = parse_json(&session.dataset_rows("d1", 0, 4, &[10]).unwrap()).unwrap();
         let square_column = &square_window
             .get("columns")
@@ -7813,6 +7970,31 @@ mod tests {
         );
         assert_eq!(
             square_column
+                .get("user_missing_flags")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_bool)
+                .collect::<Vec<_>>(),
+            vec![Some(false); 4]
+        );
+        let lag_two_window = parse_json(&session.dataset_rows("d1", 0, 4, &[11]).unwrap()).unwrap();
+        let lag_two_column = &lag_two_window
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0];
+        assert_eq!(
+            lag_two_column
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_f64)
+                .collect::<Vec<_>>(),
+            vec![None, None, Some(3.0), Some(5.0)]
+        );
+        assert_eq!(
+            lag_two_column
                 .get("user_missing_flags")
                 .and_then(JsonValue::as_array)
                 .unwrap()
