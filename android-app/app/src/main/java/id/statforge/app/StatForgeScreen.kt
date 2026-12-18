@@ -1107,7 +1107,8 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
             val expertLabel = stringResource(R.string.expert_mode)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(expertLabel, Modifier.padding(top = 12.dp))
-                Switch(checked = expert, onCheckedChange = { expert = it }, enabled = !state.busy, modifier = Modifier.semantics { contentDescription = expertLabel })
+                Switch(checked = expert, onCheckedChange = { expert = it }, enabled = !state.busy,
+                    modifier = Modifier.semantics { contentDescription = expertLabel }.testTag("expert_mode_switch"))
             }
             Text(stringResource(R.string.defaults_used), style = MaterialTheme.typography.bodySmall)
             if (!expert && (state.invalidOptions.isNotEmpty() || state.seedInvalid)) {
