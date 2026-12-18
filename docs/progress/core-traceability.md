@@ -1,5 +1,15 @@
 # CORE — Traceability dan audit progres interim
 
+## Addendum traceability — descriptive explore increment (2026-12-18 UTC)
+
+| Persyaratan | Pewujud | Tes/bukti saat ini |
+|---|---|---|
+| B.6 `general.descriptives.explore` bukan summary-only | `run_explore`, `histogram_bin_count`, `build_histogram_chart`, `build_normal_qq_chart`; ADR CORE-0017 | Engine regressions cover summary + histogram + Q-Q block order/schema, missing values, finite quantiles, and frequency-weight output against explicitly repeated cases. Exact-target SHA `d4fa768df5376d7c35c148833c84b77c551f1bde`: Rust run [`50291602338`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50291602338), contract/schema run [`50291602269`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50291602269), and quick explore oracle/edge run [`50291602490`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50291602490) passed. |
+| A.7.3 chart Result v1 | `ResultBlock::Chart`, chart/axis/series structs in `stat-engine`; `chart_value` in FFI | FFI method-job regression checks JSON `type`, `chart_kind`, axes, and series; the exact-target Rust workspace test passed in run [`50291602338`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50291602338). |
+| Method capability and reference honesty | Registry descriptor and explore catalogue regression | Neutral profile only; two literature descriptors remain `verified:false`. No inferential normality tests or p-values are claimed. |
+
+This increment resolves the method-specific `G-EXPLORE` implementation gap but does not establish hosted verification until CI completes and does not close C1/C2 or CORE DoD. This remains an interim traceability update, not the final two-pass Completion Audit.
+
 ## Addendum traceability — descriptive summary increment (2026-12-18 UTC)
 
 | Persyaratan | Pewujud | Tes/bukti saat ini |
@@ -10,7 +20,7 @@
 | B.7 no invented bibliographic verification | `docs/literature/descriptives.md`; registry reference in `registry.rs`; ADR CORE-0016 | Citation is explicitly `verified:false`, without DOI/URL. No DOI verification was possible. |
 | Master prompt memory persistence | `docs/progress/core-master-prompt.md` | Local `cmp` against attached Agen-1 prompt returned 0; file tracked in Git. |
 
-This is an interim traceability update, not the required final two-pass Completion Audit. `general.descriptives.explore` and all remaining planned IDs remain incomplete.
+This is an interim traceability update, not the required final two-pass Completion Audit. `general.descriptives.explore` is implemented in the current unverified increment; all other remaining planned IDs are incomplete.
 
 **Diperbarui:** 2026-12-16 (UTC)
 **Status:** interim; DoD CORE remains incomplete and this is not the final Completion Audit. PR #125 was squash-merged at `ba92028e414e9f3b7be26d2a6fbb0705997b3507`. The fixed-seed multi-key sort property test passed exact-target CORE run [`50226302053`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50226302053) on SHA `95c071596479a0d377dbba5e58b31fd8ace95c4a`, along with `core-integration`, `core-contract`, and `core-oracle-ols`; APP jobs and the optional polynomial diagnostic were skipped. This host evidence does not close B.8/C1/C2 or establish JNI/device runtime. Parquet, SAV/ZSAV, DTA, and Parquet-backed .sforge persistence remain incomplete.
