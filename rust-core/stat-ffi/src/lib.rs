@@ -6486,8 +6486,7 @@ mod tests {
         assert_eq!(restored_rows.get("columns"), initial_rows.get("columns"));
         let redone = parse_json(&session.dataset_redo("d1").unwrap()).unwrap();
         assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(3));
-        let redone_rows =
-            parse_json(&session.dataset_rows("d1", 0, 4, &[0, 2]).unwrap()).unwrap();
+        let redone_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[0, 2]).unwrap()).unwrap();
         assert_eq!(redone_rows.get("columns"), sorted_rows.get("columns"));
     }
 
