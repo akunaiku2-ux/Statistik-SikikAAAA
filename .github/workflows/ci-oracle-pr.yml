@@ -1,0 +1,65 @@
+name: Quick PR oracle subset
+on:
+  pull_request:
+    branches: [main]
+    paths: ['tools/oracle_r/**', 'qa/oracle/**', 'qa/oracle-harness/**', 'qa/engine-probe/**', 'rust-core/**', '.github/workflows/ci-oracle.yml', '.github/workflows/ci-oracle-pr.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+jobs:
+  quick-pr-subset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust-core
+            qa/engine-probe
+      - name: Test bounded oracle comparators and fixture drift
+        run: |
+          python3 -m unittest discover -s qa/oracle -p 'test_drift.py' -v
+          python3 qa/oracle/test_fixtures.py tools/oracle_r/fixtures
+          python3 -m unittest discover -s qa/oracle-harness -v
+          python3 -m unittest discover -s qa/engine-probe -p 'test_ols.py' -v
+          python3 -m unittest discover -s qa/engine-probe -p 'test_summary.py' -v
+          python3 -m unittest discover -s qa/engine-probe -p 'test_coverage.py' -v
+          python3 -m unittest discover -s qa/engine-probe -p 'test_pr_subset.py' -v
+      - name: Build direct engine probe
+        run: cargo build --manifest-path qa/engine-probe/Cargo.toml
+      - name: Run exactly one OLS and one summary fixture
+        run: |
+          probe="$PWD/qa/engine-probe/target/debug/statforge-catalog-probe"
+          fixtures="$PWD/tools/oracle_r/fixtures"
+          python3 qa/engine-probe/check_ols.py "$probe" "$fixtures/general.reg.ols" \
+            --cases ols_01.json --output "$RUNNER_TEMP/ols-report.json"
+          python3 qa/engine-probe/check_summary.py "$probe" "$fixtures/general.descriptives.summary" \
+            --cases summary_01.json --output "$RUNNER_TEMP/summary-report.json"
+          "$probe" > "$RUNNER_TEMP/oracle-catalog.json"
+      - name: Verify quick-subset coverage fails closed
+        if: ${{ always() && !cancelled() }}
+        run: |
+          python3 qa/engine-probe/check_coverage.py \
+            "$RUNNER_TEMP/oracle-catalog.json" tools/oracle_r/fixtures "$RUNNER_TEMP" \
+            --pr-subset --output "$RUNNER_TEMP/coverage-report.json" \
+            --markdown "$RUNNER_TEMP/coverage-report.md"
+      - name: Record quick-subset evidence boundary
+        if: ${{ always() && !cancelled() }}
+        run: |
+          echo 'Quick PR subset only: ols_01.json and summary_01.json. Full R/Rust differential harness, all remaining fixtures, NIST, edge cases, and scheduled/main oracle execution are NOT RUN in this workflow.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        if: ${{ always() && !cancelled() }}
+        with:
+          name: quick-pr-oracle-report
+          path: |
+            ${{ runner.temp }}/ols-report.json
+            ${{ runner.temp }}/summary-report.json
+            ${{ runner.temp }}/oracle-catalog.json
+            ${{ runner.temp }}/coverage-report.json
+            ${{ runner.temp }}/coverage-report.md
+          if-no-files-found: warn
+          retention-days: 7

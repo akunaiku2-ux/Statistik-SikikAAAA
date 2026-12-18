@@ -118,3 +118,39 @@ At base `e7428d2…`, Rust run `50268184980` and Guard/actionlint run `502681849
 Local actionlint was unavailable, and the initial audit read-back had no fresh hosted run. Hosted actionlint/Guard/ownership/Rust results are recorded separately in PR #192 with their exact head SHA; they are not local native/device/release proof. Cargo/rustc, Java/Gradle/Android SDK build, R/Rscript, `llvm-objdump`, `zipalign`, `apksigner`, generated Kotlin compilation, ARM64/ELF verification on a new artifact, JNI/device execution, physical ARM64, bootstrap 5,000×, production signing/distribution approval, and a cross-agent Completion Audit remain **NOT RUN** in this audit. `readelf` is available, but no new `.so`/APK was built or inspected locally.
 
 The PR description and PR comments for this branch are the place for exact-head hosted run IDs/results; they do not alter the NOT RUN boundaries above.
+
+## 7. Follow-up implementation for #189 (post-audit, same PLATFORM PR)
+
+Sections 1–6 are the historical audit at base `e7428d2…`; this addendum records
+the subsequent workflow-scope change set in PR #192. It does not rewrite the
+overlapping documents owned by PR #182 or turn the earlier audit into a new
+native/release result.
+
+- **Oracle event split:** `ci-oracle.yml` no longer has a PR trigger. Its full
+  R/Rust harness is restricted to relevant main pushes, the weekly schedule
+  `37 6 * * 1`, and manual dispatch. `ci-oracle-pr.yml` is PR-only and runs
+  Python drift/comparator checks plus exactly `ols_01.json` and
+  `summary_01.json` through the real probe when hosted CI executes it.
+- **Fail-closed quick coverage:** both comparators accept only explicitly named
+  fixture files; the default remains the complete fixture set. The new
+  `--pr-subset` coverage mode rejects an implemented catalog method outside the
+  two-case subset and rejects reports containing extra or missing cases.
+- **License-document separation:** `docs/licenses/**` was removed from the
+  push/PR allowlists of `ci-bridge.yml` and `release.yml`. Mixed code+license
+  changes still trigger the heavy workflows through their code paths and retain
+  all license inputs. Docs-only changes use `ci-license-docs.yml` for Python
+  document/renderer/policy tests. For docs-only changes, native/release jobs,
+  candidate creation, signing, and full license/release audit are explicitly
+  **NOT RUN**, not passed. Manual `ci-bridge.yml` dispatch remains available for
+  the full native/license audit. #87 remains open.
+- **Local follow-up checks:** 284/284 Python tests passed across 19 suites; all
+  14 workflow YAML files passed validation; repository/ownership checks passed
+  for 674 tracked files; static parsing covered 142 Python, 229 JSON, 13 TOML,
+  and 9 shell files with zero errors. A synthetic probe control-flow exercise
+  produced the exact two-case quick-subset reports; it is not real engine evidence.
+- **Evidence boundary:** fresh hosted results for the eventual PR head must be
+  read from PR #192 by full SHA. Cargo/Rust, R, Android/JNI, physical ARM64,
+  bootstrap 5,000×, production signing/distribution approval, trusted-ruleset
+  verification, the destructive violating-PR exercise, and a cross-agent
+  Completion Audit remain **NOT RUN/NOT VERIFIED** here. #189 should not be
+  treated as closed until the exact-head hosted evidence is reviewed.

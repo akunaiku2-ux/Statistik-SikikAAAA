@@ -50,6 +50,12 @@ menjalankan probe terhadap SHA tertentu.
 quartile type 7 terhadap tabel job engine; kondisi gagal/tidak lengkap tidak
 dihitung lulus. CI pada SHA terkait harus diperiksa untuk bukti hasil nyata.
 
+Quick PR menggunakan opsi eksplisit `--cases ols_01.json` dan
+`--cases summary_01.json`; tanpa opsi, comparator tetap menjalankan seluruh
+fixture. `check_coverage.py --pr-subset` hanya menerima laporan yang tepat untuk
+dua fixture tersebut dan menolak metode `implemented` di luar subset. Full
+oracle, fixture lain, NIST, dan edge cases pada quick PR adalah **NOT RUN**.
+
 `check_coverage.py` membandingkan katalog nyata dengan daftar adaptor yang
 tersedia dan laporan lengkap tiap fixture; metode `implemented` baru tanpa
 adaptor, fixture, atau laporan kasus lulus menggagalkan CI. Ini hanya guard
