@@ -234,3 +234,14 @@ Issue #189 acceptance is specifically complete: merge plus exact full push-main 
 | Real-engine comparator and honest planned status | `qa/engine-probe/check_explore.py`, `check_explore_edges.py`, catalog/coverage/subset changes and oracle-workflow wiring | 51 local engine-probe tests passed, including fail-closed catalog and boundary-validation tests. Explore remains `planned`; no numerical engine result is claimed. |
 | Independent Rust harness support | `qa/oracle-harness/src/main.rs` explore request/extraction/comparison keys | Source inspection only locally; Cargo/Rust compilation and execution are **NOT RUN** locally and require the hosted PR/main checks. |
 | Ownership and follow-through | PR #192 merged as `for:platform`; this increment is limited to PLATFORM paths | Explore implementation must be a separate CORE PR. Quick PR subset, exact-main/scheduled oracle, E2E/license gates, and final Completion Audit remain separate requirements. |
+
+## PR #199 Explore increment — exact main `833fe712`
+
+| Requirement | Implementation/evidence | Status |
+|---|---|---|
+| B.5 R independent Explore references | `tools/oracle_r/generate.R`, 12 fixtures under `tools/oracle_r/fixtures/general.descriptives.explore/`; exact-main Oracle `50281495833` generated/validated fixtures on native R and passed reproducibility | Reference generation is hosted/verified; method itself remains planned in CORE. |
+| B.5 real Rust facade comparison when implemented | `qa/engine-probe/check_explore.py`, `check_explore_edges.py`, `qa/oracle-harness/src/main.rs`, workflow coverage integration | Harness/coverage checks pass, but this exact oracle summary has 192 `not_implemented` and 24 numeric passes across 18 methods. No Explore numerical engine pass is implied. |
+| B.2 new full-main workflow and same-head checks | Main `833fe712d7395518b4670964349712bf7a931c69`: Oracle `50281495833`; performance `50281495965`; contract `50281495837`; Rust `50281496207`; Guard `50281496060`; E2E `50281704297` | All these runs passed; main ownership skipped as configured. Performance comparison pass; E2E is strict hardware-KVM emulator smoke only, no XML count surfaced. |
+| P7 APP exact head | APP target `b451998b048ad6f420a7e7b6317f406cd9dce337`, cross-agent run `50281756654` | Successful target preflight + APP integration/release-flow/instrumentation/package audit; 96/0/0/0 XML records, hardware-KVM. Exact target is workflow input; run head remains control SHA. No physical ARM64/TalkBack. |
+| B.6/bootstrap and release | `qa/perf`, `release.yml`, issue #158/#87 | 100k×30 regression comparison passed, but 5000× bootstrap not measured. Previously successful ARM64 candidate/draft at `8bcef` is not a production legal/signing approval. #87/#158 remain open. |
+| B.10 / final completion | CORE #22/#158, PLATFORM #87/#191 and broader CORE/APP acceptance remain | Not complete. This is an incremental P7 traceability refresh, not the final two-round closure audit. |

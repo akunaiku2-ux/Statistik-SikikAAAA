@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `8bcef2545d48c1a971726e4e74a3fa7faf5fefeb` (exact main after PR #192; latest P7 full-oracle, performance, bridge/release, and emulator evidence are recorded in platform.md and exact-source-audit.md).
+SHA sumber yang diberikan pemanggil: `833fe712d7395518b4670964349712bf7a931c69` (exact main after PR #199; Explore-oracle references, exact-main CI, and APP candidate evidence are recorded in platform.md and exact-source-audit.md).
 
 ## CORE
 
@@ -76,3 +76,7 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 - **Current exact main after PR #192:** `8bcef2545d48c1a971726e4e74a3fa7faf5fefeb`. Push Guard `50279990225`, Rust `50279990241`, contract `50279990178`, full Oracle `50279990230`, license docs `50279990266`, performance `50279990327`, release candidate `50279990306`, and native prerequisites `50279990182` all succeeded. Oracle reports 17 methods / 24 numerical passes / 180 `not_implemented`; performance baseline/candidate comparison passed at 188.373/187.883 ms, 101072/101100 KiB, cancellation 5.085/5.082 ms. E2E dispatch `50280666126` passed a strict x86_64 hardware-KVM bridge smoke; XML count not surfaced. Candidate/draft success is not production/legal approval; bootstrap remains not measured.
 - Issue #189 is closed following exact post-merge full push Oracle run `50279990230`; the quick PR subset did not count as the acceptance evidence. #87/#22/#158 remain open. APP #180/#186/#193 closed per owner; other open APP issues remain under their owners.
+
+
+- **P7 latest exact main `833fe712d7395518b4670964349712bf7a931c69` (after PR #199):** Guard `50281496060`, Rust `50281496207`, contract `50281495837`, Oracle `50281495833`, performance `50281495965` passed. Oracle: 18 methods / 24 numeric pass / 192 `not_implemented`; 12 Explore references are R fixtures only because Explore remains planned. Performance baseline/candidate 100k×30: 229.521/219.611 ms, 101100/101048 KiB, cancel 5.095/5.097 ms; comparison pass. Native E2E `50281704297` passed strict hardware-KVM smoke, no XML count surfaced. APP exact target `b451998b048ad6f420a7e7b6317f406cd9dce337` cross-agent run `50281756654` passed 96/0/0/0 XML on KVM and all APP jobs. No ARM64 physical/TalkBack claim; #87/#22/#158/#191 and upstream DoD remain open.
+- **Issue #189 is CLOSED** after PR #192 merge and full post-merge push Oracle success (`50279990230`); that closes workflow-trigger scope only, not complete oracle method coverage.
