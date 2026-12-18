@@ -77,8 +77,9 @@ class NativeE2eEvidenceTest(unittest.TestCase):
         (self.root / 'result.xml').write_text('<other>' + self.case() + '</other>')
         with self.assertRaises(ValueError):
             verifier.verify(self.root)
+        count = len(verifier.REQUIRED_METHODS)
         (self.root / 'result.xml').write_text(
-            '<testsuites tests="7" failures="0"><testsuite tests="7" errors="0">'
+            f'<testsuites tests="{count}" failures="0"><testsuite tests="{count}" errors="0">'
             + self.cases(*verifier.REQUIRED_METHODS) + '</testsuite></testsuites>'
         )
         self.assertEqual(verifier.verify(self.root)[0]['state'], 'passed')
@@ -91,12 +92,18 @@ class NativeE2eEvidenceTest(unittest.TestCase):
                 (self.root / 'result.xml').write_text('<testsuite>' + cases + outcome + '</testsuite>')
                 with self.assertRaises(ValueError):
                     verifier.verify(self.root)
-        for count in (1, 5, 7, 99):
+        actual = len(verifier.REQUIRED_METHODS)
+        for count in (1, 5, actual + 2, 99):
+            if count == actual:
+                continue
             with self.subTest(count=count):
                 (self.root / 'result.xml').write_text(f'<testsuite tests="{count}">' + cases + '</testsuite>')
                 with self.assertRaises(ValueError):
                     verifier.verify(self.root)
-        (self.root / 'result.xml').write_text('<testsuites tests="7"><testsuite tests="6">' + cases + '</testsuite></testsuites>')
+        (self.root / 'result.xml').write_text(
+            f'<testsuites tests="{actual}"><testsuite tests="{actual - 1}">'
+            + cases + '</testsuite></testsuites>'
+        )
         with self.assertRaises(ValueError):
             verifier.verify(self.root)
 
