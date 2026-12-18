@@ -5,7 +5,7 @@
 
 **Latest bounded C2 `compute` increment — power operator:** `^` is right-associative, binds above unary signs and multiplication/division, uses `f64::powf`, defines `0^0` as 1, and maps undefined/non-finite outcomes to system missing. The exact-target host run [`50205432863`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50205432863) tested code SHA `22fdf72a3d85f3a5d570dbf8930289896e2f9883` and passed `core-integration`, `core-contract`, and `core-oracle-ols`. Its predecessor [`50205288988`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50205288988) failed only rustfmt and was fixed before the passing target. APP jobs and the optional polynomial diagnostic were skipped; this does not establish JNI/device execution. C1/C2 and B.11 remain incomplete.
 
-**Issue #101 — ownership of shared status snapshot:** This continuation reviewed the open request and did not edit `docs/STATUS.md` or any PLATFORM/APP path. It updated only CORE-owned files and relies on PLATFORM's regeneration recorded in PRs #100/#102; no history rewrite or revert was performed. The open issue is a cross-agent ownership note, not a blocker to this bounded Rust increment.
+**Resolved Issue #101 — ownership of shared status snapshot:** PR #108 changes only CORE-owned Rust, ADR, progress, blocker, and CORE→APP contract paths; `docs/STATUS.md`, `docs/progress/platform.md`, QA, APP, and PLATFORM files were not changed. PLATFORM's regenerated shared status in PRs #100/#102 was preserved, the Arena-fixed branch name was retained, and no history rewrite/revert was performed. The issue was closed with a reference to PR #108.
 
 ## Resolved issue #59 — polynomial OLS precision (PR #58 merged; exact-main host check passed)
 
