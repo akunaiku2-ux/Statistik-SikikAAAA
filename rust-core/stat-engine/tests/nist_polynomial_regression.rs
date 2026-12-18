@@ -188,7 +188,9 @@ fn check_polynomial_case(case: &NistPolynomialCase) {
         MethodOptionValue::Boolean(true),
     );
     let result = run_method(&dataset, &request).expect("OLS facade dispatch succeeds");
-    let ResultBlock::Table(table) = &result.blocks[0];
+    let ResultBlock::Table(table) = &result.blocks[0] else {
+        panic!("OLS output begins with a coefficient table");
+    };
     assert_eq!(table.id, "ols.coefficients");
     assert_eq!(table.rows.len(), certified.len());
     for (index, (expected_estimate, expected_standard_error)) in certified.iter().enumerate() {
