@@ -421,3 +421,7 @@ This is a fresh interim audit after the latest documentation merge; it does not 
 5. Issue #87 requires more than metadata checks: exact APK/dependency attribution, complete notices, GPL/A.9 decision, signing and distribution approval. #191 requires role consensus. None is a PLATFORM-only change.
 
 **Interim conclusion:** both new audit passes confirm P7 continues but master prompt remains incomplete. Update the same immutable run records when the two active native E2E/instrumentation workflows finish; continue owner-aware monitoring, without crossing into CORE/APP paths.
+
+### Post-PR #215 exact-main E2E read-back
+
+PR #215 merged as docs-only `71acecf312cb170cb00d51a24831620be018f73a`; exact push Guard `50311307430` passed guard/actionlint, ownership skipped by push-main design. Native E2E dispatch `50310674756` at source SHA `e292202223edaef95c247659254650a8a5b45448` has since completed SUCCESS: native APK/test compile, engine inclusion, emulator checks, real native bridge smoke and required-result verifier passed. Compile-test and instrumentation result annotation were skipped; no XML count/mode is asserted. This is x86_64 emulator-only and predates the docs-only current main SHA; it is not physical ARM64. The APP instrumentation rerun `50308823074` is still in progress at device test with integration/release/package jobs passed; no XML yet. Therefore APP issue #209 remains unresolved.
