@@ -3,12 +3,30 @@
 import argparse
 import json
 import math
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 KEYS = ('n', 'missing', 'mean', 'sample_std_dev', 'standard_error_mean',
         'min', 'q1', 'median', 'q3', 'max', 'iqr')
+
+
+def select_cases(fixtures, requested):
+    """Select all fixtures, or only explicitly named summary fixture files."""
+    if requested is None:
+        return sorted(fixtures.glob('summary_*.json'))
+    if not requested or len(requested) != len(set(requested)):
+        raise ValueError('explicit summary cases must be nonempty and unique')
+    cases = []
+    for name in requested:
+        if Path(name).name != name or not re.fullmatch(r'summary_[0-9]+\.json', name):
+            raise ValueError(f'invalid explicit summary fixture name: {name}')
+        case = fixtures / name
+        if not case.is_file():
+            raise ValueError(f'explicit summary fixture is missing: {name}')
+        cases.append(case)
+    return cases
 
 
 def finite(value):
@@ -78,8 +96,14 @@ def main():
     parser.add_argument('probe', type=Path)
     parser.add_argument('fixtures', type=Path)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--cases', nargs='+', metavar='FIXTURE_NAME',
+                        help='Run only these explicitly named summary fixtures; default is the complete set')
     args = parser.parse_args()
-    cases = sorted(args.fixtures.glob('summary_*.json'))
+    try:
+        cases = select_cases(args.fixtures, args.cases)
+    except ValueError as exc:
+        print(f'Summary fixture selection failed: {exc}', file=sys.stderr)
+        return 1
     if not cases:
         print('No summary fixtures found', file=sys.stderr)
         return 1

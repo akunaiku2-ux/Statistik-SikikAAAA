@@ -1,5 +1,44 @@
 {
-  "agent-core/": ["rust-core/**", "docs/literature/**", "docs/adr/CORE-*", "docs/progress/core*.md", "docs/blockers/core.md", "docs/requests/from-core/**"],
-  "agent-app/": ["android-app/**", "!android-app/engine-bridge/**", "docs/design/**", "docs/adr/APP-*", "docs/progress/app*.md", "docs/blockers/app.md", "docs/requests/from-app/**"],
-  "agent-platform/": [".github/**", "scripts/**", "deny.toml", "README.md", "LICENSE", "CONTRIBUTING.md", "android-app/engine-bridge/**", "tools/oracle_r/**", "qa/**", "contracts/v1/**", "docs/CHARTER.md", "docs/STATUS.md", "docs/ci/**", "docs/release/**", "docs/adr/PLATFORM-*", "docs/progress/platform*.md", "docs/blockers/platform.md", "docs/requests/from-platform/**"]
+  "agent-core/": [
+    "rust-core/**",
+    "docs/literature/**",
+    "docs/adr/CORE-*",
+    "docs/progress/core*.md",
+    "docs/blockers/core.md",
+    "docs/blockers/core-method-registry.md",
+    "docs/requests/from-core/**"
+  ],
+  "agent-app/": [
+    "android-app/**",
+    "!android-app/engine-bridge/**",
+    "MASTER-PROMPT-APP.md",
+    "docs/design/**",
+    "docs/adr/APP-*",
+    "docs/master-prompts/02-AGEN-2-APP-android-ui.md",
+    "docs/progress/app*.md",
+    "docs/blockers/app.md",
+    "docs/requests/from-app/**"
+  ],
+  "agent-platform/": [
+    ".github/**",
+    "scripts/**",
+    "deny.toml",
+    "README.md",
+    "LICENSE",
+    "CONTRIBUTING.md",
+    "android-app/engine-bridge/**",
+    "tools/oracle_r/**",
+    "qa/**",
+    "contracts/v1/**",
+    "docs/CHARTER.md",
+    "docs/STATUS.md",
+    "docs/ci/**",
+    "docs/release/**",
+    "docs/licenses/**",
+    "docs/adr/PLATFORM-*",
+    "docs/master-prompts/03-AGEN-3-PLATFORM-ci-bridge-oracle.md",
+    "docs/progress/platform*.md",
+    "docs/blockers/platform.md",
+    "docs/requests/from-platform/**"
+  ]
 }

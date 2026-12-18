@@ -12,10 +12,23 @@ ADAPTERS = {
     'general.descriptives.summary': ('summary_*.json', 'summary-report.json'),
 }
 
+# The quick PR workflow deliberately executes exactly one fixture per adapter.
+# Full coverage remains the default; this map is used only with --pr-subset.
+PR_SUBSET_CASES = {
+    'general.reg.ols': frozenset({'ols_01.json'}),
+    'general.descriptives.summary': frozenset({'summary_01.json'}),
+}
 
-def validate(catalog, fixtures, reports):
+
+def validate(catalog, fixtures, reports, subset=None):
     if not isinstance(catalog, dict) or not isinstance(catalog.get('methods'), list):
         return ['invalid engine catalog']
+    if subset is not None:
+        if not isinstance(subset, dict) or not subset:
+            return ['invalid quick PR subset']
+        if any(method not in ADAPTERS or not isinstance(cases, (set, frozenset)) or not cases
+               for method, cases in subset.items()):
+            return ['invalid quick PR subset adapter or empty case set']
     errors, seen, implemented = [], set(), set()
     for method in catalog['methods']:
         if not isinstance(method, dict) or not isinstance(method.get('id'), str):
@@ -32,12 +45,19 @@ def validate(catalog, fixtures, reports):
     if not implemented:
         errors.append('no implemented methods found; oracle coverage was not verified')
     for method in sorted(implemented):
+        if subset is not None and method not in subset:
+            errors.append(f'{method}: implemented method is outside the quick PR subset')
+            continue
         if method not in ADAPTERS:
             errors.append(f'{method}: no real-engine oracle adapter')
             continue
         pattern, report_name = ADAPTERS[method]
         fixture_dir = fixtures / method
         cases = {p.name for p in fixture_dir.glob(pattern) if p.is_file()}
+        expected = cases if subset is None else set(subset[method])
+        if not expected.issubset(cases):
+            errors.append(f'{method}: quick PR subset fixture is missing: {sorted(expected - cases)}')
+            continue
         if not cases:
             errors.append(f'{method}: no matching fixtures')
             continue
@@ -46,8 +66,9 @@ def validate(catalog, fixtures, reports):
         except (OSError, ValueError) as exc:
             errors.append(f'{method}: report unavailable or invalid: {exc}')
             continue
-        if not isinstance(report, dict) or set(report) != cases:
-            errors.append(f'{method}: report does not cover exact fixture set')
+        if not isinstance(report, dict) or set(report) != expected:
+            label = 'fixture' if subset is None else 'selected fixture'
+            errors.append(f'{method}: report does not cover exact {label} set')
             continue
         failed = [name for name, result in report.items() if not isinstance(result, dict) or result.get('status') != 'pass']
         if failed:
@@ -55,7 +76,7 @@ def validate(catalog, fixtures, reports):
     return errors
 
 
-def summarize(catalog, errors):
+def summarize(catalog, errors, scope='Available real-engine oracle fixtures; planned status is from the catalog, not a numerical pass'):
     """Summarize actual adapter-report checks, not every potential numerical case."""
     methods = {}
     for item in catalog.get('methods', []):
@@ -71,8 +92,7 @@ def summarize(catalog, errors):
         else:
             state = 'pass'
         methods[identity] = {'status': state, 'catalog_status': status, 'errors': method_errors}
-    return {'scope': 'Available real-engine oracle fixtures; planned status is from the catalog, not a numerical pass',
-            'overall': 'fail' if errors else 'pass', 'errors': errors, 'methods': methods}
+    return {'scope': scope, 'overall': 'fail' if errors else 'pass', 'errors': errors, 'methods': methods}
 
 
 def markdown(summary):
@@ -93,12 +113,18 @@ def main():
     parser.add_argument('reports', type=Path)
     parser.add_argument('--output', type=Path)
     parser.add_argument('--markdown', type=Path)
+    parser.add_argument('--pr-subset', action='store_true',
+                        help='Require exactly the explicitly selected quick-PR fixtures; fail on other implemented methods')
     args = parser.parse_args()
     try:
         catalog = json.loads(args.catalog.read_text(), parse_constant=lambda v: (_ for _ in ()).throw(ValueError(f'invalid JSON: {v}')))
-        errors = validate(catalog, args.fixtures, args.reports)
+        subset = PR_SUBSET_CASES if args.pr_subset else None
+        errors = validate(catalog, args.fixtures, args.reports, subset=subset)
         if isinstance(catalog, dict) and isinstance(catalog.get('methods'), list):
-            summary = summarize(catalog, errors)
+            scope = ('Quick PR subset only: ols_01.json and summary_01.json; full oracle, remaining fixtures, NIST, and edge cases NOT RUN'
+                     if args.pr_subset else
+                     'Available real-engine oracle fixtures; planned status is from the catalog, not a numerical pass')
+            summary = summarize(catalog, errors, scope=scope)
             if args.output:
                 args.output.write_text(json.dumps(summary, indent=2, allow_nan=False) + '\n', encoding='utf-8')
             if args.markdown:
@@ -110,7 +136,10 @@ def main():
         print('\n'.join(errors), file=sys.stderr)
         return 1
     count = sum(m.get('status') == 'implemented' for m in catalog['methods'])
-    print(f'{count} implemented catalog methods have real passing fixture reports; planned methods are not numerical passes.')
+    if args.pr_subset:
+        print(f'Quick PR subset passed for {count} implemented catalog methods; full oracle and remaining fixtures are NOT RUN.')
+    else:
+        print(f'{count} implemented catalog methods have real passing fixture reports; planned methods are not numerical passes.')
     return 0
 
 

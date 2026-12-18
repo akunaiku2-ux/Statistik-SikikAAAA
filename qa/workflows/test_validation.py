@@ -302,15 +302,64 @@ class WorkflowValidationTest(unittest.TestCase):
         self.assertIn('--baseline', steps['Measure and compare median on the same runner']['run'])
         self.assertIn("github.event_name == 'push'", data['jobs']['report-regression']['if'])
 
-    def test_oracle_can_be_dispatched_without_cancelling_push(self):
+    def test_oracle_full_mode_is_push_schedule_and_dispatch_only(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-oracle.yml'
         data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
         self.assertIn('workflow_dispatch', data['on'])
         self.assertIn('github.event_name', data['concurrency']['group'])
         self.assertIn('push', data['on'])
-        self.assertIn('pull_request', data['on'])
+        self.assertIn('schedule', data['on'])
+        self.assertNotIn('pull_request', data['on'])
         for job in ('generate', 'summary-engine'):
-            self.assertNotIn('if', data['jobs'][job])
+            condition = data['jobs'][job]['if']
+            for event in ('push', 'schedule', 'workflow_dispatch'):
+                self.assertIn(f"github.event_name == '{event}'", condition)
+
+    def test_quick_pr_oracle_is_explicitly_bounded(self):
+        root = Path(__file__).resolve().parents[2] / '.github/workflows'
+        full = module.yaml.load((root / 'ci-oracle.yml').read_text(), Loader=module.yaml.BaseLoader)
+        quick = module.yaml.load((root / 'ci-oracle-pr.yml').read_text(), Loader=module.yaml.BaseLoader)
+        self.assertNotIn('pull_request', full['on'])
+        self.assertIn('schedule', full['on'])
+        self.assertEqual(set(quick['on']), {'pull_request'})
+        paths = quick['on']['pull_request']['paths']
+        for required in ('tools/oracle_r/**', 'qa/oracle/**', 'qa/oracle-harness/**',
+                         'qa/engine-probe/**', 'rust-core/**', '.github/workflows/ci-oracle-pr.yml'):
+            self.assertIn(required, paths)
+        commands = '\n'.join(step.get('run', '') for step in quick['jobs']['quick-pr-subset']['steps'])
+        for required in ('--cases ols_01.json', '--cases summary_01.json', '--pr-subset',
+                         'check_coverage.py', 'python3 qa/oracle/test_fixtures.py tools/oracle_r/fixtures', 'NOT RUN'):
+            self.assertIn(required, commands)
+        self.assertNotIn("unittest discover -s qa/oracle -p 'test_fixtures.py'", commands)
+        for forbidden in ('generate_multivariate.R', 'check_multi_ols.py', 'check_nist_facade.py',
+                          'report-numeric-regression'):
+            self.assertNotIn(forbidden, commands)
+        self.assertNotIn('report-numeric-regression', quick['jobs'])
+
+    def test_docs_only_changes_use_lightweight_workflow_not_heavy_jobs(self):
+        root = Path(__file__).resolve().parents[2] / '.github/workflows'
+        for filename, code_path in (('ci-bridge.yml', 'rust-core/**'), ('release.yml', 'scripts/release_apk.sh')):
+            data = module.yaml.load((root / filename).read_text(), Loader=module.yaml.BaseLoader)
+            for event in ('push', 'pull_request'):
+                paths = data['on'][event]['paths']
+                self.assertNotIn('docs/licenses/**', paths)
+                self.assertIn(code_path, paths)
+            text = (root / filename).read_text()
+            for required in ('audit_gradle_licenses.sh', 'audit_cargo_licenses.sh', 'render_license_draft.py',
+                             'docs/licenses/jna-5.18.1-LICENSE.txt'):
+                self.assertIn(required, text)
+        docs = module.yaml.load((root / 'ci-license-docs.yml').read_text(), Loader=module.yaml.BaseLoader)
+        self.assertEqual(set(docs['jobs']), {'documents'})
+        for event in ('push', 'pull_request'):
+            self.assertIn('docs/licenses/**', docs['on'][event]['paths'])
+        text = (root / 'ci-license-docs.yml').read_text()
+        self.assertIn('qa/cargo-license-gate', text)
+        self.assertIn('license-expression==30.4.4', text)
+        self.assertIn('NOT RUN', text)
+        for forbidden in ('setup-java', 'rust-toolchain', 'gradle/actions', 'release_apk.sh', 'cargo build', 'Rscript'):
+            self.assertNotIn(forbidden, text)
+        self.assertIn('workflow_dispatch', module.yaml.load((root / 'ci-bridge.yml').read_text(),
+                                                            Loader=module.yaml.BaseLoader)['on'])
 
     def test_oracle_issue_writer_only_runs_on_failed_main_push(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-oracle.yml'

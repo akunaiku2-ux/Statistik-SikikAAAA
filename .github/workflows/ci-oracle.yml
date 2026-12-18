@@ -4,9 +4,8 @@ on:
   push:
     branches: [main]
     paths: ['tools/oracle_r/**', 'qa/oracle/**', 'qa/oracle-harness/**', 'qa/engine-probe/**', 'rust-core/**', '.github/workflows/ci-oracle.yml']
-  pull_request:
-    branches: [main]
-    paths: ['tools/oracle_r/**', 'qa/oracle/**', 'qa/oracle-harness/**', 'qa/engine-probe/**', 'rust-core/**', '.github/workflows/ci-oracle.yml']
+  schedule:
+    - cron: '37 6 * * 1'
 permissions:
   contents: read
 concurrency:
@@ -14,6 +13,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   generate:
+    if: ${{ github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -44,6 +44,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   summary-engine:
+    if: ${{ github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
