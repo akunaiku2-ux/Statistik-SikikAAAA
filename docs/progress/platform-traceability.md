@@ -356,3 +356,7 @@ PR #211 initial Guard run `50300872889`: `guard` and `actionlint` SUCCESS, owner
 ### PR #211 / post-merge docs guard — `d01b97c60ce6f96737d3e168c188c652166fd1e6`
 
 PR #211 merged after exact-head Guard `50301019268` passed actionlint, guard and ownership with label `for:platform`. Push-main Guard `50301211017` on merge `d01b97c` passed actionlint and guard; ownership skipped as configured. PR was documentation-only; numerical/oracle evidence remains exact at code merge `d0d48b2` and is not reattributed to docs SHA. This closes that docs increment only, not B.10.
+
+### PR #212 / post-merge documentation guard — `78f2b4effe310014161132821105c25afd4dbad1`
+
+PR #212 merged after exact-head Guard `50301375670` passed guard/actionlint/ownership. Push-main Guard `50301511930` on merge `78f2b4e` passed guard/actionlint; ownership skipped on push-main. The change was docs-only; P7 numerical/Explore evidence remains exact at `d0d48b2`, not relabeled as a new code run. Open cross-agent issue #209 remains unresolved.
