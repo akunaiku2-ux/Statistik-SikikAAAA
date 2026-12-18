@@ -292,4 +292,55 @@ class NativeEngineSmokeTest {
         }
     }
 
+    @Test(timeout = 180_000)
+    fun realBridgeRecodesTypedMissingValuesAndHistory() {
+        val file = File.createTempFile("platform-recode-", ".csv", InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
+        try {
+            file.writeText("code,group,x\n1,A,0.0\n2,B,1.0\n99,C,2.0\n,A,3.0\n")
+            requireNotNull(EngineGatewayLoader.load()).newSession().use { session ->
+                val id = JSONObject(session.datasetOpen(file.absolutePath, "csv", "{}")).getString("dataset_id")
+                fun apply(op: String) = JSONObject(session.datasetApply(id, op))
+                fun rows() = JSONObject(session.datasetRows(id, 0, 4, intArrayOf()))
+                apply("""{"op":"set_user_missing","column":"code","values":[99]}""")
+                apply("""{"op":"recode","column":"group","new_column":"group_code","target_type":"i64","rules":[{"from":"A","to":10},{"from":"B","to":20}],"otherwise":"missing"}""")
+                apply("""{"op":"recode","column":"code","new_column":"only_one","target_type":"i64","rules":[{"from":1,"to":10}],"otherwise":"missing"}""")
+                apply("""{"op":"recode","column":"code","new_column":"keep_copy","target_type":"i64","rules":[{"from":1,"to":10}],"otherwise":"keep"}""")
+                val info = apply("""{"op":"recode","column":"code","new_column":"mapped_missing","target_type":"i64","rules":[{"from":99,"to":0}],"otherwise":"keep"}""")
+                assertEquals(7, info.getInt("n_cols"))
+                val metadata = info.getJSONArray("columns")
+                listOf("group_code", "only_one", "keep_copy", "mapped_missing").forEachIndexed { i, name ->
+                    assertEquals(name, metadata.getJSONObject(i + 3).getString("name"))
+                    assertEquals("i64", metadata.getJSONObject(i + 3).getString("dtype"))
+                }
+                val before = rows()
+                val columns = before.getJSONArray("columns")
+                fun check(index: Int, expected: List<Int?>, missingFlags: List<Boolean>) {
+                    val col = columns.getJSONObject(index)
+                    val values = col.getJSONArray("values")
+                    val flags = col.getJSONArray("user_missing_flags")
+                    assertEquals(expected.size, values.length())
+                    expected.forEachIndexed { i, value ->
+                        if (value == null) assertTrue(values.isNull(i)) else assertEquals(value.toInt(), values.getInt(i))
+                        assertEquals(missingFlags[i], flags.getBoolean(i))
+                    }
+                }
+                check(3, listOf(10, 20, null, 10), listOf(false, false, false, false))
+                check(4, listOf(10, null, null, null), listOf(false, false, false, false))
+                check(5, listOf(10, 2, 99, null), listOf(false, false, true, false))
+                check(6, listOf(1, 2, 0, null), listOf(false, false, false, false))
+                for ((op, code) in listOf(
+                    """{"op":"recode","column":"group","new_column":"bad","target_type":"i64","rules":[{"from":1,"to":1}],"otherwise":"missing"}""" to "E_TYPE_MISMATCH",
+                    """{"op":"recode","column":"x","new_column":"bad","target_type":"f64","rules":[{"from":0.0,"to":1.0},{"from":-0.0,"to":2.0}],"otherwise":"missing"}""" to "E_INVALID_REQUEST"
+                )) {
+                    try { session.datasetApply(id, op); throw AssertionError("invalid recode accepted") }
+                    catch (error: EngineException) { assertEquals(code, JSONObject(error.errorJson).getString("code")) }
+                    assertEquals(before.toString(), rows().toString())
+                }
+                assertEquals(6, JSONObject(session.datasetUndo(id)).getInt("n_cols"))
+                assertEquals(7, JSONObject(session.datasetRedo(id)).getInt("n_cols"))
+                assertEquals(before.getJSONArray("columns").toString(), rows().getJSONArray("columns").toString())
+            }
+        } finally { file.delete() }
+    }
+
 }
