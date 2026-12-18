@@ -1133,7 +1133,7 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("confirm_filter").performClick()
             compose.waitUntil(10_000) { controller.state.value.dataset?.revision == 2L && !controller.state.value.busy }
             compose.runOnIdle {
-                assertEquals("""{"op":"filter_group","logic":"or","conditions":[{"column":"score","comparison":"eq","value":1.0},{"column":"score","comparison":"eq","value":3.0}]}""", sent.get())
+                assertEquals("""{"op":"filter_group","logic":"or","conditions":[{"column":"score","comparison":"eq","value":1},{"column":"score","comparison":"eq","value":3}]}""", sent.get())
                 assertTrue(controller.state.value.dataset!!.filterActive)
             }
         } finally { compose.runOnIdle { controller.close() } }
