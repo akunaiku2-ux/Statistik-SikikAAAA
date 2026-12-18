@@ -4384,14 +4384,10 @@ fn run_twoway_anova(
     let mut ss_interaction = 0.0;
     let mut ss_error = 0.0;
     for mean_a in &means_a {
-        ss_a += factor_b_count as f64
-            * replicates_per_cell as f64
-            * (*mean_a - grand_mean).powi(2);
+        ss_a += factor_b_count as f64 * replicates_per_cell as f64 * (*mean_a - grand_mean).powi(2);
     }
     for mean_b in &means_b {
-        ss_b += factor_a_count as f64
-            * replicates_per_cell as f64
-            * (*mean_b - grand_mean).powi(2);
+        ss_b += factor_a_count as f64 * replicates_per_cell as f64 * (*mean_b - grand_mean).powi(2);
     }
     for (a_index, mean_a) in means_a.iter().enumerate() {
         for (b_index, mean_b) in means_b.iter().enumerate() {
@@ -4451,12 +4447,8 @@ fn run_twoway_anova(
                 (
                     Some(statistic),
                     Some(
-                        regularized_incomplete_beta(
-                            x,
-                            df_error_u64 as f64 * 0.5,
-                            df as f64 * 0.5,
-                        )
-                        .clamp(0.0, 1.0),
+                        regularized_incomplete_beta(x, df_error_u64 as f64 * 0.5, df as f64 * 0.5)
+                            .clamp(0.0, 1.0),
                     ),
                 )
             } else {
@@ -4739,6 +4731,11 @@ fn run_oneway_anova(
         }
     };
     let eta_squared = ss_between / ss_total;
+    let n_rows = usize::try_from(effective_n).map_err(|_| {
+        EngineError::InvalidRequest(
+            "effective ANOVA sample size exceeds the result-table integer range".to_owned(),
+        )
+    })?;
     if !ms_between.is_finite() || !ms_within.is_finite() || !eta_squared.is_finite() {
         return Err(EngineError::NonFiniteIntermediate { index: 0 });
     }
@@ -7288,8 +7285,14 @@ mod tests {
         };
         assert_eq!(table.id, "anova.twoway");
         assert_eq!(table.rows.len(), 5);
-        assert_eq!(table.rows[0][0], super::TableCell::Text("Factor A".to_owned()));
-        assert_eq!(table.rows[1][0], super::TableCell::Text("Factor B".to_owned()));
+        assert_eq!(
+            table.rows[0][0],
+            super::TableCell::Text("Factor A".to_owned())
+        );
+        assert_eq!(
+            table.rows[1][0],
+            super::TableCell::Text("Factor B".to_owned())
+        );
         assert_eq!(table.rows[2][0], super::TableCell::Text("A × B".to_owned()));
         assert_eq!(table.rows[3][0], super::TableCell::Text("Error".to_owned()));
         assert_eq!(table.rows[4][0], super::TableCell::Text("Total".to_owned()));
@@ -7303,11 +7306,7 @@ mod tests {
         assert_close(number_cell(&table.rows[2][2]), 10.125, 1.0e-12);
         assert_close(number_cell(&table.rows[3][2]), 7.5, 1.0e-12);
         assert_close(number_cell(&table.rows[0][4]), 15.0, 1.0e-12);
-        assert_close(
-            number_cell(&table.rows[1][4]),
-            41.666666666666664,
-            1.0e-12,
-        );
+        assert_close(number_cell(&table.rows[1][4]), 41.666666666666664, 1.0e-12);
         assert_close(number_cell(&table.rows[2][4]), 5.4, 1.0e-12);
         for row in &table.rows[..3] {
             let p = number_cell(&row[5]);
@@ -7450,11 +7449,25 @@ mod tests {
         }
 
         let missing_values = [
-            Some(1.0), Some(2.0), None, Some(5.0), Some(6.0), None,
-            Some(2.0), Some(4.0), None, Some(10.0), Some(13.0), None,
+            Some(1.0),
+            Some(2.0),
+            None,
+            Some(5.0),
+            Some(6.0),
+            None,
+            Some(2.0),
+            Some(4.0),
+            None,
+            Some(10.0),
+            Some(13.0),
+            None,
         ];
-        let missing_a = ["a1", "a1", "a1", "a1", "a1", "a1", "a2", "a2", "a2", "a2", "a2", "a2"];
-        let missing_b = ["b1", "b1", "b1", "b2", "b2", "b2", "b1", "b1", "b1", "b2", "b2", "b2"];
+        let missing_a = [
+            "a1", "a1", "a1", "a1", "a1", "a1", "a2", "a2", "a2", "a2", "a2", "a2",
+        ];
+        let missing_b = [
+            "b1", "b1", "b1", "b2", "b2", "b2", "b1", "b1", "b1", "b2", "b2", "b2",
+        ];
         let missing_dataset = Dataset::new(
             "two-way-anova-missing",
             "Balanced cells with incomplete cases",
@@ -7463,14 +7476,29 @@ mod tests {
                 Column::new("value", ColumnData::F64(missing_values.to_vec())).unwrap(),
                 Column::new(
                     "factor_a",
-                    ColumnData::Str(missing_a.iter().map(|value| Some((*value).into())).collect()),
-                ).unwrap().with_measure(stat_data::Measure::Nominal),
+                    ColumnData::Str(
+                        missing_a
+                            .iter()
+                            .map(|value| Some((*value).into()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
                 Column::new(
                     "factor_b",
-                    ColumnData::Str(missing_b.iter().map(|value| Some((*value).into())).collect()),
-                ).unwrap().with_measure(stat_data::Measure::Nominal),
+                    ColumnData::Str(
+                        missing_b
+                            .iter()
+                            .map(|value| Some((*value).into()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
             ],
-        ).unwrap();
+        )
+        .unwrap();
         let mut missing_request = MethodRequest::new(
             super::ANOVA_TWOWAY_ID,
             "two-way-anova-missing",
