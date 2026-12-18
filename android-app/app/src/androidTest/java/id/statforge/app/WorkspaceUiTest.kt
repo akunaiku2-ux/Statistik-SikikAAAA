@@ -2052,13 +2052,17 @@ class WorkspaceUiTest {
         // SAF provider is registered in the instrumentation APK; keep its backing files in that
         // package's cache rather than the target app's private cache (which may have another UID).
         val context = InstrumentationRegistry.getInstrumentation().context
-        val cacheDir = File(context.cacheDir, "saf-roundtrip-${System.nanoTime()}").apply { check(mkdirs()) }
-        val source = File(cacheDir, "source.csv").apply { writeText("score\n42\n") }
-        val output = File(cacheDir, "result.csv")
+        val cacheDir = context.cacheDir
+        check(cacheDir.isDirectory && cacheDir.canWrite()) {
+            "Instrumentation cache is not writable: path=${cacheDir.absolutePath}, exists=${cacheDir.exists()}, directory=${cacheDir.isDirectory}, writable=${cacheDir.canWrite()}"
+        }
+        val token = java.util.UUID.randomUUID().toString()
+        val source = File(cacheDir, "saf-roundtrip-$token-source.csv").apply { writeText("score\n42\n") }
+        val output = File(cacheDir, "saf-roundtrip-$token-result.csv")
         val authority = "id.statforge.test.documents"
         val resolver = InstrumentationRegistry.getInstrumentation().context.contentResolver
-        val inputUri = Uri.parse("content://$authority/${cacheDir.name}/source.csv")
-        val outputUri = Uri.parse("content://$authority/${cacheDir.name}/result.csv")
+        val inputUri = Uri.parse("content://$authority/${source.name}")
+        val outputUri = Uri.parse("content://$authority/${output.name}")
         val fake = FakeEngineGateway()
         val importedPath = java.util.concurrent.atomic.AtomicReference<String?>(null)
         val importedBytes = java.util.concurrent.atomic.AtomicReference<String?>(null)
@@ -2104,8 +2108,8 @@ class WorkspaceUiTest {
         } finally {
             compose.runOnIdle { controller.close() }
             compose.waitUntil(5_000) { fake.session.closed }
+            source.delete()
             output.delete()
-            cacheDir.deleteRecursively()
         }
     }
 }
