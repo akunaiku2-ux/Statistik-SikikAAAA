@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `bd39add9199f9c6b2d0274f4062d62686ff4f437`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `25ed08fe5bfa541f3c6483c604551f4d00939252`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `bd39add9199f9c6b2d0274f4062d62686ff4f437`;
 
 [Progres lengkap](progress/platform.md)
 
-- PR #136 merge `5a5c15ce71feb0d2bfe42af887091d57e44a2c1c`: fixture host compound-filter untuk system/user missing, `ne`, atomic rejection dan history lulus CI engine nyata `50230187158`. Run awal `50229884103` gagal karena checker PLATFORM salah mengharapkan `E_INVALID_REQUEST` untuk nilai predicate bertipe salah; kontrak CORE menetapkan `E_TYPE_MISMATCH`, diperbaiki dan diuji mutasi sebelum rerun. Ini fixture terbatas, bukan JNI atau seluruh semantik missing.
-- APP exact `fe44069411237457ccdafdf5aea2070fd782334d` UI `50227502805` lulus 82 XML records dan JNI `50227505645` satu smoke, masing-masing tanpa failure/error/skipped pada hardware KVM; REST kembali tersedia dan anotasi mengonfirmasi hitungan. Head `b49876fc6845f3da5feeb07d6b46d0af78b73fa5` diuji UI `50230458892` dan JNI `50230461898`, hasil belum diketahui saat pencatatan; #99 diinformasikan.
 - Dispatch CORE `50228528365` gagal rustfmt pada `stat-data/src/lib.rs` di kandidat yang diuji (anotasi job `154912770032`); SHA target belum dapat dipastikan dari metadata yang tersedia dan tidak disamakan dengan SHA workflow. Job kontrak dan oracle run itu lulus. Jangan mengatribusikan hasil ini ke main atau kandidat tertentu tanpa bukti.
 - **P7 exact-main verification after PR #138**: exact `bd39add9199f9c6b2d0274f4062d62686ff4f437` is main (PR #138). Guard `50230947134` passed actionlint and guard; ownership skipped on main as expected. Oracle dispatch `50231330615` passed both `summary-engine` and native R fixture regeneration on this exact SHA. The harness reported coverage for all implemented catalog IDs, but the downloadable logs/artifact could not be retrieved (Azure artifact/log endpoints returned EOF), so do not infer fixture-level pass totals from this run summary. Performance dispatch `50231330613` passed: one candidate 100,000×30 smoke measured 170.438 ms, 100,996 KiB peak RSS, cancel 5.085 ms; no baseline was supplied, regression comparison not run; bootstrap readiness remains reported, not completed. Native Android E2E dispatch `50231330754` passed on this exact SHA: APK/test APK compiled, x86_64 engine verified, emulator acceleration selected and native smoke test plus required-pass verifier succeeded. This is one x86_64 emulator smoke, not ARM64 device proof, all API coverage, or distribution approval. The hosted logs/artifacts API returned EOF when requesting downloadable logs, so retain the job-level conclusions only. Main exact `bd39add` thus improves evidence over `5a5c15c` but does not close ownership negative PR, all-method oracle breadth, bootstrap 5,000×, release/licensing, or upstream DoD.
+- **Post-PR #141 cross-agent completion:** run `50231676285` completed successfully on candidate/main source SHA `bd39add9199f9c6b2d0274f4062d62686ff4f437`; `app-release-flow` passed and the overall run passed. CORE jobs were skipped; `app-integration` and `app-instrumentation` job conclusions should be read individually before treating them as evidence (the run listing alone previously showed them in progress). The source SHA predates the docs-only PR #141 merge `25ed08fe5bfa541f3c6483c604551f4d00939252`; no code changed in that merge. This is not app DoD or release approval.
+- `docs/ci/README.md` and the `engine-bridge` README are maintained as human-facing descriptions. The bridge README was corrected to match actual conditional behavior: native source set is activated only when both CORE Cargo.toml and Cargo.lock exist; absent inputs mean fallback without gateway, not a working native bridge.
 
 ## Katalog
 
