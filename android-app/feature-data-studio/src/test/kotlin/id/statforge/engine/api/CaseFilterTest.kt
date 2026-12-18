@@ -28,6 +28,8 @@ class CaseFilterTest {
         assertEquals("""{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gte","value":2},{"column":"group","comparison":"is_missing"}]}""",
             caseFilterGroupOperation(dataset, "and", predicates).toString())
         assertNotNull(caseFilterGroupOperation(dataset, "or", List(16) { predicates[it % 2] }))
+        assertEquals("""{"op":"filter_group","logic":"or","conditions":[{"column":"group","comparison":"eq","value":""},{"column":"x","comparison":"is_not_missing"}]}""",
+            caseFilterGroupOperation(dataset, "or", listOf(CaseFilterCondition("group", "eq", ""), CaseFilterCondition("x", "is_not_missing", "ignored"))).toString())
         assertNull(caseFilterGroupOperation(dataset, "and", emptyList()))
         assertNull(caseFilterGroupOperation(dataset, "and", listOf(predicates[0])))
         assertNull(caseFilterGroupOperation(dataset, "and", List(17) { predicates[0] }))
