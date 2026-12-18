@@ -41,3 +41,9 @@ License/ABI source read-back: main `97b8e5409c17b4679c4ec5cd74aba7457f52b7d0`. T
 - APP fix SHA `d87b3cf4d925aaccf960c4c839e7ad5a581e5d71` was explicitly dispatched in run `50274058186`; preflight, APP integration/release-flow/instrumentation/package audit all SUCCESS, with 95/0/0/0 XML records and hardware-KVM. The selected workspace test assertion and new navigation test are retained in the exact candidate source. This establishes the regression did not reproduce on the exact fix SHA.
 - Current PR #99 head `4459aa840649c3d8973ee07e1f0c9f4bf77c37af` is documentation-only after `d87b3cf`, and its code-oriented PR checks pass; native-engine is skipped on PR. This does not make physical ARM64/TalkBack claims; artifact download remained unavailable (EOF).
 - PLATFORM PR #182 was squash-merged as `2b726594876b062ed3134b859840ad41cd6b2321`; post-merge Guard `50272614792` passed guard/actionlint, with ownership skipped for push-main.
+
+## APP quick sample split import exact-target follow-up
+
+- Current PR #99 code SHA `c59a8dedca5d6c6dec9d1dc3d2cfd68c747d1f9c` was explicitly targeted in cross-agent run `50275999041`; preflight, APP build/integration, release-flow, instrumentation, and package audit passed.
+- Instrumentation reported 96 XML pass / 0 failure / 0 error / 0 skipped on hardware-KVM and explicitly annotated `quickSampleSplitButtonLoadsSampleFromImportAction` as passed. The split selection/cancel test was also explicitly annotated passed. No physical ARM64/TalkBack assertion is made.
+- The candidate is the current PR #99 head and its hosted compile, Android, native-prerequisite and audit checks pass; native-engine is skipped on PR events. Run artifact remains uninspected and is not required to claim the strict annotated count; no raw XML payload is quoted.
