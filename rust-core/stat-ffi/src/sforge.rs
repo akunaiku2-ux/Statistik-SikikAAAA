@@ -1040,8 +1040,8 @@ mod tests {
         .unwrap();
 
         let project = read_project(path.to_str().unwrap()).unwrap();
-        let fixture = super::parse_json(include_str!("../tests/fixtures/sforge-project-v1.json"))
-            .unwrap();
+        let fixture =
+            super::parse_json(include_str!("../tests/fixtures/sforge-project-v1.json")).unwrap();
         let expected_project = fixture
             .get("project_open_result")
             .and_then(|value| value.get("project"))
@@ -1082,8 +1082,7 @@ mod tests {
         assert!(decode_archive(&symlink).is_err());
 
         let mut directory = standard_metadata;
-        let directory_attributes =
-            (0o040_755_u32 << 16) | super::ZIP_DOS_DIRECTORY_ATTRIBUTE;
+        let directory_attributes = (0o040_755_u32 << 16) | super::ZIP_DOS_DIRECTORY_ATTRIBUTE;
         directory[central_offset + 38..central_offset + 42]
             .copy_from_slice(&directory_attributes.to_le_bytes());
         assert!(decode_archive(&directory).is_err());
