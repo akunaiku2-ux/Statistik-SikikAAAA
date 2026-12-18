@@ -71,6 +71,22 @@ jobs:
             python3 scripts/annotate_failure.py "$RUNNER_TEMP/dataset-sort-check.log" CORE-dataset-sort
             exit 1
           fi
+      - name: Check bounded multi-key sort and aligned state
+        if: steps.engine.outputs.present == 'true'
+        run: |
+          if ! cargo run --quiet --manifest-path qa/engine-probe/Cargo.toml -- dataset-multi-sort-smoke > "$RUNNER_TEMP/multi-sort.json" 2> "$RUNNER_TEMP/multi-sort-probe.log"; then
+            cat "$RUNNER_TEMP/multi-sort-probe.log"
+            python3 scripts/summarize_rust_check.py "$RUNNER_TEMP/multi-sort-probe.log" CORE-multi-sort-probe
+            exit 1
+          fi
+          if python3 qa/contract-tests/check_multi_sort.py "$RUNNER_TEMP/multi-sort.json" > "$RUNNER_TEMP/multi-sort-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/multi-sort-check.log"
+            cat "$RUNNER_TEMP/multi-sort-check.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/multi-sort-check.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/multi-sort-check.log" CORE-multi-sort
+            exit 1
+          fi
       - name: Check split group host behavior or planned nonmutation
         if: steps.engine.outputs.present == 'true'
         run: |

@@ -127,6 +127,40 @@ fn dataset_sort_smoke() -> Result<(), Box<dyn Error>> {
 }
 
 
+// Bounded independent multi-key sort fixture, including an active row mask
+// and frequency weights. The checker holds a hand-derived permutation.
+fn dataset_multi_sort_smoke() -> Result<(), Box<dyn Error>> {
+    let session = new_session();
+    let group = Column::new("group", ColumnData::Str(vec![Some("B".into()), Some("A".into()), Some("A".into()), Some("B".into()), None, Some("A".into()), Some("A".into()), None]))?;
+    let score = Column::new("score", ColumnData::F64(vec![Some(4.0), Some(2.0), Some(2.0), None, Some(3.0), Some(99.0), Some(5.0), None]))?;
+    let marker = Column::new("marker", ColumnData::F64((0..8).map(|v| Some(v as f64)).collect()))?;
+    let freq = Column::new("freq", ColumnData::F64((1..9).map(|v| Some(v as f64)).collect()))?;
+    session.register_dataset(Dataset::new("fixture", "Multi sort probe", 8, vec![group, score, marker, freq])?)?;
+    session.dataset_apply("fixture", r#"{"op":"set_user_missing","column":"score","values":[99.0]}"#)?;
+    session.dataset_apply("fixture", r#"{"op":"filter","column":"marker","comparison":"gte","value":2.0}"#)?;
+    let initial = session.dataset_apply("fixture", r#"{"op":"weight","column":"freq"}"#)?;
+    let before = session.dataset_rows("fixture", 0, 8, &[0, 1, 2, 3])?;
+    let request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"fixture","profile":"neutral","roles":{"variables":["marker"]},"options":{},"seed":15}"#;
+    let before_poll = await_job(session.run_method(request)?.as_ref())?;
+    let invalid = match session.dataset_apply("fixture", r#"{"op":"sort_by","keys":[{"column":"group","direction":"asc"},{"column":"group","direction":"desc"}]}"#) {
+        Ok(_) => return Err("duplicate multi-sort key unexpectedly accepted".into()),
+        Err(error) => error.error_json,
+    };
+    let after_invalid_info = session.dataset_info("fixture")?;
+    let after_invalid = session.dataset_rows("fixture", 0, 8, &[0, 1, 2, 3])?;
+    let sorted_info = session.dataset_apply("fixture", r#"{"op":"sort_by","keys":[{"column":"group","direction":"asc"},{"column":"score","direction":"desc"}]}"#)?;
+    let sorted = session.dataset_rows("fixture", 0, 8, &[0, 1, 2, 3])?;
+    let sorted_poll = await_job(session.run_method(request)?.as_ref())?;
+    let undo_info = session.dataset_undo("fixture")?;
+    let undone = session.dataset_rows("fixture", 0, 8, &[0, 1, 2, 3])?;
+    let undone_poll = await_job(session.run_method(request)?.as_ref())?;
+    let redo_info = session.dataset_redo("fixture")?;
+    let redone = session.dataset_rows("fixture", 0, 8, &[0, 1, 2, 3])?;
+    let redone_poll = await_job(session.run_method(request)?.as_ref())?;
+    println!(r#"{{"initial":{initial},"before":{before},"before_poll":{before_poll},"invalid":{invalid},"after_invalid_info":{after_invalid_info},"after_invalid":{after_invalid},"sorted_info":{sorted_info},"sorted":{sorted},"sorted_poll":{sorted_poll},"undo_info":{undo_info},"undone":{undone},"undone_poll":{undone_poll},"redo_info":{redo_info},"redone":{redone},"redone_poll":{redone_poll}}}"#);
+    Ok(())
+}
+
 // Probe grouped summaries when the split transform exists. The planned path is
 // explicit and independently checked; it is never a successful grouped test.
 fn dataset_split_smoke() -> Result<(), Box<dyn Error>> {
@@ -489,6 +523,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     if args.len() == 2 && args[1] == "script-smoke" { return script_smoke(); }
     if args.len() == 2 && args[1] == "script-semantics" { return script_semantics(); }
     if args.len() == 2 && args[1] == "planned-smoke" { return planned_smoke(); }
+    if args.len() == 2 && args[1] == "dataset-multi-sort-smoke" { return dataset_multi_sort_smoke(); }
     if args.len() == 2 && args[1] == "dataset-sort-smoke" { return dataset_sort_smoke(); }
     if args.len() == 2 && args[1] == "filter-group-smoke" { return filter_group_smoke(); }
     if args.len() == 2 && args[1] == "dataset-split-smoke" { return dataset_split_smoke(); }
