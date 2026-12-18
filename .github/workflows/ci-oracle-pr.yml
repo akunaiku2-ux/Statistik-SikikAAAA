@@ -37,11 +37,11 @@ jobs:
         run: |
           probe="$PWD/qa/engine-probe/target/debug/statforge-catalog-probe"
           fixtures="$PWD/tools/oracle_r/fixtures"
+          "$probe" > "$RUNNER_TEMP/oracle-catalog.json"
           python3 qa/engine-probe/check_ols.py "$probe" "$fixtures/general.reg.ols" \
             --cases ols_01.json --output "$RUNNER_TEMP/ols-report.json"
           python3 qa/engine-probe/check_summary.py "$probe" "$fixtures/general.descriptives.summary" \
-            --cases summary_01.json --output "$RUNNER_TEMP/summary-report.json"
-          "$probe" > "$RUNNER_TEMP/oracle-catalog.json"
+            --catalog "$RUNNER_TEMP/oracle-catalog.json" --cases summary_01.json --output "$RUNNER_TEMP/summary-report.json"
       - name: Run explore oracle when the real catalog implements it
         if: ${{ always() && !cancelled() }}
         run: |

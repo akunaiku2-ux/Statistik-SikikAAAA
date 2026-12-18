@@ -272,6 +272,62 @@ Issue #189 acceptance is specifically complete: merge plus exact full push-main 
 
 - Current `main` is `85cff08016d6c3a28e349a720d43518732a1a991`; PR #202 was documentation-only over tested code `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`. Guard `50286001373` passed guard/actionlint; ownership skipped on main push. The Completion Audit remains open until all PLATFORM DoD and CORE/APP acceptance is met or hard blockers are exhaustively attempted/documented.
 
+### New summary moment oracle coverage (P7/PR #205)
+
+| Requirement | PLATFORM change | Validation state |
+|---|---|---|
+| B.5 independent R for newly exposed summary moments | `tools/oracle_r/generate.R`; 12 summary fixtures carry adjusted skewness, corrected excess kurtosis, both normal-theory SEs, and Student-t 95% mean CI. `qa/oracle/test_fixtures.py` checks independent formulas. | Hosted R generator/reproducibility and fixture checks pending this PR; no local tests claimed. |
+| B.5 compare Rust output to R for advertised functionality | `qa/engine-probe/check_summary.py` auto-reads real catalog or accepts `--catalog`; strict requirement when `joanes-gill-1998` is in references or extension columns exist; `test_summary.py` covers strict metric mismatch/missing column and catalog validation. | Candidate reference marker comes from CORE PR #205; exact full Oracle on pre-change candidate `8a06672` passed but old comparator omitted new metric keys, which this change closes. |
+| B.6 boundary behavior | `check_summary_edges.py` checks one-observation null moments/CI and constant-sample null skew/excess, defined SEs, zero-width CI when extended catalog marker exists. | Hosted unit and Oracle checks pending this PR. |
+| CI activation | `.github/workflows/ci-oracle.yml` and `ci-oracle-pr.yml` pass the built real catalog; cross-agent comparator auto-reads catalog from exact target probe. | Actionlint/guard and full exact-target cross-agent checks pending this PR. |
+
 ### Post-#203 main verification
 
 - Current main `c122ddf304a11d97f66b7938746a386f87ec5427`; PR #203 docs-only over code-level P7 checks at `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`. Post-merge Guard `50286256770` passed guard/actionlint, ownership skipped on main push. Final audit gate remains open.
+
+## PR #206 summary-oracle acceptance — exact head `ef12633b0ecb9fee732b84cb30efb240e011ec76`
+
+### Putaran Completion Audit 1 — inventaris persyaratan dan bukti
+
+| Persyaratan prompt | Bukti pada siklus ini | Keputusan |
+|---|---|---|
+| A.2/A.4 role, scope, anti-cross-agent | Branch tetap `arena/25da5e00-statistik-sikikaaaa`; perubahan PR #206 hanya PLATFORM paths; CORE/APP trees tidak diedit. | Sesuai ownership branch sesi; enforcement/destructive negative-PR masih gap terpisah. |
+| A.3 autonomy, exact evidence, frequent push | Fix fixture dan rustfmt di-push pada head `ef12633`; hosted `gh run watch 50290477673` menunjukkan `generate` SUCCESS dan `summary-engine` SUCCESS. | Bukti terbaru di GitHub; tidak menganggap sandbox sebagai test run. |
+| B.2 workflow/cache/cost | Workflow Oracle full-main dan quick PR tetap wired ke katalog aktual; PR checks `actionlint`, `guard`, `quick-pr-subset`, `rust`, `schema`, `performance`, `script-contract` lulus di head tersebut. Native prerequisites juga lulus. | Gate PR saat dibaca seluruhnya hijau; perubahan baru tidak melakukan audit ulang menyeluruh atas 12 workflow/release trigger. |
+| B.3 ownership | PR check `ownership` pass pada `50290485640`; isu ownership dan limitations tercatat pada audit historis. | Functional check pass; intentional violating-PR dan trusted external ruleset tetap tidak dibuktikan. |
+| B.4 bridge / 16 KiB | `native-prerequisites` run `50290485662` sukses: generated Kotlin/host JNA, ARM64 16 KiB library, JVM/native-enabled APK checks. | Bounded CI acceptance; anotasi menyatakan draft attribution/license tidak lengkap. Physical ARM64 dan semua ABI/API acceptance bukan bukti. |
+| B.5 R + harness | Oracle `50290477673` pada exact head: `generate` SUCCESS termasuk native R regeneration, fixture-content/stored-fixture/drift checks; `summary-engine` SUCCESS termasuk rustfmt, real harness, summary comparator/boundary dan coverage gate. Anotasi: 18 methods, 24 numerical pass, 192 not implemented. | Extended-summary fields kini benar-benar dibandingkan jika marker `joanes-gill-1998`; tidak mengklaim planned IDs sebagai numerical pass atau ratusan kasus tercakup. |
+| B.6 contract/E2E/perf/license | PR `schema`, `performance`, `script-contract` checks pass; native prerequisite audits pass. | Tidak membuktikan bootstrap 5000×, physical-device, final license/NOTICE, production signing, atau distribution approval. |
+| B.7 docs/status | Progress, traceability, README/Charter/workflow docs tersedia; siklus ini memperbarui platform progress dan matriks ini. | `docs/STATUS.md` saat ini masih memuat sumber SHA lama dan harus direfresh sebagai bagian PR ini. |
+| B.8/B.9 sequencing + P7 | P7 terus memantau check PR dan issue owner; no CORE/APP file changed. | Peer work dicatat saja; tidak mengklaim DoD lintas agen. |
+| B.10 DoD | Issues #87 (PLATFORM licensing), #22 (CORE ABI), #158 (CORE bootstrap) masih OPEN; issue #191 surface review juga OPEN; CORE reconciliation #197 OPEN. | DoD 3/5/6/7 belum terpenuhi; audit ini bukan sertifikat selesai. |
+
+### Putaran Completion Audit 2 — skeptis/adversarial
+
+- Memeriksa status PR dari GitHub setelah watcher: `ef12633` adalah PR #206 head; native prerequisite yang sebelumnya pending kini SUCCESS. Tidak ada pending/failed PR check pada pembacaan `gh pr checks 206`; `report-regression` SKIPPED (bukan pass). Oracle run independen `50290477673` sukses pada SHA yang sama; tidak ada hasil dari run yang lebih baru dibutuhkan untuk membuktikan patch ini.
+- Memeriksa annotations Oracle: hanya notice count 18/24/192, bukan angka cakupan seluruh registry. R generator validated R-produced fixtures; summary engine comparator/harness actual pass. Interpretasi sengaja dibatasi pada 2 method yang implemented dan cases yang dijalankan.
+- Native prerequisites green bukan legal signoff: annotation memuat unresolved native AAR attribution serta incomplete Cargo source/license evidence. Issue #87 acceptance masih eksplisit memerlukan dependency-to-exact-release-APK map, complete licenses/NOTICE, GPL-3.0/A.9 resolution, production signing/hash validation.
+- Tidak ada bukti run exact-main baru untuk seluruh produk setelah branch ini, tidak ada physical arm64, bootstrap benchmark, atau PR uji ownership negatif. CORE/APP master prompt reconciliation tetap incomplete; sibling issues bukan blocker yang bisa diselesaikan PLATFORM dengan menulis file mereka.
+- Kesimpulan dua putaran: acceptance lokal PR #206 untuk extended summary reference tercapai; master prompt Agen-3 dan DoD keseluruhan TIDAK tercapai. P7 berlanjut. Sisa ownership harus ditindaklanjuti pada area PLATFORM (#87, coverage, audit) dan dipantau pada #22/#158/#191/#197/APP status; jangan menutup PR/issue atau menyatakan selesai hanya karena semua checks PR hijau.
+
+### PR #206 follow-up exact documentation head `5fdf8b802196fadf4c596000a89d56f8bc96fcd8`
+
+The source code was unchanged from Oracle-tested `ef12633`; GitHub ran the full PR check matrix again after the docs/status refresh. `gh pr checks 206`: actionlint/guard/ownership, native-prerequisites, performance, quick-pr-subset, rust, schema and script-contract all PASS; `report-regression` SKIPPED. Run IDs: Guard `50291210778`, native `50291210788`, performance `50291210789`, quick subset `50291210818`, Rust `50291210837`, schema/script-contract `50291210804`. Performance reports same-runner 100k×30 baseline/candidate medians 257.655/257.348 ms, peak RSS 101308/101292 KiB, cancel 5.093/5.092 ms; comparison pass. This does not supply bootstrap 5000× evidence. Re-read native check annotations: draft/component evidence remains explicitly not distribution audit. PR remains OPEN; residual master DoD gaps above remain unchanged.
+
+## P7 latest-main exact evidence refresh — `1b1cae0631a19709892f00ef9ebeb01f367e8c12`
+
+**Round 1, hosted evidence inventory:** exact-main Guard `50287892068` guard/actionlint SUCCESS, ownership SKIPPED; Rust `50287891955`, contracts `50287892104`, Oracle `50287891986`, performance `50287892095`, Native E2E `50287892014`, native prerequisites `50287891956`, Android `50287892029`, release `50287892005` SUCCESS. Oracle count annotation: 18 methods / 24 numerical / 192 not implemented. E2E native-engine SUCCESS with hardware-KVM annotation; compile-test SKIPPED. Performance exact annotation: baseline/candidate 100k×30 median 244.052/262.560 ms, peak RSS 101128/101364 KiB, cancel 5.092/5.092 ms, comparison PASS. Native/license annotations expressly warn that cached AAR matches, APK entry list, Cargo source evidence and draft are not full dependency attribution/license or distribution audit.
+
+**Round 2, skeptical cross-agent and DoD review:** cross-agent APP run `50291555908` failed instrumentation APK Kotlin compilation at `WorkspaceUiTest.kt:78` (`UNRESOLVED_IMPORT test`), so no device cases executed; candidate SHA absent in the Actions run metadata, and no APP source was changed. A new immutable dispatch targeted current APP PR #99 head `2552d0fb3481b807a660f197092d718fb6db483c`: latest run `50292472301` validates the target; APP integration/release-flow/package audit success, instrumentation still in progress at the last read; CORE jobs skipped. Two earlier same-group attempts were cancelled, not failures or passes. Exact instrumentation conclusion remains pending.
+
+Completion decision: these runs update P7 only. Bootstrap 5000×, full method/profile coverage, complete release license/NOTICE/GPL review, production signing/distribution approval, physical ARM64, intentional ownership violation exercise, and peer-owned CORE/APP DoD remain unproven/open. Exact-main green checks do not clear #87/#22/#158/#191/#197, nor convert `planned` methods into numerical coverage. No final Completion Audit/DoD completion is declared.
+
+**APP dispatch status continuation:** Exact current PR #99 target `2552d0fb3481b807a660f197092d718fb6db483c` in run `50292472301` has the APK assemble and other APP gates pass; x86_64 instrumentation remains IN_PROGRESS (last read 12:31 UTC). No emulator outcome or APP regression issue is asserted yet. The earlier compile failure in `50291555908` has no exposed candidate SHA and is kept unattributed; the current exact candidate compiles successfully. Keep monitoring until completion or the declared 40-minute job timeout, then report exact annotations/results.
+
+### PR #206 exact latest pushed audit head `19b6ea2f2112794ecc0c1ef1dd4b3c195119407b`
+
+GitHub rollup after P7 documentation update: actionlint/guard/ownership/native-prerequisites/performance/quick-pr-subset/rust/schema/script-contract all PASS (runs `50295844072`, `50295844101`, `50295844138`, `50295844191`, `50295844358`, `50295844525`); `report-regression` SKIPPED. Performance annotated baseline/candidate 100k×30 median 255.892/256.929 ms, 101320/101396 KiB, cancellation 5.090/5.091 ms, comparison PASS. Contract schema annotation explicitly states 118 planned methods returned `E_METHOD_NOT_IMPLEMENTED`; not numeric passes. This improves current PR evidence only; complete B.10 gaps and final completion status remain as above.
+
+### Exact APP instrumentation timeout disposition — issue #209
+
+The latest exact-target run `50292472301` targeting APP SHA `2552d0fb3481b807a660f197092d718fb6db483c` completed with `app-instrumentation` failure after the 40-minute timeout in `Run instrumentation on x86_64 emulator`; no XML test records were produced. Preflight, APP integration, release-flow, APK assembly and package audit passed. Opened issue #209 labelled `for:app` with this evidence and requested owner diagnosis/exact-head rerun. This is not called a UI regression or a pass. PLATFORM has not modified APP-owned files; upstream DoD remains incomplete.
