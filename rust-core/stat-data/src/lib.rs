@@ -6,9 +6,10 @@
 //! typed mutations atomically and provides bounded undo/redo with monotonic
 //! revisions; richer codecs and the remaining transformation operators are
 //! separate follow-on work. The implemented single-key row sort keeps system
-//! and user-missing rows last and records a reversible row permutation. A
-//! typed case filter stores a reversible selection mask; statistical jobs use
-//! a selected-row analysis view without deleting or renumbering stored cases.
+//! and user-missing rows last and records a reversible row permutation. Typed
+//! single-predicate and bounded AND/OR case filters store reversible selection
+//! masks; statistical jobs use a selected-row analysis view without deleting
+//! or renumbering stored cases.
 //! Split Group stores a reversible typed column selection and materializes one
 //! deterministic group snapshot at a time for analysis. Frequency weights are
 //! a reversible session setting and never expand or mutate stored cases.
@@ -63,6 +64,24 @@ pub enum FilterComparison {
     IsMissing,
     IsNotMissing,
 }
+
+/// Boolean connector used by one-level compound case filters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilterLogic {
+    And,
+    Or,
+}
+
+/// One typed comparison in a bounded compound case filter.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FilterPredicate {
+    pub column: String,
+    pub comparison: FilterComparison,
+    pub value: Option<Value>,
+}
+
+/// Maximum predicates accepted in a single compound case-filter operation.
+pub const MAX_FILTER_PREDICATES: usize = 16;
 
 impl FilterComparison {
     fn requires_value(self) -> bool {
@@ -741,6 +760,10 @@ pub enum DatasetOperation {
         column: String,
         comparison: FilterComparison,
         value: Option<Value>,
+    },
+    SetFilterGroup {
+        logic: FilterLogic,
+        predicates: Vec<FilterPredicate>,
     },
     ClearFilter,
     SetSplitColumns {
@@ -1746,6 +1769,80 @@ impl Dataset {
         Ok(split_columns)
     }
 
+    fn filter_group_mask(
+        &self,
+        logic: FilterLogic,
+        predicates: &[FilterPredicate],
+    ) -> Result<Vec<bool>, DataError> {
+        if !(2..=MAX_FILTER_PREDICATES).contains(&predicates.len()) {
+            return Err(DataError::InvalidFilterPredicateCount {
+                count: predicates.len(),
+                min: 2,
+                max: MAX_FILTER_PREDICATES,
+            });
+        }
+
+        let mut columns = Vec::new();
+        columns
+            .try_reserve_exact(predicates.len())
+            .map_err(|_| DataError::AllocationFailed)?;
+        for predicate in predicates {
+            let column = self
+                .column(&predicate.column)
+                .ok_or_else(|| DataError::UnknownColumnName(predicate.column.clone()))?;
+            if predicate.comparison.requires_value() != predicate.value.is_some() {
+                return Err(DataError::InvalidFilterValue {
+                    column: predicate.column.clone(),
+                    reason: if predicate.comparison.requires_value() {
+                        "comparison requires a typed value"
+                    } else {
+                        "missingness comparison does not accept a value"
+                    },
+                });
+            }
+            if let Some(value) = &predicate.value {
+                if value.data_type() != column.data_type() {
+                    return Err(DataError::ValueTypeMismatch {
+                        column: predicate.column.clone(),
+                        expected: column.data_type(),
+                        actual: value.data_type(),
+                    });
+                }
+                if !value.is_finite() {
+                    return Err(DataError::NonFiniteNumber {
+                        column: predicate.column.clone(),
+                        row: 0,
+                    });
+                }
+            }
+            columns.push((column, predicate));
+        }
+
+        let mut mask = Vec::new();
+        mask.try_reserve_exact(self.row_count)
+            .map_err(|_| DataError::AllocationFailed)?;
+        for row in 0..self.row_count {
+            let selected = match logic {
+                FilterLogic::And => columns.iter().all(|(column, predicate)| {
+                    column.matches_filter(
+                        row,
+                        predicate.comparison,
+                        predicate.value.as_ref(),
+                    )
+                }),
+                FilterLogic::Or => columns.iter().any(|(column, predicate)| {
+                    column.matches_filter(
+                        row,
+                        predicate.comparison,
+                        predicate.value.as_ref(),
+                    )
+                }),
+            };
+            mask.push(selected);
+        }
+        Ok(mask)
+    }
+
     fn weight_column_after_drop(
         &self,
         index: usize,
@@ -1979,6 +2076,11 @@ impl Dataset {
                     }
                     mask
                 };
+                let previous = self.filter_mask.replace(mask);
+                Ok(HistoryPatch::SetFilter { mask: previous })
+            }
+            DatasetOperation::SetFilterGroup { logic, predicates } => {
+                let mask = self.filter_group_mask(logic, &predicates)?;
                 let previous = self.filter_mask.replace(mask);
                 Ok(HistoryPatch::SetFilter { mask: previous })
             }
@@ -2966,6 +3068,11 @@ pub enum DataError {
         row_count: usize,
         mask_len: usize,
     },
+    InvalidFilterPredicateCount {
+        count: usize,
+        min: usize,
+        max: usize,
+    },
     RevisionOverflow,
     DuplicateColumnSelection(u32),
     InvalidRowPermutation {
@@ -3107,6 +3214,10 @@ impl Display for DataError {
             } => write!(
                 f,
                 "filter mask has {mask_len} entries; expected {row_count}"
+            ),
+            Self::InvalidFilterPredicateCount { count, min, max } => write!(
+                f,
+                "compound filter has {count} predicates; expected {min} through {max}"
             ),
             Self::RevisionOverflow => f.write_str("dataset revision counter is exhausted"),
             Self::DuplicateColumnSelection(index) => {
@@ -3459,7 +3570,8 @@ mod tests {
 
     use super::{
         Column, ColumnData, DataError, Dataset, DatasetHistory, DatasetOperation, FilterComparison,
-        Measure, Value, MAX_FREQUENCY_WEIGHT_TOTAL, MAX_SPLIT_COLUMNS, MAX_SPLIT_GROUPS,
+        FilterLogic, FilterPredicate, Measure, Value, MAX_FILTER_PREDICATES,
+        MAX_FREQUENCY_WEIGHT_TOTAL, MAX_SPLIT_COLUMNS, MAX_SPLIT_GROUPS,
     };
 
     fn sample_dataset() -> Dataset {
@@ -4390,6 +4502,128 @@ mod tests {
         assert_eq!(history.info().revision, 0);
         assert!(!history.info().filter_active);
         assert!(!history.info().can_undo);
+    }
+
+    #[test]
+    fn compound_case_filter_supports_and_or_missingness_and_reversible_history() {
+        let mut history = DatasetHistory::new(sample_dataset());
+        let and_filter = history
+            .apply(DatasetOperation::SetFilterGroup {
+                logic: FilterLogic::And,
+                predicates: vec![
+                    FilterPredicate {
+                        column: "score".to_owned(),
+                        comparison: FilterComparison::Greater,
+                        value: Some(Value::F64(1.0)),
+                    },
+                    FilterPredicate {
+                        column: "group".to_owned(),
+                        comparison: FilterComparison::IsMissing,
+                        value: None,
+                    },
+                ],
+            })
+            .unwrap();
+        assert_eq!(and_filter.revision, 1);
+        let and_view = history.current_dataset().analysis_view().unwrap();
+        assert_eq!(and_view.row_count(), 1);
+        assert_eq!(
+            and_view.columns()[0].data(),
+            &ColumnData::F64(vec![Some(4.0)])
+        );
+        assert_eq!(and_view.columns()[1].data(), &ColumnData::Str(vec![None]));
+
+        let or_filter = history
+            .apply(DatasetOperation::SetFilterGroup {
+                logic: FilterLogic::Or,
+                predicates: vec![
+                    FilterPredicate {
+                        column: "score".to_owned(),
+                        comparison: FilterComparison::IsMissing,
+                        value: None,
+                    },
+                    FilterPredicate {
+                        column: "group".to_owned(),
+                        comparison: FilterComparison::Equal,
+                        value: Some(Value::Str("B".to_owned())),
+                    },
+                ],
+            })
+            .unwrap();
+        assert_eq!(or_filter.revision, 2);
+        let or_view = history.current_dataset().analysis_view().unwrap();
+        assert_eq!(or_view.row_count(), 2);
+        assert_eq!(
+            or_view.columns()[0].data(),
+            &ColumnData::F64(vec![None, Some(99.0)]),
+            "system-missing and user-missing rows satisfy is_missing"
+        );
+
+        assert_eq!(history.undo().unwrap().revision, 3);
+        assert_eq!(
+            history.current_dataset().analysis_view().unwrap().columns()[0].data(),
+            &ColumnData::F64(vec![Some(4.0)])
+        );
+        assert_eq!(history.redo().unwrap().revision, 4);
+        assert_eq!(
+            history.current_dataset().analysis_view().unwrap().columns()[0].data(),
+            &ColumnData::F64(vec![None, Some(99.0)])
+        );
+
+        let before_invalid = history.info();
+        assert!(matches!(
+            history.apply(DatasetOperation::SetFilterGroup {
+                logic: FilterLogic::And,
+                predicates: vec![FilterPredicate {
+                    column: "score".to_owned(),
+                    comparison: FilterComparison::Equal,
+                    value: Some(Value::F64(1.0)),
+                }],
+            }),
+            Err(DataError::InvalidFilterPredicateCount {
+                count: 1,
+                min: 2,
+                max: MAX_FILTER_PREDICATES,
+            })
+        ));
+        let too_many = vec![
+            FilterPredicate {
+                column: "score".to_owned(),
+                comparison: FilterComparison::Equal,
+                value: Some(Value::F64(1.0)),
+            };
+            MAX_FILTER_PREDICATES + 1
+        ];
+        assert!(matches!(
+            history.apply(DatasetOperation::SetFilterGroup {
+                logic: FilterLogic::Or,
+                predicates: too_many,
+            }),
+            Err(DataError::InvalidFilterPredicateCount { .. })
+        ));
+        assert!(matches!(
+            history.apply(DatasetOperation::SetFilterGroup {
+                logic: FilterLogic::And,
+                predicates: vec![
+                    FilterPredicate {
+                        column: "score".to_owned(),
+                        comparison: FilterComparison::Greater,
+                        value: Some(Value::F64(1.0)),
+                    },
+                    FilterPredicate {
+                        column: "group".to_owned(),
+                        comparison: FilterComparison::Equal,
+                        value: Some(Value::F64(2.0)),
+                    },
+                ],
+            }),
+            Err(DataError::ValueTypeMismatch { .. })
+        ));
+        assert_eq!(history.info(), before_invalid);
+        assert_eq!(
+            history.current_dataset().analysis_view().unwrap().columns()[0].data(),
+            &ColumnData::F64(vec![None, Some(99.0)])
+        );
     }
 
     #[test]

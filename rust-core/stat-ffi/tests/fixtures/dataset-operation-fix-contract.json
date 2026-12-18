@@ -182,6 +182,25 @@
       },
       "revision": 20,
       "weight_col": null
+    },
+    {
+      "request": {
+        "op": "filter_group",
+        "logic": "and",
+        "conditions": [
+          {
+            "column": "x",
+            "comparison": "gte",
+            "value": 3.0
+          },
+          {
+            "column": "group_code",
+            "comparison": "is_not_missing"
+          }
+        ]
+      },
+      "revision": 21,
+      "weight_col": null
     }
   ],
   "recognized_not_implemented": [],

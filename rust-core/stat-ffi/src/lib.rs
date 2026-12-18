@@ -27,7 +27,8 @@ use samples::{
 };
 use stat_data::{
     Column, ColumnData, DataError, DataType, Dataset, DatasetHistory, DatasetInfo,
-    DatasetOperation, FilterComparison, Measure, RowsWindow, Value, MAX_SPLIT_COLUMNS,
+    DatasetOperation, FilterComparison, FilterLogic, FilterPredicate, Measure, RowsWindow, Value,
+    MAX_FILTER_PREDICATES, MAX_SPLIT_COLUMNS,
 };
 use stat_engine::{
     method_catalog, method_descriptor, run_method_cancellable as execute_method_cancellable,
@@ -3471,6 +3472,22 @@ fn compare_dummy_values(left: &Value, right: &Value) -> std::cmp::Ordering {
     }
 }
 
+fn parse_filter_comparison(value: &str) -> Result<FilterComparison, BridgeError> {
+    match value {
+        "eq" => Ok(FilterComparison::Equal),
+        "ne" => Ok(FilterComparison::NotEqual),
+        "lt" => Ok(FilterComparison::Less),
+        "lte" => Ok(FilterComparison::LessOrEqual),
+        "gt" => Ok(FilterComparison::Greater),
+        "gte" => Ok(FilterComparison::GreaterOrEqual),
+        "is_missing" => Ok(FilterComparison::IsMissing),
+        "is_not_missing" => Ok(FilterComparison::IsNotMissing),
+        other => Err(invalid_dataset_operation_error(&format!(
+            "unknown filter comparison: {other}"
+        ))),
+    }
+}
+
 fn parse_filter_operation(
     fields: &BTreeMap<String, JsonValue>,
     dataset: &Dataset,
@@ -3487,21 +3504,8 @@ fn parse_filter_operation(
 
     validate_operation_fields(fields, &["op", "column", "comparison", "value"])?;
     let column = required_operation_string(fields, "column")?.to_owned();
-    let comparison = match required_operation_string(fields, "comparison")? {
-        "eq" => FilterComparison::Equal,
-        "ne" => FilterComparison::NotEqual,
-        "lt" => FilterComparison::Less,
-        "lte" => FilterComparison::LessOrEqual,
-        "gt" => FilterComparison::Greater,
-        "gte" => FilterComparison::GreaterOrEqual,
-        "is_missing" => FilterComparison::IsMissing,
-        "is_not_missing" => FilterComparison::IsNotMissing,
-        other => {
-            return Err(invalid_dataset_operation_error(&format!(
-                "unknown filter comparison: {other}"
-            )));
-        }
-    };
+    let comparison = parse_filter_comparison(required_operation_string(fields, "comparison")?)?;
+    let data_type = dataset_column_type(dataset, &column)?;
     let value = if matches!(
         comparison,
         FilterComparison::IsMissing | FilterComparison::IsNotMissing
@@ -3516,7 +3520,6 @@ fn parse_filter_operation(
         let raw_value = fields
             .get("value")
             .ok_or_else(|| invalid_dataset_operation_error("comparison requires a typed value"))?;
-        let data_type = dataset_column_type(dataset, &column)?;
         Some(
             parse_typed_operation_value(raw_value, data_type, false)?.ok_or_else(|| {
                 invalid_dataset_operation_error("comparison value must not be null")
@@ -3528,6 +3531,76 @@ fn parse_filter_operation(
         comparison,
         value,
     })
+}
+
+fn parse_filter_group_operation(
+    fields: &BTreeMap<String, JsonValue>,
+    dataset: &Dataset,
+) -> Result<DatasetOperation, BridgeError> {
+    validate_operation_fields(fields, &["op", "logic", "conditions"])?;
+    let logic = match required_operation_string(fields, "logic")? {
+        "and" => FilterLogic::And,
+        "or" => FilterLogic::Or,
+        other => {
+            return Err(invalid_dataset_operation_error(&format!(
+                "unknown filter-group logic: {other}"
+            )));
+        }
+    };
+    let raw_conditions = fields
+        .get("conditions")
+        .and_then(JsonValue::as_array)
+        .ok_or_else(|| invalid_dataset_operation_error("conditions must be an array"))?;
+    if !(2..=MAX_FILTER_PREDICATES).contains(&raw_conditions.len()) {
+        return Err(invalid_dataset_operation_error(&format!(
+            "filter_group accepts 2 through {MAX_FILTER_PREDICATES} conditions"
+        )));
+    }
+    let mut predicates = Vec::new();
+    predicates
+        .try_reserve_exact(raw_conditions.len())
+        .map_err(|_| allocation_error())?;
+    for raw_condition in raw_conditions {
+        let condition = raw_condition.as_object().ok_or_else(|| {
+            invalid_dataset_operation_error("each filter-group condition must be an object")
+        })?;
+        validate_operation_fields(condition, &["column", "comparison", "value"])?;
+        let column = required_operation_string(condition, "column")?.to_owned();
+        if column.trim().is_empty() {
+            return Err(invalid_dataset_operation_error(
+                "filter-group column names must not be blank",
+            ));
+        }
+        let data_type = dataset_column_type(dataset, &column)?;
+        let comparison =
+            parse_filter_comparison(required_operation_string(condition, "comparison")?)?;
+        let value = if matches!(
+            comparison,
+            FilterComparison::IsMissing | FilterComparison::IsNotMissing
+        ) {
+            if condition.contains_key("value") {
+                return Err(invalid_dataset_operation_error(
+                    "missingness comparisons do not accept a value",
+                ));
+            }
+            None
+        } else {
+            let raw_value = condition.get("value").ok_or_else(|| {
+                invalid_dataset_operation_error("comparison requires a typed value")
+            })?;
+            Some(
+                parse_typed_operation_value(raw_value, data_type, false)?.ok_or_else(|| {
+                    invalid_dataset_operation_error("comparison value must not be null")
+                })?,
+            )
+        };
+        predicates.push(FilterPredicate {
+            column,
+            comparison,
+            value,
+        });
+    }
+    Ok(DatasetOperation::SetFilterGroup { logic, predicates })
 }
 
 fn parse_recode_operation(
@@ -4211,6 +4284,7 @@ fn parse_dataset_operation(
             Ok(DatasetOperation::SortRows { column, descending })
         }
         "filter" => parse_filter_operation(fields, dataset),
+        "filter_group" => parse_filter_group_operation(fields, dataset),
         "make_dummies" => parse_make_dummies_operation(fields, dataset),
         "split" => parse_split_operation(fields, dataset),
         "weight" => parse_weight_operation(fields),
@@ -4333,7 +4407,10 @@ mod tests {
         list_sample_datasets, new_session, parse_json, spawn_job, BridgeError, Job, JsonValue,
         UniFfiBridgeError, MAX_DUMMY_LEVELS, MAX_RECODE_RULES, MAX_SPLIT_COLUMNS,
     };
-    use stat_data::{Column, ColumnData, DataError, Dataset, Measure, Value, MAX_SPLIT_GROUPS};
+    use stat_data::{
+        Column, ColumnData, DataError, Dataset, Measure, Value, MAX_FILTER_PREDICATES,
+        MAX_SPLIT_GROUPS,
+    };
     use stat_engine::EngineError;
 
     fn demo_dataset() -> Dataset {
@@ -8935,6 +9012,134 @@ mod tests {
             Some(true)
         );
         assert_eq!(summarize_mean(), (2, 2.5));
+    }
+
+    #[test]
+    fn compound_case_filter_is_strict_reversible_and_used_by_analysis_jobs() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let initial = parse_json(&session.dataset_info("d1").unwrap()).unwrap();
+        let invalid_requests = [
+            (r#"{"op":"filter_group"}"#, "E_INVALID_REQUEST"),
+            (r#"{"op":"filter_group","logic":"xor","conditions":[{"column":"x","comparison":"gt","value":1.0},{"column":"group","comparison":"eq","value":"A"}]}"#, "E_INVALID_REQUEST"),
+            (r#"{"op":"filter_group","logic":"and","conditions":[]}"#, "E_INVALID_REQUEST"),
+            (r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gt","value":1.0}]}"#, "E_INVALID_REQUEST"),
+            (r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gt","value":"1"},{"column":"group","comparison":"eq","value":"A"}]}"#, "E_TYPE_MISMATCH"),
+            (r#"{"op":"filter_group","logic":"or","conditions":[{"column":"group","comparison":"is_missing","value":null},{"column":"x","comparison":"eq","value":1.0}]}"#, "E_INVALID_REQUEST"),
+            (r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gt","value":1.0,"extra":true},{"column":"group","comparison":"eq","value":"A"}]}"#, "E_INVALID_REQUEST"),
+            (r#"{"op":"filter_group","logic":"and","conditions":[{"column":"missing","comparison":"is_missing"},{"column":"group","comparison":"eq","value":"A"}]}"#, "E_INVALID_REQUEST"),
+            (r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gt"},{"column":"group","comparison":"eq","value":"A"}]}"#, "E_INVALID_REQUEST"),
+            (r#"{"op":"filter_group","logic":"and","conditions":[{"logic":"or","conditions":[{"column":"x","comparison":"gt","value":1.0},{"column":"group","comparison":"eq","value":"A"}]},{"column":"x","comparison":"gt","value":1.0}]}"#, "E_INVALID_REQUEST"),
+            (r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gt","value":1.0},{"column":"group","comparison":"eq","value":"A"}],"extra":true}"#, "E_INVALID_REQUEST"),
+        ];
+        for (request, expected_code) in invalid_requests {
+            let error = session.dataset_apply("d1", request).unwrap_err();
+            assert_eq!(bridge_error_code(&error), expected_code, "{request}");
+            assert_eq!(
+                parse_json(&session.dataset_info("d1").unwrap()).unwrap(),
+                initial,
+                "invalid compound filter mutated the dataset: {request}"
+            );
+        }
+        let too_many = format!(
+            "{{\"op\":\"filter_group\",\"logic\":\"and\",\"conditions\":[{}]}}",
+            (0..=MAX_FILTER_PREDICATES)
+                .map(|_| r#"{"column":"x","comparison":"gt","value":1.0}"#)
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        let too_many_error = session.dataset_apply("d1", &too_many).unwrap_err();
+        assert_eq!(bridge_error_code(&too_many_error), "E_INVALID_REQUEST");
+        assert_eq!(parse_json(&session.dataset_info("d1").unwrap()).unwrap(), initial);
+
+        let summary_request = r#"{"contract":"1.0","method_id":"general.descriptives.summary","dataset_id":"d1","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":1}"#;
+        let summarize = || {
+            let poll = await_job(&session.run_method(summary_request).unwrap());
+            assert_eq!(
+                poll.get("state").and_then(JsonValue::as_str),
+                Some("succeeded")
+            );
+            let row = poll
+                .get("result")
+                .and_then(|result| result.get("blocks"))
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .get("rows")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .as_array()
+                .unwrap();
+            (row[1].as_u64().unwrap(), row[3].as_f64().unwrap())
+        };
+
+        let exactly_max_conditions = format!(
+            r#"{{"op":"filter_group","logic":"and","conditions":[{}]}}"#,
+            (0..MAX_FILTER_PREDICATES)
+                .map(|_| r#"{"column":"x","comparison":"gte","value":1.0}"#)
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        let max_filter = parse_json(
+            &session
+                .dataset_apply("d1", &exactly_max_conditions)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(max_filter.get("revision").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(summarize(), (4, 2.5));
+        let undo_max_filter = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
+        assert_eq!(
+            undo_max_filter.get("revision").and_then(JsonValue::as_u64),
+            Some(2)
+        );
+        assert_eq!(summarize(), (4, 2.5));
+
+        let and_filter = parse_json(
+            &session
+                .dataset_apply(
+                    "d1",
+                    r#"{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gt","value":1.0},{"column":"group","comparison":"eq","value":"A"}]}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(and_filter.get("revision").and_then(JsonValue::as_u64), Some(3));
+        assert_eq!(summarize(), (1, 2.0));
+
+        let or_filter = parse_json(
+            &session
+                .dataset_apply(
+                    "d1",
+                    r#"{"op":"filter_group","logic":"or","conditions":[{"column":"group","comparison":"is_missing"},{"column":"x","comparison":"eq","value":1.0}]}"#,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(or_filter.get("revision").and_then(JsonValue::as_u64), Some(4));
+        assert_eq!(summarize(), (2, 2.5));
+
+        let raw_rows = parse_json(&session.dataset_rows("d1", 0, 4, &[0]).unwrap()).unwrap();
+        assert_eq!(
+            raw_rows
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_f64)
+                .collect::<Vec<_>>(),
+            vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0)],
+            "compound filters select analysis rows without deleting stored cases"
+        );
+
+        let undone = parse_json(&session.dataset_undo("d1").unwrap()).unwrap();
+        assert_eq!(undone.get("revision").and_then(JsonValue::as_u64), Some(5));
+        assert_eq!(summarize(), (1, 2.0));
+        let redone = parse_json(&session.dataset_redo("d1").unwrap()).unwrap();
+        assert_eq!(redone.get("revision").and_then(JsonValue::as_u64), Some(6));
+        assert_eq!(summarize(), (2, 2.5));
     }
 
     #[test]
