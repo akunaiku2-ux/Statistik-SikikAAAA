@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4` (exact main after PR #201; P7 Oracle/performance/native-E2E rerun IDs and source boundaries are recorded in platform.md and exact-source-audit.md).
+SHA sumber yang diberikan pemanggil: `85cff08016d6c3a28e349a720d43518732a1a991` (exact main after PR #202; P7 code-level Oracle/performance/native-E2E runs are tied to the unchanged code SHA `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`).
 
 ## CORE
 
