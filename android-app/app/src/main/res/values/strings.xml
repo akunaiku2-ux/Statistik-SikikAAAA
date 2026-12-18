@@ -273,4 +273,19 @@
     <string name="compute_review_title">Review computed column</string>
     <string name="compute_review_name">New column: %1$s</string>
     <string name="compute_review_help">This appends a column for raw stored rows and may produce missing values. It can be undone during this session. CORE may reject unsupported expressions.</string>
+    <string name="dummy_title">Create indicator columns</string>
+    <string name="dummy_source">Source column: %1$s</string>
+    <string name="dummy_help">CORE identifies and orders observed levels from all raw cases, not the active filter, split or weights. New Boolean columns are appended.</string>
+    <string name="dummy_prefix">Output name prefix</string>
+    <string name="dummy_drop_first">Omit the first ordered level</string>
+    <string name="dummy_include_missing">Add a missing-value indicator</string>
+    <string name="dummy_warning">Without a missing indicator, missing cases have all-zero indicators. If the first level is omitted, those cases may be indistinguishable from the reference level. CORE rejects name collisions, too many levels or zero output.</string>
+    <string name="dummy_invalid">Enter a nonblank prefix without leading or trailing spaces.</string>
+    <string name="dummy_review_title">Review indicator columns</string>
+    <string name="dummy_review_source">Source: %1$s · Prefix: %2$s</string>
+    <string name="dummy_review_drop">First ordered level omitted.</string>
+    <string name="dummy_review_keep">All observed levels retained.</string>
+    <string name="dummy_review_missing">A missing indicator will be added.</string>
+    <string name="dummy_review_no_missing">No missing indicator will be added.</string>
+    <string name="dummy_review_help">Levels and output names are determined by CORE from raw data. This change can be undone in this session.</string>
 </resources>

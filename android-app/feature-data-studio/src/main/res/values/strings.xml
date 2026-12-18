@@ -63,4 +63,5 @@
     <string name="hide_column_tools">Hide column settings</string>
     <string name="weight_use_column">Use as frequency weight</string>
     <string name="filter_use_column">Filter cases by this column</string>
+    <string name="dummy_use_column">Create indicator columns</string>
 </resources>

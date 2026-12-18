@@ -920,6 +920,30 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun dummyColumnsExplainReferenceAndRequireConfirmation() {
+        val controller = WorkspaceController(false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dataset = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":0,"n_cols":1,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"group","dtype":"str","measure":"nominal","n_missing":0}]}""")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset,
+                inspectedColumn = InspectedColumn(dataset.columns.first(), parseColumnProfile("{}"))), controller, false) } }
+            compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
+            compose.onNodeWithTag("dummy_column").performScrollTo().performClick()
+            compose.onNodeWithTag("dummy_review").assertIsNotEnabled()
+            compose.onNodeWithTag("dummy_prefix").performScrollTo().performTextInput("g")
+            compose.onNodeWithTag("dummy_prefix").performImeAction()
+            compose.onNodeWithTag("dummy_prefix").assertIsNotFocused()
+            compose.onNodeWithTag("dummy_drop_first").performScrollTo().assertIsOff().performClick().assertIsOn()
+            compose.onNodeWithTag("dummy_include_missing").performScrollTo().assertIsOff().performClick().assertIsOn()
+            compose.onNodeWithTag("dummy_review").performClick()
+            compose.onNodeWithText(context.getString(R.string.dummy_review_drop)).assertExists()
+            compose.onNodeWithText(context.getString(R.string.dummy_review_missing)).assertExists()
+            compose.onNodeWithTag("confirm_dummy").assertExists()
+            compose.onNodeWithTag("cancel_dummy").performClick()
+            compose.onNodeWithTag("confirm_dummy").assertDoesNotExist()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun computedColumnRequiresReviewAndCanBeCancelled() {
         val controller = WorkspaceController(false) { null }
         val dataset = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":0,"n_cols":1,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"x","dtype":"f64","measure":"scale","n_missing":0}]}""")

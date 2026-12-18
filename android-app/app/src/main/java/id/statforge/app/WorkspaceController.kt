@@ -420,6 +420,36 @@ class WorkspaceController(
         }
     }
 
+    /** CORE determines ordered levels from raw cases and appends a single undoable set. */
+    fun makeDummyColumns(expectedId: String, expectedRevision: Long, columnName: String, prefix: String,
+                         dropFirst: Boolean, includeMissing: Boolean) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) throw InputProblem(
+                if (indonesian) "Dataset berubah; pilih ulang kolom dummy." else "The dataset changed; review dummy columns again.")
+            val dataset = requireNotNull(selected)
+            val operation = dummyColumnsOperation(dataset, columnName, prefix, dropFirst, includeMissing) ?: throw InputProblem(
+                if (indonesian) "Kolom atau awalan dummy tidak valid." else "The dummy source or prefix is invalid.")
+            val updated = mutationResult(verify = { info ->
+                val added = info.columns.drop(dataset.columns.size)
+                val oldNames = dataset.columns.map { it.name }.toSet()
+                val oldIndices = dataset.columns.map { it.index }.toSet()
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && added.size in 1..256 &&
+                    info.columnCount.toLong() == dataset.columnCount.toLong() + added.size &&
+                    info.columns.take(dataset.columns.size).map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) } &&
+                    added.all { it.index >= 0 && it.index !in oldIndices && it.name !in oldNames && it.dtype == "bool" && it.measure == "nominal" } &&
+                    added.map { it.name }.distinct().size == added.size && added.map { it.index }.distinct().size == added.size &&
+                    info.filterActive == dataset.filterActive && info.weightColumn == dataset.weightColumn && info.splitColumns == dataset.splitColumns) {
+                    "Unexpected dummy-column response"
+                }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation.toString()) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
     /** CORE parses/evaluates the bounded expression and appends one reversible column. */
     fun computeColumn(expectedId: String, expectedRevision: Long, name: String, expression: String) {
         if (closing || mutable.value.busy) return

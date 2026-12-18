@@ -247,6 +247,9 @@ private data class PendingCellEdit(val detail: DataCellDetail, val input: String
 private data class MeasureChange(val datasetId: String, val revision: Long, val column: String, val measure: String)
 private data class ColumnRename(val datasetId: String, val revision: Long, val oldName: String, val newName: String)
 private data class ColumnDrop(val datasetId: String, val revision: Long, val column: String)
+private data class DummyTarget(val dataset: DatasetInfo, val column: String)
+private data class DummyChange(val datasetId: String, val revision: Long, val column: String, val prefix: String,
+    val dropFirst: Boolean, val includeMissing: Boolean)
 private data class ComputeChange(val datasetId: String, val revision: Long, val name: String, val expression: String)
 private data class FilterTarget(val datasetId: String, val revision: Long, val column: DatasetColumn, val active: Boolean)
 private data class FilterChange(val datasetId: String, val revision: Long, val column: DatasetColumn?, val comparison: String, val input: String)
@@ -266,6 +269,28 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     var cellDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
     var editDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
     var pendingCellEdit by remember { mutableStateOf<PendingCellEdit?>(null) }
+    var dummySetup by remember { mutableStateOf<DummyTarget?>(null) }
+    var pendingDummy by remember { mutableStateOf<DummyChange?>(null) }
+    dummySetup?.let { target ->
+        DummyColumnsDialog(target.dataset, target.column, state.busy, onDismiss = { dummySetup = null },
+            onReview = { prefix, dropFirst, includeMissing ->
+                dummySetup = null
+                pendingDummy = DummyChange(target.dataset.datasetId, target.dataset.revision, target.column, prefix, dropFirst, includeMissing)
+            })
+    }
+    pendingDummy?.let { change ->
+        AlertDialog(onDismissRequest = { pendingDummy = null }, title = { Text(stringResource(R.string.dummy_review_title)) },
+            text = { Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.dummy_review_source, change.column, change.prefix))
+                Text(stringResource(if (change.dropFirst) R.string.dummy_review_drop else R.string.dummy_review_keep))
+                Text(stringResource(if (change.includeMissing) R.string.dummy_review_missing else R.string.dummy_review_no_missing))
+                Text(stringResource(R.string.dummy_review_help), style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { TextButton(onClick = { pendingDummy = null; controller.makeDummyColumns(change.datasetId, change.revision,
+                change.column, change.prefix, change.dropFirst, change.includeMissing) }, enabled = !state.busy,
+                modifier = Modifier.testTag("confirm_dummy")) { Text(stringResource(R.string.weight_apply)) } },
+            dismissButton = { TextButton(onClick = { pendingDummy = null }, modifier = Modifier.testTag("cancel_dummy")) { Text(stringResource(R.string.cancel)) } })
+    }
     var computeSetup by remember { mutableStateOf<DatasetInfo?>(null) }
     var pendingCompute by remember { mutableStateOf<ComputeChange?>(null) }
     computeSetup?.let { snapshot ->
@@ -608,7 +633,9 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 dataset?.let { pendingDrop = ColumnDrop(it.datasetId, it.revision, inspected.column.name) }
             }, canDrop = (dataset?.columns?.size ?: 0) > 1, onSort = { direction ->
                 dataset?.let { pendingSort = RowSort(it.datasetId, it.revision, inspected.column.name, direction) }
-            }, canSort = dataset?.filterActive == false, onSetFilter = {
+            }, canSort = dataset?.filterActive == false, onMakeDummies = {
+                dataset?.let { dummySetup = DummyTarget(it, inspected.column.name) }
+            }, onSetFilter = {
                 dataset?.let { filterSetup = FilterTarget(it.datasetId, it.revision, inspected.column, it.filterActive) }
             }, onSetWeight = {
                 dataset?.let { pendingWeight = WeightChange(it.datasetId, it.revision, inspected.column.name) }
