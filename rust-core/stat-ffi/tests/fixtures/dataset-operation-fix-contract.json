@@ -155,6 +155,15 @@
       },
       "revision": 17,
       "weight_col": null
+    },
+    {
+      "request": {
+        "op": "compute",
+        "new_column": "zscore_x",
+        "expression": "zscore(x)"
+      },
+      "revision": 18,
+      "weight_col": null
     }
   ],
   "recognized_not_implemented": [],
@@ -216,6 +225,14 @@
         "op": "compute",
         "new_column": "unsupported_diff_offset",
         "expression": "diff(x, 1)"
+      },
+      "error_code": "E_INVALID_REQUEST"
+    },
+    {
+      "request": {
+        "op": "compute",
+        "new_column": "zscore_extra_argument",
+        "expression": "zscore(x, 1)"
       },
       "error_code": "E_INVALID_REQUEST"
     }

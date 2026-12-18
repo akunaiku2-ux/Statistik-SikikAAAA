@@ -2937,6 +2937,7 @@ fn parse_dataset_open_options(options_json: &str) -> Result<bool, BridgeError> {
 const MAX_COMPUTE_EXPRESSION_BYTES: usize = 4_096;
 const MAX_COMPUTE_EXPRESSION_DEPTH: usize = 64;
 const MAX_COMPUTE_EXPRESSION_NODES: usize = 256;
+const MAX_COMPUTE_ZSCORE_NODES: usize = 8;
 const MAX_EXACT_COMPUTE_INTEGER: i64 = 9_007_199_254_740_992;
 
 #[derive(Debug)]
@@ -2955,6 +2956,7 @@ enum NumericExpression {
     Function {
         function: NumericFunction,
         argument: Box<NumericExpression>,
+        zscore_index: Option<usize>,
     },
 }
 
@@ -2976,6 +2978,7 @@ enum BinaryNumericOperator {
 enum NumericFunction {
     Lag,
     Diff,
+    ZScore,
     Abs,
     Exp,
     Ln,
@@ -2983,8 +2986,21 @@ enum NumericFunction {
     Sqrt,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct ZScoreStats {
+    scale: f64,
+    center_scaled: f64,
+    mean_offset_scaled: f64,
+    sample_sd_offset_scaled: f64,
+}
+
 impl NumericExpression {
-    fn evaluate(&self, dataset: &Dataset, row: usize) -> Option<f64> {
+    fn evaluate(
+        &self,
+        dataset: &Dataset,
+        row: usize,
+        zscore_stats: &[Option<ZScoreStats>],
+    ) -> Option<f64> {
         match self {
             Self::Literal(value) => Some(*value),
             Self::Column(index) => dataset
@@ -2995,7 +3011,7 @@ impl NumericExpression {
                 operator,
                 expression,
             } => {
-                let value = expression.evaluate(dataset, row)?;
+                let value = expression.evaluate(dataset, row, zscore_stats)?;
                 finite_compute_result(match operator {
                     UnaryNumericOperator::Positive => value,
                     UnaryNumericOperator::Negative => -value,
@@ -3006,8 +3022,8 @@ impl NumericExpression {
                 left,
                 right,
             } => {
-                let left = left.evaluate(dataset, row)?;
-                let right = right.evaluate(dataset, row)?;
+                let left = left.evaluate(dataset, row, zscore_stats)?;
+                let right = right.evaluate(dataset, row, zscore_stats)?;
                 let result = match operator {
                     BinaryNumericOperator::Add => left + right,
                     BinaryNumericOperator::Subtract => left - right,
@@ -3017,19 +3033,34 @@ impl NumericExpression {
                 };
                 finite_compute_result(result)
             }
-            Self::Function { function, argument } => {
+            Self::Function {
+                function,
+                argument,
+                zscore_index,
+            } => {
                 let value = match function {
-                    NumericFunction::Lag => argument.evaluate(dataset, row.checked_sub(1)?)?,
+                    NumericFunction::Lag => {
+                        argument.evaluate(dataset, row.checked_sub(1)?, zscore_stats)?
+                    }
                     NumericFunction::Diff => {
                         let previous_row = row.checked_sub(1)?;
-                        let current = argument.evaluate(dataset, row)?;
-                        let previous = argument.evaluate(dataset, previous_row)?;
+                        let current = argument.evaluate(dataset, row, zscore_stats)?;
+                        let previous = argument.evaluate(dataset, previous_row, zscore_stats)?;
                         return finite_compute_result(current - previous);
                     }
-                    _ => argument.evaluate(dataset, row)?,
+                    _ => argument.evaluate(dataset, row, zscore_stats)?,
                 };
                 let result = match function {
                     NumericFunction::Lag | NumericFunction::Diff => value,
+                    NumericFunction::ZScore => {
+                        let index = (*zscore_index)?;
+                        let stats = zscore_stats.get(index)?.as_ref()?;
+                        let offset_scaled = value / stats.scale - stats.center_scaled;
+                        return finite_compute_result(
+                            (offset_scaled - stats.mean_offset_scaled)
+                                / stats.sample_sd_offset_scaled,
+                        );
+                    }
                     NumericFunction::Abs => value.abs(),
                     NumericFunction::Exp => value.exp(),
                     NumericFunction::Ln if value > 0.0 => value.ln(),
@@ -3043,6 +3074,110 @@ impl NumericExpression {
             }
         }
     }
+
+    fn prepare_zscores(
+        &self,
+        dataset: &Dataset,
+        zscore_stats: &mut [Option<ZScoreStats>],
+    ) -> Result<(), BridgeError> {
+        match self {
+            Self::Literal(_) | Self::Column(_) => Ok(()),
+            Self::Unary { expression, .. } => expression.prepare_zscores(dataset, zscore_stats),
+            Self::Binary { left, right, .. } => {
+                left.prepare_zscores(dataset, zscore_stats)?;
+                right.prepare_zscores(dataset, zscore_stats)
+            }
+            Self::Function {
+                function,
+                argument,
+                zscore_index,
+            } => {
+                argument.prepare_zscores(dataset, zscore_stats)?;
+                if matches!(*function, NumericFunction::ZScore) {
+                    let index = (*zscore_index).ok_or_else(|| {
+                        BridgeError::new(
+                            "E_INTERNAL",
+                            "Terjadi ketidaksesuaian internal pada compute.",
+                            "An internal compute invariant failed.",
+                            "zscore function is missing its parser-assigned index",
+                        )
+                    })?;
+                    if index >= zscore_stats.len() {
+                        return Err(BridgeError::new(
+                            "E_INTERNAL",
+                            "Terjadi ketidaksesuaian internal pada compute.",
+                            "An internal compute invariant failed.",
+                            "zscore parser index exceeds the allocated statistics table",
+                        ));
+                    }
+                    let calculated = calculate_zscore_stats(argument, dataset, zscore_stats);
+                    zscore_stats[index] = calculated;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+fn calculate_zscore_stats(
+    expression: &NumericExpression,
+    dataset: &Dataset,
+    zscore_stats: &[Option<ZScoreStats>],
+) -> Option<ZScoreStats> {
+    let mut scale = 0.0_f64;
+    let mut valid_count = 0_usize;
+    let mut first_value = None;
+    for row in 0..dataset.row_count() {
+        if let Some(value) = expression
+            .evaluate(dataset, row, zscore_stats)
+            .filter(|value| value.is_finite())
+        {
+            if first_value.is_none() {
+                first_value = Some(value);
+            }
+            scale = scale.max(value.abs());
+            valid_count = valid_count.checked_add(1)?;
+        }
+    }
+    if valid_count < 2 || scale == 0.0 {
+        return None;
+    }
+    let center_scaled = first_value? / scale;
+
+    // Scale by the largest magnitude to avoid overflow, then center on an
+    // observed value so a large common offset does not erase small variation.
+    let mut count = 0_usize;
+    let mut mean_offset_scaled = 0.0;
+    let mut sum_squared_deviations = 0.0;
+    for row in 0..dataset.row_count() {
+        if let Some(value) = expression
+            .evaluate(dataset, row, zscore_stats)
+            .filter(|value| value.is_finite())
+        {
+            let offset_scaled = value / scale - center_scaled;
+            count = count.checked_add(1)?;
+            let delta = offset_scaled - mean_offset_scaled;
+            mean_offset_scaled += delta / count as f64;
+            sum_squared_deviations += delta * (offset_scaled - mean_offset_scaled);
+        }
+    }
+    if count != valid_count {
+        return None;
+    }
+    let sample_variance = sum_squared_deviations / (count - 1) as f64;
+    if !sample_variance.is_finite() || sample_variance <= 0.0 {
+        return None;
+    }
+    let sample_sd_offset_scaled = sample_variance.sqrt();
+    if !sample_sd_offset_scaled.is_finite() || sample_sd_offset_scaled <= 0.0 {
+        return None;
+    }
+    Some(ZScoreStats {
+        scale,
+        center_scaled,
+        mean_offset_scaled,
+        sample_sd_offset_scaled,
+    })
 }
 
 fn finite_compute_result(value: f64) -> Option<f64> {
@@ -3061,13 +3196,20 @@ fn parse_compute_operation(
         )));
     }
     let source = required_operation_string(fields, "expression")?;
-    let expression = NumericExpressionParser::new(source, dataset).parse()?;
+    let mut parser = NumericExpressionParser::new(source, dataset);
+    let expression = parser.parse()?;
+    let mut zscore_stats = Vec::new();
+    zscore_stats
+        .try_reserve_exact(parser.zscore_count)
+        .map_err(|_| allocation_error())?;
+    zscore_stats.resize(parser.zscore_count, None);
+    expression.prepare_zscores(dataset, &mut zscore_stats)?;
     let mut values = Vec::new();
     values
         .try_reserve_exact(dataset.row_count())
         .map_err(|_| allocation_error())?;
     for row in 0..dataset.row_count() {
-        values.push(expression.evaluate(dataset, row));
+        values.push(expression.evaluate(dataset, row, &zscore_stats));
     }
     let column = Column::new(new_column, ColumnData::F64(values)).map_err(BridgeError::from)?;
     Ok(DatasetOperation::AddColumn { column })
@@ -3568,6 +3710,7 @@ struct NumericExpressionParser<'a> {
     dataset: &'a Dataset,
     offset: usize,
     node_count: usize,
+    zscore_count: usize,
 }
 
 impl<'a> NumericExpressionParser<'a> {
@@ -3577,10 +3720,11 @@ impl<'a> NumericExpressionParser<'a> {
             dataset,
             offset: 0,
             node_count: 0,
+            zscore_count: 0,
         }
     }
 
-    fn parse(mut self) -> Result<NumericExpression, BridgeError> {
+    fn parse(&mut self) -> Result<NumericExpression, BridgeError> {
         if self.source.len() > MAX_COMPUTE_EXPRESSION_BYTES {
             return Err(self.syntax_error("expression exceeds the 4096-byte limit"));
         }
@@ -3821,6 +3965,7 @@ impl<'a> NumericExpressionParser<'a> {
         let function = match name.to_ascii_lowercase().as_str() {
             "lag" => NumericFunction::Lag,
             "diff" => NumericFunction::Diff,
+            "zscore" => NumericFunction::ZScore,
             "abs" => NumericFunction::Abs,
             "exp" => NumericFunction::Exp,
             "ln" => NumericFunction::Ln,
@@ -3837,10 +3982,21 @@ impl<'a> NumericExpressionParser<'a> {
         if self.take_character() != Some(')') {
             return Err(self.syntax_error("expected ')' after function argument"));
         }
+        let zscore_index = if matches!(function, NumericFunction::ZScore) {
+            if self.zscore_count >= MAX_COMPUTE_ZSCORE_NODES {
+                return Err(self.syntax_error("expression exceeds the 8-zscore-node limit"));
+            }
+            let index = self.zscore_count;
+            self.zscore_count += 1;
+            Some(index)
+        } else {
+            None
+        };
         self.record_node()?;
         Ok(NumericExpression::Function {
             function,
             argument: Box::new(argument),
+            zscore_index,
         })
     }
 
@@ -6309,6 +6465,299 @@ mod tests {
     }
 
     #[test]
+    fn compute_zscore_uses_sample_scale_and_raw_rows_with_analysis_configuration() {
+        let session = new_session();
+        let x = Column::new(
+            "x",
+            ColumnData::F64(vec![
+                Some(1.0),
+                Some(2.0),
+                None,
+                Some(4.0),
+                Some(99.0),
+                Some(6.0),
+            ]),
+        )
+        .unwrap()
+        .with_user_missing(vec![Value::F64(99.0)])
+        .unwrap();
+        let weights = Column::new(
+            "weights",
+            ColumnData::I64(vec![Some(1), Some(8), Some(2), Some(9), Some(3), Some(4)]),
+        )
+        .unwrap();
+        session
+            .register_dataset(
+                Dataset::new("zscore", "Z-score test", 6, vec![x, weights]).unwrap(),
+            )
+            .unwrap();
+
+        session
+            .dataset_apply(
+                "zscore",
+                r#"{"op":"filter","column":"x","comparison":"gt","value":1.0}"#,
+            )
+            .unwrap();
+        session
+            .dataset_apply("zscore", r#"{"op":"split","columns":["x"]}"#)
+            .unwrap();
+        session
+            .dataset_apply("zscore", r#"{"op":"weight","column":"weights"}"#)
+            .unwrap();
+        session
+            .dataset_apply(
+                "zscore",
+                r#"{"op":"compute","new_column":"z","expression":"zscore(x)"}"#,
+            )
+            .unwrap();
+        session
+            .dataset_apply(
+                "zscore",
+                r#"{"op":"compute","new_column":"abs_z","expression":"ABS(ZSCORE(x + 10))"}"#,
+            )
+            .unwrap();
+        session
+            .dataset_apply(
+                "zscore",
+                r#"{"op":"compute","new_column":"nested_z","expression":"zscore(zscore(x))"}"#,
+            )
+            .unwrap();
+
+        let rows = parse_json(&session.dataset_rows("zscore", 0, 6, &[2, 3, 4]).unwrap()).unwrap();
+        let columns = rows.get("columns").and_then(JsonValue::as_array).unwrap();
+        let sample_sd = (59.0_f64 / 12.0).sqrt();
+        let expected = [
+            Some(-2.25 / sample_sd),
+            Some(-1.25 / sample_sd),
+            None,
+            Some(0.75 / sample_sd),
+            None,
+            Some(2.75 / sample_sd),
+        ];
+        let expected_abs = expected.map(|value| value.map(f64::abs));
+        for (column, expected_values) in columns.iter().zip([expected, expected_abs, expected]) {
+            let actual = column
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_f64)
+                .collect::<Vec<_>>();
+            for (actual, expected) in actual.iter().zip(expected_values) {
+                match (actual, expected) {
+                    (Some(actual), Some(expected)) => {
+                        assert!((actual - expected).abs() < 1.0e-12);
+                    }
+                    (None, None) => {}
+                    other => panic!("unexpected z-score cell: {other:?}"),
+                }
+            }
+            assert_eq!(
+                column
+                    .get("user_missing_flags")
+                    .and_then(JsonValue::as_array)
+                    .unwrap()
+                    .iter()
+                    .map(JsonValue::as_bool)
+                    .collect::<Vec<_>>(),
+                vec![Some(false); 6]
+            );
+        }
+
+        let info = parse_json(&session.dataset_info("zscore").unwrap()).unwrap();
+        assert_eq!(info.get("revision").and_then(JsonValue::as_u64), Some(6));
+        assert_eq!(info.get("n_cols").and_then(JsonValue::as_u64), Some(5));
+        assert_eq!(info.get("filter_active").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(info.get("weight_col").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(
+            info.get("split_cols")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_u64)
+                .collect::<Vec<_>>(),
+            vec![Some(0)]
+        );
+    }
+
+    #[test]
+    fn compute_zscore_excludes_undefined_expression_rows_from_its_sample() {
+        let session = new_session();
+        let x = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(4.0)])).unwrap();
+        let dataset = Dataset::new(
+            "zscore.undefined",
+            "Undefined z-score",
+            3,
+            vec![x],
+        )
+        .unwrap();
+        session.register_dataset(dataset).unwrap();
+        session
+            .dataset_apply(
+                "zscore.undefined",
+                r#"{"op":"compute","new_column":"z","expression":"zscore(1 / (x - 2))"}"#,
+            )
+            .unwrap();
+
+        let rows = parse_json(
+            &session
+                .dataset_rows("zscore.undefined", 0, 3, &[1])
+                .unwrap(),
+        )
+        .unwrap();
+        let values = rows
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0]
+            .get("values")
+            .and_then(JsonValue::as_array)
+            .unwrap()
+            .iter()
+            .map(JsonValue::as_f64)
+            .collect::<Vec<_>>();
+        let inverse_sqrt_two = 1.0 / 2.0_f64.sqrt();
+        assert!((values[0].unwrap() + inverse_sqrt_two).abs() < 1.0e-12);
+        assert_eq!(values[1], None);
+        assert!((values[2].unwrap() - inverse_sqrt_two).abs() < 1.0e-12);
+    }
+
+    #[test]
+    fn compute_zscore_maps_degenerate_inputs_to_missing_and_handles_extreme_scale() {
+        let session = new_session();
+        let constant = Column::new(
+            "constant",
+            ColumnData::F64(vec![Some(5.0), Some(5.0), None]),
+        )
+        .unwrap();
+        let missing = Column::new("all_missing", ColumnData::F64(vec![None; 3])).unwrap();
+        let one_valid = Column::new(
+            "one_valid",
+            ColumnData::F64(vec![Some(2.0), None, None]),
+        )
+        .unwrap();
+        session
+            .register_dataset(
+                Dataset::new(
+                    "zscore.degenerate",
+                    "Degenerate z-score",
+                    3,
+                    vec![constant, missing, one_valid],
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        for (name, expression) in [
+            ("constant_z", "zscore(constant)"),
+            ("missing_z", "zscore(all_missing)"),
+            ("one_valid_z", "zscore(one_valid)"),
+        ] {
+            let request = format!(
+                r#"{{"op":"compute","new_column":"{name}","expression":"{expression}"}}"#
+            );
+            session
+                .dataset_apply("zscore.degenerate", &request)
+                .unwrap();
+        }
+        let degenerate_rows =
+            parse_json(&session.dataset_rows("zscore.degenerate", 0, 3, &[3, 4, 5]).unwrap())
+                .unwrap();
+        let degenerate_columns = degenerate_rows
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        for column in degenerate_columns {
+            assert_eq!(
+                column
+                    .get("values")
+                    .and_then(JsonValue::as_array)
+                    .unwrap()
+                    .iter()
+                    .map(JsonValue::as_f64)
+                    .collect::<Vec<_>>(),
+                vec![None; 3]
+            );
+        }
+
+        let extreme_session = new_session();
+        let extreme = Column::new(
+            "x",
+            ColumnData::F64(vec![Some(-1.0e308), Some(0.0), Some(1.0e308)]),
+        )
+        .unwrap();
+        extreme_session
+            .register_dataset(
+                Dataset::new(
+                    "zscore.extreme",
+                    "Extreme z-score",
+                    3,
+                    vec![extreme],
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        extreme_session
+            .dataset_apply(
+                "zscore.extreme",
+                r#"{"op":"compute","new_column":"z","expression":"zscore(x)"}"#,
+            )
+            .unwrap();
+        let extreme_rows =
+            parse_json(&extreme_session.dataset_rows("zscore.extreme", 0, 3, &[1]).unwrap())
+                .unwrap();
+        assert_eq!(
+            extreme_rows
+                .get("columns")
+                .and_then(JsonValue::as_array)
+                .unwrap()[0]
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_f64)
+                .collect::<Vec<_>>(),
+            vec![Some(-1.0), Some(0.0), Some(1.0)]
+        );
+
+        let near_constant_session = new_session();
+        let low = 1.0e308_f64;
+        let next = f64::from_bits(low.to_bits() + 1);
+        assert!(next > low);
+        let near_constant =
+            Column::new("x", ColumnData::F64(vec![Some(low), Some(next)])).unwrap();
+        near_constant_session
+            .register_dataset(
+                Dataset::new("zscore.near_constant", "Near-constant", 2, vec![near_constant])
+                    .unwrap(),
+            )
+            .unwrap();
+        near_constant_session
+            .dataset_apply(
+                "zscore.near_constant",
+                r#"{"op":"compute","new_column":"z","expression":"zscore(x)"}"#,
+            )
+            .unwrap();
+        let near_constant_rows = parse_json(
+            &near_constant_session
+                .dataset_rows("zscore.near_constant", 0, 2, &[1])
+                .unwrap(),
+        )
+        .unwrap();
+        let near_constant_values = near_constant_rows
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0]
+            .get("values")
+            .and_then(JsonValue::as_array)
+            .unwrap()
+            .iter()
+            .map(JsonValue::as_f64)
+            .collect::<Vec<_>>();
+        let inverse_sqrt_two = 1.0 / 2.0_f64.sqrt();
+        assert!((near_constant_values[0].unwrap() + inverse_sqrt_two).abs() < 1.0e-12);
+        assert!((near_constant_values[1].unwrap() - inverse_sqrt_two).abs() < 1.0e-12);
+    }
+
+    #[test]
     fn compute_maps_undefined_row_arithmetic_to_system_missing() {
         let session = new_session();
         session.register_dataset(demo_dataset()).unwrap();
@@ -6404,10 +6853,15 @@ mod tests {
         session.register_dataset(demo_dataset()).unwrap();
         let too_deep = format!("{}1{}", "(".repeat(65), ")".repeat(65));
         let too_many_nodes = (0..130).map(|_| "1").collect::<Vec<_>>().join("+");
+        let too_many_zscores = (0..=super::MAX_COMPUTE_ZSCORE_NODES)
+            .map(|_| "zscore(x)")
+            .collect::<Vec<_>>()
+            .join("+");
         let too_long = "1".repeat(super::MAX_COMPUTE_EXPRESSION_BYTES + 1);
         for (new_column, expression) in [
             ("deep", too_deep),
             ("nodes", too_many_nodes),
+            ("zscore_nodes", too_many_zscores),
             ("long", too_long),
         ] {
             let request = format!(
@@ -6422,6 +6876,30 @@ mod tests {
                 Some("E_INVALID_REQUEST")
             );
         }
+
+        let max_zscores = (0..super::MAX_COMPUTE_ZSCORE_NODES)
+            .map(|_| "zscore(x)")
+            .collect::<Vec<_>>()
+            .join("+");
+        let max_zscore_request = format!(
+            r#"{{"op":"compute","new_column":"max_zscores","expression":"{max_zscores}"}}"#
+        );
+        let applied = parse_json(&session.dataset_apply("d1", &max_zscore_request).unwrap())
+            .unwrap();
+        assert_eq!(applied.get("revision").and_then(JsonValue::as_u64), Some(1));
+        let max_zscore_values = parse_json(&session.dataset_rows("d1", 0, 4, &[4]).unwrap())
+            .unwrap()
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0]
+            .get("values")
+            .and_then(JsonValue::as_array)
+            .unwrap()
+            .iter()
+            .map(JsonValue::as_f64)
+            .collect::<Vec<_>>();
+        assert!(max_zscore_values[0].is_some());
+        assert!(max_zscore_values[1].is_some());
 
         let large_integer =
             Column::new("wide", ColumnData::I64(vec![Some(9_007_199_254_740_993)])).unwrap();
@@ -6984,7 +7462,7 @@ mod tests {
             info_after_supported
                 .get("n_cols")
                 .and_then(JsonValue::as_u64),
-            Some(9)
+            Some(10)
         );
         assert_eq!(
             info_after_supported
@@ -7082,6 +7560,49 @@ mod tests {
             info_columns[8].get("n_missing").and_then(JsonValue::as_u64),
             Some(3)
         );
+        assert_eq!(
+            info_columns[9].get("name").and_then(JsonValue::as_str),
+            Some("zscore_x")
+        );
+        assert_eq!(
+            info_columns[9].get("dtype").and_then(JsonValue::as_str),
+            Some("f64")
+        );
+        assert_eq!(
+            info_columns[9].get("measure").and_then(JsonValue::as_str),
+            Some("scale")
+        );
+        assert_eq!(
+            info_columns[9].get("n_missing").and_then(JsonValue::as_u64),
+            Some(2)
+        );
+        let zscore_window = parse_json(&session.dataset_rows("d1", 0, 4, &[9]).unwrap()).unwrap();
+        let zscore_column = &zscore_window
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0];
+        let inverse_sqrt_two = 1.0 / 2.0_f64.sqrt();
+        let zscore_values = zscore_column
+            .get("values")
+            .and_then(JsonValue::as_array)
+            .unwrap()
+            .iter()
+            .map(JsonValue::as_f64)
+            .collect::<Vec<_>>();
+        assert!((zscore_values[0].unwrap() + inverse_sqrt_two).abs() < 1.0e-12);
+        assert!((zscore_values[1].unwrap() - inverse_sqrt_two).abs() < 1.0e-12);
+        assert_eq!(&zscore_values[2..], &[None, None]);
+        assert_eq!(
+            zscore_column
+                .get("user_missing_flags")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_bool)
+                .collect::<Vec<_>>(),
+            vec![Some(false); 4]
+        );
+
         let rows_after_supported =
             parse_json(&session.dataset_rows("d1", 0, 4, &[0, 1, 2]).unwrap()).unwrap();
         let x_window = &rows_after_supported
