@@ -33,6 +33,8 @@ fun RecodeColumnDialog(dataset: DatasetInfo, source: DatasetColumn, busy: Boolea
     var to by remember(dataset, source) { mutableStateOf("") }
     var toMissing by remember(dataset, source) { mutableStateOf(false) }
     var keep by remember(dataset, source) { mutableStateOf(false) }
+    // Empty strings are valid rule values, so track editing rather than testing for nonempty text.
+    var draftEdited by remember(dataset, source) { mutableStateOf(false) }
     val otherwise = if (keep) "keep" else "missing"
     val draft = RecodeRuleInput(from, to, toMissing)
     val valid = recodeColumnOperation(dataset, source.name, output, targetType, rules, otherwise) != null
@@ -68,23 +70,28 @@ fun RecodeColumnDialog(dataset: DatasetInfo, source: DatasetColumn, busy: Boolea
                     TextButton(onClick = { rules = rules.filterIndexed { i, _ -> i != index } }, enabled = !busy,
                         modifier = Modifier.testTag("recode_remove_$index")) { Text(stringResource(R.string.recode_rule_remove, index + 1, left, right)) }
                 }
-                OutlinedTextField(value = from, onValueChange = { if (it.length <= 4096) from = it },
+                OutlinedTextField(value = from, onValueChange = { if (it.length <= 4096) { from = it; draftEdited = true } },
                     label = { Text(stringResource(R.string.recode_from, source.dtype)) }, singleLine = true, enabled = !busy,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
                     modifier = Modifier.fillMaxWidth().testTag("recode_from"))
                 val missingLabel = stringResource(R.string.recode_to_missing)
-                Row { Switch(checked = toMissing, onCheckedChange = { toMissing = it }, enabled = !busy,
+                Row { Switch(checked = toMissing, onCheckedChange = { toMissing = it; draftEdited = true }, enabled = !busy,
                     modifier = Modifier.semantics { contentDescription = missingLabel }.testTag("recode_to_missing")); Text(missingLabel, Modifier.padding(start = 8.dp, top = 12.dp)) }
-                if (!toMissing) OutlinedTextField(value = to, onValueChange = { if (it.length <= 4096) to = it },
+                if (!toMissing) OutlinedTextField(value = to, onValueChange = { if (it.length <= 4096) { to = it; draftEdited = true } },
                     label = { Text(stringResource(R.string.recode_to, targetType)) }, singleLine = true, enabled = !busy,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
                     modifier = Modifier.fillMaxWidth().testTag("recode_to"))
-                TextButton(onClick = { rules = rules + draft; from = ""; to = ""; toMissing = false }, enabled = !busy && canAdd,
+                TextButton(onClick = { rules = rules + draft; from = ""; to = ""; toMissing = false; draftEdited = false }, enabled = !busy && canAdd,
                     modifier = Modifier.testTag("recode_add")) { Text(stringResource(R.string.recode_add)) }
                 if (!canAdd) Text(stringResource(R.string.recode_invalid), style = MaterialTheme.typography.bodySmall)
+                if (draftEdited) {
+                    Text(stringResource(R.string.recode_pending_draft), style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { from = ""; to = ""; toMissing = false; draftEdited = false }, enabled = !busy,
+                        modifier = Modifier.testTag("recode_discard_draft")) { Text(stringResource(R.string.recode_discard_draft)) }
+                }
             }
         },
-        confirmButton = { TextButton(onClick = { onReview(output, targetType, rules.toList(), otherwise) }, enabled = !busy && valid,
+        confirmButton = { TextButton(onClick = { onReview(output, targetType, rules.toList(), otherwise) }, enabled = !busy && valid && !draftEdited,
             modifier = Modifier.testTag("recode_review")) { Text(stringResource(R.string.split_review)) } },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.testTag("recode_cancel")) { Text(stringResource(R.string.cancel)) } })
 }

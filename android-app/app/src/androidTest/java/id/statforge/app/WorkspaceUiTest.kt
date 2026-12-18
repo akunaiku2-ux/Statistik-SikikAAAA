@@ -936,7 +936,9 @@ class WorkspaceUiTest {
         compose.onNodeWithTag("recode_from").performImeAction()
         compose.onNodeWithTag("recode_to_missing").performScrollTo().performClick()
         compose.onNodeWithTag("recode_add").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithTag("recode_review").performClick()
+        compose.onNodeWithTag("recode_review").assertIsNotEnabled()
+        compose.onNodeWithTag("recode_discard_draft").performScrollTo().performClick()
+        compose.onNodeWithTag("recode_review").assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(1, count) }
     }
 

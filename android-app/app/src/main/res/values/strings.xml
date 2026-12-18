@@ -309,4 +309,6 @@
     <string name="recode_review_keep">Unmatched values are kept; unmatched user-missing codes remain user-missing.</string>
     <string name="recode_review_missing">Unmatched observed values become system-missing.</string>
     <string name="recode_review_help">A new column is created for raw rows; the source is unchanged. CORE validates the request. This action is undoable in this session.</string>
+    <string name="recode_pending_draft">Add or discard the unfinished rule before review.</string>
+    <string name="recode_discard_draft">Discard unfinished rule</string>
 </resources>
