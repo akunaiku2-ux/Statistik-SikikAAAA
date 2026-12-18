@@ -9,6 +9,8 @@ from summarize_android_results import summarize
 
 CLASS = 'id.statforge.platforme2e.NativeEngineSmokeTest'
 METHOD = 'realBridgeLoadsSampleAndRunsSummary'
+FILTER_METHOD = 'realBridgeFiltersMissingCasesAndRestoresHistory'
+REQUIRED_METHODS = (METHOD, FILTER_METHOD)
 
 
 def verify(directory):
@@ -38,12 +40,16 @@ def verify(directory):
                 if int(tests) == 0 and next(suite.iter('testcase'), None) is not None:
                     raise ValueError('suite reports zero tests but contains testcases')
     cases = summarize(directory)
-    matches = [case for case in cases if case['class'] == CLASS and case['name'] == METHOD]
-    if len(matches) != 1 or matches[0]['state'] != 'passed':
-        raise ValueError(f'expected exactly one passed {CLASS}.{METHOD}; found {matches!r}')
+    matches = []
+    for method in REQUIRED_METHODS:
+        found = [case for case in cases if case['class'] == CLASS and case['name'] == method]
+        if len(found) != 1 or found[0]['state'] != 'passed':
+            raise ValueError(f'expected exactly one passed {CLASS}.{method}; found {found!r}')
+        matches.append(found[0])
     if any(case['state'] != 'passed' for case in cases):
         raise ValueError('instrumentation results contain a failed, errored, or skipped test')
-    return matches[0]
+    return matches
+
 
 
 def main():
@@ -55,7 +61,7 @@ def main():
     except ValueError as exc:
         print(f'::error::Native E2E result verification failed: {exc}', file=sys.stderr)
         return 1
-    print(f'Confirmed successful instrumentation result: {CLASS}.{METHOD}')
+    print(f'Confirmed successful instrumentation results: {CLASS}.' + ', '.join(REQUIRED_METHODS))
     return 0
 
 

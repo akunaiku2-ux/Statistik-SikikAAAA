@@ -1,18 +1,19 @@
-# Native bridge instrumentation smoke
+# Independent native bridge instrumentation
 
-Pada PR terkait, job terpisah mengompilasi APK tes tanpa menjalankan emulator
-atau mengklaim tes perangkat. Pada push main yang relevan, jadwal mingguan, atau dispatch manual,
-`ci-e2e.yml` menyalin tes independen ke source set test Android dan menjalankannya
-pada emulator x86_64. Tes memuat `EngineGatewayLoader` nyata, memeriksa katalog,
-memuat sample tertanam, memvalidasi dan menjalankan deskriptif, lalu memeriksa
-hasil job. Tidak memakai gateway palsu; batas waktu job 120 detik.
+`ci-e2e.yml` copies the independent test to the Android test source set and runs
+it on an x86_64 emulator with hardware KVM on relevant main pushes, schedule,
+or dispatch. Candidate dispatch uses the same PLATFORM test against an immutable
+candidate SHA. The strict XML verifier requires exactly one passed record for
+both tests, and rejects failures, errors, skips, duplicates, and absent evidence.
 
-Belum ada bridge UniFFI di tree saat ini dan runner sebelumnya tidak memiliki
-KVM. Keduanya adalah gerbang eksplisit: job gagal sebelum mengklaim E2E bila
-prasyarat belum ada, dan tidak menunggu 20 menit untuk emulator software yang
-sebelumnya timeout. Revisi tes `e00204c` terkompilasi pada run `49819626849`; ini bukan
-bukti eksekusi pada perangkat. Toolchain bridge x86_64, eksekusi emulator
-serta pengukuran ANR belum diverifikasi; lulus smoke ini kelak tetap bukan bukti seluruh UI,
-crash-freedom, ABI arm64 atau performa perangkat. Jangan klaim E2E hijau tanpa
-run aktual. Build bridge bertanggung jawab menyediakan dependensi build dan
-biner x86_64 yang sesuai untuk emulator.
+The original test loads `NativeEngineGateway` through `EngineGatewayLoader`,
+loads the embedded survey sample, and runs a real summary. The second imports a
+small CSV, marks a user-missing value, applies OR and replacement AND compound
+filters, checks hand-calculated selected-marker summaries, rejects a typed error,
+checks raw rows, and exercises undo/redo. It does not exercise split or weights.
+Both use the real Android/JNI path, not a fake gateway. Expected summaries are
+computed by hand; assertions use absolute tolerance 1e-10.
+
+PR compilation is not runtime evidence. A passing emulator test is not proof for
+physical arm64, every operation, UI behavior, ANR freedom, or distribution.
+Consult exact source SHA, run, XML and acceleration before asserting a pass.
