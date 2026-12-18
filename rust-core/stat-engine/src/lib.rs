@@ -6705,13 +6705,13 @@ mod tests {
     }
 
     #[test]
-    fn spearman_correlation_matches_all_saved_tied_rank_fixtures() {
+    fn spearman_correlation_matches_saved_tied_rank_fixture_variants() {
         let x = [1_i64, 2, 2, 4, 5, 6, 7, 7, 9, 10, 11, 12];
         let base_y = [2.0, 1.0, 3.0, 5.0, 4.0, 7.0, 6.0, 8.0, 10.0, 9.0, 12.0, 11.0];
         for case in 1..=12 {
-            let last_adjustment = (case % 4) as f64 * 0.4;
+            let last_value = [11.4, 11.8, 12.2, 11.0][(case - 1) % 4];
             let mut y = base_y;
-            y[11] += last_adjustment;
+            y[11] = last_value;
             let dataset_id = format!("spearman-fixture-{case}");
             let dataset = Dataset::new(
                 dataset_id.clone(),
@@ -6748,7 +6748,7 @@ mod tests {
             assert_eq!(table.id, "correlation.spearman");
             assert_eq!(table.rows[0][2], super::TableCell::Integer(10));
             assert_eq!(table.rows[0][4], super::TableCell::Integer(12));
-            let (expected_rho, expected_statistic, expected_p) = if case % 4 == 3 {
+            let (expected_rho, expected_statistic, expected_p) = if last_value > 12.0 {
                 (
                     0.9614094269768305,
                     11.036903884626474,
