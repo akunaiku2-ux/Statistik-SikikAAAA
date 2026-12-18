@@ -137,6 +137,20 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun engineInitializationShowsExpressiveIndeterminateIndicatorAndAccessibleText() {
+        val controller = WorkspaceController(false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        try {
+            compose.setContent {
+                StatForgeTheme {
+                    StatForgeScreen(WorkspaceState(connection = Connection.Loading, busy = true), controller, false)
+                }
+            }
+            compose.onNodeWithTag("engine_loading_indicator").assertExists()
+            compose.onNodeWithText(context.getString(R.string.loading)).assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun dataWorkspaceDisclosesDatasetImportLimit() {
         val controller = WorkspaceController(false) { null }
         val context = InstrumentationRegistry.getInstrumentation().targetContext

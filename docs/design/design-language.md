@@ -26,7 +26,7 @@ Rancangan harus divalidasi dengan pengujian kontras, TalkBack, ukuran font besar
 
 ## Penerapan awal dan batasnya
 
-Tema sekarang menggunakan `MaterialExpressiveTheme` dan `MotionScheme.expressive()` berdasarkan sumber AndroidX resmi yang dirujuk ADR APP-0001. Skema warna dinamis dan fallback dasar digunakan; kanvas sketsa lokal menampilkan konstruk serta arah panah dan memiliki undo/redo. Ini **bukan** bukti aksesibilitas, ketepatan M3 artefak, split-pane, animasi atau kesesuaian produk: build dan uji perangkat belum berjalan. Rincian M3 Expressive lain, persistensi draft, haptik, grafik, semua ruang kerja dan audit referensi penuh tetap pekerjaan terbuka.
+Tema sekarang menggunakan `MaterialExpressiveTheme` dan `MotionScheme.expressive()` berdasarkan sumber AndroidX resmi yang dirujuk ADR APP-0001. Skema warna dinamis dan fallback dasar digunakan; kanvas sketsa lokal menampilkan konstruk serta arah panah dan memiliki undo/redo. Ini **bukan** bukti aksesibilitas, ketepatan M3 artefak, split-pane, animasi atau kesesuaian produk: build dan uji perangkat belum berjalan. `LoadingIndicator` indeterminate dengan label teks kini dipakai pada inisialisasi engine agar tidak menampilkan progress palsu; tes instrumentasi baru masih pending exact-head CI. ButtonGroup/FloatingToolbar/SplitButtonLayout belum seluruhnya diintegrasikan; persistensi draft, haptik, grafik, semua ruang kerja dan audit referensi penuh tetap pekerjaan terbuka.
 
 ## Status implementasi 2026-12-16
 

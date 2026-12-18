@@ -68,6 +68,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean,
                     pureBlack: Boolean = false, onPureBlackChange: ((Boolean) -> Unit)? = null) {
@@ -142,7 +143,7 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                     }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 16.dp)) {
-                    if (state.busy) {
+                    if (state.busy && state.connection != Connection.Loading) {
                         if (state.progress == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                         else {
                             LinearProgressIndicator(progress = { state.progress / 100f }, modifier = Modifier.fillMaxWidth())
@@ -168,7 +169,15 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                         }
                     }
                     when (state.connection) {
-                        Connection.Loading -> Text(stringResource(R.string.loading))
+                        Connection.Loading -> Row(
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(Modifier.size(48.dp).testTag("engine_loading_indicator")) {
+                                LoadingIndicator(Modifier.fillMaxSize().clearAndSetSemantics { })
+                            }
+                            Text(stringResource(R.string.loading))
+                        }
                         Connection.Missing -> Column {
                             Text(stringResource(R.string.engine_missing), Modifier.testTag("engine_missing"))
                             OutlinedButton(onClick = controller::start, enabled = !state.busy, modifier = Modifier.testTag("retry_engine")) { Text(stringResource(R.string.retry_engine)) }
