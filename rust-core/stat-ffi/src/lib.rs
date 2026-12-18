@@ -2972,6 +2972,7 @@ enum BinaryNumericOperator {
     Subtract,
     Multiply,
     Divide,
+    Power,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -3030,6 +3031,7 @@ impl NumericExpression {
                     BinaryNumericOperator::Multiply => left * right,
                     BinaryNumericOperator::Divide if right != 0.0 => left / right,
                     BinaryNumericOperator::Divide => return None,
+                    BinaryNumericOperator::Power => left.powf(right),
                 };
                 finite_compute_result(result)
             }
@@ -3795,7 +3797,24 @@ impl<'a> NumericExpressionParser<'a> {
                 expression: Box::new(expression),
             });
         }
-        self.parse_primary(depth)
+        self.parse_power(depth)
+    }
+
+    fn parse_power(&mut self, depth: usize) -> Result<NumericExpression, BridgeError> {
+        let expression = self.parse_primary(depth)?;
+        self.skip_whitespace();
+        if self.peek_character() != Some('^') {
+            return Ok(expression);
+        }
+        self.consume_character();
+        let nested_depth = self.next_depth(depth)?;
+        let right = self.parse_unary(nested_depth)?;
+        self.record_node()?;
+        Ok(NumericExpression::Binary {
+            operator: BinaryNumericOperator::Power,
+            left: Box::new(expression),
+            right: Box::new(right),
+        })
     }
 
     fn parse_primary(&mut self, depth: usize) -> Result<NumericExpression, BridgeError> {
@@ -6264,6 +6283,108 @@ mod tests {
     }
 
     #[test]
+    fn compute_power_is_right_associative_with_standard_precedence_and_missing_rules() {
+        let session = new_session();
+        let x = Column::new(
+            "x",
+            ColumnData::F64(vec![
+                Some(2.0),
+                Some(-2.0),
+                Some(0.0),
+                Some(16.0),
+                Some(9.0),
+                Some(-9.0),
+                Some(1.0e308),
+                None,
+            ]),
+        )
+        .unwrap()
+        .with_user_missing(vec![Value::F64(-9.0)])
+        .unwrap();
+        session
+            .register_dataset(Dataset::new("power", "Power test", 8, vec![x]).unwrap())
+            .unwrap();
+
+        for (name, expression) in [
+            ("square", "x^2"),
+            ("negative_square", "-x^2"),
+            ("square_negative", "(-x)^2"),
+            ("fractional_power", "x^0.5"),
+            ("precedence", "2 + 3 * 2^2"),
+            ("right_associative", "2^3^2"),
+            ("negative_exponent", "2^-2"),
+            ("zero_zero", "0^0"),
+            ("zero_negative_exponent", "0^-1"),
+        ] {
+            let request = format!(
+                r#"{{"op":"compute","new_column":"{name}","expression":"{expression}"}}"#
+            );
+            session.dataset_apply("power", &request).unwrap();
+        }
+
+        let rows = parse_json(
+            &session
+                .dataset_rows("power", 0, 8, &[1, 2, 3, 4, 5, 6, 7, 8])
+                .unwrap(),
+        )
+        .unwrap();
+        let columns = rows.get("columns").and_then(JsonValue::as_array).unwrap();
+        let expected = [
+            vec![Some(4.0), Some(4.0), Some(0.0), Some(256.0), Some(81.0), None, None, None],
+            vec![Some(-4.0), Some(-4.0), Some(0.0), Some(-256.0), Some(-81.0), None, None, None],
+            vec![Some(4.0), Some(4.0), Some(0.0), Some(256.0), Some(81.0), None, None, None],
+            vec![
+                Some(2.0_f64.sqrt()),
+                None,
+                Some(0.0),
+                Some(4.0),
+                Some(3.0),
+                None,
+                Some(1.0e154),
+                None,
+            ],
+            vec![Some(14.0); 8],
+            vec![Some(512.0); 8],
+            vec![Some(0.25); 8],
+            vec![Some(1.0); 8],
+            vec![None; 8],
+        ];
+        for (column, expected_values) in columns.iter().zip(expected) {
+            let values = column
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_f64)
+                .collect::<Vec<_>>();
+            assert_eq!(values.len(), expected_values.len());
+            for (actual, expected) in values.iter().zip(expected_values) {
+                match (actual, expected) {
+                    (Some(actual), Some(expected)) => {
+                        let tolerance = 2.0e-15 * expected.abs().max(1.0);
+                        assert!((actual - expected).abs() <= tolerance);
+                    }
+                    (None, None) => {}
+                    pair => panic!("unexpected power result: {pair:?}"),
+                }
+            }
+            assert_eq!(
+                column
+                    .get("user_missing_flags")
+                    .and_then(JsonValue::as_array)
+                    .unwrap()
+                    .iter()
+                    .map(JsonValue::as_bool)
+                    .collect::<Vec<_>>(),
+                vec![Some(false); 8]
+            );
+        }
+        let info = parse_json(&session.dataset_info("power").unwrap()).unwrap();
+        assert_eq!(info.get("revision").and_then(JsonValue::as_u64), Some(9));
+        assert_eq!(info.get("n_cols").and_then(JsonValue::as_u64), Some(10));
+    }
+
+    #[test]
     fn compute_lag_reads_previous_stored_case_and_propagates_missing() {
         let session = new_session();
         let x = Column::new(
@@ -6844,6 +6965,10 @@ mod tests {
         let session = new_session();
         session.register_dataset(demo_dataset()).unwrap();
         let too_deep = format!("{}1{}", "(".repeat(65), ")".repeat(65));
+        let too_deep_power = (0..=super::MAX_COMPUTE_EXPRESSION_DEPTH + 1)
+            .map(|_| "2")
+            .collect::<Vec<_>>()
+            .join("^");
         let too_many_nodes = (0..130).map(|_| "1").collect::<Vec<_>>().join("+");
         let too_many_zscores = (0..=super::MAX_COMPUTE_ZSCORE_NODES)
             .map(|_| "zscore(x)")
@@ -6852,6 +6977,7 @@ mod tests {
         let too_long = "1".repeat(super::MAX_COMPUTE_EXPRESSION_BYTES + 1);
         for (new_column, expression) in [
             ("deep", too_deep),
+            ("deep_power", too_deep_power),
             ("nodes", too_many_nodes),
             ("zscore_nodes", too_many_zscores),
             ("long", too_long),
@@ -7454,7 +7580,7 @@ mod tests {
             info_after_supported
                 .get("n_cols")
                 .and_then(JsonValue::as_u64),
-            Some(10)
+            Some(11)
         );
         assert_eq!(
             info_after_supported
@@ -7586,6 +7712,48 @@ mod tests {
         assert_eq!(&zscore_values[2..], &[None, None]);
         assert_eq!(
             zscore_column
+                .get("user_missing_flags")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_bool)
+                .collect::<Vec<_>>(),
+            vec![Some(false); 4]
+        );
+        assert_eq!(
+            info_columns[10].get("name").and_then(JsonValue::as_str),
+            Some("square_x")
+        );
+        assert_eq!(
+            info_columns[10].get("dtype").and_then(JsonValue::as_str),
+            Some("f64")
+        );
+        assert_eq!(
+            info_columns[10].get("measure").and_then(JsonValue::as_str),
+            Some("scale")
+        );
+        assert_eq!(
+            info_columns[10].get("n_missing").and_then(JsonValue::as_u64),
+            Some(2)
+        );
+        let square_window =
+            parse_json(&session.dataset_rows("d1", 0, 4, &[10]).unwrap()).unwrap();
+        let square_column = &square_window
+            .get("columns")
+            .and_then(JsonValue::as_array)
+            .unwrap()[0];
+        assert_eq!(
+            square_column
+                .get("values")
+                .and_then(JsonValue::as_array)
+                .unwrap()
+                .iter()
+                .map(JsonValue::as_f64)
+                .collect::<Vec<_>>(),
+            vec![Some(9.0), Some(25.0), None, None]
+        );
+        assert_eq!(
+            square_column
                 .get("user_missing_flags")
                 .and_then(JsonValue::as_array)
                 .unwrap()
