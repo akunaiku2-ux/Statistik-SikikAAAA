@@ -2415,7 +2415,11 @@ fn run_explore(
     let bins = match options_effective.get("histogram_bins") {
         Some(MethodOptionValue::Integer(bins)) => usize::try_from(*bins)
             .map_err(|_| EngineError::InvalidRequest("invalid histogram_bins".to_owned()))?,
-        _ => return Err(EngineError::InvalidRequest("invalid histogram_bins".to_owned())),
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "invalid histogram_bins".to_owned(),
+            ));
+        }
     };
     blocks
         .try_reserve_exact(variables.len().saturating_mul(2))
@@ -2526,8 +2530,7 @@ fn build_histogram_chart(
         } else if *value == sample.maximum {
             bins - 1
         } else {
-            (((*value - sample.minimum) / range * bins as f64).floor() as usize)
-                .min(bins - 1)
+            (((*value - sample.minimum) / range * bins as f64).floor() as usize).min(bins - 1)
         };
         counts[bin] += *weight as f64;
         if !counts[bin].is_finite() {
@@ -2597,8 +2600,7 @@ fn build_normal_qq_chart(
         let rank = if point_count == 1 {
             0
         } else {
-            ((point as f64 * (sample.effective_n - 1) as f64)
-                / (point_count - 1) as f64)
+            ((point as f64 * (sample.effective_n - 1) as f64) / (point_count - 1) as f64)
                 .round() as u64
         };
         let probability = ((rank as f64 + 0.5) / sample.effective_n as f64)
@@ -3522,7 +3524,10 @@ mod tests {
                 assert_eq!(chart.chart_kind, "generic");
                 assert_eq!(chart.id, "descriptives.explore.histogram.0");
                 assert_eq!(chart.series[0].kind, "bars");
-                assert_eq!(chart.series[0].y, vec![1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0]);
+                assert_eq!(
+                    chart.series[0].y,
+                    vec![1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0]
+                );
                 assert_eq!(chart.series[0].x.len(), 8);
                 assert_eq!(chart.series[0].x.len(), chart.series[0].y.len());
                 assert_eq!(chart.series[0].lo.len(), 0);
@@ -3567,8 +3572,11 @@ mod tests {
             "Weighted explore",
             values.len(),
             vec![
-                Column::new("x", ColumnData::F64(values.iter().copied().map(Some).collect()))
-                    .unwrap(),
+                Column::new(
+                    "x",
+                    ColumnData::F64(values.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
                 Column::new(
                     "freq",
                     ColumnData::I64(weights.iter().copied().map(Some).collect()),
@@ -3613,7 +3621,10 @@ mod tests {
         else {
             panic!("explore outputs a histogram chart at block 1");
         };
-        assert_eq!(weighted_histogram.series[0].y, expanded_histogram.series[0].y);
+        assert_eq!(
+            weighted_histogram.series[0].y,
+            expanded_histogram.series[0].y
+        );
         let (ResultBlock::Chart(weighted_qq), ResultBlock::Chart(expanded_qq)) =
             (&weighted.blocks[2], &expanded.blocks[2])
         else {

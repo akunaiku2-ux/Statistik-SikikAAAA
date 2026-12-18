@@ -426,7 +426,8 @@ fn humanize(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        method_catalog, method_descriptor, method_ids, MethodStatus, DESCRIPTIVES_EXPLORE_ID, OLS_ID,
+        method_catalog, method_descriptor, method_ids, MethodStatus, DESCRIPTIVES_EXPLORE_ID,
+        OLS_ID,
     };
 
     #[test]
@@ -458,7 +459,10 @@ mod tests {
         assert_eq!(descriptor.status, MethodStatus::Implemented);
         assert_eq!(descriptor.slots.len(), 1);
         assert_eq!(descriptor.slots[0].key, "variables");
-        assert_eq!(descriptor.profiles_supported, vec![super::CompatibilityProfile::Neutral]);
+        assert_eq!(
+            descriptor.profiles_supported,
+            vec![super::CompatibilityProfile::Neutral]
+        );
         assert_eq!(descriptor.options.len(), 1);
         assert_eq!(descriptor.options[0].key, "histogram_bins");
         assert_eq!(descriptor.options[0].default, super::MethodOptionValue::Integer(8));
