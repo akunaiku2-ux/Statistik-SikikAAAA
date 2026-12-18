@@ -75,7 +75,6 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
-import android.test.mock.MockContentResolver
 import java.io.File
 import java.io.FileNotFoundException
 import id.statforge.datastudio.ColumnInspector
@@ -2055,9 +2054,8 @@ class WorkspaceUiTest {
         val source = File(cacheDir, "source.csv").apply { writeText("score\n42\n") }
         val output = File(cacheDir, "result.csv")
         val authority = "id.statforge.test.documents"
-        val resolver = MockContentResolver().apply {
-            addProvider(authority, SafTestContentProvider(mapOf("source.csv" to source, "result.csv" to output)))
-        }
+        SafTestContentProvider.files = mapOf("source.csv" to source, "result.csv" to output)
+        val resolver = InstrumentationRegistry.getInstrumentation().context.contentResolver
         val inputUri = Uri.parse("content://$authority/source.csv")
         val outputUri = Uri.parse("content://$authority/result.csv")
         val fake = FakeEngineGateway()
@@ -2097,13 +2095,18 @@ class WorkspaceUiTest {
         } finally {
             compose.runOnIdle { controller.close() }
             compose.waitUntil(5_000) { fake.session.closed }
+            SafTestContentProvider.files = emptyMap()
             output.delete()
             cacheDir.deleteRecursively()
         }
     }
 }
 
-private class SafTestContentProvider(private val files: Map<String, File>) : ContentProvider() {
+class SafTestContentProvider : ContentProvider() {
+    companion object {
+        @Volatile var files: Map<String, File> = emptyMap()
+    }
+
     override fun onCreate(): Boolean = true
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
