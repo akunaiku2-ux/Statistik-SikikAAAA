@@ -19,7 +19,7 @@ pub use registry::{
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
     MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID,
     CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, LEVENE_ID, OLS_ID,
-    SHAPIRO_WILK_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
+    PEARSON_ID, SHAPIRO_WILK_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -2176,6 +2176,7 @@ fn run_method_inner(
             Vec::new(),
         ),
         CROSSTABS_ASSOCIATION_ID => run_crosstabs(dataset, request, cancelled)?,
+        PEARSON_ID => run_pearson_correlation(dataset, request, &options_effective, cancelled)?,
         SHAPIRO_WILK_ID => run_shapiro_wilk(dataset, request, &options_effective, cancelled)?,
         LEVENE_ID => run_levene(dataset, request, &options_effective, cancelled)?,
         BARTLETT_ID => run_bartlett(dataset, request, &options_effective, cancelled)?,
@@ -2427,6 +2428,40 @@ fn validate_method_request(
                 }
             }
             if request.method_id == TTEST_PAIRED_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == PEARSON_ID && option.key == "alternative" {
+                match value {
+                    MethodOptionValue::String(alternative)
+                        if alternative == "two.sided"
+                            || alternative == "less"
+                            || alternative == "greater" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "alternative must be two.sided, less, or greater".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == PEARSON_ID && option.key == "confidence" {
+                match value {
+                    MethodOptionValue::Number(confidence)
+                        if *confidence > 0.0 && *confidence < 1.0 => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "confidence must be greater than zero and less than one".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == PEARSON_ID && option.key == "na_action" {
                 match value {
                     MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
                     _ => {
@@ -2892,6 +2927,243 @@ fn inverse_standard_normal(probability: f64) -> f64 {
         -(((((C[0] * q + C[1]) * q + C[2]) * q + C[3]) * q + C[4]) * q + C[5])
             / ((((D[0] * q + D[1]) * q + D[2]) * q + D[3]) * q + 1.0)
     }
+}
+
+fn run_pearson_correlation(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let variables = request.roles.get("variables").ok_or_else(|| {
+        EngineError::InvalidRequest("required role variables is missing".to_owned())
+    })?;
+    if variables.len() != 2 || variables[0] == variables[1] {
+        return Err(EngineError::InvalidRequest(
+            "Pearson correlation requires two different numeric variables".to_owned(),
+        ));
+    }
+    let first = dataset
+        .column(&variables[0])
+        .ok_or_else(|| EngineError::ColumnNotFound(variables[0].clone()))?;
+    let second = dataset
+        .column(&variables[1])
+        .ok_or_else(|| EngineError::ColumnNotFound(variables[1].clone()))?;
+    if first.data().len() != second.data().len() {
+        return Err(EngineError::InvalidRequest(
+            "Pearson variables must have the same number of rows".to_owned(),
+        ));
+    }
+    let alternative = match options_effective.get("alternative") {
+        Some(MethodOptionValue::String(value))
+            if value == "two.sided" || value == "less" || value == "greater" =>
+        {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "alternative must be two.sided, less, or greater".to_owned(),
+            ));
+        }
+    };
+    let confidence = match options_effective.get("confidence") {
+        Some(MethodOptionValue::Number(value))
+            if value.is_finite() && *value > 0.0 && *value < 1.0 =>
+        {
+            *value
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "confidence must be greater than zero and less than one".to_owned(),
+            ));
+        }
+    };
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut count = 0_u64;
+    let mut mean_x = 0.0;
+    let mut mean_y = 0.0;
+    let mut sum_xx = 0.0;
+    let mut sum_yy = 0.0;
+    let mut sum_xy = 0.0;
+    let mut missing_rows = 0_usize;
+    for row in 0..first.data().len() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(weights) => match weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing_rows = missing_rows.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        let (Some(x), Some(y)) = (numeric_value_at(first, row)?, numeric_value_at(second, row)?)
+        else {
+            missing_rows = missing_rows.saturating_add(1);
+            continue;
+        };
+        let next_count = count
+            .checked_add(weight)
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective Pearson sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        let weight_f = weight as f64;
+        let next_count_f = next_count as f64;
+        let delta_x = x - mean_x;
+        let delta_y = y - mean_y;
+        let next_mean_x = mean_x + delta_x * weight_f / next_count_f;
+        let next_mean_y = mean_y + delta_y * weight_f / next_count_f;
+        sum_xx += weight_f * delta_x * (x - next_mean_x);
+        sum_yy += weight_f * delta_y * (y - next_mean_y);
+        sum_xy += weight_f * delta_x * (y - next_mean_y);
+        mean_x = next_mean_x;
+        mean_y = next_mean_y;
+        count = next_count;
+    }
+    if na_action == "fail" && missing_rows > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "Pearson variables {} and {} have {missing_rows} incomplete cases; use na_action=omit to exclude them",
+            variables[0], variables[1]
+        )));
+    }
+    if count < 3 {
+        return Err(EngineError::InvalidRequest(format!(
+            "Pearson correlation test requires at least 3 complete observations; found {count}"
+        )));
+    }
+    if !sum_xx.is_finite() || !sum_yy.is_finite() || !sum_xy.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    if sum_xx <= 0.0 || sum_yy <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "Pearson correlation is undefined when either variable is constant or numerically degenerate"
+                .to_owned(),
+        ));
+    }
+    let denominator = sum_xx.sqrt() * sum_yy.sqrt();
+    if !denominator.is_finite() || denominator <= 0.0 {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let correlation = (sum_xy / denominator).clamp(-1.0, 1.0);
+    let degrees_freedom = count - 2;
+    let df = usize::try_from(degrees_freedom).map_err(|_| {
+        EngineError::InvalidRequest(
+            "Pearson degrees of freedom exceed the result-table range".to_owned(),
+        )
+    })?;
+    let n = usize::try_from(count).map_err(|_| {
+        EngineError::InvalidRequest(
+            "Pearson sample size exceeds the result-table integer range".to_owned(),
+        )
+    })?;
+    let (statistic, p_value) = if correlation.abs() == 1.0 {
+        let p = match alternative {
+            "two.sided" => 0.0,
+            "greater" if correlation > 0.0 => 0.0,
+            "less" if correlation < 0.0 => 0.0,
+            _ => 1.0,
+        };
+        (None, p)
+    } else {
+        let statistic = correlation * (degrees_freedom as f64 / (1.0 - correlation.powi(2))).sqrt();
+        let cdf = student_t_cdf(statistic, degrees_freedom as f64);
+        let p = match alternative {
+            "two.sided" => 2.0 * cdf.min(1.0 - cdf),
+            "less" => cdf,
+            "greater" => 1.0 - cdf,
+            _ => unreachable!("alternative is validated"),
+        }
+        .clamp(0.0, 1.0);
+        (Some(statistic), p)
+    };
+    let (ci_lower, ci_upper) = if count > 3 {
+        if correlation.abs() == 1.0 {
+            (Some(correlation), Some(correlation))
+        } else {
+            let z = correlation.atanh();
+            let critical = inverse_standard_normal(0.5 + confidence * 0.5);
+            let margin = critical / (count as f64 - 3.0).sqrt();
+            (Some((z - margin).tanh()), Some((z + margin).tanh()))
+        }
+    } else {
+        (None, None)
+    };
+    if !correlation.is_finite()
+        || !p_value.is_finite()
+        || ci_lower.is_some_and(|value| !value.is_finite())
+        || ci_upper.is_some_and(|value| !value.is_finite())
+        || statistic.is_some_and(|value| !value.is_finite())
+    {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let warnings = if missing_rows > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!("{missing_rows} baris tidak lengkap dikeluarkan dari korelasi."),
+            message_en: format!("{missing_rows} incomplete rows were omitted from the correlation."),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "correlation.pearson".to_owned(),
+            title: "Pearson Correlation".to_owned(),
+            columns: vec![
+                table_column("correlation", "Pearson r", "num", 8),
+                table_column("statistic", "t", "num", 8),
+                table_column("df", "df", "int", 0),
+                table_column("p_value", "p-value", "p", 8),
+                table_column(
+                    "ci_lower",
+                    &format!("{:.0}% CI lower", confidence * 100.0),
+                    "num",
+                    8,
+                ),
+                table_column(
+                    "ci_upper",
+                    &format!("{:.0}% CI upper", confidence * 100.0),
+                    "num",
+                    8,
+                ),
+                table_column("n", "N", "int", 0),
+            ],
+            rows: vec![vec![
+                TableCell::Number(Some(correlation)),
+                TableCell::Number(statistic),
+                TableCell::Integer(df),
+                TableCell::Number(Some(p_value)),
+                TableCell::Number(ci_lower),
+                TableCell::Number(ci_upper),
+                TableCell::Integer(n),
+            ]],
+            notes: vec![
+                "Pearson product-moment correlation; the zero-correlation test uses a t distribution and confidence limits use Fisher's z transform."
+                    .to_owned(),
+                format!("Alternative: {alternative}; confidence level: {confidence:.3}."),
+            ],
+        })],
+        warnings,
+    ))
 }
 
 const MAX_CROSSTAB_CATEGORIES: usize = 64;
@@ -5848,6 +6120,231 @@ mod tests {
             (actual - expected).abs() <= tolerance,
             "actual {actual}, expected {expected}, tolerance {tolerance}"
         );
+    }
+
+    #[test]
+    fn pearson_correlation_matches_saved_fixture_and_alternative_tests() {
+        let x = [
+            -5.5, -4.5, -3.5, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 3.5, 4.5, 5.5,
+        ];
+        let y = [
+            -5.8, -2.1, -0.4, -2.7, -3.0, 0.7, 2.4, 0.1, -0.2, 3.5, 5.2, 2.9,
+        ];
+        let dataset = Dataset::new(
+            "pearson-fixture",
+            "Pearson fixture",
+            x.len(),
+            vec![
+                Column::new("u", ColumnData::F64(x.iter().copied().map(Some).collect()))
+                    .unwrap(),
+                Column::new("v", ColumnData::F64(y.iter().copied().map(Some).collect()))
+                    .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut request = MethodRequest::new(
+            super::PEARSON_ID,
+            "pearson-fixture",
+            CompatibilityProfile::Neutral,
+        );
+        request
+            .roles
+            .insert("variables".into(), vec!["u".into(), "v".into()]);
+        let result = run_method(&dataset, &request).unwrap();
+        let ResultBlock::Table(table) = &result.blocks[0] else {
+            panic!("Pearson correlation output should be a table");
+        };
+        assert_eq!(table.id, "correlation.pearson");
+        assert_eq!(table.rows[0][2], super::TableCell::Integer(10));
+        assert_eq!(table.rows[0][6], super::TableCell::Integer(12));
+        assert_close(number_cell(&table.rows[0][0]), 0.8519077028271024, 1.0e-12);
+        assert_close(number_cell(&table.rows[0][1]), 5.14418573931243, 1.0e-12);
+        assert_close(number_cell(&table.rows[0][3]), 0.00043510592988375146, 1.0e-12);
+        assert_close(number_cell(&table.rows[0][4]), 0.5439487037761002, 1.0e-12);
+        assert_close(number_cell(&table.rows[0][5]), 0.957618770003836, 1.0e-12);
+
+        for case in 1..12 {
+            let shift = case as f64 * 0.05;
+            let shifted_dataset = Dataset::new(
+                format!("pearson-fixture-{case}"),
+                "Shifted Pearson fixture",
+                x.len(),
+                vec![
+                    Column::new("u", ColumnData::F64(x.iter().copied().map(Some).collect()))
+                        .unwrap(),
+                    Column::new(
+                        "v",
+                        ColumnData::F64(y.iter().map(|value| Some(value + shift)).collect()),
+                    )
+                    .unwrap(),
+                ],
+            )
+            .unwrap();
+            let mut shifted_request = request.clone();
+            shifted_request.dataset_id = format!("pearson-fixture-{case}");
+            let shifted = run_method(&shifted_dataset, &shifted_request).unwrap();
+            let ResultBlock::Table(shifted_table) = &shifted.blocks[0] else {
+                panic!("Pearson correlation output should be a table");
+            };
+            for (actual, expected) in [
+                (number_cell(&shifted_table.rows[0][0]), 0.8519077028271024),
+                (number_cell(&shifted_table.rows[0][1]), 5.14418573931243),
+                (
+                    number_cell(&shifted_table.rows[0][3]),
+                    0.00043510592988375146,
+                ),
+                (number_cell(&shifted_table.rows[0][4]), 0.5439487037761002),
+                (number_cell(&shifted_table.rows[0][5]), 0.957618770003836),
+            ] {
+                assert_close(actual, expected, 1.0e-12);
+            }
+        }
+
+        let mut greater_request = request.clone();
+        greater_request.options.insert(
+            "alternative".into(),
+            MethodOptionValue::String("greater".into()),
+        );
+        let greater = run_method(&dataset, &greater_request).unwrap();
+        let ResultBlock::Table(greater_table) = &greater.blocks[0] else {
+            panic!("Pearson correlation output should be a table");
+        };
+        assert_close(
+            number_cell(&greater_table.rows[0][3]),
+            number_cell(&table.rows[0][3]) / 2.0,
+            1.0e-12,
+        );
+        let mut less_request = request;
+        less_request.options.insert(
+            "alternative".into(),
+            MethodOptionValue::String("less".into()),
+        );
+        let less = run_method(&dataset, &less_request).unwrap();
+        let ResultBlock::Table(less_table) = &less.blocks[0] else {
+            panic!("Pearson correlation output should be a table");
+        };
+        assert_close(
+            number_cell(&less_table.rows[0][3]),
+            1.0 - number_cell(&table.rows[0][3]) / 2.0,
+            1.0e-12,
+        );
+    }
+
+    #[test]
+    fn pearson_correlation_frequency_weights_match_replication_and_missing_policy() {
+        let x = [1.0, 2.0, 4.0, 5.0, 6.0];
+        let y = [2.0, 1.0, 3.0, 7.0, 5.0];
+        let weights = [1_i64, 2, 1, 3, 2];
+        let raw = Dataset::new(
+            "pearson-weighted",
+            "Weighted Pearson data",
+            x.len(),
+            vec![
+                Column::new("x", ColumnData::F64(x.iter().copied().map(Some).collect()))
+                    .unwrap(),
+                Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect()))
+                    .unwrap(),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(weights.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".into()),
+            })
+            .unwrap();
+        let weighted_dataset = history.current_dataset();
+        let mut request = MethodRequest::new(
+            super::PEARSON_ID,
+            "pearson-weighted",
+            CompatibilityProfile::Neutral,
+        );
+        request
+            .roles
+            .insert("variables".into(), vec!["x".into(), "y".into()]);
+        let weighted = run_method(weighted_dataset, &request).unwrap();
+        let ResultBlock::Table(weighted_table) = &weighted.blocks[0] else {
+            panic!("Pearson correlation output should be a table");
+        };
+        assert_eq!(weighted_table.rows[0][6], super::TableCell::Integer(9));
+
+        let mut repeated_x = Vec::new();
+        let mut repeated_y = Vec::new();
+        for row in 0..x.len() {
+            for _ in 0..weights[row] {
+                repeated_x.push(Some(x[row]));
+                repeated_y.push(Some(y[row]));
+            }
+        }
+        let repeated = Dataset::new(
+            "pearson-replicated",
+            "Replicated Pearson data",
+            repeated_x.len(),
+            vec![
+                Column::new("x", ColumnData::F64(repeated_x)).unwrap(),
+                Column::new("y", ColumnData::F64(repeated_y)).unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut repeated_request = request.clone();
+        repeated_request.dataset_id = "pearson-replicated".into();
+        let repeated_result = run_method(&repeated, &repeated_request).unwrap();
+        let ResultBlock::Table(repeated_table) = &repeated_result.blocks[0] else {
+            panic!("Pearson correlation output should be a table");
+        };
+        for column in [0_usize, 1, 3, 4, 5] {
+            assert_close(
+                number_cell(&weighted_table.rows[0][column]),
+                number_cell(&repeated_table.rows[0][column]),
+                1.0e-12,
+            );
+        }
+
+        let missing_dataset = Dataset::new(
+            "pearson-missing",
+            "Pearson data with missing case",
+            4,
+            vec![
+                Column::new(
+                    "x",
+                    ColumnData::F64(vec![Some(1.0), Some(2.0), None, Some(4.0)]),
+                )
+                .unwrap(),
+                Column::new(
+                    "y",
+                    ColumnData::F64(vec![Some(4.0), Some(3.0), Some(2.0), Some(1.0)]),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut missing_request = MethodRequest::new(
+            super::PEARSON_ID,
+            "pearson-missing",
+            CompatibilityProfile::Neutral,
+        );
+        missing_request
+            .roles
+            .insert("variables".into(), vec!["x".into(), "y".into()]);
+        assert!(matches!(
+            run_method(&missing_dataset, &missing_request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+        missing_request.options.insert(
+            "na_action".into(),
+            MethodOptionValue::String("omit".into()),
+        );
+        let omitted = run_method(&missing_dataset, &missing_request).unwrap();
+        assert_eq!(omitted.warnings.len(), 1);
+        let ResultBlock::Table(omitted_table) = &omitted.blocks[0] else {
+            panic!("Pearson correlation output should be a table");
+        };
+        assert_eq!(omitted_table.rows[0][6], super::TableCell::Integer(3));
     }
 
     #[test]

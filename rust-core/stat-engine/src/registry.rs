@@ -15,6 +15,7 @@ pub const TTEST_PAIRED_ID: &str = "general.ttest.paired";
 pub const ANOVA_ONEWAY_ID: &str = "general.anova.oneway";
 pub const ANOVA_TWOWAY_ID: &str = "general.anova.twoway";
 pub const OLS_ID: &str = "general.reg.ols";
+pub const PEARSON_ID: &str = "general.corr.pearson";
 
 const METHOD_IDS: &[&str] = &[
     "general.descriptives.summary",
@@ -299,6 +300,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let is_anova_oneway = method_id == ANOVA_ONEWAY_ID;
     let is_anova_twoway = method_id == ANOVA_TWOWAY_ID;
     let is_ols = method_id == OLS_ID;
+    let is_pearson = method_id == PEARSON_ID;
     let implemented = is_descriptives
         || is_explore
         || is_crosstabs
@@ -310,7 +312,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         || is_ttest_paired
         || is_anova_oneway
         || is_anova_twoway
-        || is_ols;
+        || is_ols
+        || is_pearson;
     let title_en = humanize(&method);
     let title_id = if is_descriptives {
         "Ringkasan deskriptif".to_owned()
@@ -336,6 +339,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "ANOVA faktorial dua arah".to_owned()
     } else if is_ols {
         "Regresi kuadrat terkecil biasa".to_owned()
+    } else if is_pearson {
+        "Korelasi Pearson".to_owned()
     } else {
         format!("Metode {}", title_en)
     };
@@ -363,6 +368,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "ANOVA faktorial dua arah dengan efek faktor A, faktor B, dan interaksi; versi ini mensyaratkan desain sel lengkap dan seimbang.".to_owned()
     } else if is_ols {
         "Estimasi koefisien OLS ber-rank penuh, statistik kecocokan, dan galat baku klasik koefisien; nilai-p, interval kepercayaan, dan kovarians robust belum tersedia.".to_owned()
+    } else if is_pearson {
+        "Korelasi Pearson product-moment, uji t untuk korelasi nol, nilai-p sesuai hipotesis alternatif, dan interval kepercayaan transformasi Fisher.".to_owned()
     } else {
         "Metode tercatat dalam registri dan belum tersedia.".to_owned()
     };
@@ -390,6 +397,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Factorial two-way ANOVA for factors A and B plus their interaction; this implementation requires a complete balanced-cell design.".to_owned()
     } else if is_ols {
         "Full-rank OLS coefficient estimates, fit statistics, and classical coefficient standard errors; p-values, confidence intervals, and robust covariance are not yet available.".to_owned()
+    } else if is_pearson {
+        "Pearson product-moment correlation, a t test of zero correlation, alternative-specific p-values, and Fisher-transformation confidence intervals.".to_owned()
     } else {
         "This method is registered but not yet implemented.".to_owned()
     };
@@ -431,6 +440,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
             categorical_slot("rows", "Baris", "Rows"),
             categorical_slot("columns", "Kolom", "Columns"),
         ]
+    } else if is_pearson {
+        vec![numeric_slot("variables", "Variabel", "Variables", 2, 2)]
     } else if is_ols {
         vec![
             numeric_slot("dependent", "Variabel dependen", "Dependent variable", 1, 1),
@@ -445,7 +456,34 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else {
         Vec::new()
     };
-    let options = if is_anova_twoway || is_anova_oneway {
+    let options = if is_pearson {
+        vec![
+            MethodOptionDescriptor {
+                key: "alternative".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("two.sided".to_owned()),
+                advanced: false,
+                label_id: "Hipotesis alternatif".to_owned(),
+                label_en: "Alternative hypothesis".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "confidence".to_owned(),
+                kind: MethodOptionKind::Float,
+                default: MethodOptionValue::Number(0.95),
+                advanced: false,
+                label_id: "Tingkat kepercayaan".to_owned(),
+                label_en: "Confidence level".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "na_action".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("fail".to_owned()),
+                advanced: false,
+                label_id: "Penanganan nilai hilang".to_owned(),
+                label_en: "Missing-value action".to_owned(),
+            },
+        ]
+    } else if is_anova_twoway || is_anova_oneway {
         vec![MethodOptionDescriptor {
             key: "na_action".to_owned(),
             kind: MethodOptionKind::String,
@@ -756,6 +794,16 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 why_en: "Reference for analysis of variance as a method for comparing group means.".to_owned(),
                 verified: false,
             }]
+        } else if is_pearson {
+            vec![MethodReferenceDescriptor {
+                id: "pearson-1895".to_owned(),
+                citation_text: "Pearson, K. (1895). Note on regression and inheritance in the case of two parents. Proceedings of the Royal Society of London, 58, 240–242.".to_owned(),
+                doi: None,
+                url: None,
+                why_id: "Rujukan historis untuk koefisien korelasi produk-momen Pearson.".to_owned(),
+                why_en: "Historical reference for the Pearson product-moment correlation coefficient.".to_owned(),
+                verified: false,
+            }]
         } else if is_ttest_paired {
             vec![MethodReferenceDescriptor {
                 id: "student-1908-paired".to_owned(),
@@ -850,7 +898,8 @@ mod tests {
     use super::{
         method_catalog, method_descriptor, method_ids, MethodStatus, ANOVA_ONEWAY_ID,
         ANOVA_TWOWAY_ID, BARTLETT_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, LEVENE_ID,
-        OLS_ID, SHAPIRO_WILK_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
+        OLS_ID, PEARSON_ID, SHAPIRO_WILK_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID,
+        TTEST_PAIRED_ID,
     };
 
     #[test]
@@ -1028,6 +1077,18 @@ mod tests {
         assert_eq!(descriptor.slots[1].key, "group");
         assert_eq!(descriptor.options.len(), 1);
         assert_eq!(descriptor.options[0].key, "na_action");
+        assert_eq!(descriptor.references.len(), 1);
+    }
+
+    #[test]
+    fn pearson_catalog_descriptor_exposes_two_numeric_variables_and_test_options() {
+        let descriptor = method_descriptor(PEARSON_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.slots.len(), 1);
+        assert_eq!(descriptor.slots[0].key, "variables");
+        assert_eq!(descriptor.slots[0].min, 2);
+        assert_eq!(descriptor.slots[0].max, 2);
+        assert_eq!(descriptor.options.len(), 3);
         assert_eq!(descriptor.references.len(), 1);
     }
 
