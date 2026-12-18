@@ -987,7 +987,7 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
             Text(stringResource(R.string.profile))
             ButtonGroup(
                 overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState = menuState) },
-                modifier = Modifier.fillMaxWidth().testTag("profile_group"),
+                modifier = Modifier.testTag("profile_group"),
             ) {
                 form.method.profilesSupported.forEach { profile ->
                     toggleableItem(
