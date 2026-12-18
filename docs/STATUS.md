@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `16afa60e2430e3506653eaabf29b53128b96b417`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `c6d6830` (main saat audit); exact CI runs below target `16afa60` before the documentation-only follow-up.
 
 ## CORE
 
@@ -30,6 +30,8 @@ SHA sumber yang diberikan pemanggil: `16afa60e2430e3506653eaabf29b53128b96b417`;
 - PR #170 (`PLATFORM: record exact-main release evidence`) telah di-merge dengan squash sebagai `16afa60e2430e3506653eaabf29b53128b96b417`; push-main Guard `50252451135` SUCCESS untuk `guard` dan `actionlint`, sedangkan `ownership` di-skip pada push-main. Diff PR #170 hanya empat dokumen PLATFORM. Diff dari code SHA `d97850948e2be2c8e5a991c05f9050efc2c9d7ad` sampai `16afa60…` juga hanya dokumen, sehingga tidak ada bukti uji kode baru yang diklaim.
 - Pada 2026-12-18 08:00 UTC, artefak exact-main `statforge-android-candidate` `17206946850` dicoba melalui `gh api .../actions/artifacts/17206946850/zip` dan `gh run download 50251685818 --name statforge-android-candidate`. Keduanya redirect ke `productionresultssa15.blob.core.windows.net` dan berakhir EOF. Artefak terpisah `17206619015` juga gagal melalui `productionresultssa10.blob.core.windows.net`. Sandbox egress allowlist tidak mencakup host Azure Blob tersebut; tidak ada byte artefak, isi APK, hash, atau NOTICE yang diperiksa langsung.
 - Run cross-agent `50251893672` dan `50251893853` (workflow head `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`) akhirnya SUCCESS; keduanya juga lulus `app-package-audit`. Anotasi run pertama mencatat 8 native smoke records passed pada `hardware-kvm`; run kedua 91 XML case records passed pada `hardware-kvm`. Input `commit_sha` kandidat tidak terekspos oleh API/halaman yang dibaca, sehingga hasil ini dibatasi pada kandidat emulator yang checkout berhasil dan bukan bukti physical ARM64, full UI, varian release exact, atau approval distribusi. Komentar issue #87 `7834272278` mencatat batas akses artefak; issue tetap OPEN.
+
+- P7 rerun code SHA `16afa60e2430e3506653eaabf29b53128b96b417` (main is now `c6d6830`, documentation-only follow-up): Guard `50252451135` passed; oracle `50253012978` passed (17 methods, 24 numerical passes, 180 not implemented); performance `50253012928` passed with 100k×30 at 237.552 ms/101,188 KiB/cancel 5.089 ms, no baseline; native E2E `50253012916` passed the strict required-result verifier but no XML count or acceleration annotation. Separate cross-agent UI run `50251893853` reported 91/0/0/0 on hardware KVM; workflow control SHA `9460b5c`, but dispatch APP SHA not exposed in available metadata, so do not infer it. #87/#22/#158, physical ARM64 and full Completion DoD remain open.
 
 ## Katalog
 
