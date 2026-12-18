@@ -12,7 +12,8 @@ METHOD = 'realBridgeLoadsSampleAndRunsSummary'
 FILTER_METHOD = 'realBridgeFiltersMissingCasesAndRestoresHistory'
 WEIGHT_METHOD = 'realBridgeRunsGroupedFrequencySummary'
 COMPUTE_METHOD = 'realBridgeComputesRawColumnsWithFilterAndHistory'
-REQUIRED_METHODS = (METHOD, FILTER_METHOD, WEIGHT_METHOD, COMPUTE_METHOD)
+RECODE_METHOD = 'realBridgeRecodesTypedMissingValuesAndHistory'
+REQUIRED_METHODS = (METHOD, FILTER_METHOD, WEIGHT_METHOD, COMPUTE_METHOD, RECODE_METHOD)
 
 
 def verify(directory):
