@@ -44,3 +44,7 @@ At main SHA `5a5c15ce71feb0d2bfe42af887091d57e44a2c1c` (main has since advanced)
 - Performance dispatch `50231330613`: passed a 100,000×30 run, duration 170.438 ms, peak RSS 100,996 KiB, cancellation 5.085 ms; no baseline supplied, comparison not run. Bootstrap 5,000× remains incomplete.
 - Native Android E2E dispatch `50231330754`: exact SHA passed compile, x86_64 engine check, emulator setup, real native bridge smoke and the required passing-result verifier. One emulator smoke only; no ARM64 device, all-entry-point, release or license conclusion. The run's downloadable logs returned EOF; job conclusions are available from `gh run view`.
 - Thus current-main evidence advances E2E/oracle/perf monitoring but does not satisfy complete B.3–B.7 or DoD. Remaining hard blockers #22/#87 and upstream APP/CORE DoD still stand.
+
+### P7 incremental JNI evidence (not final completion)
+
+Main `3b5fe5f4e536c8da4df2d3c7950ede0efd710076` E2E `50233613751` passed the strict verifier requiring sample, compound missing filter, and grouped frequency-weight summaries on x86_64 KVM. Candidate `d1e41eadd2f51a653e113dbb5adc208e4fa35801` JNI `50232821110` independently reported three passing XML records. This remains bounded and does not establish physical ARM64, all operations, or distribution. Oracle `50233998391` reports 24 numerical passes and 180 not implemented (17 methods); performance `50233998578` lacked a baseline. The original DoD gaps and final audit conditions remain open.
