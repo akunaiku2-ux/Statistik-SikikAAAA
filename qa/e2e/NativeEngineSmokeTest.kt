@@ -406,4 +406,91 @@ class NativeEngineSmokeTest {
         } finally { file.delete() }
     }
 
+    @Test(timeout = 180_000)
+    fun realBridgeSortsMultipleKeysWithFilterWeightAndHistory() {
+        val file = File.createTempFile("platform-sort-", ".csv", InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
+        try {
+            file.writeText("group,score,marker,freq\nB,4,0,1\nA,2,1,2\nA,2,2,3\nB,,3,4\n,3,4,5\nA,99,5,6\nA,5,6,7\n,,7,8\n")
+            requireNotNull(EngineGatewayLoader.load()).newSession().use { session ->
+                val id = JSONObject(session.datasetOpen(file.absolutePath, "csv", "{}")).getString("dataset_id")
+                fun apply(op: String) = JSONObject(session.datasetApply(id, op))
+                fun rows() = JSONObject(session.datasetRows(id, 0, 8, intArrayOf(0, 1, 2, 3)))
+                apply("""{"op":"set_user_missing","column":"score","values":[99]}""")
+                apply("""{"op":"filter","column":"marker","comparison":"gte","value":2}""")
+                val info = apply("""{"op":"weight","column":"freq"}""")
+                val request = JSONObject().put("contract", "1.0").put("method_id", "general.descriptives.summary")
+                    .put("dataset_id", id).put("profile", "neutral")
+                    .put("roles", JSONObject().put("variables", JSONArray().put("marker")))
+                    .put("options", JSONObject()).put("seed", 15)
+                fun check(expected: List<Int>) {
+                    val window = rows()
+                    val cols = window.getJSONArray("columns")
+                    val markers = cols.getJSONObject(2).getJSONArray("values")
+                    val weights = cols.getJSONObject(3).getJSONArray("values")
+                    val scores = cols.getJSONObject(1).getJSONArray("values")
+                    val missing = cols.getJSONObject(1).getJSONArray("user_missing_flags")
+                    val groups = cols.getJSONObject(0).getJSONArray("values")
+                    val sourceGroups = listOf("B", "A", "A", "B", null, "A", "A", null)
+                    val sourceScores = listOf(4, 2, 2, null, 3, 99, 5, null)
+                    expected.forEachIndexed { i, row ->
+                        assertEquals(row, markers.getInt(i))
+                        assertEquals(row + 1, weights.getInt(i))
+                        if (sourceGroups[row] == null) assertTrue(groups.isNull(i)) else assertEquals(sourceGroups[row], groups.getString(i))
+                        if (sourceScores[row] == null) assertTrue(scores.isNull(i)) else assertEquals(sourceScores[row], scores.getInt(i))
+                        assertEquals(row == 5, missing.getBoolean(i))
+                    }
+                    session.runMethod(request.toString()).use { job ->
+                        val deadline = SystemClock.elapsedRealtime() + 30_000
+                        while (SystemClock.elapsedRealtime() < deadline) {
+                            val poll = JSONObject(job.poll())
+                            when (poll.getString("state")) {
+                                "succeeded" -> {
+                                    val blocks = poll.getJSONObject("result").getJSONArray("blocks")
+                                    val tables = (0 until blocks.length()).map { blocks.getJSONObject(it) }
+                                        .filter { it.optString("id") == "descriptives.summary" }
+                                    assertEquals(1, tables.size)
+                                    val table = tables.single()
+                                    val cols2 = table.getJSONArray("columns")
+                                    val index = (0 until cols2.length()).associateBy { cols2.getJSONObject(it).getString("key") }
+                                    val data = table.getJSONArray("rows")
+                                    assertEquals(1, data.length())
+                                    val row = data.getJSONArray(0)
+                                    assertEquals("marker", row.getString(index.getValue("variable")))
+                                    // Filter marker >=2; replicate IDs with frequencies ID+1.
+                                    assertEquals(33.0, row.getDouble(index.getValue("n")), 0.0)
+                                    assertEquals(166.0 / 33.0, row.getDouble(index.getValue("mean")), 1e-10)
+                                    return
+                                }
+                                "queued", "running" -> SystemClock.sleep(50)
+                                else -> throw AssertionError("summary job failed: $poll")
+                            }
+                        }
+                        job.cancel()
+                        throw AssertionError("summary job timed out")
+                    }
+                }
+                val before = rows()
+                try {
+                    session.datasetApply(id, """{"op":"sort_by","keys":[{"column":"group","direction":"asc"},{"column":"group","direction":"desc"}]}""")
+                    throw AssertionError("duplicate sort key accepted")
+                } catch (error: EngineException) {
+                    assertEquals("E_INVALID_REQUEST", JSONObject(error.errorJson).getString("code"))
+                }
+                assertEquals(info.getLong("revision"), rows().getLong("revision"))
+                assertEquals(before.toString(), rows().toString())
+                check(listOf(0, 1, 2, 3, 4, 5, 6, 7))
+                val sorted = apply("""{"op":"sort_by","keys":[{"column":"group","direction":"asc"},{"column":"score","direction":"desc"}]}""")
+                assertTrue(sorted.getBoolean("filter_active"))
+                assertEquals(3, sorted.getInt("weight_col"))
+                check(listOf(6, 1, 2, 5, 0, 3, 4, 7))
+                JSONObject(session.datasetUndo(id))
+                check(listOf(0, 1, 2, 3, 4, 5, 6, 7))
+                JSONObject(session.datasetRedo(id))
+                check(listOf(6, 1, 2, 5, 0, 3, 4, 7))
+                apply("""{"op":"sort_by","keys":[{"column":"group","direction":"desc"},{"column":"score","direction":"asc"}]}""")
+                check(listOf(0, 3, 1, 2, 6, 5, 4, 7))
+            }
+        } finally { file.delete() }
+    }
+
 }
