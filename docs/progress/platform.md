@@ -698,3 +698,9 @@ Kesimpulan P7 siklus ini: sementara API sudah mengizinkan dispatch; tak ada dasa
 
 - Preferensi eksplisit pengguna untuk menjalankan build/test dan bukti proses melalui GitHub dicatat: CI, emulator, R, Rust, Android, audit paket/lisensi, serta review/issue evidence dijalankan atau diverifikasi pada GitHub Actions; perubahan masuk lewat commit/push branch sesi dan PR GitHub. Dalam sesi ini tidak ada build Rust/Gradle/R atau tes mesin dijalankan di sandbox; penggunaan workspace terbatas pada baca/review source, pencatatan docs, `git diff --check`, dan pengiriman commit/PR.
 - Ini tidak mengubah aturan branch tetap Arena; semua perubahan PLATFORM berada pada branch sesi yang sama, dengan label `for:platform` dan PR ke main. Untuk hasil yang belum dipublikasikan sebagai run/commit/check GitHub, jangan sebut sebagai bukti.
+
+## Post-PR #200 main read-back — docs-only SHA `60e613e`
+
+- PR #200 merged as `60e613ed2aeb55be1a8f6137fc9d2f15a77c57fd`; its diff is five PLATFORM documentation files. Main Guard `50283562096` passed `guard` and `actionlint`; `ownership` is skipped on push-main by design.
+- No code/workflow tree changed between tested P7 code SHA `833fe712d7395518b4670964349712bf7a931c69` and main `60e613e`; therefore the P7 oracle/performance/E2E results above remain accurately tied to the former code SHA, while status documentation points at current main. This avoids relabeling evidence across a docs-only merge.
+- Current main/open-issue read-back: #87, #22, #158 and #191 remain open; #189 is closed after revised full-oracle main push. APP #99 exact head `b451998…` has the exact cross-agent pass recorded above. Branch worktree clean after synchronizing main; current branch remains fixed Arena branch.

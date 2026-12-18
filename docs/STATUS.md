@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `833fe712d7395518b4670964349712bf7a931c69` (exact main after PR #199; Explore-oracle references, exact-main CI, and APP candidate evidence are recorded in platform.md and exact-source-audit.md).
+SHA sumber yang diberikan pemanggil: `60e613ed2aeb55be1a8f6137fc9d2f15a77c57fd` (exact main after PR #200; it is documentation-only over tested code SHA `833fe712d7395518b4670964349712bf7a931c69`, with post-merge Guard `50283562096`).
 
 ## CORE
 

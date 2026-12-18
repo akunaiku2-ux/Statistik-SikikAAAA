@@ -245,3 +245,8 @@ Issue #189 acceptance is specifically complete: merge plus exact full push-main 
 | P7 APP exact head | APP target `b451998b048ad6f420a7e7b6317f406cd9dce337`, cross-agent run `50281756654` | Successful target preflight + APP integration/release-flow/instrumentation/package audit; 96/0/0/0 XML records, hardware-KVM. Exact target is workflow input; run head remains control SHA. No physical ARM64/TalkBack. |
 | B.6/bootstrap and release | `qa/perf`, `release.yml`, issue #158/#87 | 100k×30 regression comparison passed, but 5000× bootstrap not measured. Previously successful ARM64 candidate/draft at `8bcef` is not a production legal/signing approval. #87/#158 remain open. |
 | B.10 / final completion | CORE #22/#158, PLATFORM #87/#191 and broader CORE/APP acceptance remain | Not complete. This is an incremental P7 traceability refresh, not the final two-round closure audit. |
+
+## Post-PR #200 current-main reconciliation
+
+- Current `main` is `60e613ed2aeb55be1a8f6137fc9d2f15a77c57fd`; PR #200 changed only PLATFORM documentation, so last tested code SHA remains `833fe712d7395518b4670964349712bf7a931c69` (exact Oracle/Rust/contract/performance/E2E evidence above). Main Guard `50283562096` passed guard/actionlint; ownership skipped on push-main.
+- Status documents are updated to current main while tests retain their exact source SHA. #87/#22/#158/#191 and broader CORE/APP DoD remain open; #189 is closed after its accepted post-merge main oracle execution. This is not final DoD closure.
