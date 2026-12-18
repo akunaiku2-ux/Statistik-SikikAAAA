@@ -918,6 +918,21 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun numericColumnWeightSelectionRequiresReview() {
+        val controller = WorkspaceController(false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dataset = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":0,"n_cols":1,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"freq","dtype":"i64","measure":"scale","n_missing":0}]}""")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset,
+                inspectedColumn = InspectedColumn(dataset.columns.first(), parseColumnProfile("{}"))), controller, false) } }
+            compose.onNodeWithTag("column_edit_tools").performScrollTo().performClick()
+            compose.onNodeWithTag("review_weight_column").performScrollTo().performClick()
+            compose.onNodeWithText(context.getString(R.string.weight_set_confirmation, "freq")).assertExists()
+            compose.onNodeWithTag("cancel_weight").performClick()
+            compose.onNodeWithTag("confirm_weight").assertDoesNotExist()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun frequencyWeightCanBeReviewedAndCancelled() {
         val controller = WorkspaceController(false) { null }
         val context = InstrumentationRegistry.getInstrumentation().targetContext

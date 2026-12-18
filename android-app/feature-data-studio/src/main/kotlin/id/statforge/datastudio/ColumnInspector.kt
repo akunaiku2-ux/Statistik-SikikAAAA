@@ -93,11 +93,6 @@ fun ColumnInspector(
                 }
             }
             if (showEditTools) {
-                if (onSetWeight != null && column.dtype in setOf("f64", "i64")) {
-                    OutlinedButton(onClick = onSetWeight, enabled = !busy, modifier = Modifier.testTag("review_weight_column")) {
-                        Text(stringResource(R.string.weight_use_column))
-                    }
-                }
                 if (onAddValueLabel != null) {
                     TextButton(onClick = { showAddLabel = !showAddLabel }, enabled = !busy, modifier = Modifier.testTag("add_label_options")) {
                         Text(stringResource(if (showAddLabel) R.string.hide_add_label else R.string.add_value_label))
@@ -187,6 +182,11 @@ fun ColumnInspector(
                                     onClick = { onChangeMeasure(value) }, label = { Text(stringResource(label)) }, modifier = Modifier.testTag("measure_$value"))
                             }
                         }
+                    }
+                }
+                if (onSetWeight != null && column.dtype in setOf("f64", "i64")) {
+                    OutlinedButton(onClick = onSetWeight, enabled = !busy, modifier = Modifier.testTag("review_weight_column")) {
+                        Text(stringResource(R.string.weight_use_column))
                     }
                 }
             }
