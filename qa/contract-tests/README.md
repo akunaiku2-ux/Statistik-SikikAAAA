@@ -94,3 +94,8 @@ Probe host `dataset-multi-sort-smoke` menguji dua permutasi multi-key
 (group asc/skor desc dan group desc/skor asc) yang dihitung manual, stabilitas tie, dua jenis
 missing, keselarasan kolom/bobot/mask filter, input duplikat atomik dan
 undo/redo. Ini fixture terbatas, bukan seluruh tipe/arah atau JNI.
+
+Fixture compound-filter kedua menguji system-missing dan user-missing: kondisi
+`is_missing(x) OR group=B` dan `x != -99 AND group != B` dibandingkan dengan
+n/mean yang dihitung manual, termasuk penolakan tipe tidak cocok, undo/redo,
+dan pelestarian raw rows. Ini belum mencakup semua perbandingan atau JNI.

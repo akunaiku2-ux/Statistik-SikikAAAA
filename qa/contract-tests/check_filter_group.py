@@ -56,6 +56,59 @@ def validate(value):
                     errors.append(f'{name}: {key} mismatch')
     except (AttributeError, KeyError, TypeError, ValueError, IndexError, OverflowError) as exc:
         errors.append(f'invalid filter group response: {exc}')
+    if not errors:
+        errors.extend(f'missing_fixture: {e}' for e in validate_missing(value.get('missing_fixture', {})))
+    return errors
+
+
+def validate_missing(value):
+    errors = []
+    try:
+        for name in ('initial', 'or_info', 'and_info', 'after_invalid', 'undone', 'redone'):
+            errors.extend(f'{name}: {e.message[:200]}' for e in Draft202012Validator(SCHEMAS['dataset-info'], registry=REGISTRY).iter_errors(value[name]))
+        for name in ('before', 'invalid_rows', 'after'):
+            errors.extend(f'{name}: {e.message[:200]}' for e in Draft202012Validator(SCHEMAS['rows-window'], registry=REGISTRY).iter_errors(value[name]))
+        errors.extend(e.message[:200] for e in Draft202012Validator(SCHEMAS['error'], registry=REGISTRY).iter_errors(value['invalid']))
+        if errors:
+            return errors
+        for name, revision, active in (('initial',1,False), ('or_info',2,True), ('and_info',3,True), ('undone',4,True), ('redone',5,True)):
+            info = value[name]
+            if (info['dataset_id'], info['n_rows'], info['n_cols'], info['revision'], info['filter_active']) != ('fixture',6,3,revision,active):
+                errors.append(f'{name}: wrong metadata')
+            if info['columns'][0]['user_missing'] != [-99]:
+                errors.append(f'{name}: missing-code metadata changed')
+        if value['invalid']['code'] != 'E_INVALID_REQUEST' or value['and_info'] != value['after_invalid']:
+            errors.append('type mismatch was not atomically rejected')
+        before = value['before']
+        expected = [('x',[1,None,-99,4,5,6],[False,False,True,False,False,False]),
+                    ('group',['A','A','A','B','B',None],[False]*6),
+                    ('marker',[0,1,2,3,4,5],[False]*6)]
+        if before['revision'] != 1 or before['row_count'] != 6 or len(before['columns']) != 3:
+            raise ValueError('wrong initial row window')
+        for i, (name, values, flags) in enumerate(expected):
+            col = before['columns'][i]
+            if (col['index'],col['name'],col['values'],col['user_missing_flags']) != (i,name,values,flags):
+                errors.append(f'raw {name} mismatch')
+        for name, revision in (('invalid_rows',3), ('after',5)):
+            window = value[name]
+            if window['revision'] != revision or {k:v for k,v in before.items() if k != 'revision'} != {k:v for k,v in window.items() if k != 'revision'}:
+                errors.append(f'{name}: raw rows changed')
+        # is_missing(x) OR group=B selects marker=[1,2,3,4].
+        # x != -99 AND group != B selects only marker=[0]; missing values
+        # never satisfy ne, including user-missing x and system-missing group.
+        for name, n, mean in (('or_poll',4,2.5), ('and_poll',1,0), ('invalid_poll',1,0), ('undone_poll',4,2.5), ('redone_poll',1,0)):
+            poll = value[name]
+            if poll['state'] != 'succeeded' or poll['result']['method_id'] != 'general.descriptives.summary':
+                raise ValueError(f'{name}: summary did not succeed')
+            errors.extend(f'{name}: {e.message[:200]}' for e in Draft202012Validator(SCHEMAS['result'], registry=REGISTRY).iter_errors(poll['result']))
+            tables = [b for b in poll['result']['blocks'] if b.get('id') == 'descriptives.summary']
+            if len(tables) != 1:
+                raise ValueError(f'{name}: expected one summary table')
+            row = rows(tables[0], 'variable')['marker']
+            if not number(row['n'],n) or not number(row['missing'],0) or not number(row['mean'],mean):
+                errors.append(f'{name}: selected sample mismatch')
+    except (AttributeError, KeyError, TypeError, ValueError, IndexError, OverflowError) as exc:
+        errors.append(f'invalid missing fixture: {exc}')
     return errors
 
 
@@ -68,7 +121,7 @@ def main():
     if errors:
         print('\n'.join(errors), file=sys.stderr)
         return 1
-    print('::notice::Host compound filter: bounded AND/OR, invalid input, raw rows and history passed; not JNI.')
+    print('::notice::Host compound filter: bounded AND/OR, system/user missing, invalid input, raw rows and history passed; not JNI.')
     return 0
 
 
