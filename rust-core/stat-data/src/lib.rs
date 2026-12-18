@@ -3631,8 +3631,11 @@ fn append_delimited_field(output: &mut String, field: &str, delimiter: u8) {
 
 #[cfg(test)]
 mod tests {
+    use std::cmp::Ordering;
     use std::collections::BTreeMap;
     use std::sync::atomic::AtomicBool;
+
+    use proptest::prelude::*;
 
     use super::{
         Column, ColumnData, DataError, Dataset, DatasetHistory, DatasetOperation, FilterComparison,
@@ -3661,6 +3664,26 @@ mod tests {
         )
         .unwrap();
         Dataset::new("sample.test", "Test dataset", 4, vec![score, group]).unwrap()
+    }
+
+    fn optional_sort_cell_strategy() -> impl Strategy<Value = Option<i64>> {
+        prop_oneof![
+            4 => (-5_i64..=5).prop_map(Some),
+            1 => Just(None),
+            1 => Just(Some(99_i64)),
+        ]
+    }
+
+    fn compare_sort_cell(left: Option<i64>, right: Option<i64>, descending: bool) -> Ordering {
+        let left = left.filter(|value| *value != 99);
+        let right = right.filter(|value| *value != 99);
+        match (left, right) {
+            (Some(left), Some(right)) if descending => right.cmp(&left),
+            (Some(left), Some(right)) => left.cmp(&right),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => Ordering::Equal,
+        }
     }
 
     #[test]
@@ -4366,6 +4389,167 @@ mod tests {
                 Some(6),
             ])
         );
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            cases: 128,
+            failure_persistence: None,
+            rng_seed: proptest::test_runner::RngSeed::Fixed(20_261_216),
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn multi_key_sort_preserves_alignment_and_history_for_generated_rows(
+            key_values in prop::collection::vec(
+                (optional_sort_cell_strategy(), optional_sort_cell_strategy()),
+                1..64
+            )
+        ) {
+            let row_count = key_values.len();
+            let primary = Column::new(
+                "primary",
+                ColumnData::I64(key_values.iter().map(|(value, _)| *value).collect()),
+            )
+            .unwrap()
+            .with_user_missing(vec![Value::I64(99)])
+            .unwrap();
+            let secondary = Column::new(
+                "secondary",
+                ColumnData::I64(key_values.iter().map(|(_, value)| *value).collect()),
+            )
+            .unwrap()
+            .with_user_missing(vec![Value::I64(99)])
+            .unwrap();
+            let selected = Column::new(
+                "selected",
+                ColumnData::Bool((0..row_count).map(|row| Some(row % 2 == 0)).collect()),
+            )
+            .unwrap();
+            let weight = Column::new(
+                "weight",
+                ColumnData::I64((0..row_count).map(|row| Some((row + 1) as i64)).collect()),
+            )
+            .unwrap();
+            let row_id = Column::new(
+                "row_id",
+                ColumnData::I64((0..row_count).map(|row| Some(row as i64)).collect()),
+            )
+            .unwrap();
+            let dataset = Dataset::new(
+                "sort.property",
+                "Property-generated multi-key sort",
+                row_count,
+                vec![primary, secondary, selected, weight, row_id],
+            )
+            .unwrap();
+            let mut history = DatasetHistory::new(dataset);
+            history
+                .apply(DatasetOperation::SetFilter {
+                    column: "selected".to_owned(),
+                    comparison: FilterComparison::Equal,
+                    value: Some(Value::Bool(true)),
+                })
+                .unwrap();
+            history
+                .apply(DatasetOperation::SetWeightColumn {
+                    column: Some("weight".to_owned()),
+                })
+                .unwrap();
+            history
+                .apply(DatasetOperation::SetSplitColumns {
+                    columns: vec!["primary".to_owned()],
+                })
+                .unwrap();
+
+            let before_revision = history.current_dataset().revision();
+            let before_columns = history.current_dataset().columns().to_vec();
+            let before_filter = history.current_dataset().filter_mask.clone().unwrap();
+            let before_weight = history.current_dataset().weight_column;
+            let before_split = history.current_dataset().split_columns.clone();
+            let mut expected_ids = (0..row_count).collect::<Vec<_>>();
+            expected_ids.sort_by(|&left, &right| {
+                compare_sort_cell(key_values[left].0, key_values[right].0, false).then_with(|| {
+                    compare_sort_cell(key_values[left].1, key_values[right].1, true)
+                })
+            });
+
+            let sorted_info = history
+                .apply(DatasetOperation::SortRowsBy {
+                    keys: vec![
+                        SortKey {
+                            column: "primary".to_owned(),
+                            descending: false,
+                        },
+                        SortKey {
+                            column: "secondary".to_owned(),
+                            descending: true,
+                        },
+                    ],
+                })
+                .unwrap();
+            prop_assert_eq!(sorted_info.revision, before_revision + 1);
+            prop_assert!(sorted_info.filter_active);
+            let sorted_columns = history.current_dataset().columns().to_vec();
+            let sorted_filter = history.current_dataset().filter_mask.clone().unwrap();
+            let actual_ids = match sorted_columns[4].data() {
+                ColumnData::I64(values) => values
+                    .iter()
+                    .map(|value| usize::try_from(*value.as_ref().unwrap()).unwrap())
+                    .collect::<Vec<_>>(),
+                _ => unreachable!("the generated row ID column is i64"),
+            };
+            prop_assert_eq!(&actual_ids, &expected_ids);
+            let expected_filter = expected_ids
+                .iter()
+                .map(|row| row % 2 == 0)
+                .collect::<Vec<_>>();
+            prop_assert_eq!(&sorted_filter, &expected_filter);
+
+            let ColumnData::I64(primary_values) = sorted_columns[0].data() else {
+                unreachable!("the primary sort key is i64");
+            };
+            let ColumnData::I64(secondary_values) = sorted_columns[1].data() else {
+                unreachable!("the secondary sort key is i64");
+            };
+            let ColumnData::Bool(selected_values) = sorted_columns[2].data() else {
+                unreachable!("the selection marker is bool");
+            };
+            let ColumnData::I64(weight_values) = sorted_columns[3].data() else {
+                unreachable!("the weight marker is i64");
+            };
+            for (sorted_row, original_row) in actual_ids.iter().copied().enumerate() {
+                prop_assert_eq!(primary_values[sorted_row], key_values[original_row].0);
+                prop_assert_eq!(secondary_values[sorted_row], key_values[original_row].1);
+                prop_assert_eq!(selected_values[sorted_row], Some(original_row % 2 == 0));
+                prop_assert_eq!(weight_values[sorted_row], Some((original_row + 1) as i64));
+            }
+            prop_assert_eq!(history.current_dataset().weight_column, before_weight);
+            prop_assert_eq!(
+                &history.current_dataset().split_columns,
+                &before_split
+            );
+
+            let undone = history.undo().unwrap();
+            prop_assert_eq!(undone.revision, before_revision + 2);
+            prop_assert_eq!(history.current_dataset().columns(), before_columns.as_slice());
+            prop_assert_eq!(history.current_dataset().filter_mask.as_ref(), Some(&before_filter));
+            prop_assert_eq!(history.current_dataset().weight_column, before_weight);
+            prop_assert_eq!(
+                &history.current_dataset().split_columns,
+                &before_split
+            );
+
+            let redone = history.redo().unwrap();
+            prop_assert_eq!(redone.revision, before_revision + 3);
+            prop_assert_eq!(history.current_dataset().columns(), sorted_columns.as_slice());
+            prop_assert_eq!(history.current_dataset().filter_mask.as_ref(), Some(&expected_filter));
+            prop_assert_eq!(history.current_dataset().weight_column, before_weight);
+            prop_assert_eq!(
+                &history.current_dataset().split_columns,
+                &before_split
+            );
+        }
     }
 
     #[test]
