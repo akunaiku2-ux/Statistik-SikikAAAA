@@ -17,9 +17,9 @@ mod registry;
 pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
-    MethodSlot, MethodStatus, BARTLETT_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
-    DESCRIPTIVES_SUMMARY_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID, TTEST_INDEPENDENT_ID,
-    TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID, ANOVA_ONEWAY_ID,
+    MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, BARTLETT_ID, CROSSTABS_ASSOCIATION_ID,
+    DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID,
+    TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -4292,7 +4292,8 @@ fn run_oneway_anova(
     let mut ss_within = 0.0;
     for (group_index, group) in groups.iter().enumerate() {
         check_cancelled(cancelled)?;
-        ss_between += group_sizes[group_index] as f64 * (group_means[group_index] - grand_mean).powi(2);
+        ss_between +=
+            group_sizes[group_index] as f64 * (group_means[group_index] - grand_mean).powi(2);
         for (value, weight) in group {
             ss_within += *weight as f64 * (*value - group_means[group_index]).powi(2);
         }
@@ -4318,7 +4319,10 @@ fn run_oneway_anova(
             let x = df_within / (df_within + df_between * statistic);
             (
                 Some(statistic),
-                Some(regularized_incomplete_beta(x, df_within * 0.5, df_between * 0.5).clamp(0.0, 1.0)),
+                Some(
+                    regularized_incomplete_beta(x, df_within * 0.5, df_between * 0.5)
+                        .clamp(0.0, 1.0),
+                ),
             )
         } else {
             (None, Some(0.0))
@@ -6878,7 +6882,9 @@ mod tests {
                 "oneway-anova-reference",
                 CompatibilityProfile::Neutral,
             );
-            request.roles.insert("dependent".into(), vec!["value".into()]);
+            request
+                .roles
+                .insert("dependent".into(), vec!["value".into()]);
             request.roles.insert("group".into(), vec!["group".into()]);
             let result = run_method(&dataset, &request).unwrap();
             let ResultBlock::Table(table) = &result.blocks[0] else {
@@ -6953,7 +6959,9 @@ mod tests {
             "oneway-anova-weighted",
             CompatibilityProfile::Neutral,
         );
-        request.roles.insert("dependent".into(), vec!["value".into()]);
+        request
+            .roles
+            .insert("dependent".into(), vec!["value".into()]);
         request.roles.insert("group".into(), vec!["group".into()]);
         assert!(matches!(
             run_method(dataset, &request),
@@ -6968,9 +6976,110 @@ mod tests {
         };
         assert_eq!(table.rows[0][1], super::TableCell::Integer(9));
         assert_eq!(table.rows[0][2], super::TableCell::Integer(1));
-        assert!(matches!(table.rows[0][10], super::TableCell::Number(Some(_))));
-        assert!(matches!(table.rows[0][11], super::TableCell::Number(Some(_))));
+        assert!(matches!(
+            table.rows[0][10],
+            super::TableCell::Number(Some(_))
+        ));
+        assert!(matches!(
+            table.rows[0][11],
+            super::TableCell::Number(Some(_))
+        ));
         assert_eq!(result.warnings.len(), 1);
+
+        let expanded = Dataset::new(
+            "oneway-anova-expanded",
+            "Expanded weighted ANOVA sample",
+            9,
+            vec![
+                Column::new(
+                    "value",
+                    ColumnData::F64(
+                        [1.0, 1.0, 2.0, 4.0, 5.0, 5.0, 7.0, 7.0, 9.0]
+                            .into_iter()
+                            .map(Some)
+                            .collect(),
+                    ),
+                )
+                .unwrap(),
+                Column::new(
+                    "group",
+                    ColumnData::Str(
+                        ["a", "a", "a", "b", "b", "b", "c", "c", "c"]
+                            .into_iter()
+                            .map(|group| Some(group.to_owned()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+            ],
+        )
+        .unwrap();
+        let mut expanded_request = MethodRequest::new(
+            super::ANOVA_ONEWAY_ID,
+            "oneway-anova-expanded",
+            CompatibilityProfile::Neutral,
+        );
+        expanded_request
+            .roles
+            .insert("dependent".into(), vec!["value".into()]);
+        expanded_request
+            .roles
+            .insert("group".into(), vec!["group".into()]);
+        let expanded_result = run_method(&expanded, &expanded_request).unwrap();
+        let ResultBlock::Table(expanded_table) = &expanded_result.blocks[0] else {
+            panic!("table expected");
+        };
+        assert_close(
+            number_cell(&table.rows[0][10]),
+            number_cell(&expanded_table.rows[0][10]),
+            1.0e-12,
+        );
+        assert_close(
+            number_cell(&table.rows[0][11]),
+            number_cell(&expanded_table.rows[0][11]),
+            1.0e-12,
+        );
+
+        let constant = Dataset::new(
+            "oneway-anova-constant",
+            "Constant ANOVA response",
+            6,
+            vec![
+                Column::new(
+                    "value",
+                    ColumnData::F64(vec![Some(3.0); 6]),
+                )
+                .unwrap(),
+                Column::new(
+                    "group",
+                    ColumnData::Str(
+                        ["a", "a", "b", "b", "c", "c"]
+                            .into_iter()
+                            .map(|group| Some(group.to_owned()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+            ],
+        )
+        .unwrap();
+        let mut constant_request = MethodRequest::new(
+            super::ANOVA_ONEWAY_ID,
+            "oneway-anova-constant",
+            CompatibilityProfile::Neutral,
+        );
+        constant_request
+            .roles
+            .insert("dependent".into(), vec!["value".into()]);
+        constant_request
+            .roles
+            .insert("group".into(), vec!["group".into()]);
+        assert!(matches!(
+            run_method(&constant, &constant_request),
+            Err(EngineError::InvalidRequest(_))
+        ));
     }
 
     #[test]
