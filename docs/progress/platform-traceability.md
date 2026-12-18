@@ -44,3 +44,13 @@ At main SHA `5a5c15ce71feb0d2bfe42af887091d57e44a2c1c` (main has since advanced)
 - Performance dispatch `50231330613`: passed a 100,000×30 run, duration 170.438 ms, peak RSS 100,996 KiB, cancellation 5.085 ms; no baseline supplied, comparison not run. Bootstrap 5,000× remains incomplete.
 - Native Android E2E dispatch `50231330754`: exact SHA passed compile, x86_64 engine check, emulator setup, real native bridge smoke and the required passing-result verifier. One emulator smoke only; no ARM64 device, all-entry-point, release or license conclusion. The run's downloadable logs returned EOF; job conclusions are available from `gh run view`.
 - Thus current-main evidence advances E2E/oracle/perf monitoring but does not satisfy complete B.3–B.7 or DoD. Remaining hard blockers #22/#87 and upstream APP/CORE DoD still stand.
+
+### Exact-main P7 refresh — SHA `3b5fe5f4e536c8da4df2d3c7950ede0efd710076`
+
+- Guard `50233613624`: actionlint and guard passed; ownership skipped on push-main.
+- Rust `50233613777`: passed.
+- Native Android E2E `50233613751`: native-engine passed using hardware KVM, including the verifier that requires all three `NativeEngineSmokeTest` methods: sample/summary, grouped missing-filter/history, and grouped-frequency summary. Thus the PR #143 fixture is included in this exact-main successful E2E; it remains x86_64 emulator evidence, not physical ARM64 proof.
+- Oracle dispatch `50233998391`: summary-engine and R fixture generation passed; method-coverage guard passed; two regression reporters skipped. Artifact/log totals were not used to claim a count of numeric fixtures.
+- Performance dispatch `50233998578`: candidate smoke 100k×30: 241.903 ms, peak RSS 101,012 KiB, cancel 5.097 ms. Baseline was absent; regression comparison NOT RUN, bootstrap 5,000× NOT RUN.
+- Cross-agent dispatch `50233727066`: app-release-flow, app-integration, app-instrumentation, and app-package-audit passed; CORE jobs skipped. Instrumentation annotations report 86 XML records passed, 0 failure/error/skipped, using hardware KVM; XML records are not deduplicated test identities.
+- Main release candidate and native prerequisites `50233494321`/`50233494328` passed on prior SHA `c0d24027`; E2E `50233494322` was cancelled after subsequent main update. Do not attach those results to `3b5fe5f`.
