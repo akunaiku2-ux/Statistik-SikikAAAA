@@ -1,0 +1,10 @@
+# ADR CORE-0016: Descriptive shape moments and mean interval
+
+- **Status:** Accepted for `general.descriptives.summary`.
+- **Date:** 2026-12-18 UTC.
+- **Context:** The existing method provided mean, sample SD/SE, type-7 quartiles, range, and IQR, but did not satisfy the master prompt's skewness, kurtosis, standard-error, and mean-CI requirements. Weighted analysis already uses non-expanding integer frequency weights, so new statistics must agree with literal case replication.
+- **Decision:** Keep `general.descriptives.summary` as the first fully expanded descriptive procedure. Add adjusted Fisher–Pearson skewness, bias-corrected excess kurtosis, classical null-theory SEs for these moments, and an exact Student-t two-sided 95% interval for the mean. Use a dependency-free incomplete-beta continued fraction and bisection for t quantiles; do not silently substitute a z interval. Compute moments by merging central-moment summaries of repeated values so frequency weights need no expansion. Keep `general.descriptives.explore` planned because it requires its own diagnostic/chart output rather than pretending that a summary table is exploratory plotting.
+- **Undefined-value policy:** Return null/`None` for skewness below n=3, kurtosis below n=4, shape moments at zero variance, and mean-interval bounds below n=2. Return a degenerate CI when sample SD is exactly zero. Reject non-finite inputs/intermediates.
+- **Compatibility:** Summary columns are appended after the existing columns, preserving prior field positions; JSON table width increases. Only the neutral profile remains supported. The literature record is carried with `verified:false`, without an unverified DOI or URL.
+- **Evidence boundary:** Unit tests are authored but exact-head hosted Rust formatting, Clippy, and workspace-test results are required before describing the change as passed. Local `cargo`/`rustc`/`rustfmt` are absent.
+- **Consequences:** Results now satisfy the named univariate descriptive statistics increment, while distinct exploration charts, other general procedures, and the remainder of the method registry stay planned.
