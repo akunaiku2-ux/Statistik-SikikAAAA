@@ -25,6 +25,12 @@ Tanggal audit: 2026-12-18 UTC. Catatan ini khusus untuk increment verifikasi hos
 - Tidak ada `docs/master-prompts/01...` yang ditambahkan atau prompt PLATFORM/APP yang ditimpa. Salinan CORE yang sudah ada tetap menjadi memori lampiran.
 - Semua 19 handoff dibaca untuk audit. Permintaan bentuk profil/ekspor sudah memiliki fixture CORE; increment ini menambahkan bukti host independen, bukan mengklaim seluruh permintaan lintas agen selesai.
 
+## Increment Android fixture PR #163 (kandidat, belum di-merge)
+
+- Branch aktif `arena/74b6ba6f-statistik-sikikaaaa` telah direbase ke `origin/main` `41b6e0c4a63ebca41d397500fe0794888ceb4e41` (PR #165), mempertahankan tes sort dan menambahkan satu tes Android/JNI untuk golden profil/ekspor. Verifier XML kini mewajibkan delapan metode; tes Python helper mengikuti `REQUIRED_METHODS` dan strict count PR #161.
+- Validasi lokal pada tree hasil rebase: 19 suite/271 tes Python PASS (termasuk 14 tes E2E verifier), 12 YAML PASS, repository check 668 tracked files PASS, dan `git diff --check` PASS. Expected CSV/HTML/LaTeX tetap dicocokkan secara statis dengan golden fixture; tidak ada bukti lokal Kotlin/JNI.
+- Perbaikan count bersifat lokal dan tidak melonggarkan verifier. Raw log CI lama tidak tersedia, sehingga akar CI lama tidak diklaim telah dibaca. Hasil run head sebelumnya `9297eaa` bersifat historis. Gap #22/#87/#158, UI #154, physical ARM64, signing, distribusi, dan Completion Audit tetap terbuka.
+
 ## Masih terbuka
 
 - Issue #158 meminta implementasi/benchmark bootstrap 5.000× dari CORE; metode masih planned dan benchmark belum dijalankan.
