@@ -352,3 +352,7 @@ The latest exact-target run `50292472301` targeting APP SHA `2552d0fb3481b807a66
 ### PR #211 role-label synchronization
 
 PR #211 initial Guard run `50300872889`: `guard` and `actionlint` SUCCESS, ownership FAILED because the PR event was created without its required Arena `for:platform` label. The label is now present, but workflow reruns preserve the pre-label event payload (same behavior demonstrated in PR #210). Added a new progress update to emit a fresh synchronize event. No scope violation is asserted; ownership must pass on that fresh event before merge.
+
+### PR #211 / post-merge docs guard — `d01b97c60ce6f96737d3e168c188c652166fd1e6`
+
+PR #211 merged after exact-head Guard `50301019268` passed actionlint, guard and ownership with label `for:platform`. Push-main Guard `50301211017` on merge `d01b97c` passed actionlint and guard; ownership skipped as configured. PR was documentation-only; numerical/oracle evidence remains exact at code merge `d0d48b2` and is not reattributed to docs SHA. This closes that docs increment only, not B.10.
