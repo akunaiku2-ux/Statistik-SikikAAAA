@@ -1065,6 +1065,7 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("filter_value").performImeAction()
             compose.onNodeWithTag("filter_second_toggle").performScrollTo().performClick()
             compose.onNodeWithTag("filter_second_choose_column").performScrollTo().performClick()
+            compose.onNodeWithTag("filter_review").assertIsNotEnabled()
             compose.onNodeWithTag("filter_second_search").performScrollTo().performTextInput("eligible")
             compose.onNodeWithTag("filter_second_search").performImeAction()
             compose.onNodeWithTag("filter_second_column_1").performScrollTo().performClick()

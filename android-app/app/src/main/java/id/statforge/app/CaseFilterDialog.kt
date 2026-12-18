@@ -157,7 +157,7 @@ fun CaseFilterDialog(column: DatasetColumn, active: Boolean, busy: Boolean, onDi
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onReview(comparison, input, secondColumn.takeIf { secondEnabled }, secondComparison.takeIf { secondEnabled }, secondInput, logic) }, enabled = !busy && valid && (!secondEnabled || secondValid),
+        confirmButton = { TextButton(onClick = { onReview(comparison, input, secondColumn.takeIf { secondEnabled }, secondComparison.takeIf { secondEnabled }, secondInput, logic) }, enabled = !busy && valid && (!secondEnabled || (secondValid && !choosingColumn)),
             modifier = Modifier.testTag("filter_review")) { Text(stringResource(R.string.split_review)) } },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.testTag("filter_cancel")) { Text(stringResource(R.string.cancel)) } })
 }
