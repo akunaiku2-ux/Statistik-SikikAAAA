@@ -58,11 +58,27 @@
     },
     {
       "request": {
+        "op": "sort_by",
+        "keys": [
+          {
+            "column": "x",
+            "direction": "asc"
+          },
+          {
+            "column": "y",
+            "direction": "asc"
+          }
+        ]
+      },
+      "revision": 7
+    },
+    {
+      "request": {
         "op": "compute",
         "new_column": "combined",
         "expression": "x + y"
       },
-      "revision": 7
+      "revision": 8
     },
     {
       "request": {
@@ -82,7 +98,7 @@
         ],
         "otherwise": "missing"
       },
-      "revision": 8
+      "revision": 9
     },
     {
       "request": {
@@ -90,14 +106,14 @@
         "column": "group",
         "new_name": "cohort"
       },
-      "revision": 9
+      "revision": 10
     },
     {
       "request": {
         "op": "drop_column",
         "column": "cohort"
       },
-      "revision": 10
+      "revision": 11
     },
     {
       "request": {
@@ -106,7 +122,7 @@
         "comparison": "gt",
         "value": 3.0
       },
-      "revision": 11
+      "revision": 12
     },
     {
       "request": {
@@ -115,7 +131,7 @@
         "prefix": "group_code",
         "include_missing": true
       },
-      "revision": 12
+      "revision": 13
     },
     {
       "request": {
@@ -123,7 +139,7 @@
         "new_column": "lag_x",
         "expression": "lag(x)"
       },
-      "revision": 13
+      "revision": 14
     },
     {
       "request": {
@@ -131,21 +147,23 @@
         "new_column": "diff_x",
         "expression": "diff(x)"
       },
-      "revision": 14
+      "revision": 15
     },
     {
       "request": {
         "op": "split",
-        "columns": ["group_code"]
+        "columns": [
+          "group_code"
+        ]
       },
-      "revision": 15
+      "revision": 16
     },
     {
       "request": {
         "op": "weight",
         "column": "x"
       },
-      "revision": 16,
+      "revision": 17,
       "weight_col": 0
     },
     {
@@ -153,7 +171,7 @@
         "op": "weight",
         "column": null
       },
-      "revision": 17,
+      "revision": 18,
       "weight_col": null
     },
     {
@@ -162,7 +180,7 @@
         "new_column": "zscore_x",
         "expression": "zscore(x)"
       },
-      "revision": 18,
+      "revision": 19,
       "weight_col": null
     },
     {
@@ -171,7 +189,7 @@
         "new_column": "square_x",
         "expression": "x^2"
       },
-      "revision": 19,
+      "revision": 20,
       "weight_col": null
     },
     {
@@ -180,7 +198,26 @@
         "new_column": "lag_two_x",
         "expression": "lag(x, 2)"
       },
-      "revision": 20,
+      "revision": 21,
+      "weight_col": null
+    },
+    {
+      "request": {
+        "op": "filter_group",
+        "logic": "and",
+        "conditions": [
+          {
+            "column": "x",
+            "comparison": "gte",
+            "value": 3.0
+          },
+          {
+            "column": "group_code",
+            "comparison": "is_not_missing"
+          }
+        ]
+      },
+      "revision": 22,
       "weight_col": null
     }
   ],
@@ -283,6 +320,50 @@
         "op": "compute",
         "new_column": "missing_power_exponent",
         "expression": "x^"
+      },
+      "error_code": "E_INVALID_REQUEST"
+    },
+    {
+      "request": {
+        "op": "sort_by",
+        "keys": [
+          {
+            "column": "x",
+            "direction": "asc"
+          }
+        ]
+      },
+      "error_code": "E_INVALID_REQUEST"
+    },
+    {
+      "request": {
+        "op": "sort_by",
+        "keys": [
+          {
+            "column": "x",
+            "direction": "asc"
+          },
+          {
+            "column": "x",
+            "direction": "desc"
+          }
+        ]
+      },
+      "error_code": "E_INVALID_REQUEST"
+    },
+    {
+      "request": {
+        "op": "sort_by",
+        "keys": [
+          {
+            "column": "x",
+            "direction": "up"
+          },
+          {
+            "column": "y",
+            "direction": "asc"
+          }
+        ]
       },
       "error_code": "E_INVALID_REQUEST"
     }
