@@ -25,6 +25,32 @@ class OwnershipTest(unittest.TestCase):
         self.assertFalse(guard.allowed('.github/ownership.yml', M['agent-core/']))
         self.assertTrue(guard.allowed('.github/ownership.yml', M['agent-platform/']))
 
+    def test_arena_requires_exactly_one_role_label(self):
+        prefix, patterns, label = guard.owner_for('arena/test', ['for:core'], M)
+        self.assertEqual(prefix, 'agent-core/')
+        self.assertEqual(patterns, M['agent-core/'])
+        self.assertEqual(label, 'for:core')
+        for labels in ([], ['for:core', 'for:app'], ['unrelated']):
+            with self.subTest(labels=labels), self.assertRaises(ValueError):
+                guard.owner_for('arena/test', labels, M)
+        self.assertEqual(guard.owner_for('human/test', [], M), (None, None, None))
+
+    def test_label_payload_is_validated(self):
+        self.assertEqual(guard.parse_labels('[{"name":"for:app"}]'), ['for:app'])
+        self.assertEqual(guard.parse_labels('["for:platform"]'), ['for:platform'])
+        for raw in ('{}', 'null', 'not-json', '[1]'):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                guard.parse_labels(raw)
+
+    def test_label_environment_fallback(self):
+        import os
+        import sys
+        from unittest import mock
+        argv = ['check_ownership.py', '--branch', 'arena/test', '--base', 'HEAD', '--head', 'HEAD']
+        with mock.patch.dict(os.environ, {'PR_LABELS': '[{"name":"for:platform"}]'}), \
+                mock.patch.object(sys, 'argv', argv):
+            self.assertEqual(guard.main(), 0)
+
 class OwnershipIntegrationTest(unittest.TestCase):
     def test_rename_checks_both_names_and_human_branch_is_free(self):
         import shutil
@@ -50,8 +76,12 @@ class OwnershipIntegrationTest(unittest.TestCase):
             git('mv', 'rust-core/source', 'android-app/source')
             git('commit', '-qam', 'rename')
             base = git('rev-parse', 'HEAD^').stdout.decode().strip()
-            def check(branch):
-                return subprocess.run(['python3', str(repo / 'scripts/check_ownership.py'), '--branch', branch, '--base', base], cwd=repo, capture_output=True, text=True)
+            def check(branch, labels='[]', head=None):
+                command = ['python3', str(repo / 'scripts/check_ownership.py'), '--branch', branch,
+                           '--base', base, '--labels', labels]
+                if head is not None:
+                    command += ['--head', head]
+                return subprocess.run(command, cwd=repo, capture_output=True, text=True)
             core = check('agent-core/test')
             self.assertEqual(core.returncode, 1)
             self.assertIn('android-app/source', core.stderr)
@@ -62,6 +92,16 @@ class OwnershipIntegrationTest(unittest.TestCase):
             self.assertEqual(platform.returncode, 1)
             self.assertIn('rust-core/source', platform.stderr)
             self.assertEqual(check('human/test').returncode, 0)
+
+            arena_core_label = json.dumps([{'name': 'for:core'}])
+            arena = check('arena/test', arena_core_label)
+            self.assertEqual(arena.returncode, 1)
+            self.assertIn('android-app/source', arena.stderr)
+            self.assertEqual(check('arena/test', arena_core_label, head=base).returncode, 0)
+            self.assertEqual(check('arena/test').returncode, 1)
+            ambiguous = check('arena/test', json.dumps([{'name': 'for:core'}, {'name': 'for:app'}]))
+            self.assertEqual(ambiguous.returncode, 1)
+            self.assertIn('tepat satu label', ambiguous.stderr)
 
 
 if __name__ == '__main__':
