@@ -390,8 +390,34 @@ This is the required two-pass skeptic review for this continuation cycle, **not*
 
 ### PR #214 validation — PLATFORM evidence refresh
 
-PR #214 exact head `809866f05aea24341bd09b617f29f6c92d93b4df` changes only `docs/STATUS.md`, `docs/blockers/platform.md`, `docs/progress/platform.md`, and this traceability matrix. Guard run `50307789023` passed `guard`, `ownership`, and `actionlint`. PR #214 remains OPEN; this validation confirms the documentation change and ownership path only, not final completion or any CORE/APP DoD.
+PR #214 exact head `809866f05aea24341bd09b617f29f6c92d93b4df` changes only `docs/STATUS.md`, `docs/blockers/platform.md`, `docs/progress/platform.md`, and this traceability matrix. Guard run `50307789023` passed `guard`, `ownership`, and `actionlint`. PR #214 merged as `e292202223edaef95c247659254650a8a5b45448` after this validation. Post-merge main Guard `50310495781` passed `guard` and `actionlint`; ownership was skipped by push-main design. This confirms the documentation update only, not final completion or any CORE/APP DoD.
 
 ### APP exact-head instrumentation recheck queued
 
 APP PR #99 remains at immutable head `2552d0fb3481b807a660f197092d718fb6db483c`; its current check rollup passes Android, compile-test, native prerequisites, runtime-license, Guard/ownership/actionlint while native-engine is skipped. Since issue #209's prior instrumentation run `50292472301` timed out with no XML, PLATFORM dispatched a fresh exact-target APP instrumentation-only cross-agent run `50308823074` with software emulation disabled. It was QUEUED at the last read-back. This is a pending test, not a result; do not infer pass, failure cause, or source fix until terminal evidence exists. No APP files changed.
+
+## Interim two-pass Completion Audit — post-#214 exact main `e292202`
+
+This is a fresh interim audit after the latest documentation merge; it does not certify completion.
+
+### Pass 1 — ordered requirement coverage
+
+| B area | Exact implementation/evidence | Current disposition |
+|---|---|---|
+| B.2 CI/cache/release | Workflows under `.github/workflows/`; main Guard `50310495781`; historical release candidate plus current cross-agent debug release-flow `50308823074` | CI is active; production release/approval still not proven. |
+| B.3 ownership | `.github/ownership.yml`, guard script and tests; PR #214 ownership `50307905743` passed; main ownership skipped | Guard path tested on owned PR, but no deliberately violating GitHub PR or trusted external ruleset proof. |
+| B.4 bridge | `android-app/engine-bridge`, ELF checks and native E2E | Main E2E `50310674756` still in progress at native APK compilation. Prior exact main `50306893494` passed one x86_64 smoke, not physical ARM64; issue #22 remains open. |
+| B.5 oracle | R generators, fixtures, independent harness/probes | Exact main `50310763292` passed, 18 methods/36 numerical fixture passes/180 not implemented; skipped regression reporters are not passes. PR #208’s quick-subset coverage gate remains failed. |
+| B.6 contracts/perf/license | schemas, checks, perf, license and release scripts | Performance `50310674987` comparison passed. Bootstrap 5,000× absent; #87 distribution/license approval open. |
+| B.7 status/traceability | `docs/STATUS.md`, progress, blockers, traceability | Current main reflected in audit; catalog and live oracle inputs remain explicitly unavailable to generic status generator unless supplied. |
+| B.10 completion | cross-agent progress/issues and this matrix | Not satisfied: #87/#191/#22/#158, PR #208 quick gap, APP instrumentation run pending, and full CORE/APP DoD not established. |
+
+### Pass 2 — skeptical status review
+
+1. All new tests above are hosted at exact main `e292202`; no sandbox execution is counted. Oracle output says 36 passes, but this is bounded fixture coverage, not all methods or profiles; reporter jobs skipped.
+2. Performance regression comparison is independent of bootstrap: readiness gate marked `sem.pls.bootstrap` planned. Do not treat 100k×30 as a 5,000-replicate benchmark.
+3. Native E2E `50310674756` was unfinished at last check; prior E2E green on `0b7f1ea` is not silently transferred to docs merge `e292202`. APP `50308823074` has setup/integration/release/package evidence, but test-device instrumentation is pending; no XML is available yet.
+4. PR #208 current head remains `2891e85`; quick subset failure is a real fail-closed coverage gap, not hidden by green Rust/Android/schema checks. CORE ownership respected.
+5. Issue #87 requires more than metadata checks: exact APK/dependency attribution, complete notices, GPL/A.9 decision, signing and distribution approval. #191 requires role consensus. None is a PLATFORM-only change.
+
+**Interim conclusion:** both new audit passes confirm P7 continues but master prompt remains incomplete. Update the same immutable run records when the two active native E2E/instrumentation workflows finish; continue owner-aware monitoring, without crossing into CORE/APP paths.
