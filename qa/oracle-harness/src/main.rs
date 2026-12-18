@@ -261,7 +261,11 @@ fn extract(method: &str, poll: &J, extended_summary: bool) -> Res<BTreeMap<Strin
     if method == SUMMARY || method == EXPLORE {
         let (table_id, keys, description) = if method == SUMMARY {
             let keys = if extended_summary {
-                SUMMARY_KEYS.iter().chain(SUMMARY_EXTENDED_KEYS.iter()).copied().collect::<Vec<_>>()
+                SUMMARY_KEYS
+                    .iter()
+                    .chain(SUMMARY_EXTENDED_KEYS.iter())
+                    .copied()
+                    .collect::<Vec<_>>()
             } else {
                 SUMMARY_KEYS.to_vec()
             };
@@ -318,10 +322,19 @@ fn extract(method: &str, poll: &J, extended_summary: bool) -> Res<BTreeMap<Strin
     Ok(values)
 }
 
-fn compare(fixture: &J, method: &str, values: &BTreeMap<String, f64>, extended_summary: bool) -> Res<Vec<J>> {
+fn compare(
+    fixture: &J,
+    method: &str,
+    values: &BTreeMap<String, f64>,
+    extended_summary: bool,
+) -> Res<Vec<J>> {
     let expected = object(field(fixture, "expected")?)?;
     let keys: Vec<&str> = match method {
-        SUMMARY if extended_summary => SUMMARY_KEYS.iter().chain(SUMMARY_EXTENDED_KEYS.iter()).copied().collect(),
+        SUMMARY if extended_summary => SUMMARY_KEYS
+            .iter()
+            .chain(SUMMARY_EXTENDED_KEYS.iter())
+            .copied()
+            .collect(),
         SUMMARY => SUMMARY_KEYS.to_vec(),
         EXPLORE => EXPLORE_KEYS.to_vec(),
         OLS => OLS_KEYS.to_vec(),
@@ -405,9 +418,11 @@ fn execute(root: &Path, output: &Path, markdown: &Path) -> Res<bool> {
         let id = string(method, "id")?;
         let status = string(method, "status")?;
         if id == SUMMARY {
-            extended_summary = array(field(method, "references")?)?.iter().any(|reference| {
-                reference.get("id").and_then(J::as_str) == Some(SUMMARY_REFERENCE_ID)
-            });
+            extended_summary = array(field(method, "references")?)?
+                .iter()
+                .any(|reference| {
+                    reference.get("id").and_then(J::as_str) == Some(SUMMARY_REFERENCE_ID)
+                });
         }
         if !matches!(status, "planned" | "implemented")
             || statuses.insert(id.to_owned(), status.to_owned()).is_some()

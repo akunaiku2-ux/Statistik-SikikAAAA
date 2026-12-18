@@ -53,8 +53,15 @@ def validate(root):
                            'standard_error_skewness': math.sqrt(6*n*(n-1)/((n-2)*(n+1)*(n+3))),
                            'standard_error_excess_kurtosis': math.sqrt(24*n*(n-1)**2/((n-3)*(n-2)*(n+3)*(n+5))),
                            'mean_ci_95_lower': mean-ci_half_width, 'mean_ci_95_upper': mean+ci_half_width}
-            assert expected.keys() == independent.keys()
-            assert all(math.isclose(expected[k], v, abs_tol=1e-10, rel_tol=0) for k, v in independent.items())
+            if set(expected) != set(independent):
+                message = f'{path}: summary expected fields differ; missing={sorted(set(independent)-set(expected))}, extra={sorted(set(expected)-set(independent))}'
+                print(f'::error title=Summary fixture shape::{message}', file=sys.stderr)
+                raise ValueError(message)
+            for key, reference in independent.items():
+                if not math.isclose(expected[key], reference, abs_tol=1e-10, rel_tol=0):
+                    message = f'{path}: {key} stored={expected[key]!r}, independently recomputed={reference!r}'
+                    print(f'::error title=Summary fixture numeric mismatch::{message}', file=sys.stderr)
+                    raise ValueError(message)
         elif mid == 'general.descriptives.explore':
             source = columns['z']
             values = sorted(v for v in source if v is not None)
