@@ -289,14 +289,14 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         format!("Metode {}", title_en)
     };
     let description_id = if is_descriptives {
-        "Ringkasan numerik dengan simpangan baku sampel dan kuantil tipe 7.".to_owned()
+        "Ringkasan numerik dengan simpangan baku sampel, momen bentuk terkoreksi, kuantil tipe 7, galat baku, dan interval kepercayaan t 95%.".to_owned()
     } else if is_ols {
         "Estimasi koefisien OLS ber-rank penuh, statistik kecocokan, dan galat baku klasik koefisien; nilai-p, interval kepercayaan, dan kovarians robust belum tersedia.".to_owned()
     } else {
         "Metode tercatat dalam registri dan belum tersedia.".to_owned()
     };
     let description_en = if is_descriptives {
-        "Numeric summary with sample standard deviation and type-7 quantiles.".to_owned()
+        "Numeric summary with sample standard deviation, bias-adjusted shape moments, type-7 quantiles, standard errors, and a two-sided 95% Student-t mean interval.".to_owned()
     } else if is_ols {
         "Full-rank OLS coefficient estimates, fit statistics, and classical coefficient standard errors; p-values, confidence intervals, and robust covariance are not yet available.".to_owned()
     } else {
@@ -351,7 +351,19 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         },
         slots,
         options,
-        references: Vec::new(),
+        references: if is_descriptives {
+            vec![MethodReferenceDescriptor {
+                id: "joanes-gill-1998".to_owned(),
+                citation_text: "Joanes, D. N., & Gill, C. A. (1998). Comparing measures of sample skewness and kurtosis. Journal of the Royal Statistical Society: Series D (The Statistician), 47(1), 183–189.".to_owned(),
+                doi: None,
+                url: None,
+                why_id: "Dasar pilihan koreksi bias untuk skewness dan kurtosis sampel.".to_owned(),
+                why_en: "Basis for the bias corrections used for sample skewness and kurtosis.".to_owned(),
+                verified: false,
+            }]
+        } else {
+            Vec::new()
+        },
         supports_canvas: false,
     }
 }

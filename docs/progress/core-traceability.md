@@ -1,5 +1,17 @@
 # CORE — Traceability dan audit progres interim
 
+## Addendum traceability — descriptive summary increment (2026-12-18 UTC)
+
+| Persyaratan | Pewujud | Tes/bukti saat ini |
+|---|---|---|
+| B.6 deskriptif: mean, SD/SE, median, IQR, skewness/kurtosis + SE, CI mean | `rust-core/stat-engine/src/lib.rs` (`OnlineMoments`, `DescriptiveSummary`, `mean_confidence_interval`, `run_summary`) | Unit tests cover central-moment known answers, kurtosis correction, SE values, Student-t critical values, small-n undefined cases, constant samples, and exact frequency-weight equivalence. GitHub exact target [`50286164361`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50286164361), SHA `e7ed2e0447226682f136292394b3c8d1526b94b6`: `core-integration` including rustfmt, Clippy `-D warnings`, and workspace tests passed. |
+| A.7.3 tabel output siap dikonsumsi | `run_summary` columns appended with skewness/excess-kurtosis/SE/CI columns | Dispatch test checks 18 cells/columns and stable prior field positions; exact-target `core-contract` passed in run `50286164361`. |
+
+| B.7 no invented bibliographic verification | `docs/literature/descriptives.md`; registry reference in `registry.rs`; ADR CORE-0016 | Citation is explicitly `verified:false`, without DOI/URL. No DOI verification was possible. |
+| Master prompt memory persistence | `docs/progress/core-master-prompt.md` | Local `cmp` against attached Agen-1 prompt returned 0; file tracked in Git. |
+
+This is an interim traceability update, not the required final two-pass Completion Audit. `general.descriptives.explore` and all remaining planned IDs remain incomplete.
+
 **Diperbarui:** 2026-12-16 (UTC)
 **Status:** interim; DoD CORE remains incomplete and this is not the final Completion Audit. PR #125 was squash-merged at `ba92028e414e9f3b7be26d2a6fbb0705997b3507`. The fixed-seed multi-key sort property test passed exact-target CORE run [`50226302053`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50226302053) on SHA `95c071596479a0d377dbba5e58b31fd8ace95c4a`, along with `core-integration`, `core-contract`, and `core-oracle-ols`; APP jobs and the optional polynomial diagnostic were skipped. This host evidence does not close B.8/C1/C2 or establish JNI/device runtime. Parquet, SAV/ZSAV, DTA, and Parquet-backed .sforge persistence remain incomplete.
 
