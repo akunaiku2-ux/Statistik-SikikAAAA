@@ -141,3 +141,9 @@ The exact tested code SHA remains `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`; ma
 Pass 1: `gh run view` tied oracle `50253012978`, performance `50253012928`, and native E2E `50253012916` to `16afa60`. Guard `50252451135` passed guard/actionlint; push-main ownership is skipped. Oracle annotation confirms 17 catalog methods / 24 numeric pass / 180 not implemented. Performance annotation gives 100k×30 = 237.552 ms, 101188 KiB, cancel 5.089 ms, no baseline. Native E2E job passed strict required-result gate without surfaced XML count or accelerator annotation.
 
 Pass 2: checked scope boundaries: no claim planned methods pass, no regression comparison without baseline, no bootstrap benchmark, no physical ARM64 inference, and no global DoD because #87/#22/#158 and cross-agent work remain open. The current main tip `c6d6830` differs from tested SHA by documentation-only follow-up recorded in PR #171; this is not represented as a code rerun at c6d6830.
+
+### P7 exact-current-main supplemental audit — `627be923160a85a241f298d038b34f51e6ff4271`
+
+**Round 1 evidence check:** latest exact SHA confirmed by `gh run view`: Guard `50254036953`; oracle `50254728694` (`summary-engine`/`generate` success; 17 methods / 24 numerical / 180 not implemented); performance `50254728640` (100k×30 223.065 ms, 101012 KiB RSS, 5.093 ms cancel, no baseline); native E2E `50254728755` (job success, strict required-result step success, `hardware-kvm` annotation, no XML count). Regression-report jobs and E2E compile-test were skipped per event conditions.
+
+**Round 2 skeptical check:** no fixture planned result counted as a pass; no baseline comparison or 5,000× bootstrap claim; no XML record count inferred; x86_64 KVM is not physical ARM64; guard push is not ownership violation exercise. Updated #22/#158 with the latest immutable-SHA boundaries. #87 and upstream CORE/APP DoD remain unresolved, so final Completion Audit cannot pass.

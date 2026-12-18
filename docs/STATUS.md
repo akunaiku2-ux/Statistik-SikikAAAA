@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `c6d6830` (main saat audit); exact CI runs below target `16afa60` before the documentation-only follow-up.
+SHA sumber yang diberikan pemanggil: `627be923160a85a241f298d038b34f51e6ff4271` (exact latest main).
 
 ## CORE
 
@@ -32,6 +32,8 @@ SHA sumber yang diberikan pemanggil: `c6d6830` (main saat audit); exact CI runs 
 - Run cross-agent `50251893672` dan `50251893853` (workflow head `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`) akhirnya SUCCESS; keduanya juga lulus `app-package-audit`. Anotasi run pertama mencatat 8 native smoke records passed pada `hardware-kvm`; run kedua 91 XML case records passed pada `hardware-kvm`. Input `commit_sha` kandidat tidak terekspos oleh API/halaman yang dibaca, sehingga hasil ini dibatasi pada kandidat emulator yang checkout berhasil dan bukan bukti physical ARM64, full UI, varian release exact, atau approval distribusi. Komentar issue #87 `7834272278` mencatat batas akses artefak; issue tetap OPEN.
 
 - P7 rerun code SHA `16afa60e2430e3506653eaabf29b53128b96b417` (main is now `c6d6830`, documentation-only follow-up): Guard `50252451135` passed; oracle `50253012978` passed (17 methods, 24 numerical passes, 180 not implemented); performance `50253012928` passed with 100k×30 at 237.552 ms/101,188 KiB/cancel 5.089 ms, no baseline; native E2E `50253012916` passed the strict required-result verifier but no XML count or acceleration annotation. Separate cross-agent UI run `50251893853` reported 91/0/0/0 on hardware KVM; workflow control SHA `9460b5c`, but dispatch APP SHA not exposed in available metadata, so do not infer it. #87/#22/#158, physical ARM64 and full Completion DoD remain open.
+
+- Exact-main rerun at `627be92`: Guard `50254036953` passed; oracle `50254728694` jobs passed (17 methods, 24 numerical passes, 180 `not_implemented`); performance `50254728640` passed, 100k×30 at 223.065 ms / 101,012 KiB / 5.093 ms cancel, no baseline; native E2E `50254728755` passed strict verifier and `hardware-kvm` annotation, but no XML record count surfaced. No bootstrap 5,000×, physical ARM64, or distribution approval is inferred. #87/#22/#158 and upstream DoD remain open.
 
 ## Katalog
 

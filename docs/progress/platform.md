@@ -525,3 +525,11 @@ Kesimpulan P7 siklus ini: sementara API sudah mengizinkan dispatch; tak ada dasa
 - Performance: candidate 100,000×30 median 237.552 ms, peak RSS 101,188 KiB, cancel 5.089 ms; no baseline supplied (regression comparison NOT RUN). Bootstrap 5,000× NOT run.
 - Native E2E: compilation, x86_64 engine packaging, emulator bridge execution and strict verifier succeeded. No XML count/mode annotation in this run; do not report count or KVM mode.
 - Guard push `50252451135` passed; ownership skipped for push-main. This is new exact-main evidence and does not satisfy distribution/legal/signing, bootstrap, ARM64 device, ownership-negative-PR, or cross-agent DoD.
+
+### P7 siklus baru — exact latest main `627be923160a85a241f298d038b34f51e6ff4271`
+
+- Guard push `50254036953`: success pada main exact; push-main tidak menjalankan ownership job.
+- Oracle dispatch `50254728694`: `summary-engine` dan `generate` success; annotation menyatakan 17 metode, 24 numerical pass, 180 `not_implemented`. Dua reporter regresi dilewati; planned bukan pass.
+- Performance dispatch `50254728640`: job success untuk 100.000×30, 223.065 ms, peak RSS 101,012 KiB, cancel 5.093 ms. Baseline null, `regression_comparison=not_run`; bootstrap 5.000× tidak dijalankan.
+- Native E2E dispatch `50254728755`: `native-engine` success; real bridge test dan required strict-result verifier lulus, annotation mode `hardware-kvm`. `compile-test` dilewati pada dispatch, XML count tidak surfaced. Verifier membutuhkan seluruh delapan metode, namun tidak menyatakan hitungan record dari run ini. Tetap bukan physical ARM64.
+- Issue #22 dan #158 diperbarui dengan hasil exact-main ini; keduanya tetap OPEN karena batas cakupan/acceptance di atas. #87 tetap menahan distribusi; DoD CORE/APP, physical ARM64, ownership negative-PR dan Completion Audit final belum tercapai.
