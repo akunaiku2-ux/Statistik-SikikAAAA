@@ -537,6 +537,30 @@ class WorkspaceController(
         }
     }
 
+    /** Apply a reviewed flat AND/OR group as one replacement mask and one history action. */
+    fun setCaseFilterGroup(expectedId: String, expectedRevision: Long, logic: String, conditions: List<CaseFilterCondition>) {
+        if (closing || mutable.value.busy) return
+        val requested = conditions.toList()
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) throw InputProblem(
+                if (indonesian) "Dataset berubah; pilih ulang filter." else "The dataset changed; choose the filter again.")
+            val dataset = requireNotNull(selected)
+            val operation = caseFilterGroupOperation(dataset, logic, requested) ?: throw InputProblem(
+                if (indonesian) "Kelompok filter tidak valid." else "The filter group is invalid.")
+            val updated = mutationResult(verify = { info ->
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && info.columnCount == dataset.columnCount &&
+                    info.columns.map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) } &&
+                    info.filterActive && info.weightColumn == dataset.weightColumn && info.splitColumns == dataset.splitColumns) {
+                    "Unexpected case filter group response"
+                }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation.toString()) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
     /** Change ordered group keys atomically; a stale review must never mutate another revision. */
     fun setSplit(expectedId: String, expectedRevision: Long, names: List<String>) {
         if (closing || mutable.value.busy) return

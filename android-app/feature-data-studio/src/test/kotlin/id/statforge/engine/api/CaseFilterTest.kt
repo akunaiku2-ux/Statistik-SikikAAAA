@@ -21,4 +21,21 @@ class CaseFilterTest {
         assertNull(caseFilterOperation(col("unknown"), "is_missing", ""))
         assertNull(caseFilterOperation(col("i64"), "or", "1"))
     }
+    @Test fun compoundGroupsAreFlatTypedAndBounded() {
+        val dataset = DatasetInfo("d", "D", 0, 2, 1, false, false, false, null, emptyList(),
+            listOf(col("i64"), DatasetColumn(1, "group", dtype = "str", measure = "nominal", missingCount = 0)))
+        val predicates = listOf(CaseFilterCondition("x", "gte", "2"), CaseFilterCondition("group", "is_missing", "ignored"))
+        assertEquals("""{"op":"filter_group","logic":"and","conditions":[{"column":"x","comparison":"gte","value":2},{"column":"group","comparison":"is_missing"}]}""",
+            caseFilterGroupOperation(dataset, "and", predicates).toString())
+        assertNotNull(caseFilterGroupOperation(dataset, "or", List(16) { predicates[it % 2] }))
+        assertNull(caseFilterGroupOperation(dataset, "and", emptyList()))
+        assertNull(caseFilterGroupOperation(dataset, "and", listOf(predicates[0])))
+        assertNull(caseFilterGroupOperation(dataset, "and", List(17) { predicates[0] }))
+        assertNull(caseFilterGroupOperation(dataset, "xor", predicates))
+        assertNull(caseFilterGroupOperation(dataset, "and", listOf(predicates[0], CaseFilterCondition("x", "eq", "1.5"))))
+        assertNull(caseFilterGroupOperation(dataset, "and", listOf(predicates[0], CaseFilterCondition("missing", "eq", ""))))
+        val ambiguous = dataset.copy(columns = dataset.columns + col("i64"))
+        assertNull(caseFilterGroupOperation(ambiguous, "and", predicates))
+    }
+
 }
