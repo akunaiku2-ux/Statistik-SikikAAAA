@@ -154,6 +154,16 @@ class WorkflowValidationTest(unittest.TestCase):
             self.assertIn('exit 1', step['run'])
             self.assertNotEqual(step.get('continue-on-error'), 'true')
 
+    def test_compound_filter_probe_uses_independent_checker(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        steps = {step.get('name'): step for step in data['jobs']['core-contract']['steps']}
+        step = steps['Check bounded compound case selection']
+        self.assertIn('filter-group-smoke', step['run'])
+        self.assertIn('control/qa/contract-tests/check_filter_group.py', step['run'])
+        self.assertIn('exit 1', step['run'])
+        self.assertNotEqual(step.get('continue-on-error'), 'true')
+
     def test_weight_probe_uses_weight_checker(self):
         root = Path(__file__).resolve().parents[2] / '.github/workflows'
         for filename, job in (('ci-contract.yml','schema'), ('ci-cross-agent.yml','core-contract')):
