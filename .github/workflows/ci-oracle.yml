@@ -27,6 +27,14 @@ jobs:
         run: python3 -m unittest discover -s qa/oracle-harness -v
       - name: Generate fixtures
         run: Rscript tools/oracle_r/generate.R "$RUNNER_TEMP/statforge-fixtures"
+      - name: Upload generated R fixtures for diagnosis
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: oracle-r-fixtures-generated
+          path: ${{ runner.temp }}/statforge-fixtures
+          retention-days: 7
+          if-no-files-found: error
       - name: Generate multivariable OLS references
         run: Rscript tools/oracle_r/generate_multivariate.R "$RUNNER_TEMP/statforge-multi"
       - name: Check multivariable OLS fixture reproducibility
