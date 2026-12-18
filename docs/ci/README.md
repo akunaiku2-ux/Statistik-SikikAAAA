@@ -31,7 +31,8 @@ dan `docs/blockers/platform.md` untuk bukti dan keterbatasan terkini.
   eksternal. Dataset Norris/NoInt1 juga digunakan oleh tes Rust terpisah.
 - **Native E2E** (`ci-e2e.yml`): push main relevan, jadwal mingguan atau dispatch;
   gagal jelas bila bridge atau KVM belum tersedia. Tes menggunakan gateway nyata,
-  bukan fake, dan belum pernah dijalankan pada emulator. Lihat `qa/e2e/README.md`.
+  bukan fake; hasil emulator hanya diklaim untuk run exact-SHA yang berhasil,
+  bukan untuk perangkat fisik ARM64 atau cakupan seluruh API. Lihat `qa/e2e/README.md`.
 - **Rilis** (`release.yml`): tes alur release pada PR menggunakan tool uji;
   kandidat arm64 hanya pada push dan melewati audit metadata POM, ABI, ELF,
   ZIP alignment dan signature. Kualitas mesin, kontrak, E2E dan audit distribusi

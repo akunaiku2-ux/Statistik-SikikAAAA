@@ -70,9 +70,17 @@ def main():
     parser.add_argument('--labels', default=None, help='JSON array label; default dari environment PR_LABELS')
     args = parser.parse_args()
     mapping = json.loads((ROOT / '.github/ownership.yml').read_text())
+    prefix = next((key for key in mapping if args.branch.startswith(key)), None)
+    if prefix is None and not args.branch.startswith('arena/'):
+        # The Charter exempts non-Agent, unprefixed human branches. Do not let
+        # an irrelevant, malformed label payload turn that exemption into a failure.
+        print('Branch tanpa prefix agen: pemeriksaan kepemilikan dilewati; payload label tidak dievaluasi.')
+        return 0
     try:
         raw_labels = args.labels if args.labels is not None else os.environ.get('PR_LABELS', '[]')
-        labels = parse_labels(raw_labels)
+        # Agent-prefixed branches retain their prefix-based behavior. Only Arena
+        # branches need the event label payload to choose an attribution role.
+        labels = parse_labels(raw_labels) if prefix is None else []
         prefix, patterns, label = owner_for(args.branch, labels, mapping)
     except (KeyError, ValueError) as exc:
         print(f'Pemeriksaan kepemilikan gagal: {exc}', file=sys.stderr)

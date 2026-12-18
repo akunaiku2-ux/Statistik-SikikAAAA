@@ -51,6 +51,17 @@ class OwnershipTest(unittest.TestCase):
                 mock.patch.object(sys, 'argv', argv):
             self.assertEqual(guard.main(), 0)
 
+    def test_every_tracked_path_has_exactly_one_owner(self):
+        import subprocess
+        paths = subprocess.check_output(['git', 'ls-files'], cwd=ROOT, text=True).splitlines()
+        self.assertTrue(paths)
+        problems = []
+        for path in paths:
+            owners = [role for role, patterns in M.items() if guard.allowed(path, patterns)]
+            if len(owners) != 1:
+                problems.append((path, owners))
+        self.assertEqual([], problems)
+
 class OwnershipIntegrationTest(unittest.TestCase):
     def test_rename_checks_both_names_and_human_branch_is_free(self):
         import shutil
@@ -92,6 +103,8 @@ class OwnershipIntegrationTest(unittest.TestCase):
             self.assertEqual(platform.returncode, 1)
             self.assertIn('rust-core/source', platform.stderr)
             self.assertEqual(check('human/test').returncode, 0)
+            # Human exemption is decided before label parsing or git diff.
+            self.assertEqual(check('human/test', labels='not-json', head='missing-ref').returncode, 0)
 
             arena_core_label = json.dumps([{'name': 'for:core'}])
             arena = check('arena/test', arena_core_label)
@@ -99,6 +112,10 @@ class OwnershipIntegrationTest(unittest.TestCase):
             self.assertIn('android-app/source', arena.stderr)
             self.assertEqual(check('arena/test', arena_core_label, head=base).returncode, 0)
             self.assertEqual(check('arena/test').returncode, 1)
+            malformed = check('arena/test', labels='not-json', head='missing-ref')
+            self.assertEqual(malformed.returncode, 1)
+            self.assertIn('JSON array', malformed.stderr)
+            self.assertNotIn('missing-ref', malformed.stderr)
             ambiguous = check('arena/test', json.dumps([{'name': 'for:core'}, {'name': 'for:app'}]))
             self.assertEqual(ambiguous.returncode, 1)
             self.assertIn('tepat satu label', ambiguous.stderr)
