@@ -5,6 +5,9 @@ it on an x86_64 emulator with hardware KVM on relevant main pushes, schedule,
 or dispatch. Candidate dispatch uses the same PLATFORM test against an immutable
 candidate SHA. The strict XML verifier requires exactly one passed record for
 all six tests, and rejects failures, errors, skips, duplicates, and absent evidence.
+Suite-level failure/error/skipped elements are rejected even without counters;
+when a suite declares a `tests` count it must equal its descendant testcase
+records. This is a fail-closed evidence gate, not test identity deduplication.
 
 The original test loads `NativeEngineGateway` through `EngineGatewayLoader`,
 loads the embedded survey sample, and runs a real summary. The second imports a
