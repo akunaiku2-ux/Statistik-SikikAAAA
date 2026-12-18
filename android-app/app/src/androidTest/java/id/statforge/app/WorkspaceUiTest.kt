@@ -161,6 +161,24 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun quickSampleSplitButtonLoadsSampleFromImportAction() {
+        val controller = WorkspaceController(false) { FakeEngineGateway() }
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme { StatForgeScreen(state, controller, false) }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.onNodeWithTag("import_sample_split_button").assertExists()
+            compose.onNodeWithTag("import_data").assertExists()
+            compose.onNodeWithTag("sample_menu_toggle").assertContentDescriptionEquals("Choose sample").performClick()
+            compose.onNodeWithTag("quick_sample_sample.test").assertExists().performClick()
+            compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
+            compose.runOnIdle { assertEquals("Example", controller.state.value.dataset?.name) }
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun interactiveWorkspacesUseFortyEightDpTouchExpansionAtCompactAndWideWidths() {
         val fake = FakeEngineGateway()
         val controller = WorkspaceController(false) { fake }

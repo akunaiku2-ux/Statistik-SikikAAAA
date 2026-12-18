@@ -311,7 +311,7 @@ private data class MissingCodeRemoval(val datasetId: String, val revision: Long,
 private data class ValueLabelAddition(val datasetId: String, val revision: Long, val column: String, val code: String, val label: String)
 private data class ValueLabelChange(val datasetId: String, val revision: Long, val column: String, val code: String, val label: String?)
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
     val dataset = state.dataset
@@ -507,6 +507,7 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
         )
     }
     var showSamples by rememberSaveable { mutableStateOf(false) }
+    var sampleMenuOpen by rememberSaveable { mutableStateOf(false) }
     var pendingSample by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingMeasure by remember { mutableStateOf<MeasureChange?>(null) }
     var pendingRename by remember { mutableStateOf<ColumnRename?>(null) }
@@ -764,8 +765,44 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
         item { Text(stringResource(R.string.dataset_import_limit), style = MaterialTheme.typography.bodySmall) }
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { if (dataset == null) startImport() else confirmImport = true },
-                    enabled = !state.busy, modifier = Modifier.testTag("import_data")) { Text(stringResource(R.string.import_data)) }
+                if (state.samples.isEmpty()) {
+                    OutlinedButton(onClick = { if (dataset == null) startImport() else confirmImport = true },
+                        enabled = !state.busy, modifier = Modifier.testTag("import_data")) { Text(stringResource(R.string.import_data)) }
+                } else {
+                    SplitButtonLayout(
+                        modifier = Modifier.testTag("import_sample_split_button"),
+                        leadingButton = {
+                            SplitButtonDefaults.LeadingButton(
+                                onClick = { if (dataset == null) startImport() else confirmImport = true },
+                                enabled = !state.busy,
+                                modifier = Modifier.testTag("import_data"),
+                            ) { Text(stringResource(R.string.import_data)) }
+                        },
+                        trailingButton = {
+                            Box {
+                                val menuLabel = stringResource(R.string.quick_sample_menu)
+                                SplitButtonDefaults.TrailingButton(
+                                    onClick = { sampleMenuOpen = true },
+                                    enabled = !state.busy,
+                                    modifier = Modifier.semantics { contentDescription = menuLabel }.testTag("sample_menu_toggle"),
+                                ) { Text("⌄", style = MaterialTheme.typography.titleLarge) }
+                                DropdownMenu(expanded = sampleMenuOpen, onDismissRequest = { sampleMenuOpen = false }) {
+                                    state.samples.forEach { sample ->
+                                        DropdownMenuItem(
+                                            text = { Text(if (indonesian) sample.titleId else sample.titleEn) },
+                                            enabled = !state.busy,
+                                            modifier = Modifier.testTag("quick_sample_${sample.id}"),
+                                            onClick = {
+                                                sampleMenuOpen = false
+                                                if (dataset == null) controller.loadSample(sample.id) else pendingSample = sample.id
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
                 if (dataset != null) OutlinedButton(onClick = {
                     exportDatasetId = dataset.datasetId
                     exportRevision = dataset.revision

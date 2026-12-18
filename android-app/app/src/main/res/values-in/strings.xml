@@ -30,6 +30,7 @@
     <string name="canvas_unavailable">Model Canvas masih dalam pengembangan.</string>
     <string name="block_unavailable">Jenis hasil ini belum ditampilkan di build ini.</string>
     <string name="import_data">Impor file</string>
+    <string name="quick_sample_menu">Pilih sampel</string>
     <string name="export_csv">Ekspor CSV</string>
     <string name="undo">Urungkan</string>
     <string name="redo">Ulangi</string>

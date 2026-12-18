@@ -30,6 +30,7 @@
     <string name="canvas_unavailable">Model Canvas is still in development.</string>
     <string name="block_unavailable">This result type is not yet displayed in this build.</string>
     <string name="import_data">Import file</string>
+    <string name="quick_sample_menu">Choose sample</string>
     <string name="export_csv">Export CSV</string>
     <string name="undo">Undo</string>
     <string name="redo">Redo</string>
