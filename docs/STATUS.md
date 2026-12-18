@@ -41,6 +41,8 @@ SHA sumber yang diberikan pemanggil: `ae03624f7761991e0c99a5d769571b7aa8d914ee` 
 
 - Exact-main P7 at `ae03624`: Guard push `50258624340` success; oracle dispatch `50258818322` success (17 methods, 24 numeric passes, 180 `not_implemented`); performance `50258820085` success, 100k×30 = 236.377 ms / 101,000 KiB / cancel 5.090 ms, no baseline; native E2E `50258818252` success, strict verifier and hardware-KVM annotation, XML count not surfaced. Bootstrap 5,000× unrun; no physical ARM64/distribution claim.
 
+- Cross-agent UI failure on workflow head `28d60e6`: run `50258516545` failed `app-instrumentation` because `WorkspaceUiTest.visibleWorkspaceActionsMeetFortyEightDpTouchTargetAtCompactAndWideWidths` reported Import file at 116×40 dp on a 320 dp screen, below 48 dp. XML summary: 92 passed / 1 failure / 0 error / 0 skipped on x86_64 hardware-KVM. APP issue **#178** is OPEN; dispatch candidate SHA and root cause are not established. APP must reproduce/fix and rerun the exact full suite; no physical ARM64, release approval, or Completion Audit is claimed.
+
 ## Katalog
 
 Katalog mesin aktual tidak tersedia.
@@ -55,7 +57,8 @@ Laporan pembanding mesin aktual tidak tersedia.
   - [\[CORE\] Provide bootstrap implementation and 5000-replicate performance evidence](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/158)
   - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
-- for:app: 5 (maksimum 100 issue terbaru diperiksa)
+- for:app: 6 (maksimum 100 issue terbaru diperiksa)
+  - [\[APP\] Import file touch target is 40dp high at 320dp width](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/178)
   - [\[APP\] Grid system-missing UI test cannot find row semantics on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/154)
   - [\[APP\] Back-dismiss script import UI assertion fails on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/130)
   - [\[APP\] WeightControllerTest fails on candidate adb0ce2](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/106)

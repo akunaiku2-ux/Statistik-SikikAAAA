@@ -166,3 +166,9 @@ Pass 2: checked scope boundaries: no claim planned methods pass, no regression c
 Round 1: `gh run view` attributes Guard `50258624340`, oracle `50258818322`, performance `50258820085`, and native E2E `50258818252` to the exact main SHA. Oracle is 17 methods / 24 numeric pass / 180 not implemented. Performance is 100k×30 at 236.377 ms / 101000 KiB / cancellation 5.090 ms, with no baseline. Native E2E job and strict verifier passed with `hardware-kvm` annotation; no XML count surfaced.
 
 Round 2: verified conditional reporter/compile jobs were skipped rather than counted as passes; no baseline regression, no 5,000× bootstrap, no physical ARM64 claim, no release/signing conclusion. Guard push is not an ownership violation exercise. #87/#22/#158 and cross-agent completion are still unresolved, so this remains incremental P7 evidence and not final DoD approval.
+
+### Cross-agent UI failure follow-up — run `50258516545`
+
+| Requirement / gate | Exact evidence | Bounded result and remaining gap |
+|---|---|---|
+| B.6/B.10 independent UI verification | Run `50258516545` on workflow head `28d60e633c48432492990bf6cba35ca279709554` failed `app-instrumentation`; target validation, APP integration, release-flow, and package audit passed. `WorkspaceUiTest.visibleWorkspaceActionsMeetFortyEightDpTouchTargetAtCompactAndWideWidths` reported Import file at 116×40 dp on a 320 dp screen, below 48 dp. XML summary: 92 passed / 1 failure / 0 error / 0 skipped on x86_64 hardware-KVM. APP issue #178 is OPEN and cross-linked from #69. | The failure is documented for APP reproduction/fix and an exact full-suite rerun when the candidate SHA is available. The run API did not expose dispatch `commit_sha`; no exact APP SHA, root cause, physical ARM64, release approval, or Completion Audit is inferred. |
