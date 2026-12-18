@@ -14,7 +14,7 @@ class NativeE2eEvidenceTest(unittest.TestCase):
         self.root = Path(self.tmp.name)
 
     def write(self, body):
-        (self.root / 'result.xml').write_text('<testsuite>' + body + self.case(name=verifier.FILTER_METHOD) + self.case(name=verifier.WEIGHT_METHOD) + '</testsuite>')
+        (self.root / 'result.xml').write_text('<testsuite>' + body + self.case(name=verifier.FILTER_METHOD) + self.case(name=verifier.WEIGHT_METHOD) + self.case(name=verifier.COMPUTE_METHOD) + '</testsuite>')
 
     def case(self, inner='', name=verifier.METHOD, cls=verifier.CLASS):
         return f'<testcase classname="{cls}" name="{name}">{inner}</testcase>'
@@ -50,26 +50,33 @@ class NativeE2eEvidenceTest(unittest.TestCase):
                           'disabled="1"', 'tests="0"', 'errors="-1"',
                           'errors="unknown"'):
             with self.subTest(attribute=attribute):
-                (self.root / 'result.xml').write_text(f'<testsuite {attribute}>' + self.case() + self.case(name=verifier.FILTER_METHOD) + self.case(name=verifier.WEIGHT_METHOD) + '</testsuite>')
+                (self.root / 'result.xml').write_text(f'<testsuite {attribute}>' + self.case() + self.case(name=verifier.FILTER_METHOD) + self.case(name=verifier.WEIGHT_METHOD) + self.case(name=verifier.COMPUTE_METHOD) + '</testsuite>')
                 with self.assertRaises(ValueError):
                     verifier.verify(self.root)
         (self.root / 'result.xml').write_text('<other>' + self.case() + '</other>')
         with self.assertRaises(ValueError):
             verifier.verify(self.root)
-        (self.root / 'result.xml').write_text('<testsuites tests="2" failures="0"><testsuite tests="2" errors="0">' + self.case() + self.case(name=verifier.FILTER_METHOD) + self.case(name=verifier.WEIGHT_METHOD) + '</testsuite></testsuites>')
+        (self.root / 'result.xml').write_text('<testsuites tests="2" failures="0"><testsuite tests="2" errors="0">' + self.case() + self.case(name=verifier.FILTER_METHOD) + self.case(name=verifier.WEIGHT_METHOD) + self.case(name=verifier.COMPUTE_METHOD) + '</testsuite></testsuites>')
         self.assertEqual(verifier.verify(self.root)[0]['state'], 'passed')
 
     def test_filter_case_must_also_be_present_once_and_pass(self):
         for extra in ('', self.case('<skipped/>', name=verifier.FILTER_METHOD),
                       self.case(name=verifier.FILTER_METHOD) * 2):
-            (self.root / 'result.xml').write_text('<testsuite>' + self.case() + extra + self.case(name=verifier.WEIGHT_METHOD) + '</testsuite>')
+            (self.root / 'result.xml').write_text('<testsuite>' + self.case() + extra + self.case(name=verifier.WEIGHT_METHOD) + self.case(name=verifier.COMPUTE_METHOD) + '</testsuite>')
             with self.assertRaises(ValueError):
                 verifier.verify(self.root)
 
     def test_weight_case_must_also_be_present_once_and_pass(self):
         for extra in ('', self.case('<failure/>', name=verifier.WEIGHT_METHOD),
                       self.case(name=verifier.WEIGHT_METHOD) * 2):
-            (self.root / 'result.xml').write_text('<testsuite>' + self.case() + self.case(name=verifier.FILTER_METHOD) + extra + '</testsuite>')
+            (self.root / 'result.xml').write_text('<testsuite>' + self.case() + self.case(name=verifier.FILTER_METHOD) + extra + self.case(name=verifier.COMPUTE_METHOD) + '</testsuite>')
+            with self.assertRaises(ValueError):
+                verifier.verify(self.root)
+
+    def test_compute_case_must_also_be_present_once_and_pass(self):
+        for extra in ('', self.case('<failure/>', name=verifier.COMPUTE_METHOD),
+                      self.case(name=verifier.COMPUTE_METHOD) * 2):
+            (self.root / 'result.xml').write_text('<testsuite>' + self.case() + self.case(name=verifier.FILTER_METHOD) + self.case(name=verifier.WEIGHT_METHOD) + extra + '</testsuite>')
             with self.assertRaises(ValueError):
                 verifier.verify(self.root)
 
