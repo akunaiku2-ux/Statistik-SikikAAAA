@@ -1,8 +1,8 @@
 //! Typed statistical calculations for the StatForge core.
 //!
-//! This initial engine layer exposes numeric descriptives and ordinary least
-//! squares over the dependency-free `stat-linalg` and `stat-data` crates. It is
-//! not yet the v1 JSON/UniFFI catalogue implementation.
+//! The engine implements numeric descriptives, categorical cross-tabulation,
+//! and ordinary least squares over the dependency-free `stat-linalg` and
+//! `stat-data` crates; remaining catalogue methods are added incrementally.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -16,7 +16,8 @@ mod registry;
 pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
-    MethodSlot, MethodStatus, DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, OLS_ID,
+    MethodSlot, MethodStatus, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
+    DESCRIPTIVES_SUMMARY_ID, OLS_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -2105,9 +2106,8 @@ pub enum TableCell {
     Text(String),
 }
 
-/// Runs one catalogued method against an in-memory dataset. In this walking
-/// skeleton only numeric descriptives and neutral-profile OLS are executable;
-/// all other registered methods return an explicit planned-method error.
+/// Runs one catalogued method against an in-memory dataset. Registered methods
+/// without engine dispatch return an explicit planned-method error.
 pub fn run_method(dataset: &Dataset, request: &MethodRequest) -> Result<MethodResult, EngineError> {
     run_method_inner(dataset, request, None)
 }
@@ -2173,6 +2173,7 @@ fn run_method_inner(
             run_explore(dataset, request, &options_effective, cancelled)?,
             Vec::new(),
         ),
+        CROSSTABS_ASSOCIATION_ID => run_crosstabs(dataset, request, cancelled)?,
         OLS_ID => run_ols(dataset, request, &options_effective, cancelled)?,
         _ => return Err(EngineError::MethodNotImplemented(request.method_id.clone())),
     };
@@ -2714,6 +2715,534 @@ fn inverse_standard_normal(probability: f64) -> f64 {
         -(((((C[0] * q + C[1]) * q + C[2]) * q + C[3]) * q + C[4]) * q + C[5])
             / ((((D[0] * q + D[1]) * q + D[2]) * q + D[3]) * q + 1.0)
     }
+}
+
+const MAX_CROSSTAB_CATEGORIES: usize = 64;
+
+fn run_crosstabs(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let row_name = request
+        .roles
+        .get("rows")
+        .and_then(|v| v.first())
+        .ok_or_else(|| EngineError::InvalidRequest("rows role is required".to_owned()))?;
+    let col_name = request
+        .roles
+        .get("columns")
+        .and_then(|v| v.first())
+        .ok_or_else(|| EngineError::InvalidRequest("columns role is required".to_owned()))?;
+    if row_name == col_name {
+        return Err(EngineError::InvalidRequest(
+            "rows and columns must be different variables".to_owned(),
+        ));
+    }
+    let row_col = dataset
+        .column(row_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(row_name.clone()))?;
+    let col_col = dataset
+        .column(col_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(col_name.clone()))?;
+    for col in [row_col, col_col] {
+        if col.measure() == stat_data::Measure::Scale {
+            return Err(EngineError::InvalidRequest(format!(
+                "column {} must be nominal or ordinal",
+                col.name()
+            )));
+        }
+    }
+    let weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut row_levels: Vec<Value> = Vec::new();
+    let mut col_levels: Vec<Value> = Vec::new();
+    let mut dropped = 0usize;
+    let mut n = 0u64;
+    for i in 0..dataset.row_count() {
+        if i & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match weights.as_ref() {
+            Some(w) => match w[i] {
+                Some(v) if v > 0 => v,
+                Some(_) => continue,
+                None => {
+                    dropped += 1;
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        let (Some(rv), Some(cv)) = (category_at(row_col, i), category_at(col_col, i)) else {
+            dropped += 1;
+            continue;
+        };
+        add_category(&mut row_levels, rv)?;
+        add_category(&mut col_levels, cv)?;
+        n = n
+            .checked_add(weight)
+            .filter(|v| *v <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective crosstab N exceeds supported count".to_owned(),
+                )
+            })?;
+    }
+    if n == 0 {
+        return Err(EngineError::EmptySample);
+    }
+    if row_levels.len() < 2 || col_levels.len() < 2 {
+        return Err(EngineError::InvalidRequest(
+            "both variables need at least two observed categories".to_owned(),
+        ));
+    }
+    let cells_n = row_levels
+        .len()
+        .checked_mul(col_levels.len())
+        .filter(|v| *v <= 4096)
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("crosstab exceeds the 4096-cell limit".to_owned())
+        })?;
+    let mut counts = vec![0u64; cells_n];
+    let mut rt = vec![0u64; row_levels.len()];
+    let mut ct = vec![0u64; col_levels.len()];
+    for i in 0..dataset.row_count() {
+        if i & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match weights.as_ref() {
+            Some(w) => match w[i] {
+                Some(v) if v > 0 => v,
+                _ => continue,
+            },
+            None => 1,
+        };
+        let (Some(rv), Some(cv)) = (category_at(row_col, i), category_at(col_col, i)) else {
+            continue;
+        };
+        let r = row_levels
+            .iter()
+            .position(|v| category_cmp(v, &rv).is_eq())
+            .ok_or_else(|| EngineError::InvalidRequest("row category lookup failed".to_owned()))?;
+        let c = col_levels
+            .iter()
+            .position(|v| category_cmp(v, &cv).is_eq())
+            .ok_or_else(|| {
+                EngineError::InvalidRequest("column category lookup failed".to_owned())
+            })?;
+        let ix = r * col_levels.len() + c;
+        counts[ix] = counts[ix]
+            .checked_add(weight)
+            .ok_or_else(|| EngineError::InvalidRequest("cell count overflow".to_owned()))?;
+        rt[r] = rt[r]
+            .checked_add(weight)
+            .ok_or_else(|| EngineError::InvalidRequest("row total overflow".to_owned()))?;
+        ct[c] = ct[c]
+            .checked_add(weight)
+            .ok_or_else(|| EngineError::InvalidRequest("column total overflow".to_owned()))?;
+    }
+    let mut expected = Vec::with_capacity(cells_n);
+    let mut chi = 0.0;
+    let mut sparse = 0usize;
+    for (r, row_total) in rt.iter().enumerate() {
+        for (c, col_total) in ct.iter().enumerate() {
+            let e = *row_total as f64 * *col_total as f64 / n as f64;
+            if e < 5.0 {
+                sparse += 1;
+            }
+            let d = counts[r * col_levels.len() + c] as f64 - e;
+            chi += d * d / e;
+            expected.push(e);
+        }
+    }
+    let df = (rt.len() - 1) * (ct.len() - 1);
+    let p = gamma_q(df as f64 / 2.0, chi / 2.0)
+        .filter(|value| value.is_finite())
+        .ok_or_else(|| EngineError::NonFiniteIntermediate { index: 0 })?;
+    let v = (chi / (n as f64 * (rt.len().min(ct.len()) - 1) as f64)).sqrt();
+    let cc = (chi / (chi + n as f64)).sqrt();
+    let fisher = if rt.len() == 2 && ct.len() == 2 && n <= 1_000_000 {
+        fisher_2x2(&counts, n, cancelled)?
+    } else {
+        None
+    };
+    let ordinal = row_col.measure() == stat_data::Measure::Ordinal
+        && col_col.measure() == stat_data::Measure::Ordinal;
+    let (gamma, somers) = if ordinal {
+        ordinal_stats(&counts, rt.len(), ct.len(), cancelled)?
+    } else {
+        (None, None)
+    };
+    let mut count_columns = vec![table_column("row_category", row_name, "text", 0)];
+    for (i, level) in col_levels.iter().enumerate() {
+        count_columns.push(table_column(
+            &format!("column_{i}"),
+            &category_label(col_col, level),
+            "num",
+            0,
+        ));
+    }
+    count_columns.push(table_column("total", "Total", "num", 0));
+    let mut count_rows = Vec::new();
+    for (r, level) in row_levels.iter().enumerate() {
+        let mut cells = vec![TableCell::Text(category_label(row_col, level))];
+        for c in 0..col_levels.len() {
+            cells.push(TableCell::Number(Some(
+                counts[r * col_levels.len() + c] as f64,
+            )));
+        }
+        cells.push(TableCell::Number(Some(rt[r] as f64)));
+        count_rows.push(cells);
+    }
+    let mut totals = vec![TableCell::Text("Total".to_owned())];
+    totals.extend(ct.iter().map(|v| TableCell::Number(Some(*v as f64))));
+    totals.push(TableCell::Number(Some(n as f64)));
+    count_rows.push(totals);
+    let mut detail_rows = Vec::with_capacity(cells_n);
+    for r in 0..rt.len() {
+        for c in 0..ct.len() {
+            let ix = r * ct.len() + c;
+            let obs = counts[ix] as f64;
+            detail_rows.push(vec![
+                TableCell::Text(category_label(row_col, &row_levels[r])),
+                TableCell::Text(category_label(col_col, &col_levels[c])),
+                TableCell::Number(Some(obs)),
+                TableCell::Number(Some(expected[ix])),
+                TableCell::Number(Some(obs / rt[r] as f64 * 100.0)),
+                TableCell::Number(Some(obs / ct[c] as f64 * 100.0)),
+                TableCell::Number(Some(obs / n as f64 * 100.0)),
+            ]);
+        }
+    }
+    let stats_rows = vec![
+        vec![
+            TableCell::Text("Pearson chi-square".into()),
+            TableCell::Number(Some(chi)),
+            TableCell::Integer(df),
+            TableCell::Number(Some(p)),
+        ],
+        vec![
+            TableCell::Text("Fisher exact (two-sided)".into()),
+            TableCell::Number(None),
+            TableCell::Number(None),
+            TableCell::Number(fisher),
+        ],
+        vec![
+            TableCell::Text("Cramer's V".into()),
+            TableCell::Number(Some(v)),
+            TableCell::Integer(0),
+            TableCell::Number(None),
+        ],
+        vec![
+            TableCell::Text("Contingency coefficient".into()),
+            TableCell::Number(Some(cc)),
+            TableCell::Integer(0),
+            TableCell::Number(None),
+        ],
+        vec![
+            TableCell::Text("Goodman-Kruskal gamma".into()),
+            TableCell::Number(gamma),
+            TableCell::Integer(0),
+            TableCell::Number(None),
+        ],
+        vec![
+            TableCell::Text("Somers' D (column | row)".into()),
+            TableCell::Number(somers),
+            TableCell::Integer(0),
+            TableCell::Number(None),
+        ],
+    ];
+    let counts_block = TableBlock {
+        id: "crosstabs.counts".into(),
+        title: format!("Cross-tabulation: {row_name} × {col_name}"),
+        columns: count_columns,
+        rows: count_rows,
+        notes: vec![if weights.is_some() {
+            "Active frequency weights are interpreted as replicated case counts without row expansion.".into()
+        } else {
+            "Unweighted observed case counts; totals use listwise-complete cases.".into()
+        }],
+    };
+    let details_block = TableBlock {
+        id: "crosstabs.cells".into(),
+        title: "Observed and expected cell details".into(),
+        columns: vec![
+            table_column("row_category", row_name, "text", 0),
+            table_column("column_category", col_name, "text", 0),
+            table_column("observed", "Observed", "num", 0),
+            table_column("expected", "Expected", "num", 6),
+            table_column("row_percent", "Row %", "num", 4),
+            table_column("column_percent", "Column %", "num", 4),
+            table_column("total_percent", "Total %", "num", 4),
+        ],
+        rows: detail_rows,
+        notes: vec!["Percentages use the row, column, or grand total respectively.".into()],
+    };
+    let statistics_block = TableBlock {
+        id: "crosstabs.association".into(),
+        title: "Association statistics".into(),
+        columns: vec![
+            table_column("statistic", "Statistic", "text", 0),
+            table_column("value", "Value", "num", 8),
+            table_column("df", "df", "int", 0),
+            table_column("p_value", "p-value", "p", 8),
+        ],
+        rows: stats_rows,
+        notes: vec![
+            "Pearson p-value uses the asymptotic chi-square distribution. Fisher's two-sided conditional probability-ordering test is limited to 2x2 tables with N ≤ 1,000,000 and support width ≤ 200,000.".into(),
+            "Cramer's V is uncorrected; contingency coefficient is sqrt(chi-square/(chi-square+N)).".into(),
+            if ordinal {
+                "Ordinal association uses ascending typed category order; Somers' D treats columns as the dependent outcome.".into()
+            } else {
+                "Gamma and Somers' D are null unless both variables are ordinal.".into()
+            },
+        ],
+    };
+    let blocks = vec![
+        ResultBlock::Table(counts_block),
+        ResultBlock::Table(details_block),
+        ResultBlock::Table(statistics_block),
+    ];
+    let mut warnings = Vec::new();
+    if dropped > 0 {
+        warnings.push(ResultWarning {
+            code: "W_LISTWISE_DELETION".into(),
+            message_id: format!("{dropped} baris dengan nilai hilang dikeluarkan."),
+            message_en: format!("{dropped} rows with missing values were excluded listwise."),
+        });
+    }
+    if rt.len() == 2 && ct.len() == 2 && fisher.is_none() && n <= 1_000_000 {
+        warnings.push(ResultWarning {
+            code: "W_FISHER_SUPPORT_LIMIT".to_owned(),
+            message_id: "Uji Fisher eksak tidak dihitung karena rentang tabel yang mungkin melampaui batas komputasi.".to_owned(),
+            message_en: "Fisher's exact test was not computed because the feasible table support exceeds the computational limit.".to_owned(),
+        });
+    }
+    if rt.len() == 2 && ct.len() == 2 && n > 1_000_000 {
+        warnings.push(ResultWarning {
+            code: "W_FISHER_SAMPLE_LIMIT".to_owned(),
+            message_id: "Uji Fisher eksak tidak dihitung karena ukuran sampel melampaui batas komputasi.".to_owned(),
+            message_en: "Fisher's exact test was not computed because the sample exceeds the computational limit.".to_owned(),
+        });
+    }
+    if sparse > 0 {
+        warnings.push(ResultWarning { code: "W_CHI_SQUARE_EXPECTED_LT5".into(), message_id: format!("{sparse} sel memiliki frekuensi harapan di bawah 5.") , message_en: format!("{sparse} cells have expected counts below 5; the chi-square approximation may be inaccurate.") });
+    }
+    check_cancelled(cancelled)?;
+    Ok((blocks, warnings))
+}
+
+fn category_at(column: &Column, row: usize) -> Option<Value> {
+    let value = match column.data() {
+        ColumnData::F64(v) => v.get(row).copied().flatten().map(Value::F64),
+        ColumnData::I64(v) => v.get(row).copied().flatten().map(Value::I64),
+        ColumnData::Str(v) => v.get(row).cloned().flatten().map(Value::Str),
+        ColumnData::Bool(v) => v.get(row).copied().flatten().map(Value::Bool),
+        ColumnData::Date(v) => v.get(row).copied().flatten().map(Value::Date),
+        ColumnData::DateTime(v) => v.get(row).copied().flatten().map(Value::DateTime),
+    }?;
+    (!column.user_missing().contains(&value)).then_some(value)
+}
+fn category_cmp(a: &Value, b: &Value) -> std::cmp::Ordering {
+    use std::cmp::Ordering::*;
+    match (a, b) {
+        (Value::F64(a), Value::F64(b)) if a == b => Equal,
+        (Value::F64(a), Value::F64(b)) => a.total_cmp(b),
+        (Value::I64(a), Value::I64(b)) => a.cmp(b),
+        (Value::Str(a), Value::Str(b)) => a.cmp(b),
+        (Value::Bool(a), Value::Bool(b)) => a.cmp(b),
+        (Value::Date(a), Value::Date(b)) => a.cmp(b),
+        (Value::DateTime(a), Value::DateTime(b)) => a.cmp(b),
+        _ => match a.data_type().to_string().cmp(&b.data_type().to_string()) {
+            Equal => Equal,
+            x => x,
+        },
+    }
+}
+fn add_category(levels: &mut Vec<Value>, value: Value) -> Result<(), EngineError> {
+    if levels.iter().any(|v| category_cmp(v, &value).is_eq()) {
+        return Ok(());
+    }
+    if levels.len() >= MAX_CROSSTAB_CATEGORIES {
+        return Err(EngineError::InvalidRequest(
+            "crosstab variable exceeds the 64-category limit".into(),
+        ));
+    }
+    levels
+        .try_reserve(1)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    levels.push(value);
+    levels.sort_by(category_cmp);
+    Ok(())
+}
+fn category_label(column: &Column, value: &Value) -> String {
+    let key = match value {
+        Value::F64(v) => {
+            if *v == 0.0 {
+                "f64:0".to_owned()
+            } else {
+                format!("f64:{:016x}", v.to_bits())
+            }
+        }
+        Value::I64(v) => format!("i64:{v}"),
+        Value::Str(v) => format!("str:{v}"),
+        Value::Bool(v) => format!("bool:{v}"),
+        Value::Date(v) => format!("date:{v}"),
+        Value::DateTime(v) => format!("datetime:{v}"),
+    };
+    column
+        .value_labels()
+        .get(&key)
+        .cloned()
+        .unwrap_or_else(|| match value {
+            Value::F64(v) => v.to_string(),
+            Value::I64(v) => v.to_string(),
+            Value::Str(v) => v.clone(),
+            Value::Bool(v) => v.to_string(),
+            Value::Date(v) => v.to_string(),
+            Value::DateTime(v) => v.to_string(),
+        })
+}
+fn gamma_q(a: f64, x: f64) -> Option<f64> {
+    if !(a > 0.0 && x >= 0.0 && a.is_finite() && x.is_finite()) {
+        return None;
+    }
+    if x == 0.0 {
+        return Some(1.0);
+    }
+    let scale = (-x + a * x.ln() - log_gamma(a)).exp();
+    if x < a + 1.0 {
+        let mut term = 1.0 / a;
+        let mut sum = term;
+        let mut ap = a;
+        for _ in 0..100000 {
+            ap += 1.0;
+            term *= x / ap;
+            sum += term;
+            if term.abs() < sum.abs() * 1e-14 {
+                break;
+            }
+        }
+        Some((1.0 - sum * scale).clamp(0.0, 1.0))
+    } else {
+        let mut b = x + 1.0 - a;
+        let mut c = 1e300;
+        let mut d = 1.0 / b;
+        let mut h = d;
+        for i in 1..100000 {
+            let an = -(i as f64) * (i as f64 - a);
+            b += 2.0;
+            d = an * d + b;
+            if d.abs() < 1e-300 {
+                d = 1e-300;
+            }
+            c = b + an / c;
+            if c.abs() < 1e-300 {
+                c = 1e-300;
+            }
+            d = 1.0 / d;
+            let delta = d * c;
+            h *= delta;
+            if (delta - 1.0).abs() < 1e-14 {
+                break;
+            }
+        }
+        Some((scale * h).clamp(0.0, 1.0))
+    }
+}
+fn fisher_2x2(
+    counts: &[u64],
+    n: u64,
+    cancelled: Option<&AtomicBool>,
+) -> Result<Option<f64>, EngineError> {
+    if counts.len() != 4 || n == 0 || n > 1_000_000 {
+        return Ok(None);
+    }
+    let Some(row_total) = counts[0].checked_add(counts[1]) else {
+        return Ok(None);
+    };
+    let Some(column_total) = counts[0].checked_add(counts[2]) else {
+        return Ok(None);
+    };
+    let lower = row_total.saturating_sub(n - column_total);
+    let upper = row_total.min(column_total);
+    if upper - lower > 200_000 {
+        return Ok(None);
+    }
+    let log_probability = |x: u64| {
+        log_gamma(column_total as f64 + 1.0)
+            - log_gamma(x as f64 + 1.0)
+            - log_gamma((column_total - x) as f64 + 1.0)
+            + log_gamma((n - column_total) as f64 + 1.0)
+            - log_gamma((row_total - x) as f64 + 1.0)
+            - log_gamma((n - column_total - row_total + x) as f64 + 1.0)
+            - log_gamma(n as f64 + 1.0)
+            + log_gamma(row_total as f64 + 1.0)
+            + log_gamma((n - row_total) as f64 + 1.0)
+    };
+    let observed_log_probability = log_probability(counts[0]);
+    let mut probability = 0.0;
+    for (index, x) in (lower..=upper).enumerate() {
+        if index & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let candidate_log_probability = log_probability(x);
+        if candidate_log_probability <= observed_log_probability + 1e-12 {
+            probability += candidate_log_probability.exp();
+        }
+    }
+    Ok(probability
+        .is_finite()
+        .then_some(probability.clamp(0.0, 1.0)))
+}
+
+fn ordinal_stats(
+    counts: &[u64],
+    rows: usize,
+    columns: usize,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Option<f64>, Option<f64>), EngineError> {
+    let mut concordant = 0.0;
+    let mut discordant = 0.0;
+    let mut column_totals = vec![0u64; columns];
+    for row in 0..rows {
+        check_cancelled(cancelled)?;
+        for column in 0..columns {
+            let count = counts[row * columns + column];
+            column_totals[column] = column_totals[column].checked_add(count).ok_or_else(|| {
+                EngineError::InvalidRequest("ordinal column total overflow".to_owned())
+            })?;
+            for prior_row in 0..row {
+                for prior_column in 0..columns {
+                    let pair = count as f64 * counts[prior_row * columns + prior_column] as f64;
+                    if prior_column < column {
+                        concordant += pair;
+                    } else if prior_column > column {
+                        discordant += pair;
+                    }
+                }
+            }
+        }
+    }
+    let comparable = concordant + discordant;
+    let gamma = (comparable > 0.0).then(|| (concordant - discordant) / comparable);
+    let tied_outcome = column_totals
+        .iter()
+        .enumerate()
+        .map(|(column, total)| {
+            let all_pairs = *total as f64 * (*total as f64 - 1.0) / 2.0;
+            let same_cell_pairs = (0..rows)
+                .map(|row| {
+                    let count = counts[row * columns + column] as f64;
+                    count * (count - 1.0) / 2.0
+                })
+                .sum::<f64>();
+            all_pairs - same_cell_pairs
+        })
+        .sum::<f64>();
+    let denominator = comparable + tied_outcome;
+    let somers_d = (denominator > 0.0).then(|| (concordant - discordant) / denominator);
+    Ok((gamma, somers_d))
 }
 
 fn run_ols(
@@ -3632,6 +4161,151 @@ mod tests {
         };
         assert_eq!(weighted_qq.series[0].x, expanded_qq.series[0].x);
         assert_eq!(weighted_qq.series[0].y, expanded_qq.series[0].y);
+    }
+
+    #[test]
+    fn crosstabs_dispatch_returns_counts_expected_cells_and_association() {
+        let rows = Column::new(
+            "group",
+            ColumnData::Str(vec![
+                Some("A".into()),
+                Some("A".into()),
+                Some("B".into()),
+                Some("B".into()),
+            ]),
+        )
+        .unwrap();
+        let columns = Column::new(
+            "outcome",
+            ColumnData::Str(vec![
+                Some("yes".into()),
+                Some("yes".into()),
+                Some("no".into()),
+                Some("no".into()),
+            ]),
+        )
+        .unwrap();
+        let dataset = Dataset::new("crosstab", "Crosstab", 4, vec![rows, columns]).unwrap();
+        let mut request = MethodRequest::new(
+            super::CROSSTABS_ASSOCIATION_ID,
+            "crosstab",
+            CompatibilityProfile::Neutral,
+        );
+        request.roles.insert("rows".into(), vec!["group".into()]);
+        request
+            .roles
+            .insert("columns".into(), vec!["outcome".into()]);
+        let result = run_method(&dataset, &request).unwrap();
+        assert_eq!(result.blocks.len(), 3);
+        let ResultBlock::Table(counts) = &result.blocks[0] else {
+            panic!("counts table expected")
+        };
+        assert_eq!(counts.id, "crosstabs.counts");
+        assert_eq!(counts.rows[0][2], super::TableCell::Number(Some(2.0)));
+        assert_eq!(counts.rows[1][1], super::TableCell::Number(Some(2.0)));
+        let ResultBlock::Table(details) = &result.blocks[1] else {
+            panic!("detail table expected")
+        };
+        assert_eq!(details.rows.len(), 4);
+        assert_eq!(details.rows[0][3], super::TableCell::Number(Some(1.0)));
+        let ResultBlock::Table(stats) = &result.blocks[2] else {
+            panic!("statistics table expected")
+        };
+        assert_eq!(stats.id, "crosstabs.association");
+        assert_eq!(stats.rows[0][1], super::TableCell::Number(Some(4.0)));
+        assert_eq!(stats.rows[0][2], super::TableCell::Integer(1));
+        assert_close(
+            match stats.rows[0][3] {
+                super::TableCell::Number(Some(v)) => v,
+                _ => panic!("chi-square p-value expected"),
+            },
+            0.04550026389635844,
+            1.0e-12,
+        );
+        assert_close(
+            match stats.rows[1][3] {
+                super::TableCell::Number(Some(v)) => v,
+                _ => panic!("Fisher p-value expected"),
+            },
+            1.0 / 3.0,
+            1.0e-10,
+        );
+        assert_close(
+            match stats.rows[2][1] {
+                super::TableCell::Number(Some(v)) => v,
+                _ => panic!("Cramer's V expected"),
+            },
+            1.0,
+            1.0e-12,
+        );
+    }
+
+    #[test]
+    fn crosstabs_excludes_missing_cases_and_rejects_scale_measures() {
+        let rows = Column::new(
+            "group",
+            ColumnData::I64(vec![Some(1), Some(1), Some(2), Some(2), None]),
+        )
+        .unwrap()
+        .with_measure(stat_data::Measure::Nominal);
+        let columns = Column::new(
+            "outcome",
+            ColumnData::Bool(vec![
+                Some(true),
+                Some(false),
+                Some(true),
+                Some(false),
+                Some(true),
+            ]),
+        )
+        .unwrap();
+        let dataset = Dataset::new("crosstab-missing", "Crosstab", 5, vec![rows, columns]).unwrap();
+        let mut request = MethodRequest::new(
+            super::CROSSTABS_ASSOCIATION_ID,
+            "crosstab-missing",
+            CompatibilityProfile::Neutral,
+        );
+        request.roles.insert("rows".into(), vec!["group".into()]);
+        request
+            .roles
+            .insert("columns".into(), vec!["outcome".into()]);
+        let result = run_method(&dataset, &request).unwrap();
+        assert!(result
+            .warnings
+            .iter()
+            .any(|warning| warning.code == "W_LISTWISE_DELETION"));
+        let scale_rows = Column::new(
+            "group",
+            ColumnData::I64(vec![Some(1), Some(1), Some(2), Some(2)]),
+        )
+        .unwrap();
+        let scale_dataset = Dataset::new(
+            "crosstab-scale",
+            "Crosstab",
+            4,
+            vec![
+                scale_rows,
+                Column::new(
+                    "outcome",
+                    ColumnData::Bool(vec![Some(true), Some(false), Some(true), Some(false)]),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut invalid = MethodRequest::new(
+            super::CROSSTABS_ASSOCIATION_ID,
+            "crosstab-scale",
+            CompatibilityProfile::Neutral,
+        );
+        invalid.roles.insert("rows".into(), vec!["group".into()]);
+        invalid
+            .roles
+            .insert("columns".into(), vec!["outcome".into()]);
+        assert!(matches!(
+            run_method(&scale_dataset, &invalid),
+            Err(EngineError::InvalidRequest(_))
+        ));
     }
 
     #[test]

@@ -5,6 +5,7 @@ use stat_data::{DataType, Measure};
 
 pub const DESCRIPTIVES_SUMMARY_ID: &str = "general.descriptives.summary";
 pub const DESCRIPTIVES_EXPLORE_ID: &str = "general.descriptives.explore";
+pub const CROSSTABS_ASSOCIATION_ID: &str = "general.crosstabs.association";
 pub const OLS_ID: &str = "general.reg.ols";
 
 const METHOD_IDS: &[&str] = &[
@@ -280,13 +281,16 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let method = parts.collect::<Vec<_>>().join(".");
     let is_descriptives = method_id == DESCRIPTIVES_SUMMARY_ID;
     let is_explore = method_id == DESCRIPTIVES_EXPLORE_ID;
+    let is_crosstabs = method_id == CROSSTABS_ASSOCIATION_ID;
     let is_ols = method_id == OLS_ID;
-    let implemented = is_descriptives || is_explore || is_ols;
+    let implemented = is_descriptives || is_explore || is_crosstabs || is_ols;
     let title_en = humanize(&method);
     let title_id = if is_descriptives {
         "Ringkasan deskriptif".to_owned()
     } else if is_explore {
         "Eksplorasi distribusi".to_owned()
+    } else if is_crosstabs {
+        "Asosiasi tabulasi silang".to_owned()
     } else if is_ols {
         "Regresi kuadrat terkecil biasa".to_owned()
     } else {
@@ -296,6 +300,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Ringkasan numerik dengan simpangan baku sampel, momen bentuk terkoreksi, kuantil tipe 7, galat baku, dan interval kepercayaan t 95%.".to_owned()
     } else if is_explore {
         "Tabel ringkasan numerik dengan histogram berbasis jumlah bin yang dapat dikonfigurasi dan plot kuantil normal untuk setiap variabel numerik.".to_owned()
+    } else if is_crosstabs {
+        "Tabulasi silang kategorikal dengan uji chi-kuadrat Pearson, Fisher eksak 2x2, V Cramér, koefisien kontingensi, Gamma Goodman-Kruskal, dan Somers' D ordinal.".to_owned()
     } else if is_ols {
         "Estimasi koefisien OLS ber-rank penuh, statistik kecocokan, dan galat baku klasik koefisien; nilai-p, interval kepercayaan, dan kovarians robust belum tersedia.".to_owned()
     } else {
@@ -305,6 +311,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Numeric summary with sample standard deviation, bias-adjusted shape moments, type-7 quantiles, standard errors, and a two-sided 95% Student-t mean interval.".to_owned()
     } else if is_explore {
         "Numeric summary table, configurable equal-width histogram, and normal quantile plot for each numeric variable.".to_owned()
+    } else if is_crosstabs {
+        "Categorical cross-tabulation with Pearson chi-square, two-sided 2x2 Fisher exact test, Cramer's V, contingency coefficient, Goodman-Kruskal gamma, and directional ordinal Somers' D.".to_owned()
     } else if is_ols {
         "Full-rank OLS coefficient estimates, fit statistics, and classical coefficient standard errors; p-values, confidence intervals, and robust covariance are not yet available.".to_owned()
     } else {
@@ -312,6 +320,11 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     };
     let slots = if is_descriptives || is_explore {
         vec![numeric_slot("variables", "Variabel", "Variables", 1, 64)]
+    } else if is_crosstabs {
+        vec![
+            categorical_slot("rows", "Baris", "Rows"),
+            categorical_slot("columns", "Kolom", "Columns"),
+        ]
     } else if is_ols {
         vec![
             numeric_slot("dependent", "Variabel dependen", "Dependent variable", 1, 1),
@@ -378,6 +391,36 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 why_en: "Basis for the bias corrections used for sample skewness and kurtosis.".to_owned(),
                 verified: false,
             }]
+        } else if is_crosstabs {
+            vec![
+                MethodReferenceDescriptor {
+                    id: "cochran-1954".to_owned(),
+                    citation_text: "Cochran, W. G. (1954). Some methods for strengthening the common chi-square tests. Biometrics, 10(4), 417–451.".to_owned(),
+                    doi: None,
+                    url: None,
+                    why_id: "Rujukan konvensi dan batas pendekatan uji chi-kuadrat pada tabel kontingensi.".to_owned(),
+                    why_en: "Reference for chi-square test conventions and approximation limits in contingency tables.".to_owned(),
+                    verified: false,
+                },
+                MethodReferenceDescriptor {
+                    id: "goodman-kruskal-1954".to_owned(),
+                    citation_text: "Goodman, L. A., & Kruskal, W. H. (1954). Measures of association for cross classifications. Journal of the American Statistical Association, 49(268), 732–764.".to_owned(),
+                    doi: None,
+                    url: None,
+                    why_id: "Rujukan ukuran asosiasi untuk klasifikasi silang.".to_owned(),
+                    why_en: "Reference for association measures in cross-classifications.".to_owned(),
+                    verified: false,
+                },
+                MethodReferenceDescriptor {
+                    id: "fisher-1935".to_owned(),
+                    citation_text: "Fisher, R. A. (1935). The logic of inductive inference. Journal of the Royal Statistical Society, 98(1), 39–82.".to_owned(),
+                    doi: None,
+                    url: None,
+                    why_id: "Rujukan inferensi eksak bersyarat untuk tabel 2x2.".to_owned(),
+                    why_en: "Reference for conditional exact inference in 2x2 tables.".to_owned(),
+                    verified: false,
+                },
+            ]
         } else if is_explore {
             vec![MethodReferenceDescriptor {
                 id: "wilk-gnanadesikan-1968".to_owned(),
@@ -408,6 +451,26 @@ fn numeric_slot(key: &str, label_id: &str, label_en: &str, min: usize, max: usiz
     }
 }
 
+fn categorical_slot(key: &str, label_id: &str, label_en: &str) -> MethodSlot {
+    MethodSlot {
+        key: key.to_owned(),
+        label_id: label_id.to_owned(),
+        label_en: label_en.to_owned(),
+        measures: vec![Measure::Nominal, Measure::Ordinal],
+        data_types: vec![
+            DataType::F64,
+            DataType::I64,
+            DataType::Str,
+            DataType::Bool,
+            DataType::Date,
+            DataType::DateTime,
+        ],
+        min: 1,
+        max: 1,
+        required: true,
+    }
+}
+
 fn humanize(value: &str) -> String {
     value
         .split('_')
@@ -426,8 +489,8 @@ fn humanize(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        method_catalog, method_descriptor, method_ids, MethodStatus, DESCRIPTIVES_EXPLORE_ID,
-        OLS_ID,
+        method_catalog, method_descriptor, method_ids, MethodStatus, CROSSTABS_ASSOCIATION_ID,
+        DESCRIPTIVES_EXPLORE_ID, OLS_ID,
     };
 
     #[test]
@@ -470,6 +533,24 @@ mod tests {
             super::MethodOptionValue::Integer(8)
         );
         assert_eq!(descriptor.references.len(), 1);
+        assert!(descriptor
+            .references
+            .iter()
+            .all(|reference| !reference.verified));
+    }
+
+    #[test]
+    fn crosstabs_catalog_descriptor_exposes_two_categorical_roles() {
+        let descriptor = method_descriptor(CROSSTABS_ASSOCIATION_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.slots.len(), 2);
+        assert_eq!(descriptor.slots[0].key, "rows");
+        assert_eq!(descriptor.slots[1].key, "columns");
+        assert!(descriptor
+            .slots
+            .iter()
+            .all(|slot| slot.measures == vec![super::Measure::Nominal, super::Measure::Ordinal]));
+        assert_eq!(descriptor.references.len(), 3);
         assert!(descriptor
             .references
             .iter()

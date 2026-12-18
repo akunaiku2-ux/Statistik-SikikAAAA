@@ -5436,8 +5436,8 @@ mod tests {
         }
         assert_eq!(methods.len(), 121);
         assert_eq!(ids.len(), 121);
-        assert_eq!(implemented, 3);
-        assert_eq!(planned, 118);
+        assert_eq!(implemented, 4);
+        assert_eq!(planned, 117);
     }
 
     #[test]
