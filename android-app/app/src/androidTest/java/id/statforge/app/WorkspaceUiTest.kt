@@ -1052,6 +1052,26 @@ class WorkspaceUiTest {
         compose.runOnIdle { assertEquals("is_missing" to "", reviewed) }
     }
 
+    @Test fun filterSecondColumnSearchFindsItemsBeyondFirstTwenty() {
+        val columns = (0..24).map { DatasetColumn(it, "column$it", dtype = "i64", measure = "scale", missingCount = 0) }
+        val dataset = DatasetInfo("d", "D", 0, columns.size, 1, false, false, false, null, emptyList(), columns)
+        var selected: String? = null
+        compose.setContent { StatForgeTheme { CaseFilterDialog(columns.first(), false, false, onDismiss = {},
+            onReview = { _, _, column, _, _, _ -> selected = column?.name }, dataset = dataset) } }
+        compose.onNodeWithTag("filter_value").performScrollTo().performTextInput("1")
+        compose.onNodeWithTag("filter_value").performImeAction()
+        compose.onNodeWithTag("filter_second_toggle").performScrollTo().performClick()
+        compose.onNodeWithTag("filter_second_choose_column").performScrollTo().performClick()
+        compose.onNodeWithTag("filter_second_column_24").assertDoesNotExist()
+        compose.onNodeWithTag("filter_second_search").performScrollTo().performTextInput("column24")
+        compose.onNodeWithTag("filter_second_search").performImeAction()
+        compose.onNodeWithTag("filter_second_column_24").performScrollTo().performClick()
+        compose.onNodeWithTag("filter_second_value").performScrollTo().performTextInput("2")
+        compose.onNodeWithTag("filter_second_value").performImeAction()
+        compose.onNodeWithTag("filter_review").performClick()
+        compose.runOnIdle { assertEquals("column24", selected) }
+    }
+
     @Test fun pairedFilterSelectsAnotherTypedColumnAndShowsItInReview() {
         val controller = WorkspaceController(false) { null }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
