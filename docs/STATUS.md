@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `e7444b20491c7b14cf730fb6dc911883e60aee34`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `e25bd45e0f5faa92300793636e9d17391bf3c4b5`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `e7444b20491c7b14cf730fb6dc911883e60aee34`;
 
 [Progres lengkap](progress/platform.md)
 
-- Pindai commit main terbaru: `7cd2261` adalah PR #145, pembaruan dokumentasi status PLATFORM; file yang berubah pada commit tersebut berada dalam wilayah PLATFORM. Latest run main yang tersedia ialah Guard `50234938013` success pada SHA exact `7cd226190b75b2effdcaa9e4e16c82e0f28d077a`; run ini bukan bukti guard ownership karena job ownership di push-main di-skip. Job Rust/oracle/perf/E2E terakhir yang ditemukan masih pada `3b5fe5f`, bukan SHA terbaru.
-- Mencoba tiga dispatch independen untuk oracle (`gh workflow run ci-oracle.yml --ref main`), performance (`gh workflow run ci-performance.yml --ref main`), dan native E2E (`gh workflow run ci-e2e.yml --ref main`). Ketiganya ditolak GitHub API HTTP 403 `API rate limit exceeded` pada 2026-12-18 05:49:06 UTC (request IDs tercatat di log tindakan sesi, tidak mengubah file). Tidak ada run baru tercipta; hasilnya blocker eksternal sementara, bukan kegagalan workflow. Push/commit lokal masih tersedia. Tidak mengulang polling/dispatch agar tidak memperparah rate limit.
-- Perubahan dokumentasi sebelumnya pada PR #145 merangkum bukti exact `3b5fe5f` dan cross-agent run `50233727066` yang selesai success untuk APP flow/integration/instrumentation/package audit; CORE job skipped. Evidence historis tetap tidak diekstrapolasi ke `7cd2261`. P7 selanjutnya setelah API pulih: dispatch oracle, perf, E2E pada SHA main exact; rekonsiliasi hasil dan refresh status. #87 (notice/lisensi distribusi) tetap terbuka; #22 dan batas ownership Arena tercatat pada audit terdahulu. DoD PLATFORM belum selesai.
-- PR #146 merge `e7444b20491c7b14cf730fb6dc911883e60aee34`: Guard, actionlint, dan ownership seluruhnya lulus pada PR head `2d79087cd0b31efa89c29cec69a68cb154e74afd` (run `50235146078`). Setelah merge, tiga percobaan ulang oracle/performance/native-E2E dan satu dispatch cross-agent pada 05:53:15 UTC kembali ditolak HTTP 403 rate limit; tidak ada run baru. Main kini `e7444b20491c7b14cf730fb6dc911883e60aee34`, dokumentasi merge-only; job berat masih perlu bukti exact main baru setelah Actions API tersedia.
+- Pengujian lokal: 48 tes kontrak sintetis, 21 workflow, 24 release, 19 cargo-license-gate, 6 lisensi, 7 oracle, 9 E2E, 36 engine-probe dan tes QA terkait lulus; validator menerima 12 YAML. Percobaan awal workflow/kontrak/lisensi gagal import dependensi lokal (PyYAML, jsonschema, license-expression), kemudian dependensi versi CI dipasang sementara ke `/tmp/platform-ci-test` dan tes diulang lulus. Hasil unit sintetis tidak membuktikan runtime JNI, compliance distribusi, atau bootstrap 5000×.
+- PR #147 merge `c2241259fd4b3df4841cf19031be90b0d68acdf1`: fixture compute JNI terkompilasi di PR `50236130739` dan lulus pada kontrol `98f65147e7cfabf00b59be517739719cbd5935cd` untuk kandidat APP `7ce8aff81b24863e2e08341637bc16b9e5e1b558` (`50235636487`) dan `d9ed005f5a3760599495af80cc2f8b61f20eef82` (`50235920732`), masing-masing 4 XML records lulus, tanpa gagal/error/skip, x86_64 hardware KVM. UI `7ce8aff` `50235645324` lulus 86 records; UI `d9ed005` `50235923106` masih berjalan ketika dicatat. Tidak membuktikan semua ekspresi, split/bobot bersama compute, arm64 fisik atau distribusi. #99 diinformasikan.
+- Head APP selanjutnya `7954a4bdb96643f54cdb1a062cb89361af833692`: JNI `50236530884` dan UI `50236533860` didispatch, hasil belum diketahui. Main exact `c2241259fd4b3df4841cf19031be90b0d68acdf1` E2E `50236483156`, Rust `50236483247` dan guard `50236483252` berjalan saat dicatat; jangan pindahkan hasil dari SHA terdahulu.
+- Main maju ke `e25bd45e0f5faa92300793636e9d17391bf3c4b5` melalui PR #150 setelah PR #149 ditulis; perubahan main itu dokumentasi APP/PLATFORM, bukan engine. Upaya terbaru dispatch oracle, performance, native E2E, dan cross-agent pada 06:03:59 UTC untuk SHA ini semuanya ditolak GitHub API dengan HTTP 403 rate limit; tidak ada run baru. PR #149 pada head `23604aa` checks guard/actionlint/ownership lulus, namun main maju membuatnya conflicting; cabang diselaraskan dan PR tetap harus diverifikasi ulang.
 
 ## Katalog
 

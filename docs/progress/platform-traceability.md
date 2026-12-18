@@ -65,7 +65,12 @@ Main `3b5fe5f4e536c8da4df2d3c7950ede0efd710076` E2E `50233613751` passed the str
 - Exact-SHA oracle/performance/native E2E belum tersedia. Tiga upaya workflow-dispatch ditolak HTTP 403 API rate limit (05:49:06 UTC); tiada workflow run tercipta. Ini dicatat sebagai hambatan layanan eksternal; saat pulih jalankan ulang tiga job pada `7cd226190b75b2effdcaa9e4e16c82e0f28d077a` atau SHA main terbaru yang sudah diverifikasi.
 - Kesimpulan: data sebelumnya pada `3b5fe5f` tetap historis dan tidak membuktikan latest main. Bootstrap 5,000×, lisensi/notice distribusi/signing, ownership violating-PR, dan upstream APP/CORE DoD tetap belum terselesaikan. Completion audit final belum dapat dinyatakan.
 
-### Update PR #146 dan upaya dispatch ulang
+### P7 computed-column JNI increment
 
-- PR #146 merge ke main sebagai `e7444b20491c7b14cf730fb6dc911883e60aee34`. Seluruh checks pada head PR `2d79087cd0b31efa89c29cec69a68cb154e74afd` lulus: guard, actionlint, ownership (`50235146078`). Main merge hanya membawa dokumentasi PLATFORM, bukan perubahan runtime.
-- Setelah PR checks pulih, empat dispatch baru dicoba pada 05:53:15 UTC: oracle, performance, native E2E, cross-agent exact-SHA; masing-masing ditolak HTTP 403 API rate limit. Tidak ada run terbuat. Exact-main heavy validation untuk `e7444b2` masih belum tersedia; hasil `3b5fe5f` tetap historis.
+PR #147 merged `c2241259fd4b3df4841cf19031be90b0d68acdf1`. Independent Android/JNI fixture tests zscore, square, lag, missing, filter raw-order semantics, invalid-expression atomicity and undo/redo; exact APP candidates `7ce8aff81b24863e2e08341637bc16b9e5e1b558` and `d9ed005f5a3760599495af80cc2f8b61f20eef82` passed four required JNI cases in `50235636487` and `50235920732` on x86_64 KVM. This does not establish exhaustive compute, weighted/split interactions, physical arm64 or completion of B.4/B.6/B.10.
+
+### Current main e25bd45 — dispatch retest 2026-12-18 06:03 UTC
+
+- Main exact `e25bd45e0f5faa92300793636e9d17391bf3c4b5` adalah merge PR #150 yang membawa perubahan dokumentasi/status saja menurut diff commit; tidak mengasumsikan hasil engine sebelumnya berlaku sebagai CI run pada SHA ini.
+- Oracle, performance, native E2E, dan cross-agent dispatch dicoba lagi dengan ref main/current SHA; empat permintaan ditolak 403 API rate limit pada 06:03:59 UTC. Tidak ada workflow run tercipta, sehingga hasilnya unverified.
+- PR #149 head `23604aa` memiliki guard/actionlint/ownership pass (`50235709327`), namun karena main maju status mergeable berubah conflicting. Branch diselaraskan ke main; checks harus diperiksa ulang.

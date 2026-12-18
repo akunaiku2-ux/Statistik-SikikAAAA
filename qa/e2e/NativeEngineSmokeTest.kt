@@ -238,4 +238,58 @@ class NativeEngineSmokeTest {
         }
     }
 
+    @Test(timeout = 180_000)
+    fun realBridgeComputesRawColumnsWithFilterAndHistory() {
+        val file = File.createTempFile("platform-compute-", ".csv", InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
+        try {
+            file.writeText("x,marker\n-2,0\n0,1\n2,2\n,3\n")
+            requireNotNull(EngineGatewayLoader.load()).newSession().use { session ->
+                val id = JSONObject(session.datasetOpen(file.absolutePath, "csv", "{}")).getString("dataset_id")
+                fun apply(op: String) = JSONObject(session.datasetApply(id, op))
+                fun rows() = JSONObject(session.datasetRows(id, 0, 4, intArrayOf()))
+                val filtered = apply("""{"op":"filter","column":"marker","comparison":"gte","value":2}""")
+                assertTrue(filtered.getBoolean("filter_active"))
+                val z = apply("""{"op":"compute","new_column":"z","expression":"zscore(x)"}""")
+                assertTrue(z.getBoolean("filter_active"))
+                assertEquals("z", z.getJSONArray("columns").getJSONObject(2).getString("name"))
+                apply("""{"op":"compute","new_column":"square","expression":"x^2"}""")
+                val lag = apply("""{"op":"compute","new_column":"lag2","expression":"lag(x,2)"}""")
+                assertTrue(lag.getBoolean("filter_active"))
+                val computed = rows()
+                val cols = computed.getJSONArray("columns")
+                assertEquals(5, cols.length())
+                fun check(index: Int, name: String, expected: List<Double?>) {
+                    val col = cols.getJSONObject(index)
+                    assertEquals(name, col.getString("name"))
+                    val values = col.getJSONArray("values")
+                    assertEquals(expected.size, values.length())
+                    expected.forEachIndexed { i, value ->
+                        if (value == null) assertTrue(values.isNull(i))
+                        else assertEquals(value, values.getDouble(i), 1e-10)
+                    }
+                }
+                // zscore and lag operate on raw cases, not the active filter.
+                check(2, "z", listOf(-1.0, 0.0, 1.0, null))
+                check(3, "square", listOf(4.0, 0.0, 4.0, null))
+                check(4, "lag2", listOf(null, null, -2.0, 0.0))
+                try {
+                    session.datasetApply(id, """{"op":"compute","new_column":"bad","expression":"x^^2"}""")
+                    throw AssertionError("invalid expression accepted")
+                } catch (error: EngineException) {
+                    assertEquals("E_INVALID_REQUEST", JSONObject(error.errorJson).getString("code"))
+                }
+                assertEquals(computed.toString(), rows().toString())
+                val undone = JSONObject(session.datasetUndo(id))
+                assertEquals(4, undone.getInt("n_cols"))
+                assertTrue(undone.getBoolean("filter_active"))
+                val redone = JSONObject(session.datasetRedo(id))
+                assertEquals(5, redone.getInt("n_cols"))
+                assertTrue(redone.getBoolean("filter_active"))
+                assertEquals(computed.getJSONArray("columns").toString(), rows().getJSONArray("columns").toString())
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
 }

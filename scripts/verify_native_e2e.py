@@ -11,7 +11,8 @@ CLASS = 'id.statforge.platforme2e.NativeEngineSmokeTest'
 METHOD = 'realBridgeLoadsSampleAndRunsSummary'
 FILTER_METHOD = 'realBridgeFiltersMissingCasesAndRestoresHistory'
 WEIGHT_METHOD = 'realBridgeRunsGroupedFrequencySummary'
-REQUIRED_METHODS = (METHOD, FILTER_METHOD, WEIGHT_METHOD)
+COMPUTE_METHOD = 'realBridgeComputesRawColumnsWithFilterAndHistory'
+REQUIRED_METHODS = (METHOD, FILTER_METHOD, WEIGHT_METHOD, COMPUTE_METHOD)
 
 
 def verify(directory):
