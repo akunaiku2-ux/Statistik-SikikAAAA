@@ -20,6 +20,11 @@ on:
         type: boolean
         required: false
         default: false
+      instrumentation_filter:
+        description: 'Optional AndroidJUnitRunner class or class#method filter for APP diagnostics; leave blank for the full suite'
+        type: string
+        required: false
+        default: ''
       software_emulation:
         description: 'Diagnostic only: try slow software emulation if KVM is unavailable'
         type: boolean
@@ -37,7 +42,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.target || 'pr' }}-${{ inputs.commit_sha || 'head' }}-${{ inputs.instrumentation && 'instrumented' || 'normal' }}-${{ inputs.nist_polynomial && 'nist-polynomial' || 'standard' }}-${{ inputs.software_emulation && 'software' || 'kvm' }}-${{ inputs.native_smoke && 'native-smoke' || 'app-suite' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.target || 'pr' }}-${{ inputs.commit_sha || 'head' }}-${{ inputs.instrumentation && 'instrumented' || 'normal' }}-${{ inputs.nist_polynomial && 'nist-polynomial' || 'standard' }}-${{ inputs.software_emulation && 'software' || 'kvm' }}-${{ inputs.native_smoke && 'native-smoke' || 'app-suite' }}-${{ inputs.instrumentation_filter || 'all-tests' }}
   cancel-in-progress: true
 jobs:
   validate-target:
@@ -247,6 +252,8 @@ jobs:
           echo "Emulator acceleration mode: $EMULATOR_MODE (device result still required)." >> "$GITHUB_STEP_SUMMARY"
       - name: Run instrumentation on x86_64 emulator
         uses: ReactiveCircus/android-emulator-runner@v2
+        env:
+          ANDROID_TEST_FILTER: ${{ inputs.instrumentation_filter }}
         with:
           api-level: 35
           arch: x86_64
