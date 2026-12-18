@@ -4665,7 +4665,7 @@ mod tests {
                 .and_then(JsonValue::as_array)
                 .unwrap()
                 .len(),
-            8
+            9
         );
         let catalog = parse_json(&list_methods()).unwrap();
         assert_eq!(
@@ -5436,8 +5436,8 @@ mod tests {
         }
         assert_eq!(methods.len(), 121);
         assert_eq!(ids.len(), 121);
-        assert_eq!(implemented, 8);
-        assert_eq!(planned, 113);
+        assert_eq!(implemented, 9);
+        assert_eq!(planned, 112);
     }
 
     #[test]
@@ -6407,7 +6407,7 @@ mod tests {
         );
         assert_eq!(job.poll(), job.poll());
 
-        let planned = r#"{"contract":"1.0","method_id":"general.ttest.one_sample","dataset_id":"d1","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
+        let planned = r#"{"contract":"1.0","method_id":"general.assumptions.ks_lilliefors","dataset_id":"d1","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
         let failed = await_job(&session.run_method(planned).unwrap());
         assert_eq!(
             failed.get("state").and_then(JsonValue::as_str),

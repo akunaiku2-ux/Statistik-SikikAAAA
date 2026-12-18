@@ -10,6 +10,7 @@ pub const SHAPIRO_WILK_ID: &str = "general.assumptions.shapiro_wilk";
 pub const LEVENE_ID: &str = "general.assumptions.levene";
 pub const BARTLETT_ID: &str = "general.assumptions.bartlett";
 pub const TTEST_ONE_SAMPLE_ID: &str = "general.ttest.one_sample";
+pub const TTEST_INDEPENDENT_ID: &str = "general.ttest.independent";
 pub const OLS_ID: &str = "general.reg.ols";
 
 const METHOD_IDS: &[&str] = &[
@@ -290,6 +291,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let is_levene = method_id == LEVENE_ID;
     let is_bartlett = method_id == BARTLETT_ID;
     let is_ttest_one_sample = method_id == TTEST_ONE_SAMPLE_ID;
+    let is_ttest_independent = method_id == TTEST_INDEPENDENT_ID;
     let is_ols = method_id == OLS_ID;
     let implemented = is_descriptives
         || is_explore
@@ -298,6 +300,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         || is_levene
         || is_bartlett
         || is_ttest_one_sample
+        || is_ttest_independent
         || is_ols;
     let title_en = humanize(&method);
     let title_id = if is_descriptives {
@@ -314,6 +317,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Uji Bartlett kesamaan varians".to_owned()
     } else if is_ttest_one_sample {
         "Uji t satu sampel".to_owned()
+    } else if is_ttest_independent {
+        "Uji t dua sampel independen".to_owned()
     } else if is_ols {
         "Regresi kuadrat terkecil biasa".to_owned()
     } else {
@@ -333,6 +338,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Uji Bartlett untuk kesamaan varians kelompok dengan koreksi sampel kecil dan pendekatan distribusi chi-kuadrat; sensitif terhadap penyimpangan normalitas.".to_owned()
     } else if is_ttest_one_sample {
         "Menguji rerata satu sampel terhadap nilai hipotesis dengan distribusi t Student dan interval kepercayaan yang sesuai dengan hipotesis alternatif.".to_owned()
+    } else if is_ttest_independent {
+        "Membandingkan rerata dua kelompok independen dengan uji Welch atau varians gabungan serta interval kepercayaan untuk perbedaan rerata.".to_owned()
     } else if is_ols {
         "Estimasi koefisien OLS ber-rank penuh, statistik kecocokan, dan galat baku klasik koefisien; nilai-p, interval kepercayaan, dan kovarians robust belum tersedia.".to_owned()
     } else {
@@ -352,6 +359,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Bartlett's test of equal group variances with a small-sample correction and chi-square p-value; it is sensitive to departures from normality.".to_owned()
     } else if is_ttest_one_sample {
         "Tests a sample mean against a hypothesized value using Student's t distribution and an alternative-consistent confidence interval.".to_owned()
+    } else if is_ttest_independent {
+        "Compares two independent group means using Welch's or pooled-variance t-test with an interval for the mean difference.".to_owned()
     } else if is_ols {
         "Full-rank OLS coefficient estimates, fit statistics, and classical coefficient standard errors; p-values, confidence intervals, and robust covariance are not yet available.".to_owned()
     } else {
@@ -359,6 +368,11 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     };
     let slots = if is_descriptives || is_explore || is_shapiro_wilk || is_ttest_one_sample {
         vec![numeric_slot("variables", "Variabel", "Variables", 1, 64)]
+    } else if is_ttest_independent {
+        vec![
+            numeric_slot("group_a", "Kelompok A", "Group A", 1, 1),
+            numeric_slot("group_b", "Kelompok B", "Group B", 1, 1),
+        ]
     } else if is_levene {
         vec![
             numeric_slot("variables", "Variabel", "Variables", 1, 64),
@@ -388,7 +402,42 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else {
         Vec::new()
     };
-    let options = if is_ttest_one_sample {
+    let options = if is_ttest_independent {
+        vec![
+            MethodOptionDescriptor {
+                key: "var_equal".to_owned(),
+                kind: MethodOptionKind::Boolean,
+                default: MethodOptionValue::Boolean(false),
+                advanced: false,
+                label_id: "Varians sama".to_owned(),
+                label_en: "Assume equal variances".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "alternative".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("two.sided".to_owned()),
+                advanced: false,
+                label_id: "Hipotesis alternatif".to_owned(),
+                label_en: "Alternative hypothesis".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "confidence".to_owned(),
+                kind: MethodOptionKind::Float,
+                default: MethodOptionValue::Number(0.95),
+                advanced: false,
+                label_id: "Tingkat kepercayaan".to_owned(),
+                label_en: "Confidence level".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "na_action".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("omit".to_owned()),
+                advanced: false,
+                label_id: "Penanganan nilai hilang".to_owned(),
+                label_en: "Missing-value action".to_owned(),
+            },
+        ]
+    } else if is_ttest_one_sample {
         vec![
             MethodOptionDescriptor {
                 key: "mu".to_owned(),
@@ -594,6 +643,16 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                     verified: false,
                 },
             ]
+        } else if is_ttest_independent {
+            vec![MethodReferenceDescriptor {
+                id: "welch-1947".to_owned(),
+                citation_text: "Welch, B. L. (1947). The generalization of Student's problem when several different population variances are involved. Biometrika, 34(1/2), 28–35.".to_owned(),
+                doi: None,
+                url: None,
+                why_id: "Rujukan pendekatan Welch untuk membandingkan rerata dengan varians populasi berbeda.".to_owned(),
+                why_en: "Reference for Welch's unequal-variance two-sample t-test.".to_owned(),
+                verified: false,
+            }]
         } else if is_ttest_one_sample {
             vec![MethodReferenceDescriptor {
                 id: "student-1908".to_owned(),
@@ -678,7 +737,7 @@ mod tests {
     use super::{
         method_catalog, method_descriptor, method_ids, MethodStatus, BARTLETT_ID,
         CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID,
-        TTEST_ONE_SAMPLE_ID,
+        TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID,
     };
 
     #[test]
@@ -812,6 +871,20 @@ mod tests {
         assert_eq!(descriptor.slots[0].key, "variables");
         assert_eq!(descriptor.options.len(), 4);
         assert_eq!(descriptor.options[0].key, "mu");
+        assert_eq!(descriptor.options[1].key, "alternative");
+        assert_eq!(descriptor.options[2].key, "confidence");
+        assert_eq!(descriptor.options[3].key, "na_action");
+        assert_eq!(descriptor.references.len(), 1);
+    }
+    #[test]
+    fn independent_t_catalog_descriptor_exposes_two_numeric_samples() {
+        let descriptor = method_descriptor(TTEST_INDEPENDENT_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.slots.len(), 2);
+        assert_eq!(descriptor.slots[0].key, "group_a");
+        assert_eq!(descriptor.slots[1].key, "group_b");
+        assert_eq!(descriptor.options.len(), 4);
+        assert_eq!(descriptor.options[0].key, "var_equal");
         assert_eq!(descriptor.options[1].key, "alternative");
         assert_eq!(descriptor.options[2].key, "confidence");
         assert_eq!(descriptor.options[3].key, "na_action");

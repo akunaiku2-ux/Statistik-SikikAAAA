@@ -18,7 +18,8 @@ pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
     MethodSlot, MethodStatus, BARTLETT_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
-    DESCRIPTIVES_SUMMARY_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID, TTEST_ONE_SAMPLE_ID,
+    DESCRIPTIVES_SUMMARY_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID, TTEST_INDEPENDENT_ID,
+    TTEST_ONE_SAMPLE_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -2181,6 +2182,9 @@ fn run_method_inner(
         TTEST_ONE_SAMPLE_ID => {
             run_one_sample_ttest(dataset, request, &options_effective, cancelled)?
         }
+        TTEST_INDEPENDENT_ID => {
+            run_independent_ttest(dataset, request, &options_effective, cancelled)?
+        }
         OLS_ID => run_ols(dataset, request, &options_effective, cancelled)?,
         _ => return Err(EngineError::MethodNotImplemented(request.method_id.clone())),
     };
@@ -2352,6 +2356,40 @@ fn validate_method_request(
                 }
             }
             if request.method_id == TTEST_ONE_SAMPLE_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == TTEST_INDEPENDENT_ID && option.key == "alternative" {
+                match value {
+                    MethodOptionValue::String(alternative)
+                        if alternative == "two.sided"
+                            || alternative == "less"
+                            || alternative == "greater" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "alternative must be two.sided, less, or greater".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == TTEST_INDEPENDENT_ID && option.key == "confidence" {
+                match value {
+                    MethodOptionValue::Number(confidence)
+                        if *confidence > 0.0 && *confidence < 1.0 => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "confidence must be greater than zero and less than one".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == TTEST_INDEPENDENT_ID && option.key == "na_action" {
                 match value {
                     MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
                     _ => {
@@ -3325,6 +3363,278 @@ fn ordinal_stats(
     let denominator = comparable + tied_outcome;
     let somers_d = (denominator > 0.0).then(|| (concordant - discordant) / denominator);
     Ok((gamma, somers_d))
+}
+
+fn collect_ttest_sample(
+    column: &Column,
+    frequency_weights: Option<&[Option<u64>]>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<(f64, u64)>, usize), EngineError> {
+    let mut observations = Vec::new();
+    observations
+        .try_reserve_exact(column.data().len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut missing = 0usize;
+    for row in 0..column.data().len() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights {
+            Some(weights) => match weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing = missing.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        match numeric_value_at(column, row)? {
+            Some(value) => observations.push((value, weight)),
+            None => missing = missing.saturating_add(1),
+        }
+    }
+    Ok((observations, missing))
+}
+
+fn ttest_sample_moments(
+    observations: &[(f64, u64)],
+    name: &str,
+) -> Result<(u64, f64, f64), EngineError> {
+    let n = observations
+        .iter()
+        .try_fold(0_u64, |sum, (_, weight)| sum.checked_add(*weight))
+        .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+        .ok_or_else(|| {
+            EngineError::InvalidRequest(
+                "effective t-test sample size exceeds supported count".to_owned(),
+            )
+        })?;
+    if n < 2 {
+        return Err(EngineError::InvalidRequest(format!(
+            "independent t-test requires at least 2 effective observations in each group; {name} has {n}"
+        )));
+    }
+    let mean = observations
+        .iter()
+        .map(|(value, weight)| value * *weight as f64)
+        .sum::<f64>()
+        / n as f64;
+    if !mean.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let variance = observations
+        .iter()
+        .map(|(value, weight)| *weight as f64 * (*value - mean).powi(2))
+        .sum::<f64>()
+        / (n - 1) as f64;
+    if !variance.is_finite() || variance < 0.0 {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    Ok((n, mean, variance))
+}
+
+fn run_independent_ttest(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let group_a_name = request
+        .roles
+        .get("group_a")
+        .and_then(|values| values.first())
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("required role group_a is missing".to_owned())
+        })?;
+    let group_b_name = request
+        .roles
+        .get("group_b")
+        .and_then(|values| values.first())
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("required role group_b is missing".to_owned())
+        })?;
+    if group_a_name == group_b_name {
+        return Err(EngineError::InvalidRequest(
+            "group_a and group_b must refer to different columns".to_owned(),
+        ));
+    }
+    let group_a_column = dataset
+        .column(group_a_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(group_a_name.clone()))?;
+    let group_b_column = dataset
+        .column(group_b_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(group_b_name.clone()))?;
+    let var_equal = match options_effective.get("var_equal") {
+        Some(MethodOptionValue::Boolean(value)) => *value,
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "var_equal must be boolean".to_owned(),
+            ))
+        }
+    };
+    let alternative = match options_effective.get("alternative") {
+        Some(MethodOptionValue::String(value))
+            if value == "two.sided" || value == "less" || value == "greater" =>
+        {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "alternative must be two.sided, less, or greater".to_owned(),
+            ))
+        }
+    };
+    let confidence = match options_effective.get("confidence") {
+        Some(MethodOptionValue::Number(value))
+            if value.is_finite() && *value > 0.0 && *value < 1.0 =>
+        {
+            *value
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "confidence must be greater than zero and less than one".to_owned(),
+            ))
+        }
+    };
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ))
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let (observations_a, missing_a) =
+        collect_ttest_sample(group_a_column, frequency_weights.as_deref(), cancelled)?;
+    let (observations_b, missing_b) =
+        collect_ttest_sample(group_b_column, frequency_weights.as_deref(), cancelled)?;
+    if na_action == "fail" && (missing_a > 0 || missing_b > 0) {
+        return Err(EngineError::InvalidRequest(format!(
+            "group_a {group_a_name} has {missing_a} missing cases and group_b {group_b_name} has {missing_b}; use na_action=omit to exclude missing values"
+        )));
+    }
+    let (n_a, mean_a, variance_a) = ttest_sample_moments(&observations_a, group_a_name)?;
+    let (n_b, mean_b, variance_b) = ttest_sample_moments(&observations_b, group_b_name)?;
+    let (standard_error, df) = if var_equal {
+        let residual_df = n_a + n_b - 2;
+        let pooled_variance =
+            ((n_a - 1) as f64 * variance_a + (n_b - 1) as f64 * variance_b) / residual_df as f64;
+        (
+            (pooled_variance * (1.0 / n_a as f64 + 1.0 / n_b as f64)).sqrt(),
+            residual_df as f64,
+        )
+    } else {
+        let component_a = variance_a / n_a as f64;
+        let component_b = variance_b / n_b as f64;
+        let standard_error_squared = component_a + component_b;
+        let denominator =
+            component_a.powi(2) / (n_a - 1) as f64 + component_b.powi(2) / (n_b - 1) as f64;
+        if denominator <= 0.0 || !denominator.is_finite() {
+            return Err(EngineError::InvalidRequest(
+                "Welch degrees of freedom are undefined for these samples".to_owned(),
+            ));
+        }
+        (
+            standard_error_squared.sqrt(),
+            standard_error_squared.powi(2) / denominator,
+        )
+    };
+    if !standard_error.is_finite() || standard_error <= 0.0 || !df.is_finite() || df <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "independent t-test is undefined for constant or numerically degenerate samples"
+                .to_owned(),
+        ));
+    }
+    let mean_difference = mean_a - mean_b;
+    let statistic = mean_difference / standard_error;
+    let cdf = student_t_cdf(statistic, df);
+    let p_value = match alternative {
+        "two.sided" => (2.0 * cdf.min(1.0 - cdf)).clamp(0.0, 1.0),
+        "less" => cdf.clamp(0.0, 1.0),
+        "greater" => (1.0 - cdf).clamp(0.0, 1.0),
+        _ => unreachable!("alternative is validated"),
+    };
+    let critical_probability = if alternative == "two.sided" {
+        0.5 + confidence * 0.5
+    } else {
+        confidence
+    };
+    let critical = student_t_quantile(critical_probability, df);
+    if !critical.is_finite() || !statistic.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let (ci_lower, ci_upper) = match alternative {
+        "two.sided" => {
+            let margin = critical * standard_error;
+            (
+                Some(mean_difference - margin),
+                Some(mean_difference + margin),
+            )
+        }
+        "less" => (None, Some(mean_difference + critical * standard_error)),
+        "greater" => (Some(mean_difference - critical * standard_error), None),
+        _ => unreachable!("alternative is validated"),
+    };
+    let warnings = if missing_a + missing_b > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!(
+                "Nilai hilang dikeluarkan dari {group_a_name} atau {group_b_name}."
+            ),
+            message_en: format!(
+                "Missing values were omitted from {group_a_name} or {group_b_name}."
+            ),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((vec![ResultBlock::Table(TableBlock {
+        id: "ttest.independent".to_owned(),
+        title: "Independent Samples Student t-Test".to_owned(),
+        columns: vec![
+            table_column("group_a", "Group A", "text", 0),
+            table_column("group_b", "Group B", "text", 0),
+            table_column("n_a", "N A", "num", 0),
+            table_column("n_b", "N B", "num", 0),
+            table_column("missing_a", "Missing A", "int", 0),
+            table_column("missing_b", "Missing B", "int", 0),
+            table_column("mean_a", "Mean A", "num", 8),
+            table_column("mean_b", "Mean B", "num", 8),
+            table_column("mean_difference", "Mean difference", "num", 8),
+            table_column("statistic", "t", "num", 8),
+            table_column("df", "df", "num", 8),
+            table_column("p_value", "p-value", "p", 8),
+            table_column("ci_lower", "CI lower", "num", 8),
+            table_column("ci_upper", "CI upper", "num", 8),
+        ],
+        rows: vec![vec![
+            TableCell::Text(group_a_name.clone()),
+            TableCell::Text(group_b_name.clone()),
+            TableCell::Number(Some(n_a as f64)),
+            TableCell::Number(Some(n_b as f64)),
+            TableCell::Integer(missing_a),
+            TableCell::Integer(missing_b),
+            TableCell::Number(Some(mean_a)),
+            TableCell::Number(Some(mean_b)),
+            TableCell::Number(Some(mean_difference)),
+            TableCell::Number(Some(statistic)),
+            TableCell::Number(Some(df)),
+            TableCell::Number(Some(p_value)),
+            TableCell::Number(ci_lower),
+            TableCell::Number(ci_upper),
+        ]],
+        notes: vec![
+            if var_equal { "Pooled-variance Student t-test used.".to_owned() } else { "Welch-Satterthwaite t-test used; equal population variances are not assumed.".to_owned() },
+            "Integer frequency weights are handled as replicated observations without expanding stored rows.".to_owned(),
+        ],
+    })], warnings))
 }
 
 fn run_one_sample_ttest(
@@ -5614,6 +5924,165 @@ mod tests {
             number_cell(&expanded_table.rows[0][7]),
             1.0e-12,
         );
+    }
+
+    #[test]
+    fn independent_t_test_matches_all_saved_welch_reference_values() {
+        let expected_t = [
+            1.6682739212691324,
+            1.6980645270060815,
+            1.7278551327430303,
+            1.757645738479979,
+            1.7874363442169279,
+            1.8172269499538765,
+            1.8470175556908255,
+            1.876808161427774,
+            1.906598767164723,
+            1.936389372901672,
+            1.9661799786386205,
+            1.9959705843755695,
+        ];
+        let expected_df = 13.306979997469542;
+        let expected_p = [
+            0.11860832667242402,
+            0.11274353465590593,
+            0.1071351196128754,
+            0.1017745514870726,
+            0.09665337803774163,
+            0.0917632417122892,
+            0.0870958950171882,
+            0.08264321442681835,
+            0.07839721287543087,
+            0.07435005088211175,
+            0.07049404636252687,
+            0.06682168318440948,
+        ];
+        let expected_low = [
+            -0.8174380511905863,
+            -0.7674380511905858,
+            -0.7174380511905853,
+            -0.6674380511905852,
+            -0.6174380511905851,
+            -0.5674380511905863,
+            -0.5174380511905858,
+            -0.46743805119058557,
+            -0.41743805119058514,
+            -0.3674380511905851,
+            -0.3174380511905862,
+            -0.2674380511905858,
+        ];
+        let expected_high = [
+            6.417438051190586,
+            6.467438051190586,
+            6.517438051190586,
+            6.567438051190585,
+            6.617438051190585,
+            6.667438051190586,
+            6.7174380511905865,
+            6.767438051190586,
+            6.817438051190585,
+            6.867438051190586,
+            6.917438051190586,
+            6.9674380511905865,
+        ];
+        let a_base = [4.0, 5.0, 6.0, 8.0, 10.0, 11.0, 13.0, 14.0];
+        let b_base = [2.0, 3.0, 5.0, 6.0, 6.0, 7.0, 9.0, 11.0];
+        for index in 0..12 {
+            let i = (index + 1) as f64;
+            let a = a_base.map(|value| Some(value + i / 10.0));
+            let b = b_base.map(|value| Some(value + i / 20.0));
+            let dataset = Dataset::new(
+                "independent-t-reference",
+                "Welch two-sample t R reference",
+                a.len(),
+                vec![
+                    Column::new("a", ColumnData::F64(a.to_vec())).unwrap(),
+                    Column::new("b", ColumnData::F64(b.to_vec())).unwrap(),
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::TTEST_INDEPENDENT_ID,
+                "independent-t-reference",
+                CompatibilityProfile::Neutral,
+            );
+            request.roles.insert("group_a".into(), vec!["a".into()]);
+            request.roles.insert("group_b".into(), vec!["b".into()]);
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("independent t-test output should be a table");
+            };
+            assert_eq!(table.id, "ttest.independent");
+            assert_close(number_cell(&table.rows[0][6]), 8.875 + i / 10.0, 1.0e-12);
+            assert_close(number_cell(&table.rows[0][7]), 6.125 + i / 20.0, 1.0e-12);
+            assert_close(number_cell(&table.rows[0][9]), expected_t[index], 1.0e-10);
+            assert_close(number_cell(&table.rows[0][10]), expected_df, 1.0e-10);
+            assert_close(number_cell(&table.rows[0][11]), expected_p[index], 1.0e-10);
+            assert_close(
+                number_cell(&table.rows[0][12]),
+                expected_low[index],
+                1.0e-10,
+            );
+            assert_close(
+                number_cell(&table.rows[0][13]),
+                expected_high[index],
+                1.0e-10,
+            );
+        }
+    }
+
+    #[test]
+    fn independent_t_test_supports_pooled_variance_and_missing_policy() {
+        let dataset = Dataset::new(
+            "independent-t-edge",
+            "Independent t edge cases",
+            5,
+            vec![
+                Column::new(
+                    "a",
+                    ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0), None]),
+                )
+                .unwrap(),
+                Column::new(
+                    "b",
+                    ColumnData::F64(vec![Some(2.0), Some(4.0), Some(5.0), Some(7.0), Some(8.0)]),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut request = MethodRequest::new(
+            super::TTEST_INDEPENDENT_ID,
+            "independent-t-edge",
+            CompatibilityProfile::Neutral,
+        );
+        request.roles.insert("group_a".into(), vec!["a".into()]);
+        request.roles.insert("group_b".into(), vec!["b".into()]);
+        request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("fail".into()));
+        assert!(matches!(
+            run_method(&dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+        request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("omit".into()));
+        request
+            .options
+            .insert("var_equal".into(), MethodOptionValue::Boolean(true));
+        let result = run_method(&dataset, &request).unwrap();
+        let ResultBlock::Table(table) = &result.blocks[0] else {
+            panic!("table expected")
+        };
+        assert_eq!(table.rows[0][2], super::TableCell::Number(Some(4.0)));
+        assert_eq!(table.rows[0][3], super::TableCell::Number(Some(5.0)));
+        assert_eq!(table.rows[0][4], super::TableCell::Integer(1));
+        assert_eq!(table.rows[0][10], super::TableCell::Number(Some(7.0)));
+        assert!(matches!(
+            table.rows[0][11],
+            super::TableCell::Number(Some(_))
+        ));
     }
 
     #[test]
