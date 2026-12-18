@@ -3041,11 +3041,9 @@ impl NumericExpression {
                 zscore_index,
             } => {
                 let value = match function {
-                    NumericFunction::Lag(offset) => argument.evaluate(
-                        dataset,
-                        row.checked_sub(*offset)?,
-                        zscore_stats,
-                    )?,
+                    NumericFunction::Lag(offset) => {
+                        argument.evaluate(dataset, row.checked_sub(*offset)?, zscore_stats)?
+                    },
                     NumericFunction::Diff => {
                         let previous_row = row.checked_sub(1)?;
                         let current = argument.evaluate(dataset, row, zscore_stats)?;
@@ -4000,9 +3998,7 @@ impl<'a> NumericExpressionParser<'a> {
         let nested_depth = self.next_depth(depth)?;
         let argument = self.parse_sum(nested_depth)?;
         self.skip_whitespace();
-        let function = if matches!(function, NumericFunction::Lag(_))
-            && self.peek_character() == Some(',')
-        {
+        let function = if matches!(function, NumericFunction::Lag(_)) && self.peek_character() == Some(',') {
             self.consume_character();
             NumericFunction::Lag(self.parse_lag_offset()?)
         } else {
@@ -6578,11 +6574,7 @@ mod tests {
             "lag.offset",
             "Lag offset bounds",
             3,
-            vec![Column::new(
-                "x",
-                ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0)]),
-            )
-            .unwrap()],
+            vec![Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0)])).unwrap()],
         )
         .unwrap();
         session.register_dataset(dataset).unwrap();
@@ -6616,7 +6608,8 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![None, None, None]
         );
-        let explicit_one_request = r#"{"op":"compute","new_column":"one_lag","expression":"lag(x, 1)"}"#;
+        let explicit_one_request =
+            r#"{"op":"compute","new_column":"one_lag","expression":"lag(x, 1)"}"#;
         session
             .dataset_apply("lag.offset", explicit_one_request)
             .unwrap();
@@ -6635,8 +6628,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![None, Some(1.0), Some(2.0)]
         );
-        let info_before_invalid =
-            parse_json(&session.dataset_info("lag.offset").unwrap()).unwrap();
+        let info_before_invalid = parse_json(&session.dataset_info("lag.offset").unwrap()).unwrap();
 
         let mut invalid_expressions = vec![
             "lag(x, 0)".to_owned(),
@@ -6651,7 +6643,11 @@ mod tests {
                 r#"{{"op":"compute","new_column":"invalid_{index}","expression":"{expression}"}}"#
             );
             let error = session.dataset_apply("lag.offset", &request).unwrap_err();
-            assert_eq!(bridge_error_code(&error), "E_INVALID_REQUEST", "{expression}");
+            assert_eq!(
+                bridge_error_code(&error),
+                "E_INVALID_REQUEST",
+                "{expression}"
+            );
             assert_eq!(
                 parse_json(&session.dataset_info("lag.offset").unwrap()).unwrap(),
                 info_before_invalid,
