@@ -6487,9 +6487,7 @@ mod tests {
         )
         .unwrap();
         session
-            .register_dataset(
-                Dataset::new("zscore", "Z-score test", 6, vec![x, weights]).unwrap(),
-            )
+            .register_dataset(Dataset::new("zscore", "Z-score test", 6, vec![x, weights]).unwrap())
             .unwrap();
 
         session
@@ -6567,7 +6565,10 @@ mod tests {
         let info = parse_json(&session.dataset_info("zscore").unwrap()).unwrap();
         assert_eq!(info.get("revision").and_then(JsonValue::as_u64), Some(6));
         assert_eq!(info.get("n_cols").and_then(JsonValue::as_u64), Some(5));
-        assert_eq!(info.get("filter_active").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            info.get("filter_active").and_then(JsonValue::as_bool),
+            Some(true)
+        );
         assert_eq!(info.get("weight_col").and_then(JsonValue::as_u64), Some(1));
         assert_eq!(
             info.get("split_cols")
@@ -6584,13 +6585,7 @@ mod tests {
     fn compute_zscore_excludes_undefined_expression_rows_from_its_sample() {
         let session = new_session();
         let x = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(4.0)])).unwrap();
-        let dataset = Dataset::new(
-            "zscore.undefined",
-            "Undefined z-score",
-            3,
-            vec![x],
-        )
-        .unwrap();
+        let dataset = Dataset::new("zscore.undefined", "Undefined z-score", 3, vec![x]).unwrap();
         session.register_dataset(dataset).unwrap();
         session
             .dataset_apply(
@@ -6605,10 +6600,7 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        let values = rows
-            .get("columns")
-            .and_then(JsonValue::as_array)
-            .unwrap()[0]
+        let values = rows.get("columns").and_then(JsonValue::as_array).unwrap()[0]
             .get("values")
             .and_then(JsonValue::as_array)
             .unwrap()
@@ -6630,11 +6622,8 @@ mod tests {
         )
         .unwrap();
         let missing = Column::new("all_missing", ColumnData::F64(vec![None; 3])).unwrap();
-        let one_valid = Column::new(
-            "one_valid",
-            ColumnData::F64(vec![Some(2.0), None, None]),
-        )
-        .unwrap();
+        let one_valid =
+            Column::new("one_valid", ColumnData::F64(vec![Some(2.0), None, None])).unwrap();
         session
             .register_dataset(
                 Dataset::new(
@@ -6651,16 +6640,18 @@ mod tests {
             ("missing_z", "zscore(all_missing)"),
             ("one_valid_z", "zscore(one_valid)"),
         ] {
-            let request = format!(
-                r#"{{"op":"compute","new_column":"{name}","expression":"{expression}"}}"#
-            );
+            let request =
+                format!(r#"{{"op":"compute","new_column":"{name}","expression":"{expression}"}}"#);
             session
                 .dataset_apply("zscore.degenerate", &request)
                 .unwrap();
         }
-        let degenerate_rows =
-            parse_json(&session.dataset_rows("zscore.degenerate", 0, 3, &[3, 4, 5]).unwrap())
-                .unwrap();
+        let degenerate_rows = parse_json(
+            &session
+                .dataset_rows("zscore.degenerate", 0, 3, &[3, 4, 5])
+                .unwrap(),
+        )
+        .unwrap();
         let degenerate_columns = degenerate_rows
             .get("columns")
             .and_then(JsonValue::as_array)
@@ -6887,7 +6878,7 @@ mod tests {
         let applied = parse_json(&session.dataset_apply("d1", &max_zscore_request).unwrap())
             .unwrap();
         assert_eq!(applied.get("revision").and_then(JsonValue::as_u64), Some(1));
-        let max_zscore_values = parse_json(&session.dataset_rows("d1", 0, 4, &[4]).unwrap())
+        let max_zscore_values = parse_json(&session.dataset_rows("d1", 0, 4, &[3]).unwrap())
             .unwrap()
             .get("columns")
             .and_then(JsonValue::as_array)
