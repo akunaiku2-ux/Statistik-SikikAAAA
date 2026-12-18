@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.ExperimentalComposeUiHostApi
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -134,6 +135,7 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @OptIn(ExperimentalComposeUiHostApi::class)
     @Test fun visibleWorkspaceActionsMeetFortyEightDpTouchTargetAtCompactAndWideWidths() {
         val fake = FakeEngineGateway()
         val controller = WorkspaceController(false) { fake }
@@ -165,13 +167,13 @@ class WorkspaceUiTest {
                     compose.onNodeWithTag("workspace_${workspace.name}").performClick()
                     compose.waitUntil(5_000) { controller.state.value.workspace == workspace }
                     val targets = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
-                        .filter { it.boundsInRoot.width > 0f && it.boundsInRoot.height > 0f }
+                        .filter { it.touchBoundsInRoot.width > 0f && it.touchBoundsInRoot.height > 0f }
                     assertTrue("No visible click targets in $workspace at $width", targets.isNotEmpty())
                     val undersized = targets.filter {
-                        it.boundsInRoot.width + 0.5f < minimumTouchPx[0] || it.boundsInRoot.height + 0.5f < minimumTouchPx[0]
+                        it.touchBoundsInRoot.width + 0.5f < minimumTouchPx[0] || it.touchBoundsInRoot.height + 0.5f < minimumTouchPx[0]
                     }
                     assertTrue("Touch targets below 48dp in $workspace at $width: " +
-                        undersized.joinToString { "${it.boundsInRoot.width}x${it.boundsInRoot.height} ${it.config}" }, undersized.isEmpty())
+                        undersized.joinToString { "${it.touchBoundsInRoot.width}x${it.touchBoundsInRoot.height} ${it.config}" }, undersized.isEmpty())
                 }
             }
         } finally { compose.runOnIdle { controller.close() } }
