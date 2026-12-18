@@ -751,8 +751,7 @@ impl Session {
         let contents = dataset
             .to_delimited_text(delimiter)
             .map_err(BridgeError::from)?;
-        std::fs::write(path, contents.as_bytes())
-            .map_err(|error| file_io_error(path, "write", &error))?;
+        sforge::write_bytes_atomically(path, contents.as_bytes(), "dataset export")?;
         Ok(object(vec![
             ("dataset_id", JsonValue::string(dataset.dataset_id())),
             ("format", JsonValue::string(normalized)),
@@ -4737,6 +4736,7 @@ mod tests {
 
         let input_path = temp_file_path("csv");
         let output_path = temp_file_path("tsv");
+        std::fs::write(&output_path, "stale output").unwrap();
         let input_stem = input_path
             .file_stem()
             .and_then(|stem| stem.to_str())
@@ -4802,6 +4802,38 @@ mod tests {
             Some(saved_contents.len() as u64)
         );
         assert_eq!(saved_contents, "x\ty\r\n1\t2.5\r\n2\t3.5\r\n");
+
+        let blocked_output = temp_file_path("dataset-save-directory");
+        std::fs::create_dir(&blocked_output).unwrap();
+        let marker = blocked_output.join("preserve.txt");
+        std::fs::write(&marker, "existing destination").unwrap();
+        assert_eq!(
+            ffi_error_code(
+                &session
+                    .ffi_dataset_save(
+                        imported_id.clone(),
+                        blocked_output.to_string_lossy().into_owned(),
+                        "csv".to_owned(),
+                    )
+                    .unwrap_err()
+            ),
+            "E_FILE_IO"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&marker).unwrap(),
+            "existing destination"
+        );
+        let output_name = blocked_output.file_name().unwrap().to_string_lossy();
+        let temporary_prefix = format!("{output_name}.tmp-{}-", std::process::id());
+        assert!(!std::fs::read_dir(blocked_output.parent().unwrap())
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|entry| entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(&temporary_prefix)));
+        std::fs::remove_file(marker).unwrap();
+        std::fs::remove_dir(blocked_output).unwrap();
 
         assert_eq!(
             ffi_error_code(
