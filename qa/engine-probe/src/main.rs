@@ -471,6 +471,73 @@ fn script_semantics() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+// Independent host coverage for the column-profile and table-export entry
+// points. Expected values are checked by qa/contract-tests/check_profile_export.py;
+// this probe only returns raw engine responses.
+fn profile_export_smoke() -> Result<(), Box<dyn Error>> {
+    let session = new_session();
+    let score = Column::new(
+        "score",
+        ColumnData::F64(vec![Some(1.0), None, Some(3.0), Some(99.0)]),
+    )?;
+    let group = Column::new(
+        "group",
+        ColumnData::Str(vec![
+            Some("red".to_owned()),
+            Some("blue".to_owned()),
+            Some("red".to_owned()),
+            None,
+        ]),
+    )?;
+    session.register_dataset(Dataset::new(
+        "profile-v1",
+        "Profile probe",
+        4,
+        vec![score, group],
+    )?)?;
+    session.dataset_apply(
+        "profile-v1",
+        r#"{"op":"set_user_missing","column":"score","values":[99.0]}"#,
+    )?;
+    session.dataset_apply(
+        "profile-v1",
+        r#"{"op":"set_user_missing","column":"group","values":["blue"]}"#,
+    )?;
+    let before = session.dataset_info("profile-v1")?;
+    let before_rows = session.dataset_rows("profile-v1", 0, 4, &[0, 1])?;
+    let score_profile = session.dataset_column_profile("profile-v1", 0)?;
+    let group_profile = session.dataset_column_profile("profile-v1", 1)?;
+    let invalid_column = match session.dataset_column_profile("profile-v1", 99) {
+        Ok(_) => return Err("invalid column index unexpectedly succeeded".into()),
+        Err(error) => error.error_json,
+    };
+    let table = r#"{
+        "columns": [
+            {"key":"value","label":"Nilai, Δ","align":"right","format":"text","decimals":0},
+            {"key":"name","label":"東京","align":"left","format":"text","decimals":0}
+        ],
+        "rows": [["a,b","café"],["<script>","x\"y"]]
+    }"#;
+    let csv = session.export_table(table, "csv")?;
+    let html = session.export_table(table, "html")?;
+    let latex_booktabs = session.export_table(table, "latex_booktabs")?;
+    let unsupported = match session.export_table(table, "pdf") {
+        Ok(_) => return Err("unsupported table format unexpectedly succeeded".into()),
+        Err(error) => error.error_json,
+    };
+    let invalid_table = match session.export_table(
+        r#"{"columns":[{"key":"value"}],"rows":[[1,2]]}"#,
+        "csv",
+    ) {
+        Ok(_) => return Err("row width mismatch unexpectedly succeeded".into()),
+        Err(error) => error.error_json,
+    };
+    let after = session.dataset_info("profile-v1")?;
+    let after_rows = session.dataset_rows("profile-v1", 0, 4, &[0, 1])?;
+    println!(r#"{{"score":{score_profile},"group":{group_profile},"invalid_column":{invalid_column},"csv":{csv},"html":{html},"latex_booktabs":{latex_booktabs},"unsupported":{unsupported},"invalid_table":{invalid_table},"before":{before},"after":{after},"before_rows":{before_rows},"after_rows":{after_rows}}}"#);
+    Ok(())
+}
+
 fn performance_probe() -> Result<(), Box<dyn Error>> {
     const ROWS: usize = 100_000;
     const COLS: usize = 30;
@@ -563,6 +630,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     if args.len() == 2 && args[1] == "dataset-weight-smoke" { return dataset_weight_smoke(); }
     if args.len() == 2 && args[1] == "dataset-split-weight-smoke" { return dataset_split_weight_smoke(); }
     if args.len() == 2 && args[1] == "dataset-compute-smoke" { return dataset_compute_smoke(); }
+    if args.len() == 2 && args[1] == "profile-export-smoke" { return profile_export_smoke(); }
     if args.len() == 4 && args[1] == "project-archive-smoke" { return project_archive_smoke(&args[2], &args[3]); }
     if args.len() == 3 && args[1] == "dataset-export-smoke" { return dataset_export_smoke(&args[2]); }
     if args.len() == 2 && args[1] == "performance" { return performance_probe(); }

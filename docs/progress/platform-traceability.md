@@ -57,3 +57,33 @@ At main SHA `5a5c15ce71feb0d2bfe42af887091d57e44a2c1c` (main has since advanced)
 ### P7 incremental JNI evidence (not final completion)
 
 Main `3b5fe5f4e536c8da4df2d3c7950ede0efd710076` E2E `50233613751` passed the strict verifier requiring sample, compound missing filter, and grouped frequency-weight summaries on x86_64 KVM. Candidate `d1e41eadd2f51a653e113dbb5adc208e4fa35801` JNI `50232821110` independently reported three passing XML records. This remains bounded and does not establish physical ARM64, all operations, or distribution. Oracle `50233998391` reports 24 numerical passes and 180 not implemented (17 methods); performance `50233998578` lacked a baseline. The original DoD gaps and final audit conditions remain open.
+
+### Siklus baru — main `7cd226190b75b2effdcaa9e4e16c82e0f28d077a` (2026-12-18)
+
+- Branch sesi `arena/9dabcbcc-statistik-sikikaaaa` dimulai pada exact SHA tersebut; fetch/prune sukses. Stack diverifikasi dari tree: Rust/Cargo, Android Gradle/Kotlin, R dan Python QA; tidak menambah cache teknologi yang tidak ada.
+- Main Guard run `50234938013` success pada exact SHA; hanya membuktikan guard/actionlint jobs yang berjalan. Ownership job di push-main tidak dijalankan.
+- Exact-SHA oracle/performance/native E2E belum tersedia. Tiga upaya workflow-dispatch ditolak HTTP 403 API rate limit (05:49:06 UTC); tiada workflow run tercipta. Ini dicatat sebagai hambatan layanan eksternal; saat pulih jalankan ulang tiga job pada `7cd226190b75b2effdcaa9e4e16c82e0f28d077a` atau SHA main terbaru yang sudah diverifikasi.
+- Kesimpulan: data sebelumnya pada `3b5fe5f` tetap historis dan tidak membuktikan latest main. Bootstrap 5,000×, lisensi/notice distribusi/signing, ownership violating-PR, dan upstream APP/CORE DoD tetap belum terselesaikan. Completion audit final belum dapat dinyatakan.
+
+### P7 computed-column JNI increment
+
+PR #147 merged `c2241259fd4b3df4841cf19031be90b0d68acdf1`. Independent Android/JNI fixture tests zscore, square, lag, missing, filter raw-order semantics, invalid-expression atomicity and undo/redo; exact APP candidates `7ce8aff81b24863e2e08341637bc16b9e5e1b558` and `d9ed005f5a3760599495af80cc2f8b61f20eef82` passed four required JNI cases in `50235636487` and `50235920732` on x86_64 KVM. This does not establish exhaustive compute, weighted/split interactions, physical arm64 or completion of B.4/B.6/B.10.
+
+### P7 typed-recode JNI increment
+
+PR #151 merged `ab4207253084d236a38ebd92cb17ded6099927d3`. Exact APP `fbe21b056b21e74902cb4ca70dc79921d182ee19` independent JNI run `50237073621` passed five cases on x86_64 KVM, including typed recode/fallback, missing, invalid-type and signed-zero rejection, and history. Evidence remains bounded; physical arm64, all recode variants, complete B.4/B.6 and distribution approval remain open.
+
+### P7 indicator JNI increment
+
+PR #157 merged `c68f29baadeaa3ad7e363ad0dc46a982fa362f8b`. Independent JNI `50238805142` on APP `9f9ddd930d4728710f34c1a59c4207552c1d6b15` passed six cases on x86_64 KVM, including bounded indicators under filter/weight and missing/reference/history. Its UI run `50238807988` separately failed #154. This fixture is not physical ARM64, all indicator combinations, or distribution proof; completion criteria remain open.
+
+### Exact-main P7 refresh — `7f4182eb41d9db507ff89e0adce3b4a831a75bc6`
+
+| Requirement / gate | Exact evidence | Bounded result and remaining gap |
+|---|---|---|
+| B.2 workflow guard | Push-main Guard run `50240095959`; `actionlint` and `guard` succeeded. | Passed for this SHA; `ownership` was skipped for push-main, so it is not branch-ownership enforcement evidence. |
+| Local QA and YAML | 19 unittest suites / 268 tests passed with pinned PyYAML/jsonschema/license-expression; `scripts/validate_workflows.py` accepted all 12 YAML files. | Synthetic/local support only; no local Cargo, R, Android, JNI, or distribution claim. |
+| B.5 oracle and harness | Dispatch run `50240383012` on the exact SHA; `generate` and `summary-engine` succeeded, including R reproducibility, host OLS/multivariate/NIST/summary comparisons, and coverage gate. | Job-level pass only. Regression reporters were conditionally skipped and detailed artifact totals were not retrieved; no fixture count or all-method/profile coverage is inferred. |
+| B.6 performance and bootstrap readiness | Dispatch run `50240383283` on the exact SHA; `performance` and `Report bootstrap benchmark readiness honestly` succeeded. | No baseline was supplied, so regression comparison is NOT RUN. Registry source still marks `sem.pls.bootstrap` planned; the readiness step is not a 5,000-replicate benchmark. |
+| B.4/B.6 native bridge smoke | Dispatch run `50240383137` on the exact SHA; `native-engine` compiled APK/test APK, verified x86_64 engine, ran the real native bridge test, and passed the required result verifier. | `compile-test` was skipped for dispatch and the annotation step was skipped. This is bounded x86_64 emulator evidence, not physical ARM64, exhaustive API coverage, production signing, or distribution approval. |
+| B.3/B.6/B.7/B.10 remaining | Issues #87, #22, and #158 remain open; ownership negative-PR exercise and upstream APP/CORE DoD remain unresolved. | Final Completion Audit and global DoD are not claimed. Continue P7 with exact-current SHA checks and do not merge unrelated open PRs. |

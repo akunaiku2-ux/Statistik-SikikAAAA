@@ -11,7 +11,11 @@ CLASS = 'id.statforge.platforme2e.NativeEngineSmokeTest'
 METHOD = 'realBridgeLoadsSampleAndRunsSummary'
 FILTER_METHOD = 'realBridgeFiltersMissingCasesAndRestoresHistory'
 WEIGHT_METHOD = 'realBridgeRunsGroupedFrequencySummary'
-REQUIRED_METHODS = (METHOD, FILTER_METHOD, WEIGHT_METHOD)
+COMPUTE_METHOD = 'realBridgeComputesRawColumnsWithFilterAndHistory'
+RECODE_METHOD = 'realBridgeRecodesTypedMissingValuesAndHistory'
+DUMMY_METHOD = 'realBridgeCreatesIndicatorsFromRawCasesAndMissing'
+SORT_METHOD = 'realBridgeSortsMultipleKeysWithFilterWeightAndHistory'
+REQUIRED_METHODS = (METHOD, FILTER_METHOD, WEIGHT_METHOD, COMPUTE_METHOD, RECODE_METHOD, DUMMY_METHOD, SORT_METHOD)
 
 
 def verify(directory):
@@ -27,6 +31,10 @@ def verify(directory):
         for suite in root.iter():
             if suite.tag not in {'testsuite', 'testsuites'}:
                 continue
+            # Some JUnit producers report an initialization failure directly
+            # under the suite, without counters or a testcase.
+            if any(child.tag in {'failure', 'error', 'skipped'} for child in suite):
+                raise ValueError('suite contains a non-passing outcome')
             for key in ('failures', 'errors', 'skipped', 'disabled'):
                 count = suite.get(key)
                 if count is not None:
@@ -38,8 +46,9 @@ def verify(directory):
             if tests is not None:
                 if not tests.isascii() or not tests.isdigit() or len(tests) > 9:
                     raise ValueError('invalid suite tests count')
-                if int(tests) == 0 and next(suite.iter('testcase'), None) is not None:
-                    raise ValueError('suite reports zero tests but contains testcases')
+                actual = sum(1 for _ in suite.iter('testcase'))
+                if int(tests) != actual:
+                    raise ValueError(f'suite reports tests={tests} but contains {actual} testcase records')
     cases = summarize(directory)
     matches = []
     for method in REQUIRED_METHODS:

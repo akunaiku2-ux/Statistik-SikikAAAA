@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `6589fef9ca63beaf4272f9db3455c0638ed6aa92`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `7f4182eb41d9db507ff89e0adce3b4a831a75bc6`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `6589fef9ca63beaf4272f9db3455c0638ed6aa92`;
 
 [Progres lengkap](progress/platform.md)
 
-- Current main `3b5fe5f` added a focused independent grouped-frequency JNI smoke test via PR #143. Its merge evidence and the main workflow smoke are separate claims. Native bridge prerequisites/release candidate run `50233494328`/`50233494321` passed at previous main SHA `c0d24027`; these jobs evidence candidate packaging/16KB ARM64 and a draft license inventory, not distribution license approval or production signing. The same c0 main E2E run `50233494322` was cancelled when main advanced; do not call it a failure or a pass.
-- PR #143 merge `3b5fe5f4e536c8da4df2d3c7950ede0efd710076`: weighted/split JNI fixture lulus pada APP exact `b49876fc6845f3da5feeb07d6b46d0af78b73fa5` run `50232799673` dan `d1e41eadd2f51a653e113dbb5adc208e4fa35801` run `50232821110`; masing-masing 3 XML records lulus / 0 failure/error/skipped, hardware KVM x86_64. Tes termasuk sample summary, compound filter missing, dan split/weight dengan replikasi manual; bukan bukti fisik arm64 atau semua kasus.
-- Main exact `3b5fe5f4e536c8da4df2d3c7950ede0efd710076`: E2E `50233613751` lulus di hardware KVM dengan verifier yang mewajibkan ketiga tes; oracle `50233998391` melaporkan 24 pass numerik, 180 not_implemented, 17 metode; Rust `50233613777` dan guard `50233613624` lulus. Performance `50233998578` smoke 100.000×30: 241.903 ms, 101012 KiB, pembatalan 5.097 ms; baseline tidak ada, perbandingan regresi tidak dijalankan. Tidak membuktikan bootstrap 5.000× atau distribusi.
-- APP exact `d1e41eadd2f51a653e113dbb5adc208e4fa35801` UI `50232818057` gagal 1 dari 85 XML records pada back-dismiss `confirm_script_import` (#130), retry exact `50233568456` lulus 85/0 failure/error/skipped; keduanya hardware KVM. Penyebab belum dipastikan; #99/#130 diinformasikan. Head selanjutnya `ef45151880d0c11120985960c16d5b7fd34bee8f` sedang diuji UI `50234510743` dan JNI `50234513753`, hasil belum diketahui saat dicatat.
+- Exact-main Guard run `50240095959` sukses: `actionlint` dan `guard` lulus; `ownership` di-skip untuk event push-main. Exact-main oracle run `50240383012` sukses pada job `generate` dan `summary-engine`, termasuk regenerasi/reproducibility R, perbandingan host OLS/multivariat/NIST/summary, dan coverage gate. Dua regression reporter di-skip kondisional; total fixture/angka tidak diklaim karena log/artefak rinci tidak diambil.
+- Exact-main performance run `50240383283` sukses pada job `performance`, termasuk langkah `Report bootstrap benchmark readiness honestly`. Baseline checkout dan regression reporter di-skip; tidak ada baseline yang diberikan sehingga perbandingan regresi adalah NOT RUN. Pemeriksaan registry pada SHA yang sama masih menandai hanya summary dan OLS sebagai implemented serta `sem.pls.bootstrap` sebagai planned; langkah readiness bukan benchmark 5.000× dan bukan performance pass untuk bootstrap.
+- Exact-main native E2E run `50240383137` sukses pada job `native-engine`: APK native dan test APK terkompilasi, engine x86_64 diverifikasi, real native bridge test pada emulator dan required passing-result verifier lulus. `compile-test` di-skip untuk event dispatch dan step annotate di-skip pada run; tanpa hitungan XML atau mode akselerasi yang tidak terverifikasi. Bukti ini terbatas pada x86_64 emulator, bukan physical ARM64, seluruh API, release, atau lisensi distribusi.
+- Ringkasan exact main `7f4182e`: Guard, oracle, performance, dan native E2E lulus pada tingkat job yang dijelaskan di atas; lokal 19 suite/268 tes dan 12 YAML lulus. Gap #87 (notice/lisensi/distribusi/signing), #22 (ABI handoff), #158 (bootstrap 5.000×), ownership violating-PR, dan DoD APP/CORE tetap terbuka. Completion Audit final belum diklaim; PR eksternal #149/#99 tidak di-merge oleh sesi ini.
 
 ## Katalog
 
@@ -41,10 +41,12 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 ## Issue terbuka
 
-- for:core: 2 (maksimum 100 issue terbaru diperiksa)
+- for:core: 3 (maksimum 100 issue terbaru diperiksa)
+  - [\[CORE\] Provide bootstrap implementation and 5000-replicate performance evidence](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/158)
   - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
-- for:app: 5 (maksimum 100 issue terbaru diperiksa)
+- for:app: 6 (maksimum 100 issue terbaru diperiksa)
+  - [\[APP\] Grid system-missing UI test cannot find row semantics on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/154)
   - [\[APP\] Back-dismiss script import UI assertion fails on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/130)
   - [\[APP\] Recode type confirmation UI test cannot find cancel control](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/127)
   - [\[APP\] WeightControllerTest fails on candidate adb0ce2](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/106)
