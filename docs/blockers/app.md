@@ -36,3 +36,9 @@ APK instrumentation untuk SHA `7654fd5` berhasil dikompilasi dalam run 498101463
 
 - PR unit/lint/debug/build and guard/audit checks passed; native-engine job skipped. UI selected-emulator workflow 50250767008 passed 8 XML records on x86_64 hardware KVM, including the explicit Quick Template three-action path. This is not full-suite coverage.
 - Independent JNI-smoke workflow 50250766522 failed instrumentation with 89 passed / 2 failed XML records. Failures: compact/large-text import test lacks `ActivityResultRegistryOwner` because test overrides `LocalContext`; missing-code confirmation test checks immediately after click with no dialog composition wait. A test-only correction has been made: retain real activity context, localize resources/config separately, and await the dialog test tag. Must rerun exact resulting commit before claiming repaired; JNI smoke has not passed on `9b60bcd`.
+
+### Rerun setelah perbaikan test — code SHA `02d5669` (2026-12-18)
+
+- Semua PR checks untuk code SHA `02d5669bb9978bc2b6b9e69fb5f86c2ff3002196` lulus kecuali `native-engine` yang dilewati. UI full-run 50251893853 lulus pada emulator x86_64 hardware KVM: 91/0/0/0 XML records. `sampleQuickTemplateReachesFirstResultInThreeTaps`, tes disclosure dan tes konfirmasi missing tercatat lulus. Ini bukti satu run, bukan jaminan kestabilan/perangkat fisik.
+- JNI run 50251893672 lulus pada x86_64 hardware KVM: 8/0/0/0 XML records dan step memverifikasi independent native bridge smoke. Cakupan terpilih tidak menyatakan seluruh metode, ARM64 fisik, TalkBack, benchmark/memory atau release sign-off lulus.
+- Perbaikan `LocalContext` dan dialog test kini terverifikasi pada kedua rerun; kegagalan run lama `9b60bcd` tetap dicatat sebagai sejarah, bukan status terbaru. APK release signing, accessibility/performance/rotasi menyeluruh, dua completion audit dan seluruh APP DoD masih terbuka.
