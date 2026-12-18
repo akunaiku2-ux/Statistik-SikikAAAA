@@ -920,6 +920,16 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun missingCaseFilterNeedsNoValue() {
+        val column = DatasetColumn(0, "score", dtype = "i64", measure = "scale", missingCount = 0)
+        var reviewed: Pair<String, String>? = null
+        compose.setContent { StatForgeTheme { CaseFilterDialog(column, true, false, onDismiss = {}, onReview = { op, input -> reviewed = op to input }) } }
+        compose.onNodeWithTag("filter_op_is_missing").performScrollTo().performClick()
+        compose.onNodeWithTag("filter_value").assertDoesNotExist()
+        compose.onNodeWithTag("filter_review").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals("is_missing" to "", reviewed) }
+    }
+
     @Test fun typedCaseFilterRequiresReviewAndCanBeCancelled() {
         val controller = WorkspaceController(false) { null }
         val dataset = ContractJson.dataset("""{"dataset_id":"d","name":"D","n_rows":0,"n_cols":1,"revision":1,"can_undo":false,"can_redo":false,"filter_active":false,"split_cols":[],"columns":[{"index":0,"name":"score","dtype":"i64","measure":"scale","n_missing":0}]}""")
