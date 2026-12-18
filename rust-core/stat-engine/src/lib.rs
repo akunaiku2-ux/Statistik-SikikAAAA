@@ -2185,9 +2185,7 @@ fn run_method_inner(
         TTEST_INDEPENDENT_ID => {
             run_independent_ttest(dataset, request, &options_effective, cancelled)?
         }
-        TTEST_PAIRED_ID => {
-            run_paired_ttest(dataset, request, &options_effective, cancelled)?
-        }
+        TTEST_PAIRED_ID => run_paired_ttest(dataset, request, &options_effective, cancelled)?,
         OLS_ID => run_ols(dataset, request, &options_effective, cancelled)?,
         _ => return Err(EngineError::MethodNotImplemented(request.method_id.clone())),
     };
@@ -3484,16 +3482,12 @@ fn run_paired_ttest(
         .roles
         .get("first")
         .and_then(|values| values.first())
-        .ok_or_else(|| {
-            EngineError::InvalidRequest("required role first is missing".to_owned())
-        })?;
+        .ok_or_else(|| EngineError::InvalidRequest("required role first is missing".to_owned()))?;
     let second_name = request
         .roles
         .get("second")
         .and_then(|values| values.first())
-        .ok_or_else(|| {
-            EngineError::InvalidRequest("required role second is missing".to_owned())
-        })?;
+        .ok_or_else(|| EngineError::InvalidRequest("required role second is missing".to_owned()))?;
     if first_name == second_name {
         return Err(EngineError::InvalidRequest(
             "first and second must refer to different columns".to_owned(),
@@ -3581,7 +3575,8 @@ fn run_paired_ttest(
                     .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
                     .ok_or_else(|| {
                         EngineError::InvalidRequest(
-                            "effective paired t-test sample size exceeds supported count".to_owned(),
+                            "effective paired t-test sample size exceeds supported count"
+                                .to_owned(),
                         )
                     })?;
                 sum_first += first * weight as f64;
@@ -3640,7 +3635,10 @@ fn run_paired_ttest(
     let (ci_lower, ci_upper) = match alternative {
         "two.sided" => {
             let margin = critical * standard_error;
-            (Some(mean_difference - margin), Some(mean_difference + margin))
+            (
+                Some(mean_difference - margin),
+                Some(mean_difference + margin),
+            )
         }
         "less" => (None, Some(mean_difference + critical * standard_error)),
         "greater" => (Some(mean_difference - critical * standard_error), None),
@@ -3659,6 +3657,11 @@ fn run_paired_ttest(
     } else {
         Vec::new()
     };
+    let n_pairs = usize::try_from(effective_n).map_err(|_| {
+        EngineError::InvalidRequest(
+            "paired t-test sample size exceeds the result-table integer range".to_owned(),
+        )
+    })?;
     let mean_first = sum_first / effective_n as f64;
     let mean_second = sum_second / effective_n as f64;
     if !mean_first.is_finite() || !mean_second.is_finite() {
@@ -3686,7 +3689,7 @@ fn run_paired_ttest(
             rows: vec![vec![
                 TableCell::Text(first_name.clone()),
                 TableCell::Text(second_name.clone()),
-                TableCell::Integer(effective_n),
+                TableCell::Integer(n_pairs),
                 TableCell::Integer(missing),
                 TableCell::Number(Some(mean_first)),
                 TableCell::Number(Some(mean_second)),
@@ -6452,11 +6455,7 @@ mod tests {
                 6.125 + shift / 20.0,
                 1.0e-12,
             );
-            assert_close(
-                number_cell(&table.rows[0][6]),
-                2.75 + shift / 20.0,
-                1.0e-12,
-            );
+            assert_close(number_cell(&table.rows[0][6]), 2.75 + shift / 20.0, 1.0e-12);
             assert_close(
                 number_cell(&table.rows[0][7]),
                 expected_statistic[index],
@@ -6464,8 +6463,16 @@ mod tests {
             );
             assert_close(number_cell(&table.rows[0][8]), 7.0, 1.0e-12);
             assert_close(number_cell(&table.rows[0][9]), expected_p[index], 1.0e-10);
-            assert_close(number_cell(&table.rows[0][10]), expected_low[index], 1.0e-10);
-            assert_close(number_cell(&table.rows[0][11]), expected_high[index], 1.0e-10);
+            assert_close(
+                number_cell(&table.rows[0][10]),
+                expected_low[index],
+                1.0e-10,
+            );
+            assert_close(
+                number_cell(&table.rows[0][11]),
+                expected_high[index],
+                1.0e-10,
+            );
         }
     }
 
