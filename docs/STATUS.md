@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `cd380a6c065a45aee19228f326e512655b5cc514`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `23d3185965115a530bb4426e9054c7b80dbe9126`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `cd380a6c065a45aee19228f326e512655b5cc514`;
 
 [Progres lengkap](progress/platform.md)
 
-- Setelah CORE #116 merge, memperluas probe compute host agar `lag(x,2)` dicek terhadap `[null,null,-2,0]` dan `lag(x,0)` ditolak atomik tanpa perubahan info/baris. 42 tes kontrak sintetis lokal lulus; build/run engine nyata menunggu CI. Tidak menguji semua offset, filter, kelompok, bobot atau JNI.
-- PR #118 merge `a2ff3feb7a062f23b897768ee92757a81e5a72d6`: independent host fixture `lag(x,2)=[null,null,-2,0]` dan penolakan atomik `lag(x,0)` lulus terhadap main exact `cd380a6c065a45aee19228f326e512655b5cc514` pada `50214092504` dan dispatch `50214098519`; tidak membuktikan seluruh offset, interaksi atau JNI. #116 diinformasikan.
-- Main `cd380a6c065a45aee19228f326e512655b5cc514`: E2E push `50213550526` attempt 1 gagal KVM sebelum eksekusi device; retry attempt 2 run yang sama lulus strict smoke JNI pada hardware KVM. Oracle push `50213550429` lulus dengan 24 numeric fixture/180 not_implemented. Ini tidak menutupi kegagalan attempt pertama atau membuktikan semua metode/perangkat fisik.
-- APP `0cd64c6750cfd4373216d800365dc6eaf822de49` UI `50213989960` lulus 77 XML records / 0 failure/error/skipped dan JNI `50213992743` lulus satu smoke, hardware KVM; #99 diinformasikan. Ini bukti kandidat bukan kelayakan distribusi.
+- Siklus P7: stack terdeteksi tetap Rust/Cargo (`rust-core`), Android/Gradle (`android-app`), R (`tools/oracle_r`) dan Python untuk alat QA; workflow memakai cache Cargo dan Gradle pada job yang relevan. Perubahan baru main sejak `8762dcd` hingga `23d3185` diperiksa manual, hanya jalur QA PLATFORM. Prefix Arena tetap tidak ditegakkan guard kepemilikan.
+- PR #120 merge `23d3185965115a530bb4426e9054c7b80dbe9126` menambahkan pemeriksaan host independen batas `lag(x,1000000)` menghasilkan semua missing dan `lag(x,1000001)` ditolak tanpa mengubah metadata/baris. 42 tes kontrak sintetis lokal dan kontrak engine nyata PR `50215791764` lulus; dispatch exact `8762dcd2a7697d9d2e7bdf7e537c2f97b12d1ae2` `50215795993` lulus kontrak, Rust dan oracle polynomial. Ini bukan JNI atau seluruh semantik lag.
+- Oracle push main `23d3185965115a530bb4426e9054c7b80dbe9126` run `50216032048` lulus regenerasi dan perbandingan: 24 fixture numerik lulus, 180 not_implemented pada 17 metode. Nilai planned bukan pass numerik; cakupan profil dan perangkat tetap terbatas.
+- Kandidat APP `7952a757e5b959f3b5d1c221ef5d71333e1e3178`: `50215014428` lulus 77 XML records tanpa failure/error/skipped, JNI `50215017533` satu smoke. Kandidat berikutnya `34f714cc91e271b7d998eeaf409145a44c4cf03b`: `50215457741` lulus 78 XML records tanpa failure/error/skipped, JNI `50215461140` satu smoke. Semua pada hardware KVM; jumlah adalah XML records bukan identitas unik. #99 diinformasikan; bukan bukti perangkat fisik atau distribusi.
 
 ## Katalog
 

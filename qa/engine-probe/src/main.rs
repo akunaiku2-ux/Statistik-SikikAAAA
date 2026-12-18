@@ -272,7 +272,15 @@ fn dataset_compute_smoke() -> Result<(), Box<dyn Error>> {
     };
     let after_invalid_lag_info = session.dataset_info("fixture")?;
     let after_invalid_lag = session.dataset_rows("fixture", 0, 4, &[0, 1, 2, 3, 4])?;
-    println!(r#"{{"initial":{initial},"before":{before},"zscore":{zscore},"square":{square},"power":{power},"computed":{computed},"invalid":{invalid},"after_invalid_info":{after_invalid_info},"after_invalid":{after_invalid},"undone_info":{undone_info},"undone":{undone},"redone_info":{redone_info},"redone":{redone},"lagged_info":{lagged_info},"lagged":{lagged},"invalid_lag":{invalid_lag},"after_invalid_lag_info":{after_invalid_lag_info},"after_invalid_lag":{after_invalid_lag}}}"#);
+    let max_lag_info = session.dataset_apply("fixture", r#"{"op":"compute","new_column":"lag_max","expression":"lag(x,1000000)"}"#)?;
+    let max_lag = session.dataset_rows("fixture", 0, 4, &[0, 1, 2, 3, 4, 5])?;
+    let too_large = match session.dataset_apply("fixture", r#"{"op":"compute","new_column":"bad_large","expression":"lag(x,1000001)"}"#) {
+        Ok(_) => return Err("over-limit lag offset unexpectedly accepted".into()),
+        Err(error) => error.error_json,
+    };
+    let after_too_large_info = session.dataset_info("fixture")?;
+    let after_too_large = session.dataset_rows("fixture", 0, 4, &[0, 1, 2, 3, 4, 5])?;
+    println!(r#"{{"initial":{initial},"before":{before},"zscore":{zscore},"square":{square},"power":{power},"computed":{computed},"invalid":{invalid},"after_invalid_info":{after_invalid_info},"after_invalid":{after_invalid},"undone_info":{undone_info},"undone":{undone},"redone_info":{redone_info},"redone":{redone},"lagged_info":{lagged_info},"lagged":{lagged},"invalid_lag":{invalid_lag},"after_invalid_lag_info":{after_invalid_lag_info},"after_invalid_lag":{after_invalid_lag},"max_lag_info":{max_lag_info},"max_lag":{max_lag},"too_large":{too_large},"after_too_large_info":{after_too_large_info},"after_too_large":{after_too_large}}}"#);
     Ok(())
 }
 
