@@ -2939,8 +2939,7 @@ fn inverse_standard_normal_refined(probability: f64) -> Result<f64, EngineError>
     let mut magnitude = inverse_standard_normal(1.0 - tail_probability);
     for _ in 0..2 {
         let tail = standard_normal_survival(magnitude)?;
-        let density = (-0.5 * magnitude.powi(2)).exp()
-            / (2.0 * std::f64::consts::PI).sqrt();
+        let density = (-0.5 * magnitude.powi(2)).exp() / (2.0 * std::f64::consts::PI).sqrt();
         if !density.is_finite() || density <= 0.0 {
             return Err(EngineError::NonFiniteIntermediate { index: 0 });
         }
