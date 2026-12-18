@@ -2049,15 +2049,16 @@ class WorkspaceUiTest {
     }
 
     @Test fun datasetImportAndExportUseTheSelectedSafDocuments() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        // SAF provider is registered in the instrumentation APK; keep its backing files in that
+        // package's cache rather than the target app's private cache (which may have another UID).
+        val context = InstrumentationRegistry.getInstrumentation().context
         val cacheDir = File(context.cacheDir, "saf-roundtrip-${System.nanoTime()}").apply { check(mkdirs()) }
         val source = File(cacheDir, "source.csv").apply { writeText("score\n42\n") }
         val output = File(cacheDir, "result.csv")
         val authority = "id.statforge.test.documents"
-        SafTestContentProvider.files = mapOf("source.csv" to source, "result.csv" to output)
         val resolver = InstrumentationRegistry.getInstrumentation().context.contentResolver
-        val inputUri = Uri.parse("content://$authority/source.csv")
-        val outputUri = Uri.parse("content://$authority/result.csv")
+        val inputUri = Uri.parse("content://$authority/${cacheDir.name}/source.csv")
+        val outputUri = Uri.parse("content://$authority/${cacheDir.name}/result.csv")
         val fake = FakeEngineGateway()
         val importedPath = java.util.concurrent.atomic.AtomicReference<String?>(null)
         val importedBytes = java.util.concurrent.atomic.AtomicReference<String?>(null)
@@ -2084,18 +2085,25 @@ class WorkspaceUiTest {
             compose.runOnIdle { controller.start() }
             compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
             compose.runOnIdle { controller.openDocument(resolver, inputUri, cacheDir, null, null) }
-            compose.waitUntil(10_000) { controller.state.value.dataset?.datasetId == "imported" && !controller.state.value.busy }
+            compose.waitUntil(10_000) {
+                val state = controller.state.value
+                !state.busy && (state.dataset?.datasetId == "imported" || state.error != null)
+            }
+            assertEquals("SAF import failed: ${controller.state.value.error}", "imported", controller.state.value.dataset?.datasetId)
             compose.runOnIdle {
                 assertEquals("score\n42\n", importedBytes.get())
                 assertTrue(File(requireNotNull(importedPath.get())).isFile)
             }
             compose.runOnIdle { controller.exportCsv(resolver, outputUri, cacheDir, "imported", 1L) }
-            compose.waitUntil(10_000) { controller.state.value.notice == "Dataset exported." && !controller.state.value.busy }
+            compose.waitUntil(10_000) {
+                val state = controller.state.value
+                !state.busy && (state.notice == "Dataset exported." || state.error != null)
+            }
+            assertEquals("SAF export failed: ${controller.state.value.error}", "Dataset exported.", controller.state.value.notice)
             assertEquals("score\n42\n", output.readText())
         } finally {
             compose.runOnIdle { controller.close() }
             compose.waitUntil(5_000) { fake.session.closed }
-            SafTestContentProvider.files = emptyMap()
             output.delete()
             cacheDir.deleteRecursively()
         }
@@ -2103,10 +2111,6 @@ class WorkspaceUiTest {
 }
 
 class SafTestContentProvider : ContentProvider() {
-    companion object {
-        @Volatile var files: Map<String, File> = emptyMap()
-    }
-
     override fun onCreate(): Boolean = true
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
@@ -2119,7 +2123,14 @@ class SafTestContentProvider : ContentProvider() {
     override fun getType(uri: Uri): String = "text/csv"
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        val file = files[uri.lastPathSegment] ?: throw FileNotFoundException(uri.toString())
+        val cacheRoot = requireNotNull(context).cacheDir.canonicalFile
+        val cacheRootPrefix = cacheRoot.path + File.separator
+        val relativePath = uri.pathSegments.joinToString(File.separator)
+        val file = File(cacheRoot, relativePath).canonicalFile
+        val opensForWrite = mode.contains('w')
+        if (!file.path.startsWith(cacheRootPrefix) || (!file.isFile && !opensForWrite)) {
+            throw FileNotFoundException(uri.toString())
+        }
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode))
     }
 
