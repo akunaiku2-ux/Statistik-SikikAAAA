@@ -3721,19 +3721,16 @@ mod tests {
 
     #[test]
     fn storage_prerequisite_keeps_system_missing_user_missing_and_empty_text_distinct() {
-        let response = Column::new(
-            "response",
-            ColumnData::I64(vec![None, Some(-9), Some(7)]),
-        )
-        .unwrap()
-        .with_label("Response code")
-        .with_measure(Measure::Ordinal)
-        .with_value_labels(BTreeMap::from([
-            ("-9".to_owned(), "No response".to_owned()),
-            ("7".to_owned(), "Observed".to_owned()),
-        ]))
-        .with_user_missing(vec![Value::I64(-9)])
-        .unwrap();
+        let response = Column::new("response", ColumnData::I64(vec![None, Some(-9), Some(7)]))
+            .unwrap()
+            .with_label("Response code")
+            .with_measure(Measure::Ordinal)
+            .with_value_labels(BTreeMap::from([
+                ("-9".to_owned(), "No response".to_owned()),
+                ("7".to_owned(), "Observed".to_owned()),
+            ]))
+            .with_user_missing(vec![Value::I64(-9)])
+            .unwrap();
         let note = Column::new(
             "note",
             ColumnData::Str(vec![None, Some(String::new()), Some("ok".to_owned())]),
@@ -3766,7 +3763,10 @@ mod tests {
             window.columns[0].values,
             vec![None, Some(Value::I64(-9)), Some(Value::I64(7))]
         );
-        assert_eq!(window.columns[0].user_missing_flags, vec![false, true, false]);
+        assert_eq!(
+            window.columns[0].user_missing_flags,
+            vec![false, true, false]
+        );
         assert_eq!(
             window.columns[1].values,
             vec![
