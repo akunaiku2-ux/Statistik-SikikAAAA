@@ -59,6 +59,23 @@ class NativeE2eEvidenceTest(unittest.TestCase):
         (self.root / 'result.xml').write_text('<testsuites tests="6" failures="0"><testsuite tests="6" errors="0">' + self.case() + self.case(name=verifier.FILTER_METHOD) + self.case(name=verifier.WEIGHT_METHOD) + self.case(name=verifier.COMPUTE_METHOD) + self.case(name=verifier.RECODE_METHOD) + self.case(name=verifier.DUMMY_METHOD) + '</testsuite></testsuites>')
         self.assertEqual(verifier.verify(self.root)[0]['state'], 'passed')
 
+    def test_suite_outcomes_and_mismatched_counts_are_rejected(self):
+        cases = ''.join(self.case(name=method) for method in verifier.REQUIRED_METHODS)
+        for outcome in ('<error message="initialization failed"/>',
+                        '<failure/>', '<skipped/>'):
+            with self.subTest(outcome=outcome):
+                (self.root / 'result.xml').write_text('<testsuite>' + cases + outcome + '</testsuite>')
+                with self.assertRaises(ValueError):
+                    verifier.verify(self.root)
+        for count in (1, 5, 7, 99):
+            with self.subTest(count=count):
+                (self.root / 'result.xml').write_text(f'<testsuite tests="{count}">' + cases + '</testsuite>')
+                with self.assertRaises(ValueError):
+                    verifier.verify(self.root)
+        (self.root / 'result.xml').write_text('<testsuites tests="7"><testsuite tests="6">' + cases + '</testsuite></testsuites>')
+        with self.assertRaises(ValueError):
+            verifier.verify(self.root)
+
     def test_filter_case_must_also_be_present_once_and_pass(self):
         for extra in ('', self.case('<skipped/>', name=verifier.FILTER_METHOD),
                       self.case(name=verifier.FILTER_METHOD) * 2):
