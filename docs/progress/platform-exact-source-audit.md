@@ -22,7 +22,7 @@ License/ABI source read-back: main `97b8e5409c17b4679c4ec5cd74aba7457f52b7d0`. T
 - Oracle `50264948311` has exact `head_sha` `e20b9b3…`; `summary-engine` and `generate` SUCCESS, regression-report jobs SKIPPED. Its annotation reports 17 methods, 24 numeric passes, and 180 `not_implemented`; planned cases are not numerical passes.
 - Performance `50264965934` has the same exact `head_sha` and SUCCESS. At 100,000 rows × 30 columns it reports 159.526 ms, 101,040 KiB peak RSS, and 5.084 ms cancel. Baseline is null and regression comparison is `not_run`.
 - Native Android E2E `50264979306` has the same exact `head_sha`; `native-engine` SUCCESS with `hardware-kvm`, while `compile-test` is SKIPPED for dispatch. Artifact `17213022019` exists in metadata, but its contents and XML count were not independently inspected.
-- Run/job metadata and check-run annotations were read back. Oracle/performance job-log downloads returned the known Azure EOF limitation, so no unobserved log or artifact content is claimed. An independent cross-agent run `50265348661` was observed on this SHA; no duplicate dispatch or cross-agent result is claimed here.
+- Run/job metadata and check-run annotations were read back. Oracle/performance job-log downloads returned the known Azure EOF limitation, so no unobserved log or artifact content is claimed. An independent cross-agent run `50265348661` was observed on this SHA and later failed `app-instrumentation`: `navigationAdaptsToNarrowAndWideConstraints` reported `Selected = 'false'`; XML was 92 passed/1 failure/0 error/0 skipped on hardware-KVM. APP issue **#186** is OPEN; no duplicate dispatch, exact APP candidate SHA, or cross-agent Completion Audit is claimed.
 
 ## Boundaries and next action
 
