@@ -1,8 +1,8 @@
 # Keterlacakan APP — belum selesai
 
-## Status bukti aktif — code head `02d5669`, dokumentasi head `fd7f358`
+## Status bukti aktif — code head `c199d47`
 
-PR checks exact dokumentasi head `fd7f35846835dba96aedf89b451fd2eac4127413` lulus: Android 50252927524, compile-test 50252927582, native-prerequisites 50252927622, runtime audit 50252927524, guard/actionlint/ownership 50252927801; native-engine dilewati. Code head `02d5669bb9978bc2b6b9e69fb5f86c2ff3002196` UI run 50251893853 lulus 91/0/0/0 pada x86_64 hardware-KVM, termasuk Quick Template; JNI run 50251893672 lulus 8/0/0/0 dengan smoke terverifikasi. Jangan atribusikan instrumentation/JNI tersebut ke perubahan yang lebih baru tanpa rerun. Branch tetap divergen dari main dangkal `627be92`; tidak ada merge-base yang dapat dibuktikan.
+PR checks exact code head `c199d476211bff3be9972f1eab362d7518a7dae9` lulus: Android 50254897079, compile-test 50254897102, native-prerequisites 50254897174, runtime audit 50254897079, guard/actionlint/ownership 50254897091; native-engine dilewati. UI full-run 50254896193 menghasilkan 92/0/0/0 rekaman pada x86_64 hardware-KVM. Candidate tersebut mencakup unit/instrumentation boundary test chart 5.000 titik; record per-test tidak muncul dalam anotasi dan artifact gagal diunduh dengan EOF, jadi tidak menyatakan record bernama tersebut secara independen. JNI 50251893672 dan full UI `02d5669` 50251893853 adalah bukti sebelum tes baru, tidak diatribusikan ke `c199d47`. Branch tetap divergen dari main dangkal `627be92`; tidak ada merge-base yang dapat dibuktikan.
 
 
 | Persyaratan | Implementasi/bukti | Status |
