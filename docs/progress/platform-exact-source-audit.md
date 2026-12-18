@@ -90,3 +90,7 @@ License/ABI source read-back: main `97b8e5409c17b4679c4ec5cd74aba7457f52b7d0`. T
 - Native E2E main dispatch `50285033070`: SUCCESS; native-engine and strict verifier succeeded; annotation `hardware-kvm`; compile-test skipped for workflow_dispatch. No instrumentation record count surfaced; not physical ARM64 or complete ABI acceptance.
 - Same-SHA push Guard `50283898560`: `guard` and `actionlint` passed; ownership skipped on push-main.
 - These are hosted runs explicitly dispatched on exact current main `3a47417`. Documentation-only ancestry since code checks described in preceding section; do not infer missing contract, Rust or release pipeline executions from Guard or these three runs.
+
+## After PR #202 — current main `85cff08`
+
+- Current main `85cff08016d6c3a28e349a720d43518732a1a991` is documentation-only over code SHA `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`, where Oracle/performance/E2E exact runs are documented above. Main Guard `50286001373` passed guard/actionlint; ownership skipped on push-main. No code results are relabeled as if re-run on the docs merge SHA.
