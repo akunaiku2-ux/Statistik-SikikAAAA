@@ -327,3 +327,7 @@ Completion decision: these runs update P7 only. Bootstrap 5000×, full method/pr
 ### PR #206 exact latest pushed audit head `19b6ea2f2112794ecc0c1ef1dd4b3c195119407b`
 
 GitHub rollup after P7 documentation update: actionlint/guard/ownership/native-prerequisites/performance/quick-pr-subset/rust/schema/script-contract all PASS (runs `50295844072`, `50295844101`, `50295844138`, `50295844191`, `50295844358`, `50295844525`); `report-regression` SKIPPED. Performance annotated baseline/candidate 100k×30 median 255.892/256.929 ms, 101320/101396 KiB, cancellation 5.090/5.091 ms, comparison PASS. Contract schema annotation explicitly states 118 planned methods returned `E_METHOD_NOT_IMPLEMENTED`; not numeric passes. This improves current PR evidence only; complete B.10 gaps and final completion status remain as above.
+
+### Exact APP instrumentation timeout disposition — issue #209
+
+The latest exact-target run `50292472301` targeting APP SHA `2552d0fb3481b807a660f197092d718fb6db483c` completed with `app-instrumentation` failure after the 40-minute timeout in `Run instrumentation on x86_64 emulator`; no XML test records were produced. Preflight, APP integration, release-flow, APK assembly and package audit passed. Opened issue #209 labelled `for:app` with this evidence and requested owner diagnosis/exact-head rerun. This is not called a UI regression or a pass. PLATFORM has not modified APP-owned files; upstream DoD remains incomplete.

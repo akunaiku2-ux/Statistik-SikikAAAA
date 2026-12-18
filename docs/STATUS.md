@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `1b1cae0631a19709892f00ef9ebeb01f367e8c12`;
 
 [Progres lengkap](progress/platform.md)
 
-- Launched a separate immutable-target APP cross-agent dispatch for current PR #99 head `2552d0fb3481b807a660f197092d718fb6db483c`, instrumentation enabled. Duplicated requests `50292215728` and `50292370238` were cancelled by same-group concurrency; latest run `50292472301` validates target and has APP integration, release-flow, package audit SUCCESS; `app-instrumentation` is still IN_PROGRESS at `Run instrumentation on x86_64 emulator` at last API read (12:15 UTC). Exact instrumentation conclusion is pending; do not claim UI acceptance. CORE jobs were skipped by target selection.
 - Current PR #206 head is `c418122`, still OPEN and `UNSTABLE` merge state; its latest tested change-bearing head `5fdf8b8` passed all scheduled PR checks. The delta from `5fdf8b8` to `c418122` is docs-only (STATUS/traceability/progress), and path filters did not report a new check for `c418122`. Oracle implementation code remains at previously full-Oracle-tested `ef12633`. Never present old-SHA green checks as checks of the `c418122` docs-only commit.
 - Exact APP target dispatch status refreshed: run `50292472301` has `validate-target`, APP integration, release-flow and package audit SUCCESS; candidate instrumentation APK assembly SUCCESS; x86_64 emulator test remains IN_PROGRESS since `2026-12-18T12:13:14Z` at latest read. No failure is inferred from duration, and no test result is available yet. Prior `50291555908` Kotlin `UNRESOLVED_IMPORT test` was a build failure without exposed candidate SHA; current exact-head APP build passing shows the issue is not attributed to the current PR #99 candidate compile. Await the exact instrumentation conclusion before raising a new APP issue.
 - Setelah catatan P7 dipush, PR #206 head `19b6ea2f2112794ecc0c1ef1dd4b3c195119407b` memperbarui status/progres saja; fresh GitHub PR rollup diperiksa: `actionlint`, `guard`, `ownership`, `native-prerequisites`, `performance`, `quick-pr-subset`, `rust`, `schema`, `script-contract` semuanya PASS. Run IDs berurutan: Guard `50295844072`, native prerequisites `50295844101`, perf `50295844138`, quick subset `50295844191`, Rust `50295844358`, contract `50295844525`. `report-regression` SKIPPED. Performance median 100k×30 baseline/candidate 255.892/256.929 ms, RSS 101320/101396 KiB, cancel 5.090/5.091 ms, regression comparison PASS. 118 planned registry methods returned E_METHOD_NOT_IMPLEMENTED in schema annotation; this is honest planned behavior, not method coverage. Exact PR #206 stays OPEN.
+- Exact immutable APP current-head instrumentation run `50292472301` ultimately TIMED OUT at 40m in `Run instrumentation on x86_64 emulator`; no JUnit XML/device case results. Target `2552d0fb3481b807a660f197092d718fb6db483c` preflight passed; APP build/integration/release-flow and package audit succeeded, but no instrumentation acceptance. Opened APP-owned issue #209 with run, SHA and bounded evidence; no APP files changed. This is a current blocker for APP emulator DoD pending owner investigation/retest; it does not block PLATFORM's separate summary oracle PR acceptance.
 
 ## Katalog
 
@@ -48,7 +48,8 @@ Laporan pembanding mesin aktual tidak tersedia.
   - [\[CORE\] Provide bootstrap implementation and 5000-replicate performance evidence](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/158)
   - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
-- for:app: 1 (maksimum 100 issue terbaru diperiksa)
+- for:app: 2 (maksimum 100 issue terbaru diperiksa)
+  - [\[APP\] Exact-head instrumentation run times out before reporting results](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/209)
   - [\[AMEND\] Document additive dataset_info UniFFI surface](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/191)
 - for:platform: 2 (maksimum 100 issue terbaru diperiksa)
   - [\[AMEND\] Document additive dataset_info UniFFI surface](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/191)
