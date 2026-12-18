@@ -8,6 +8,7 @@ pub const DESCRIPTIVES_EXPLORE_ID: &str = "general.descriptives.explore";
 pub const CROSSTABS_ASSOCIATION_ID: &str = "general.crosstabs.association";
 pub const SHAPIRO_WILK_ID: &str = "general.assumptions.shapiro_wilk";
 pub const LEVENE_ID: &str = "general.assumptions.levene";
+pub const BARTLETT_ID: &str = "general.assumptions.bartlett";
 pub const OLS_ID: &str = "general.reg.ols";
 
 const METHOD_IDS: &[&str] = &[
@@ -286,9 +287,15 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let is_crosstabs = method_id == CROSSTABS_ASSOCIATION_ID;
     let is_shapiro_wilk = method_id == SHAPIRO_WILK_ID;
     let is_levene = method_id == LEVENE_ID;
+    let is_bartlett = method_id == BARTLETT_ID;
     let is_ols = method_id == OLS_ID;
-    let implemented =
-        is_descriptives || is_explore || is_crosstabs || is_shapiro_wilk || is_levene || is_ols;
+    let implemented = is_descriptives
+        || is_explore
+        || is_crosstabs
+        || is_shapiro_wilk
+        || is_levene
+        || is_bartlett
+        || is_ols;
     let title_en = humanize(&method);
     let title_id = if is_descriptives {
         "Ringkasan deskriptif".to_owned()
@@ -300,6 +307,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Uji normalitas Shapiro-Wilk".to_owned()
     } else if is_levene {
         "Uji kesamaan varians Levene".to_owned()
+    } else if is_bartlett {
+        "Uji Bartlett kesamaan varians".to_owned()
     } else if is_ols {
         "Regresi kuadrat terkecil biasa".to_owned()
     } else {
@@ -315,6 +324,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Uji Shapiro-Wilk Royston untuk sampel 3 sampai 5.000 pengamatan, dengan nilai W dan pendekatan p-value finite-sample.".to_owned()
     } else if is_levene {
         "Menguji kesamaan varians antar kelompok dengan statistik Levene berbasis deviasi absolut dari mean atau median, serta p-value distribusi F.".to_owned()
+    } else if is_bartlett {
+        "Uji Bartlett untuk kesamaan varians kelompok dengan koreksi sampel kecil dan pendekatan distribusi chi-kuadrat; sensitif terhadap penyimpangan normalitas.".to_owned()
     } else if is_ols {
         "Estimasi koefisien OLS ber-rank penuh, statistik kecocokan, dan galat baku klasik koefisien; nilai-p, interval kepercayaan, dan kovarians robust belum tersedia.".to_owned()
     } else {
@@ -330,6 +341,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Royston Shapiro-Wilk normality test for samples of 3 to 5,000 observations, returning W and a finite-sample p-value approximation.".to_owned()
     } else if is_levene {
         "Tests equality of variance across groups using Levene statistics based on absolute deviations from group means or medians, with an F-distribution p-value.".to_owned()
+    } else if is_bartlett {
+        "Bartlett's test of equal group variances with a small-sample correction and chi-square p-value; it is sensitive to departures from normality.".to_owned()
     } else if is_ols {
         "Full-rank OLS coefficient estimates, fit statistics, and classical coefficient standard errors; p-values, confidence intervals, and robust covariance are not yet available.".to_owned()
     } else {
@@ -341,6 +354,11 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         vec![
             numeric_slot("variables", "Variabel", "Variables", 1, 64),
             categorical_slot("groups", "Kelompok", "Groups"),
+        ]
+    } else if is_bartlett {
+        vec![
+            numeric_slot("dependent", "Variabel dependen", "Dependent variable", 1, 1),
+            categorical_slot("group", "Kelompok", "Group"),
         ]
     } else if is_crosstabs {
         vec![
@@ -361,7 +379,16 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else {
         Vec::new()
     };
-    let options = if is_levene {
+    let options = if is_bartlett {
+        vec![MethodOptionDescriptor {
+            key: "na_action".to_owned(),
+            kind: MethodOptionKind::String,
+            default: MethodOptionValue::String("fail".to_owned()),
+            advanced: false,
+            label_id: "Penanganan nilai hilang".to_owned(),
+            label_en: "Missing-value action".to_owned(),
+        }]
+    } else if is_levene {
         vec![
             MethodOptionDescriptor {
                 key: "center".to_owned(),
@@ -523,6 +550,16 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                     verified: false,
                 },
             ]
+        } else if is_bartlett {
+            vec![MethodReferenceDescriptor {
+                id: "bartlett-1937".to_owned(),
+                citation_text: "Bartlett, M. S. (1937). Properties of sufficiency and statistical tests. Proceedings of the Royal Society of London. Series A, 160(901), 268–282.".to_owned(),
+                doi: None,
+                url: None,
+                why_id: "Rujukan statistik uji Bartlett dan koreksi sampel kecil.".to_owned(),
+                why_en: "Reference for Bartlett's statistic and its small-sample correction.".to_owned(),
+                verified: false,
+            }]
         } else {
             Vec::new()
         },
@@ -581,8 +618,8 @@ fn humanize(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        method_catalog, method_descriptor, method_ids, MethodStatus, CROSSTABS_ASSOCIATION_ID,
-        DESCRIPTIVES_EXPLORE_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID,
+        method_catalog, method_descriptor, method_ids, MethodStatus, BARTLETT_ID,
+        CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID,
     };
 
     #[test]
@@ -696,5 +733,16 @@ mod tests {
         assert_eq!(descriptor.options[0].key, "center");
         assert_eq!(descriptor.options[1].key, "na_action");
         assert_eq!(descriptor.references.len(), 2);
+    }
+    #[test]
+    fn bartlett_catalog_descriptor_matches_numeric_group_roles() {
+        let descriptor = method_descriptor(BARTLETT_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.slots.len(), 2);
+        assert_eq!(descriptor.slots[0].key, "dependent");
+        assert_eq!(descriptor.slots[1].key, "group");
+        assert_eq!(descriptor.options.len(), 1);
+        assert_eq!(descriptor.options[0].key, "na_action");
+        assert_eq!(descriptor.references.len(), 1);
     }
 }

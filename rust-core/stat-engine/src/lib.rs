@@ -17,7 +17,7 @@ mod registry;
 pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
-    MethodSlot, MethodStatus, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
+    MethodSlot, MethodStatus, BARTLETT_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
     DESCRIPTIVES_SUMMARY_ID, LEVENE_ID, OLS_ID, SHAPIRO_WILK_ID,
 };
 
@@ -2177,6 +2177,7 @@ fn run_method_inner(
         CROSSTABS_ASSOCIATION_ID => run_crosstabs(dataset, request, cancelled)?,
         SHAPIRO_WILK_ID => run_shapiro_wilk(dataset, request, &options_effective, cancelled)?,
         LEVENE_ID => run_levene(dataset, request, &options_effective, cancelled)?,
+        BARTLETT_ID => run_bartlett(dataset, request, &options_effective, cancelled)?,
         OLS_ID => run_ols(dataset, request, &options_effective, cancelled)?,
         _ => return Err(EngineError::MethodNotImplemented(request.method_id.clone())),
     };
@@ -2304,6 +2305,16 @@ fn validate_method_request(
                 }
             }
             if request.method_id == LEVENE_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == BARTLETT_ID && option.key == "na_action" {
                 match value {
                     MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
                     _ => {
@@ -3277,6 +3288,245 @@ fn ordinal_stats(
     let denominator = comparable + tied_outcome;
     let somers_d = (denominator > 0.0).then(|| (concordant - discordant) / denominator);
     Ok((gamma, somers_d))
+}
+
+fn run_bartlett(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let dependent_name = request
+        .roles
+        .get("dependent")
+        .and_then(|values| values.first())
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("required role dependent is missing".to_owned())
+        })?;
+    let group_name = request
+        .roles
+        .get("group")
+        .and_then(|values| values.first())
+        .ok_or_else(|| EngineError::InvalidRequest("required role group is missing".to_owned()))?;
+    let dependent = dataset
+        .column(dependent_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(dependent_name.clone()))?;
+    let group_column = dataset
+        .column(group_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(group_name.clone()))?;
+    if dependent_name == group_name {
+        return Err(EngineError::InvalidRequest(
+            "dependent and grouping variables must be different".to_owned(),
+        ));
+    }
+    if group_column.measure() == stat_data::Measure::Scale {
+        return Err(EngineError::InvalidRequest(format!(
+            "column {} must be nominal or ordinal",
+            group_column.name()
+        )));
+    }
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(action)) if action == "fail" || action == "omit" => {
+            action.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ))
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut levels: Vec<Value> = Vec::new();
+    let mut groups: Vec<Vec<(f64, u64)>> = Vec::new();
+    let mut missing_rows = 0usize;
+    for row in 0..dataset.row_count() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(weights) => match weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing_rows = missing_rows.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        let (Some(value), Some(group_value)) = (
+            numeric_value_at(dependent, row)?,
+            category_at(group_column, row),
+        ) else {
+            missing_rows = missing_rows.saturating_add(1);
+            continue;
+        };
+        let group_index = match levels
+            .iter()
+            .position(|level| category_cmp(level, &group_value).is_eq())
+        {
+            Some(index) => index,
+            None => {
+                if levels.len() >= MAX_LEVENE_GROUPS {
+                    return Err(EngineError::InvalidRequest(format!(
+                        "Bartlett supports at most {MAX_LEVENE_GROUPS} observed groups"
+                    )));
+                }
+                levels
+                    .try_reserve(1)
+                    .map_err(|_| EngineError::AllocationFailed)?;
+                groups
+                    .try_reserve(1)
+                    .map_err(|_| EngineError::AllocationFailed)?;
+                levels.push(group_value);
+                groups.push(Vec::new());
+                levels.len() - 1
+            }
+        };
+        groups[group_index]
+            .try_reserve(1)
+            .map_err(|_| EngineError::AllocationFailed)?;
+        groups[group_index].push((value, weight));
+    }
+    if na_action == "fail" && missing_rows > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "column {dependent_name} or grouping column {group_name} contains missing cases; use na_action=omit to exclude them"
+        )));
+    }
+    if groups.len() < 2 {
+        return Err(EngineError::InvalidRequest(format!(
+            "Bartlett requires at least two observed groups for {dependent_name}"
+        )));
+    }
+
+    let mut effective_n = 0u64;
+    let mut group_sizes = Vec::new();
+    let mut group_variances = Vec::new();
+    group_sizes
+        .try_reserve_exact(groups.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    group_variances
+        .try_reserve_exact(groups.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for (index, group) in groups.iter().enumerate() {
+        let n = group
+            .iter()
+            .try_fold(0_u64, |sum, (_, weight)| sum.checked_add(*weight))
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective Bartlett sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        if n < 2 {
+            return Err(EngineError::InvalidRequest(format!(
+                "Bartlett requires at least two effective observations in every group; group {} has {n}",
+                index + 1
+            )));
+        }
+        effective_n = effective_n
+            .checked_add(n)
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective Bartlett sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        let mean = group
+            .iter()
+            .map(|(value, weight)| value * *weight as f64)
+            .sum::<f64>()
+            / n as f64;
+        if !mean.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index });
+        }
+        let sum_squares = group
+            .iter()
+            .map(|(value, weight)| *weight as f64 * (*value - mean).powi(2))
+            .sum::<f64>();
+        let variance = sum_squares / (n - 1) as f64;
+        if !variance.is_finite() || variance <= 0.0 {
+            return Err(EngineError::InvalidRequest(format!(
+                "Bartlett requires a positive finite sample variance in every group; group {} is constant or numerically degenerate",
+                index + 1
+            )));
+        }
+        group_sizes.push(n);
+        group_variances.push(variance);
+    }
+    if effective_n <= groups.len() as u64 {
+        return Err(EngineError::InvalidRequest(
+            "Bartlett requires positive residual degrees of freedom".to_owned(),
+        ));
+    }
+    let residual_df = effective_n - groups.len() as u64;
+    let pooled_variance = group_sizes
+        .iter()
+        .zip(&group_variances)
+        .map(|(n, variance)| (*n - 1) as f64 * variance)
+        .sum::<f64>()
+        / residual_df as f64;
+    if !pooled_variance.is_finite() || pooled_variance <= 0.0 {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let sum_inverse_df = group_sizes
+        .iter()
+        .map(|n| 1.0 / (*n - 1) as f64)
+        .sum::<f64>();
+    let k = groups.len() as f64;
+    let correction = 1.0 + (sum_inverse_df - 1.0 / residual_df as f64) / (3.0 * (k - 1.0));
+    let raw_statistic = (residual_df as f64 * pooled_variance.ln()
+        - group_sizes
+            .iter()
+            .zip(&group_variances)
+            .map(|(n, variance)| (*n - 1) as f64 * variance.ln())
+            .sum::<f64>())
+        / correction;
+    if !raw_statistic.is_finite() || !correction.is_finite() || correction <= 0.0 {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let statistic = raw_statistic.max(0.0);
+    let df = groups.len() - 1;
+    let p_value = gamma_q(df as f64 * 0.5, statistic * 0.5)
+        .ok_or(EngineError::NonFiniteIntermediate { index: 0 })?
+        .clamp(0.0, 1.0);
+    let mut warnings = Vec::new();
+    if missing_rows > 0 {
+        warnings.push(ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!("{missing_rows} baris dengan nilai hilang pada {dependent_name} atau {group_name} dikeluarkan."),
+            message_en: format!("{missing_rows} rows with missing values in {dependent_name} or {group_name} were omitted."),
+        });
+    }
+    Ok((vec![ResultBlock::Table(TableBlock {
+        id: "assumptions.bartlett".to_owned(),
+        title: "Bartlett's test of equality of variances".to_owned(),
+        columns: vec![
+            table_column("variable", "Variable", "text", 0),
+            table_column("groups", "Groups", "int", 0),
+            table_column("n", "N", "int", 0),
+            table_column("missing", "Missing", "int", 0),
+            table_column("statistic", "Chi-square", "num", 8),
+            table_column("df", "df", "int", 0),
+            table_column("p_value", "p-value", "p", 8),
+        ],
+        rows: vec![vec![
+            TableCell::Text(dependent_name.clone()),
+            TableCell::Integer(groups.len()),
+            TableCell::Number(Some(effective_n as f64)),
+            TableCell::Integer(missing_rows),
+            TableCell::Number(Some(statistic)),
+            TableCell::Integer(df),
+            TableCell::Number(Some(p_value)),
+        ]],
+        notes: vec![
+            "The small-sample corrected Bartlett statistic is compared with a chi-square distribution under normality.".to_owned(),
+            "Bartlett's test is sensitive to departures from within-group normality; consider the median-centered Levene test for greater robustness.".to_owned(),
+            "Integer frequency weights are handled as replicated observations without expanding stored rows.".to_owned(),
+        ],
+    })], warnings))
 }
 
 const MAX_LEVENE_GROUPS: usize = 64;
@@ -5125,6 +5375,84 @@ mod tests {
             number_cell(&expanded_table.rows[0][7]),
             1.0e-12,
         );
+    }
+
+    #[test]
+    fn bartlett_matches_all_saved_base_r_reference_fixtures() {
+        let expected_statistic = [
+            0.014985694541571703,
+            0.05626851747279993,
+            0.1190921888963242,
+            0.19954707990760845,
+            0.2944070348603045,
+            0.4010010117767347,
+            0.5171111811631217,
+            0.6408914158178145,
+            0.7708016749673336,
+            0.9055548930092701,
+            1.0440737820464565,
+            1.1854555455677254,
+        ];
+        let expected_p = [
+            0.9925351541289417,
+            0.9722578239312866,
+            0.9421921027652381,
+            0.9050423507631093,
+            0.8631182999218922,
+            0.8183210760465144,
+            0.7721661046932239,
+            0.7258254588208717,
+            0.6801779407407449,
+            0.6358596306638659,
+            0.5933108068765566,
+            0.5528172662837773,
+        ];
+        let base = [2.0, 4.0, 5.0, 6.0, 8.0];
+        for index in 0..12 {
+            let i = (index + 1) as f64;
+            let values = base
+                .into_iter()
+                .chain(base.map(|value| value * (1.0 + i / 30.0)))
+                .chain(base.map(|value| value * (1.0 + i / 15.0)))
+                .map(Some)
+                .collect::<Vec<_>>();
+            let groups = (0..3)
+                .flat_map(|group| std::iter::repeat_n(Some(["a", "b", "c"][group].to_owned()), 5))
+                .collect::<Vec<_>>();
+            let dataset = Dataset::new(
+                "bartlett-reference",
+                "Bartlett R oracle fixture",
+                15,
+                vec![
+                    Column::new("value", ColumnData::F64(values)).unwrap(),
+                    Column::new("group", ColumnData::Str(groups))
+                        .unwrap()
+                        .with_measure(stat_data::Measure::Nominal),
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::BARTLETT_ID,
+                "bartlett-reference",
+                CompatibilityProfile::Neutral,
+            );
+            request
+                .roles
+                .insert("dependent".into(), vec!["value".into()]);
+            request.roles.insert("group".into(), vec!["group".into()]);
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("Bartlett output should be a table");
+            };
+            assert_eq!(table.id, "assumptions.bartlett");
+            assert_eq!(table.rows[0][2], super::TableCell::Number(Some(15.0)));
+            assert_close(
+                number_cell(&table.rows[0][4]),
+                expected_statistic[index],
+                1.0e-10,
+            );
+            assert_close(number_cell(&table.rows[0][6]), expected_p[index], 1.0e-10);
+        }
     }
 
     #[test]
