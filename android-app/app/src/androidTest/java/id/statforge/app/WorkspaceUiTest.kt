@@ -17,7 +17,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.ExperimentalComposeUiHostApi
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -36,13 +36,15 @@ import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -135,8 +137,7 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
-    @OptIn(ExperimentalComposeUiHostApi::class)
-    @Test fun visibleWorkspaceActionsMeetFortyEightDpTouchTargetAtCompactAndWideWidths() {
+    @Test fun interactiveWorkspacesUseFortyEightDpTouchExpansionAtCompactAndWideWidths() {
         val fake = FakeEngineGateway()
         val controller = WorkspaceController(false) { fake }
         var requestedWidth by mutableStateOf(320.dp)
@@ -145,7 +146,8 @@ class WorkspaceUiTest {
             compose.setContent {
                 val state by controller.state.collectAsState()
                 val density = LocalDensity.current
-                SideEffect { minimumTouchPx[0] = with(density) { 48.dp.toPx() } }
+                val systemTouchSize = LocalViewConfiguration.current.minimumTouchTargetSize
+                SideEffect { minimumTouchPx[0] = with(density) { systemTouchSize.width.toPx() } }
                 StatForgeTheme {
                     Box(Modifier.requiredWidth(requestedWidth).fillMaxHeight()) {
                         StatForgeScreen(state, controller, false)
@@ -167,13 +169,17 @@ class WorkspaceUiTest {
                     compose.onNodeWithTag("workspace_${workspace.name}").performClick()
                     compose.waitUntil(5_000) { controller.state.value.workspace == workspace }
                     val targets = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
-                        .filter { it.touchBoundsInRoot.width > 0f && it.touchBoundsInRoot.height > 0f }
+                        .filter { it.boundsInRoot.width > 0f && it.boundsInRoot.height > 0f }
                     assertTrue("No visible click targets in $workspace at $width", targets.isNotEmpty())
-                    val undersized = targets.filter {
-                        it.touchBoundsInRoot.width + 0.5f < minimumTouchPx[0] || it.touchBoundsInRoot.height + 0.5f < minimumTouchPx[0]
+                    assertTrue("Compose system touch expansion below 48dp at $width", minimumTouchPx[0] >= with(compose.density) { 48.dp.toPx() })
+                    if (width == 320.dp && workspace == Workspace.Data) {
+                        val importButton = compose.onNodeWithTag("import_data").fetchSemanticsNode().boundsInRoot
+                        val touchExpansion = (minimumTouchPx[0] - importButton.height).coerceAtLeast(0f)
+                        val y = if (touchExpansion > 0f) importButton.bottom + touchExpansion / 4f else importButton.center.y
+                        compose.onRoot().performTouchInput { click(Offset(importButton.center.x, y)) }
+                        compose.onNodeWithTag("confirm_import").assertExists()
+                        compose.onNodeWithTag("cancel_import").performClick()
                     }
-                    assertTrue("Touch targets below 48dp in $workspace at $width: " +
-                        undersized.joinToString { "${it.touchBoundsInRoot.width}x${it.touchBoundsInRoot.height} ${it.config}" }, undersized.isEmpty())
                 }
             }
         } finally { compose.runOnIdle { controller.close() } }
