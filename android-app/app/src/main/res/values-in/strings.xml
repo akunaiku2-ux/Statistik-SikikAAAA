@@ -266,7 +266,7 @@
     <string name="filter_clear">Hapus filter</string>
     <string name="compute_title">Hitung kolom</string>
     <string name="compute_help">Membuat kolom numerik Scale baru. CORE memvalidasi ekspresi. Contoh: x + 1, ln(x), lag(x), diff(x). Gunakan backtick untuk nama kolom yang mengandung spasi.</string>
-    <string name="compute_limitations">Input missing dan aritmetika tidak valid menghasilkan missing. lag/diff memakai baris mentah sebelumnya, bukan urutan terfilter atau grup; baris pertama missing. CORE menerapkan batas sintaks dan tipe.</string>
+    <string name="compute_limitations">Input missing dan aritmetika tidak valid menghasilkan missing. lag dan diff memakai urutan baris mentah, bukan filter, grup, atau bobot. lag default dan diff memakai baris sebelumnya; zscore memakai kasus mentah tanpa bobot. CORE menerapkan batas sintaks dan tipe.</string>
     <string name="compute_name">Nama kolom baru</string>
     <string name="compute_expression">Ekspresi</string>
     <string name="compute_invalid">Masukkan nama unik tanpa spasi tepi dan ekspresi dalam batas ukuran.</string>

@@ -266,7 +266,7 @@
     <string name="filter_clear">Clear filter</string>
     <string name="compute_title">Compute column</string>
     <string name="compute_help">Creates a new numeric Scale column. CORE validates the expression. Examples: x + 1, ln(x), lag(x), diff(x). Use backticks for column names with spaces.</string>
-    <string name="compute_limitations">Missing inputs and invalid arithmetic become missing. lag/diff use the previous raw stored row, not filtered or split order; the first row is missing. Expression syntax and type limits are enforced by CORE.</string>
+    <string name="compute_limitations">Missing inputs and invalid arithmetic become missing. lag and diff use raw stored-row order, not filter, split, or weights. Default lag and diff use the previous row; zscore uses raw, unweighted cases. CORE enforces syntax and type limits.</string>
     <string name="compute_name">New column name</string>
     <string name="compute_expression">Expression</string>
     <string name="compute_invalid">Enter a unique trimmed name and an expression within the size limit.</string>
