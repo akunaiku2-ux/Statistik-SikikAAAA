@@ -38,6 +38,7 @@ def fixture():
                                     {'index':1,'name':'group','values':['A','A','A','B','B',None], 'user_missing_flags':[False]*6},
                                     {'index':2,'name':'marker','values':[0,1,2,3,4,5], 'user_missing_flags':[False]*6}]}
     missing['invalid'] = copy.deepcopy(base['invalid'])
+    missing['invalid']['code'] = 'E_TYPE_MISMATCH'
     for name,n,mean in (('or_poll',4,2.5), ('and_poll',1,0), ('invalid_poll',1,0), ('undone_poll',4,2.5), ('redone_poll',1,0)):
         poll = copy.deepcopy(weight_fixture()['summary'])
         block = poll['result']['blocks'][0]
@@ -67,11 +68,12 @@ class FilterGroupTest(unittest.TestCase):
             if case == 'raw': value['after']['columns'][0]['values'][0] = 99
             if case == 'revision': value['redone']['revision'] = 5
             with self.subTest(case=case): self.assertTrue(checker.validate(value))
-        for case in ('or_missing','ne_missing','invalid_selection','invalid_rows','metadata','undo','redo'):
+        for case in ('or_missing','ne_missing','invalid_code','invalid_selection','invalid_rows','metadata','undo','redo'):
             value = fixture()
             missing = value['missing_fixture']
             if case == 'or_missing': missing['or_poll']['result']['blocks'][0]['rows'][0][1] = 3
             if case == 'ne_missing': missing['and_poll']['result']['blocks'][0]['rows'][0][1] = 3
+            if case == 'invalid_code': missing['invalid']['code'] = 'E_INVALID_REQUEST'
             if case == 'invalid_selection': missing['invalid_poll']['result']['blocks'][0]['rows'][0][3] = 1
             if case == 'invalid_rows': missing['invalid_rows']['columns'][0]['values'][2] = 0
             if case == 'metadata': missing['redone']['columns'][0]['user_missing'] = []

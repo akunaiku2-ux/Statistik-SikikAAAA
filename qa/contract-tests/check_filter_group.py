@@ -77,7 +77,7 @@ def validate_missing(value):
                 errors.append(f'{name}: wrong metadata')
             if info['columns'][0]['user_missing'] != [-99]:
                 errors.append(f'{name}: missing-code metadata changed')
-        if value['invalid']['code'] != 'E_INVALID_REQUEST' or value['and_info'] != value['after_invalid']:
+        if value['invalid']['code'] != 'E_TYPE_MISMATCH' or value['and_info'] != value['after_invalid']:
             errors.append('type mismatch was not atomically rejected')
         before = value['before']
         expected = [('x',[1,None,-99,4,5,6],[False,False,True,False,False,False]),
