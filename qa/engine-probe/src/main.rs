@@ -417,6 +417,37 @@ fn performance_probe() -> Result<(), Box<dyn Error>> {
 }
 
 
+// Exercise bounded session-bound project archives. The independent Python
+// standard library constructs the archive variants; it never extracts them.
+fn project_archive_smoke(dir: &str, generator: &str) -> Result<(), Box<dyn Error>> {
+    let root = std::path::Path::new(dir);
+    let session = new_session();
+    let x = Column::new("x", ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0)]))?;
+    let y = Column::new("y", ColumnData::F64(vec![Some(6.0), Some(6.5), Some(7.0), Some(7.5)]))?;
+    session.register_dataset(Dataset::new("fixture", "Archive probe", 4, vec![x, y])?)?;
+    let before = session.dataset_info("fixture")?;
+    let before_rows = session.dataset_rows("fixture", 0, 4, &[0, 1])?;
+    let request = r#"{"contract":"1.0","project_id":"platform-probe","name":"Platform probe","dataset":{"dataset_id":"fixture","revision":0},"model":{"constructs":[{"id":"a","name":"A","mode":"reflective","indicators":["x"]},{"id":"b","name":"B","mode":"formative","indicators":["y"]}],"paths":[{"from":"a","to":"b"}],"moderations":[],"layout":{}}}"#;
+    let original = root.join("original.sforge");
+    let saved = session.project_save(original.to_str().ok_or("invalid path")?, request)?;
+    let original_open = session.project_open(original.to_str().ok_or("invalid path")?)?;
+    let status = std::process::Command::new("python3").arg(generator).arg(dir).status()?;
+    if !status.success() { return Err("independent ZIP producer failed".into()); }
+    let regular = session.project_open(root.join("regular.sforge").to_str().ok_or("invalid path")?)?;
+    let mut errors = Vec::new();
+    for name in ["symlink.sforge", "traversal.sforge"] {
+        let path = root.join(name);
+        match session.project_open(path.to_str().ok_or("invalid path")?) {
+            Ok(_) => return Err(format!("unsafe archive accepted: {name}").into()),
+            Err(error) => errors.push(error.error_json),
+        }
+    }
+    let after = session.dataset_info("fixture")?;
+    let after_rows = session.dataset_rows("fixture", 0, 4, &[0, 1])?;
+    println!(r#"{{"before":{before},"after":{after},"before_rows":{before_rows},"after_rows":{after_rows},"saved":{saved},"original":{original_open},"regular":{regular},"symlink":{},"traversal":{}}}"#, errors[0], errors[1]);
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = env::args().collect();
     if args.len() == 1 {
@@ -433,6 +464,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     if args.len() == 2 && args[1] == "dataset-weight-smoke" { return dataset_weight_smoke(); }
     if args.len() == 2 && args[1] == "dataset-split-weight-smoke" { return dataset_split_weight_smoke(); }
     if args.len() == 2 && args[1] == "dataset-compute-smoke" { return dataset_compute_smoke(); }
+    if args.len() == 4 && args[1] == "project-archive-smoke" { return project_archive_smoke(&args[2], &args[3]); }
     if args.len() == 3 && args[1] == "dataset-export-smoke" { return dataset_export_smoke(&args[2]); }
     if args.len() == 2 && args[1] == "performance" { return performance_probe(); }
     if args.len() != 3 || args[1] != "run-fixture" {
