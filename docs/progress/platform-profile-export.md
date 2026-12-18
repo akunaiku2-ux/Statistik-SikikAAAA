@@ -43,3 +43,7 @@ Tanggal audit: 2026-12-18 UTC. Catatan ini khusus untuk increment verifikasi hos
 - PR #163 is now merged as `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`; its verifier requires eight JNI tests, including `realBridgeProfilesAndExportsGoldenV1Shapes`.
 - Main E2E dispatch `50250937484` passed native APK/test APK build, emulator ABI check, emulator execution and strict required-result verifier. No XML count/mode annotation was claimed because its annotation step was skipped; no ARM64 physical conclusion.
 - Latest exact-main host oracle `50250886899` and performance `50250934027` also succeeded; profile/export semantics are not counted as statistical oracle method fixtures. Detailed baseline/performance metrics were not available from logs; bootstrap remains unrun.
+
+### Exact-main repeat
+
+- Manual exact-main native E2E `50250937484` passed the eight-required-method verifier on x86_64 emulator after PR #163 was merged. The job did not expose an XML count annotation; do not report a numeric count. This is not physical ARM64.
