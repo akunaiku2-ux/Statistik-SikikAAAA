@@ -4,13 +4,13 @@
 it on an x86_64 emulator with hardware KVM on relevant main pushes, schedule,
 or dispatch. Candidate dispatch uses the same PLATFORM test against an immutable
 candidate SHA. The strict XML verifier requires exactly one passed record for
-both tests, and rejects failures, errors, skips, duplicates, and absent evidence.
+all three tests, and rejects failures, errors, skips, duplicates, and absent evidence.
 
 The original test loads `NativeEngineGateway` through `EngineGatewayLoader`,
 loads the embedded survey sample, and runs a real summary. The second imports a
 small CSV, marks a user-missing value, applies OR and replacement AND compound
 filters, checks hand-calculated selected-marker summaries, rejects a typed error,
-checks raw rows, and exercises undo/redo. It does not exercise split or weights.
+checks raw rows, and exercises undo/redo. A third tests frequency-weighted grouped summaries against explicitly replicated observations, typed group keys, invalid weight edits, clear/undo and raw-row preservation.
 Both use the real Android/JNI path, not a fake gateway. Expected summaries are
 computed by hand; assertions use absolute tolerance 1e-10.
 
