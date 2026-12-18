@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `6686f04b1b25a412463cbf84458e092700f764a1`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `9a182bbe6d57d02ba6f65fa1d8bb73fd46ee82c3`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `6686f04b1b25a412463cbf84458e092700f764a1`;
 
 [Progres lengkap](progress/platform.md)
 
-- #125 `6c64c740bd528981df9cc840cc3b7df9a5702bf2` gagal fmt dan kompilasi E0308 `stat-data/src/lib.rs:4271`; `81dd99e8a9d40a04da0b7e248fa5692a48dba9da` gagal fmt dan dua tes sort; hasil aktual/ekspektasi salah satu tes dicatat pada #125 menggunakan ringkasan assertion yang diperbaiki. Kandidat kemudian `0657faca62a9c5c5aa3797381e33a1b5578cd1d8` lulus ulang Rust/kontrak compound-filter/R-NIST polynomial `50224411544`; ini bukti kandidat host, bukan JNI.
-- APP exact `e1acf90337e07e6c138737a0339951418ad65827` lulus UI `50222043663` 81 XML records tanpa gagal/error/skip serta JNI `50222046792` satu smoke, hardware KVM. Kandidat `342930abcc1fb74addc6bf3fa7e499baf6823cce` gagal UI `50223110187` (81 pass, satu fail: tag `recode_cancel_type` tidak ditemukan), sementara JNI `50223113200` satu smoke lulus pada KVM; penyebab tidak diketahui, issue #127 dibuka dan retry exact SHA `50224421336` sedang berjalan. Head APP telah berubah; run baru `50224414990`/`50224417967` sedang berjalan. XML records bukan identitas unik.
 - #125 exact `30119c75763912e183dd448d90552657f52aa74c` lulus Rust/kontrak host termasuk compound-filter/R-NIST polynomial `50224653366`; #125 diinformasikan. PR PLATFORM #126 masih draft menunggu #125 di main: cross-agent PR pada main lama secara benar gagal `unknown dataset operation: filter_group`, bukan bukti kegagalan kandidat. Perubahan ringkasan diagnostic juga membatasi nilai assertion aktual/ekspektasi agar membantu investigasi tanpa mengklaim penyebab.
 - Issue #127: retry APP exact `342930abcc1fb74addc6bf3fa7e499baf6823cce` UI `50224421336` kembali gagal tag `recode_cancel_type` (81 lulus/1 gagal XML), dan kandidat `25f8f79db96b257bb53f30976583693362ecb8d6` `50224414990` gagal sama; JNI `50224417967` satu smoke lulus. Semua hardware KVM, penyebab belum ditentukan. Kandidat `7e9626619aadd0fa99331dfb41dad24b254556ab` UI `50225036310` dan JNI `50225039102` masih berjalan; #99 dan #127 diinformasikan.
+- CORE #125 masuk main `ba92028e414e9f3b7be26d2a6fbb0705997b3507`; PR PLATFORM #126 diperbarui agar pemeriksaan host compound-filter juga berjalan pada CI kontrak main. Hasil kandidat `50224653366` bukan pengganti hasil CI main/PR; periksa ulang setelah merge.
+- PR PLATFORM #126 merge `9a182bbe6d57d02ba6f65fa1d8bb73fd46ee82c3`; PR CI `50225795057` dan `50225795080` lulus probe compound filter host terhadap CORE yang sudah digabung, setelah kegagalan PR sebelumnya pada main yang belum memiliki operasi tersebut. Pemeriksa anotasi Rust kini mencakup assertion/left/right secara terbatas, bukan bukti akar masalah.
 
 ## Katalog
 
