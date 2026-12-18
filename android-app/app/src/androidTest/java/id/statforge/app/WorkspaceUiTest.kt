@@ -920,6 +920,20 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun splitSearchPreservesSelectionsAndClearsKeyboardFocus() {
+        val columns = (0..24).map { DatasetColumn(it, "column$it", dtype = "i64", measure = "scale", missingCount = 0) }
+        val dataset = DatasetInfo("d", "D", 0, columns.size, 1, false, false, false, null, emptyList(), columns)
+        var reviewed: List<String>? = null
+        compose.setContent { StatForgeTheme { SplitGroupDialog(dataset, false, onDismiss = {}, onReview = { reviewed = it }) } }
+        compose.onNodeWithTag("split_column_0").performScrollTo().performClick()
+        compose.onNodeWithTag("split_search").performScrollTo().performTextInput("column24")
+        compose.onNodeWithTag("split_search").performImeAction()
+        compose.onNodeWithTag("split_search").assertIsNotFocused()
+        compose.onNodeWithTag("split_column_24").performScrollTo().performClick()
+        compose.onNodeWithTag("split_review").performClick()
+        compose.runOnIdle { assertEquals(listOf("column0", "column24"), reviewed) }
+    }
+
     @Test fun splitGroupsPreserveSelectionOrderAndCanBeCancelled() {
         val controller = WorkspaceController(false) { null }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
