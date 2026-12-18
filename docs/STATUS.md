@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `6589fef9ca63beaf4272f9db3455c0638ed6aa92`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `7cd226190b75b2effdcaa9e4e16c82e0f28d077a`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `6589fef9ca63beaf4272f9db3455c0638ed6aa92`;
 
 [Progres lengkap](progress/platform.md)
 
-- Current main `3b5fe5f` added a focused independent grouped-frequency JNI smoke test via PR #143. Its merge evidence and the main workflow smoke are separate claims. Native bridge prerequisites/release candidate run `50233494328`/`50233494321` passed at previous main SHA `c0d24027`; these jobs evidence candidate packaging/16KB ARM64 and a draft license inventory, not distribution license approval or production signing. The same c0 main E2E run `50233494322` was cancelled when main advanced; do not call it a failure or a pass.
-- PR #143 merge `3b5fe5f4e536c8da4df2d3c7950ede0efd710076`: weighted/split JNI fixture lulus pada APP exact `b49876fc6845f3da5feeb07d6b46d0af78b73fa5` run `50232799673` dan `d1e41eadd2f51a653e113dbb5adc208e4fa35801` run `50232821110`; masing-masing 3 XML records lulus / 0 failure/error/skipped, hardware KVM x86_64. Tes termasuk sample summary, compound filter missing, dan split/weight dengan replikasi manual; bukan bukti fisik arm64 atau semua kasus.
-- Main exact `3b5fe5f4e536c8da4df2d3c7950ede0efd710076`: E2E `50233613751` lulus di hardware KVM dengan verifier yang mewajibkan ketiga tes; oracle `50233998391` melaporkan 24 pass numerik, 180 not_implemented, 17 metode; Rust `50233613777` dan guard `50233613624` lulus. Performance `50233998578` smoke 100.000×30: 241.903 ms, 101012 KiB, pembatalan 5.097 ms; baseline tidak ada, perbandingan regresi tidak dijalankan. Tidak membuktikan bootstrap 5.000× atau distribusi.
-- APP exact `d1e41eadd2f51a653e113dbb5adc208e4fa35801` UI `50232818057` gagal 1 dari 85 XML records pada back-dismiss `confirm_script_import` (#130), retry exact `50233568456` lulus 85/0 failure/error/skipped; keduanya hardware KVM. Penyebab belum dipastikan; #99/#130 diinformasikan. Head selanjutnya `ef45151880d0c11120985960c16d5b7fd34bee8f` sedang diuji UI `50234510743` dan JNI `50234513753`, hasil belum diketahui saat dicatat.
+- Branch aktif `arena/9dabcbcc-statistik-sikikaaaa` mulai tepat dari main `7cd226190b75b2effdcaa9e4e16c82e0f28d077a`; `git fetch --all --prune` berhasil dan `git status --short --branch` menunjukkan tree bersih. Stack main tetap Rust/Cargo (`rust-core`), Android Gradle/Kotlin (`android-app`), R (`tools/oracle_r`) dan Python QA; workflow mencakup cache Cargo/Gradle/R relevan. Tidak ditemukan kebutuhan cache Node/Flutter. Pemeriksaan awal issue `for:platform` menemukan #87 open; PR terbuka #139, #99 (lintas APP), tidak ada request baru dari agen di folder request.
+- Pindai commit main terbaru: `7cd2261` adalah PR #145, pembaruan dokumentasi status PLATFORM; file yang berubah pada commit tersebut berada dalam wilayah PLATFORM. Latest run main yang tersedia ialah Guard `50234938013` success pada SHA exact `7cd226190b75b2effdcaa9e4e16c82e0f28d077a`; run ini bukan bukti guard ownership karena job ownership di push-main di-skip. Job Rust/oracle/perf/E2E terakhir yang ditemukan masih pada `3b5fe5f`, bukan SHA terbaru.
+- Mencoba tiga dispatch independen untuk oracle (`gh workflow run ci-oracle.yml --ref main`), performance (`gh workflow run ci-performance.yml --ref main`), dan native E2E (`gh workflow run ci-e2e.yml --ref main`). Ketiganya ditolak GitHub API HTTP 403 `API rate limit exceeded` pada 2026-12-18 05:49:06 UTC (request IDs tercatat di log tindakan sesi, tidak mengubah file). Tidak ada run baru tercipta; hasilnya blocker eksternal sementara, bukan kegagalan workflow. Push/commit lokal masih tersedia. Tidak mengulang polling/dispatch agar tidak memperparah rate limit.
+- Perubahan dokumentasi sebelumnya pada PR #145 merangkum bukti exact `3b5fe5f` dan cross-agent run `50233727066` yang selesai success untuk APP flow/integration/instrumentation/package audit; CORE job skipped. Evidence historis tetap tidak diekstrapolasi ke `7cd2261`. P7 selanjutnya setelah API pulih: dispatch oracle, perf, E2E pada SHA main exact; rekonsiliasi hasil dan refresh status. #87 (notice/lisensi distribusi) tetap terbuka; #22 dan batas ownership Arena tercatat pada audit terdahulu. DoD PLATFORM belum selesai.
 
 ## Katalog
 
@@ -41,14 +41,4 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 ## Issue terbuka
 
-- for:core: 2 (maksimum 100 issue terbaru diperiksa)
-  - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
-  - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
-- for:app: 5 (maksimum 100 issue terbaru diperiksa)
-  - [\[APP\] Back-dismiss script import UI assertion fails on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/130)
-  - [\[APP\] Recode type confirmation UI test cannot find cancel control](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/127)
-  - [\[APP\] WeightControllerTest fails on candidate adb0ce2](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/106)
-  - [\[APP\] Emulator measurement confirmation test missing confirm_measure](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/104)
-  - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)
-- for:platform: 1 (maksimum 100 issue terbaru diperiksa)
-  - [\[PLATFORM\] Complete APK third-party notices and distribution licensing review](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/87)
+Daftar issue tidak diambil.

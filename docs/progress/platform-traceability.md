@@ -57,3 +57,10 @@ At main SHA `5a5c15ce71feb0d2bfe42af887091d57e44a2c1c` (main has since advanced)
 ### P7 incremental JNI evidence (not final completion)
 
 Main `3b5fe5f4e536c8da4df2d3c7950ede0efd710076` E2E `50233613751` passed the strict verifier requiring sample, compound missing filter, and grouped frequency-weight summaries on x86_64 KVM. Candidate `d1e41eadd2f51a653e113dbb5adc208e4fa35801` JNI `50232821110` independently reported three passing XML records. This remains bounded and does not establish physical ARM64, all operations, or distribution. Oracle `50233998391` reports 24 numerical passes and 180 not implemented (17 methods); performance `50233998578` lacked a baseline. The original DoD gaps and final audit conditions remain open.
+
+### Siklus baru — main `7cd226190b75b2effdcaa9e4e16c82e0f28d077a` (2026-12-18)
+
+- Branch sesi `arena/9dabcbcc-statistik-sikikaaaa` dimulai pada exact SHA tersebut; fetch/prune sukses. Stack diverifikasi dari tree: Rust/Cargo, Android Gradle/Kotlin, R dan Python QA; tidak menambah cache teknologi yang tidak ada.
+- Main Guard run `50234938013` success pada exact SHA; hanya membuktikan guard/actionlint jobs yang berjalan. Ownership job di push-main tidak dijalankan.
+- Exact-SHA oracle/performance/native E2E belum tersedia. Tiga upaya workflow-dispatch ditolak HTTP 403 API rate limit (05:49:06 UTC); tiada workflow run tercipta. Ini dicatat sebagai hambatan layanan eksternal; saat pulih jalankan ulang tiga job pada `7cd226190b75b2effdcaa9e4e16c82e0f28d077a` atau SHA main terbaru yang sudah diverifikasi.
+- Kesimpulan: data sebelumnya pada `3b5fe5f` tetap historis dan tidak membuktikan latest main. Bootstrap 5,000×, lisensi/notice distribusi/signing, ownership violating-PR, dan upstream APP/CORE DoD tetap belum terselesaikan. Completion audit final belum dapat dinyatakan.
