@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `78f2b4effe310014161132821105c25afd4dbad1`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `0b7f1ea4f69a3c556c608a31b260fcb8e654730d`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `78f2b4effe310014161132821105c25afd4dbad1`;
 
 [Progres lengkap](progress/platform.md)
 
-- Next: maintain P7 monitoring on current main, continue scoped PLATFORM audit/oracle work, and re-evaluate blocker status after owner updates. PR #210's own criterion is merged/verified; this does not complete Agen-3 master DoD.
-- PR #211's initial Guard ownership check `50300872889` failed because the PR was opened before its required `for:platform` label was attached. The label has since been added through REST, but as observed on PR #210, rerunning an old event keeps the old labels snapshot. A fresh synchronize event is needed for current ownership validation; this check is not evidence of an out-of-scope file violation.
-- PR #211 merged as squash `d01b97c60ce6f96737d3e168c188c652166fd1e6`; its exact-head documentation Guard, actionlint and ownership passed on `07d740f`. Post-merge main Guard `50301211017` also passed guard/actionlint; ownership is skipped on push-main by workflow design. Oracle/code evidence remains tied to `d0d48b2`, not inferred for docs-only `d01b97c`.
-- PR #212 merged as squash `78f2b4effe310014161132821105c25afd4dbad1`; exact-head docs Guard/actionlint/ownership passed at run `50301375670`. Post-merge main Guard `50301511930` passed guard/actionlint (ownership skipped for push-main). Status/source pointer refreshed to this main SHA; this is documentation-only and does not change the exact code-test SHA `d0d48b2`.
+- Ran hosted exact-main performance `50306893642`, comparing candidate `0b7f1ea` with baseline `d0d48b2`: SUCCESS. 100,000×30 medians: baseline 198.276 ms / 101396 KiB / cancellation 5.088 ms; candidate 197.682 ms / 101432 KiB / cancellation 5.089 ms; regression comparison PASS. The workflow's bootstrap-readiness step is not a 5,000-replicate bootstrap measurement; that DoD remains open.
+- Ran hosted exact-main NIST source verification `50306893430`: SUCCESS for parser, Longley source/value checks and Norris, NoInt1, Filip, Wampler1 retrieval/comparison. This verifies source values, not full NIST StRD coverage or the missing bootstrap benchmark.
+- Dispatched hosted native E2E `50306893494` at exact `0b7f1ea`: run SUCCESS. Native bridge build, x86_64 APK/acceleration checks, emulator execution and required-result verifier passed. `compile-test` was SKIPPED by dispatch design and instrumentation annotation was also SKIPPED; raw logs returned EOF, so no test count or annotation is asserted. This is an x86_64 KVM smoke, not physical ARM64 or full UI instrumentation.
+- Updated PLATFORM-owned progress, blockers, traceability and generated status records in this branch; no local build/test is represented as a GitHub run. Follow-up remains P7; #87/#191 and CORE/APP acceptance remain unresolved, so Completion Audit is not final.
 
 ## Katalog
 

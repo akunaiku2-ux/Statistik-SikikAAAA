@@ -360,3 +360,30 @@ PR #211 merged after exact-head Guard `50301019268` passed actionlint, guard and
 ### PR #212 / post-merge documentation guard — `78f2b4effe310014161132821105c25afd4dbad1`
 
 PR #212 merged after exact-head Guard `50301375670` passed guard/actionlint/ownership. Push-main Guard `50301511930` on merge `78f2b4e` passed guard/actionlint; ownership skipped on push-main. The change was docs-only; P7 numerical/Explore evidence remains exact at `d0d48b2`, not relabeled as a new code run. Open cross-agent issue #209 remains unresolved.
+
+## Interim two-pass Completion Audit — exact main `0b7f1ea4f69a3c556c608a31b260fcb8e654730d`
+
+This is the required two-pass skeptic review for this continuation cycle, **not** a final completion audit: B.10 and cross-agent completion gates remain open.
+
+### Pass 1 — ordered prompt/DoD reconciliation
+
+| Prompt area | Owned implementation/evidence | Finding at current exact main |
+|---|---|---|
+| P0/P1, B.2 CI and stack/cache | `.github/workflows/**`, `docs/ci/**`, prior PLATFORM PRs #2 onward | Existing Rust/Gradle/R/Python workflows remain in place. Exact-main current hosted checks were explicitly dispatched because docs-only PR #213 did not trigger heavy path filters. No new cache/workflow source change made in this cycle. |
+| P2/B.3 ownership | `.github/ownership.yml`, `ci-guard.yml`, `qa/guard/**` | PR #208 Guard/ownership/actionlint passed at head `2891e85`; push-main Guard `50301806273` passed guard/actionlint with ownership skipped by design. No destructive violating-PR exercise or trusted external ruleset proof. |
+| P3/B.4 bridge | `android-app/engine-bridge/**`, `scripts/**`, `qa/bridge/**` | E2E run `50306893494` SUCCESS: native prerequisites/build, x86_64 APK/acceleration, emulator smoke and required-result verifier passed; compile-test and instrumentation annotation skipped by dispatch design. Raw logs EOF; no case count asserted. No physical ARM64 conclusion. Issue #22 remains open. |
+| P4/B.5 oracle | `tools/oracle_r/**`, `qa/oracle-harness/**`, `qa/engine-probe/**` | Oracle run `50306893322` exact main passed R generation and `summary-engine`/coverage. Conditional regression reporter jobs skipped. Newly implemented PR #208 methods still lack real direct-engine adapters; its quick subset failed `50302246709`. |
+| P5/B.6 contract/E2E/perf/license | `contracts/v1/**`, `qa/contract-tests/**`, `qa/e2e/**`, `qa/perf/**`, `qa/licenses/**` | Performance `50306893642` comparison PASS 198.276/197.682 ms; NIST source `50306893430` PASS. Bootstrap 5000× was not run. E2E `50306893494` terminal SUCCESS for the required x86_64 smoke; compile-test/annotation skipped and no count asserted. Issue #87 remains open; candidate metadata is not final attribution/approval. |
+| P6/B.2 release | `.github/workflows/release.yml`, `docs/release/**`, `scripts/**` | Prior release-candidate pipelines do not resolve #87; current cycle contains no production signing, complete notices, accountable license decision, or distribution approval. |
+| P7/B.7 status and monitoring | `docs/STATUS.md`, `docs/progress/platform.md`, `docs/blockers/platform.md` | Progress/blocker records refreshed with exact run IDs, skipped-vs-pass distinctions, current CORE PR finding and unresolved E2E state. Status regeneration from all live inputs is not newly demonstrated. |
+| A.3/B.10 completion | This matrix; CORE/APP progress and open issues | Not complete: #87/#191/#22/#158 and upstream CORE/APP DoD remain open; PR #208 has a failing required quick subset. |
+
+### Pass 2 — adversarial evidence audit and remaining work
+
+1. Verified all new numerical/build claims are attached to exact main `0b7f1ea`, not the local sandbox. Oracle R and facade gates passed; conditional regression jobs were skipped, not green numerical reports. Performance comparison used baseline `d0d48b2`; the 5,000-replicate bootstrap remains absent.
+2. Re-read PR #208 status at exact head `2891e85`: Rust/Android/schema/native-prerequisite/performance/Guard/ownership/actionlint checks passed; `quick-pr-subset` failed specifically at “Verify quick-subset coverage fails closed.” The checked-in adapter table has only OLS, summary and Explore. GitHub log retrieval returned EOF, so no unseen stderr is quoted. Finding was communicated in PR comment `7841379757`; CORE-owned code remains untouched.
+3. Distinguished PR skips from passes: report-regression and native-engine skipped on #208; E2E compile-test skipped on workflow_dispatch. Main E2E `50306893494` concluded SUCCESS for the native x86_64 emulator smoke and required-result verifier; compile-test and annotation skipped by dispatch design. Raw logs returned EOF, so no XML/test count is claimed.
+4. Confirmed NIST source comparisons are not equivalent to full registry oracle coverage, a candidate release is not approval, emulator x86_64 is not physical ARM64, and successful cache/build checks are not DoD closure.
+5. No blocking dependency permits writing CORE/APP files; #208 feedback was posted to the existing CORE PR. APP issue #209 remains open without owner response; do not infer its timeout diagnosis.
+
+**Audit outcome:** both interim scrutiny passes are recorded; concrete DoD gaps remain, so the mandatory final Completion Audit/report cannot be closed and no overall completion claim is justified. Continue exact-main P7 monitoring and leave owner tasks with CORE/APP without crossing boundaries.
