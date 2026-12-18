@@ -115,6 +115,6 @@ At base `e7428d2…`, Rust run `50268184980` and Guard/actionlint run `502681849
 
 ### Explicitly NOT RUN / NOT VERIFIED in this audit
 
-Cargo/rustc, Java/Gradle/Android SDK build, R/Rscript, actionlint, `llvm-objdump`, `zipalign`, `apksigner`, generated Kotlin compilation, ARM64/ELF verification on a new artifact, JNI/device execution, physical ARM64, bootstrap 5,000×, production signing/distribution approval, a fresh hosted run for this change, and a cross-agent Completion Audit. `readelf` is available, but no new `.so`/APK was built or inspected.
+Local actionlint was unavailable, and the initial audit read-back had no fresh hosted run. Hosted actionlint/Guard/ownership/Rust results are recorded separately in PR #192 with their exact head SHA; they are not local native/device/release proof. Cargo/rustc, Java/Gradle/Android SDK build, R/Rscript, `llvm-objdump`, `zipalign`, `apksigner`, generated Kotlin compilation, ARM64/ELF verification on a new artifact, JNI/device execution, physical ARM64, bootstrap 5,000×, production signing/distribution approval, and a cross-agent Completion Audit remain **NOT RUN** in this audit. `readelf` is available, but no new `.so`/APK was built or inspected locally.
 
 The PR description and PR comments for this branch are the place for exact-head hosted run IDs/results; they do not alter the NOT RUN boundaries above.
