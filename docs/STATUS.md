@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `37d575d47e4b9f2fa48cc68d4c94b3ba724cb4c0` (exact latest main at the 2026-12-18 post-#181 read-back; current P7 rerun results below).
+SHA sumber yang diberikan pemanggil: `475b7f21fe334ef588f6886f1d1a1fa0d95cd7e6` (exact current main after PR #194; latest code-level P7 runs are attributed to `e7428d2ea9eb80ef4c2827293a49ee6ddf5e0e12`, with intervening `2b72659` and `475b7f2` documentation-only merges).
 
 ## CORE
 
