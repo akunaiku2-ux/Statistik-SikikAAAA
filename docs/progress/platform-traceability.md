@@ -87,3 +87,63 @@ PR #157 merged `c68f29baadeaa3ad7e363ad0dc46a982fa362f8b`. Independent JNI `5023
 | B.6 performance and bootstrap readiness | Dispatch run `50240383283` on the exact SHA; `performance` and `Report bootstrap benchmark readiness honestly` succeeded. | No baseline was supplied, so regression comparison is NOT RUN. Registry source still marks `sem.pls.bootstrap` planned; the readiness step is not a 5,000-replicate benchmark. |
 | B.4/B.6 native bridge smoke | Dispatch run `50240383137` on the exact SHA; `native-engine` compiled APK/test APK, verified x86_64 engine, ran the real native bridge test, and passed the required result verifier. | `compile-test` was skipped for dispatch and the annotation step was skipped. This is bounded x86_64 emulator evidence, not physical ARM64, exhaustive API coverage, production signing, or distribution approval. |
 | B.3/B.6/B.7/B.10 remaining | Issues #87, #22, and #158 remain open; ownership negative-PR exercise and upstream APP/CORE DoD remain unresolved. | Final Completion Audit and global DoD are not claimed. Continue P7 with exact-current SHA checks and do not merge unrelated open PRs. |
+
+### PR #163 candidate reconciliation — rebased head
+
+- The active branch was rebased onto fetched `origin/main` `41b6e0c4a63ebca41d397500fe0794888ceb4e41` (including PR #165). The candidate retains the #165 multi-key sort test and adds the native Kotlin profile/export test, its Python verifier, verifier unit tests, and PLATFORM documentation only. No CORE/APP files were changed and PR #163 remains open, not merged.
+- The strict JUnit verifier now requires eight methods from `REQUIRED_METHODS`; expected suite counts are derived dynamically. Tests cover missing, failed, skipped, and duplicate required methods without weakening suite-level failure checks. The old CI raw log was unavailable, so no claim is made that it was read.
+- Local validation on the rebased tree: 19 unittest suites / 271 tests passed, including 14 E2E verifier tests; 12 workflow YAML files passed; repository check passed for 668 tracked files; `git diff --check` passed. No local Kotlin/JNI result is claimed.
+- Hosted evidence for previous head `9297eaa2808e83f71e048697518e40196490f3b7` (Guard, Rust, compile-test, and candidate E2E SUCCESS) is historical and is not evidence for the rebased head. New exact-head evidence must be recorded separately on PR #163; the PR native-engine job is intentionally skipped.
+- Remaining boundaries: no physical ARM64, exhaustive API/profile coverage, bootstrap 5,000×, production signing, distribution approval, or final Completion Audit is established. Issues #22, #87, #158, UI #154 and upstream DoD gaps remain open.
+
+### P7 exact-main evidence refresh — native candidate scope
+
+| Gate | Exact evidence | Bounded result and remaining gap |
+|---|---|---|
+| B.5 oracle | Main `3385664246f6570833b82d7e9092468376a7b94b`, run `50245630429`: `summary-engine` and `generate` SUCCESS. Annotation reports 17 methods, 24 passes, and 180 `not_implemented`. | Artifact download returned EOF; these are annotation counts, not a downloaded report or proof of all profiles/methods. Planned cases are not numerical passes. |
+| B.6 performance | Main `3385664`, run `50245671715`, baseline `55d76ee0e03e4466cf5086bab531a0fddc99b24d`: candidate median 235.632 ms/100,960 KiB vs baseline 236.000 ms/101,080 KiB; cancel 5.086 ms; `regression_comparison=pass`. | Same-runner 100,000×30 smoke only. Bootstrap 5,000× remains NOT RUN; no JNI/Android or release conclusion. |
+| B.2/B.3 guard | Main `3385664` push Guard `50245598584` and main `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc` push Guard `50245785381` SUCCESS. | `ownership` is skipped for push-main; this is not a violating-PR exercise or evidence for the candidate head. |
+| B.7/B.10 status and DoD | Local native-only tree: 19 suites/271 tests, 12 YAML, 668 tracked files, 15 guard tests, and bridge readiness prerequisites passed. `docs/STATUS.md` is regenerated with real GraphQL issues; catalog/oracle machine inputs remain unavailable because artifacts could not be downloaded. | No global completion or final Completion Audit is claimed. #22/#87/#158, UI #154, physical ARM64, production signing/distribution, ownership negative-PR, and upstream APP/CORE DoD remain open. |
+
+### P7 exact-main refresh after PR #163 — `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`
+
+| Requirement / gate | Exact evidence | Bounded result and remaining gap |
+|---|---|---|
+| B.2/B.3 guard and Rust | Push-main Guard `50250613366` and Rust `50250613308` SUCCESS on `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`. | `guard`, `actionlint`, and Rust passed; `ownership` was skipped for push-main. Rust also reported seven source-license warnings, so this is not a distribution-license audit or an ownership negative-PR exercise. |
+| B.4/B.6 native E2E | Push-main native E2E `50250613331` SUCCESS; annotation reports `hardware-kvm`, and the strict result step passed. | The verifier requires eight methods, including profile/export and #165 sort. This is bounded x86_64 emulator evidence; the annotation step was skipped, so no XML record count is claimed and physical ARM64/device remains unproven. |
+| B.5 oracle | Dispatch `50250652975` SUCCESS on the same SHA; `summary-engine` and `generate` passed. Annotation reports 17 methods, 24 passes, and 180 `not_implemented`. | Planned cases are not numerical passes. Regression reporters were skipped and no downloaded artifact is used to infer additional coverage or all-profile validity. |
+| B.6 performance | Dispatch `50250659996` SUCCESS with baseline `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc`: candidate 100,000×30 median 196.832 ms/101,040 KiB, baseline 198.512 ms/101,172 KiB; cancel 5.114 ms vs 5.237 ms; `regression_comparison=pass`. | Same-runner smoke only. The bootstrap readiness step is not a 5,000-replicate benchmark; bootstrap 5,000× remains NOT RUN. |
+| B.6 license evidence | `docs/licenses/README.md` records verified UniFFI `39baae76c21fc47603f890d702072254592f7dd8` and r-efi `c0371abfefa6e779867c378f62f750747e320ca9` tarball hashes, manifests, and byte-identical source copies. | This is limited source evidence, not an APK dependency map, complete NOTICE, GPL/A.9 conclusion, signing, or distribution approval. Issue #87 remains open. |
+| B.7/B.10 status and DoD | Combined tree passed 19 suites/271 tests, 12 YAML, 668 tracked files, license hash/manifest/byte checks, and `git diff --check`. `docs/STATUS.md` is regenerated from progress and real open issues with source SHA `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`. | Catalog/oracle machine files remain unavailable; no global completion or final Completion Audit is claimed. #22/#87/#158, UI #154, physical ARM64, production signing/distribution, ownership negative-PR, and upstream APP/CORE DoD remain open. |
+
+### Follow-up rerun after documentation-only main advancement
+
+The exact tested code SHA remains `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`; main later advanced to `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd` with source-license evidence documentation. On the unchanged code tree, oracle `50250886899`, performance `50250934027`, and native E2E `50250937484` succeeded. Oracle annotated 17 methods / 24 passes / 180 not implemented; perf had no baseline and bootstrap not run; the required eight-method emulator verifier passed without claiming XML count or physical ARM64. This adds monitoring evidence only and does not close final audit gaps.
+
+### Exact-main release evidence after PR #168 — `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`
+
+| Requirement / gate | Exact evidence | Bounded result and remaining gap |
+|---|---|---|
+| B.2/B.6 release candidate | Push-main Guard `50251685779`, native-prerequisites `50251685807`, and release `50251685818` SUCCESS on `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`. | Guard/actionlint, ARM64/16 KiB, bridge/JVM, POM/Cargo audits, incomplete license draft, native byte evidence, and checksum binding passed. This is candidate evidence, not production signing or distribution approval. |
+| B.6 license/APK attribution | Release artifacts `17206946850`, `17206653749`, `17206342861`, and `17206234679` exist in metadata; annotations report 55 Cargo archives matched/0 unverified, seven source-license warnings, and three native library entries. | Candidate artifact download returned EOF, so no direct APK/content/hash inspection is claimed. Dependency-to-variant attribution, complete NOTICE, GPL/A.9 resolution, and production signing remain open in #87. |
+| B.7/B.10 status and DoD | The exact-SHA release evidence was recorded in issue #87 and in PLATFORM progress/blocker/traceability documents; `docs/STATUS.md` is regenerated with source SHA `734785598fa11fc9db24712f445279ece1c4dcdd` and real open issues. | #87 remains OPEN; #22/#158, UI #154, ownership negative-PR, physical ARM64, bootstrap 5,000×, and upstream APP/CORE DoD remain open. No final Completion Audit is claimed. |
+
+### PR #170 merge and artifact access boundary — `16afa60e2430e3506653eaabf29b53128b96b417`
+
+| Requirement / gate | Exact evidence | Bounded result and remaining gap |
+|---|---|---|
+| B.7/B.10 documentation | PR #170 squash-merged as `16afa60e2430e3506653eaabf29b53128b96b417`; push-main Guard `50252451135` passed `guard` and `actionlint`, with `ownership` skipped. The diff from code SHA `d97850948e2be2c8e5a991c05f9050efc2c9d7ad` through this merge contains documentation only. | Records the documentation merge and current main; it does not create new code-test evidence or close cross-agent DoD. |
+| B.6 license/APK attribution | Exact-main candidate artifact `17206946850` failed through both `gh api` and `gh run download` at the Azure Blob redirect (`productionresultssa15.blob.core.windows.net`, EOF). Hosted `app-package-audit` run `50251893672` passed ABI/ELF/ZIP-alignment/signature for its debug candidate. | Sandbox egress does not permit direct artifact inspection. Hosted debug audit is not exact release-variant attribution, complete NOTICE/license review, production signing, or distribution approval. Issue #87 comment `7834272278` remains OPEN. |
+| B.4/B.6 emulator evidence | Cross-agent runs `50251893672` and `50251893853` succeeded on workflow head `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`; annotations report eight native smoke records passed on `hardware-kvm` and 91 UI XML records passed on `hardware-kvm`, respectively. Both package audits passed. | The dispatch input `commit_sha` was not exposed by the available API/page, so no exact candidate SHA is inferred. These are bounded x86_64 emulator results, not physical ARM64, full UI, exact release-variant, or distribution approval. |
+
+### Supplemental exact-main P7 pass review — `16afa60` (current main later docs-only `c6d6830`)
+
+Pass 1: `gh run view` tied oracle `50253012978`, performance `50253012928`, and native E2E `50253012916` to `16afa60`. Guard `50252451135` passed guard/actionlint; push-main ownership is skipped. Oracle annotation confirms 17 catalog methods / 24 numeric pass / 180 not implemented. Performance annotation gives 100k×30 = 237.552 ms, 101188 KiB, cancel 5.089 ms, no baseline. Native E2E job passed strict required-result gate without surfaced XML count or accelerator annotation.
+
+Pass 2: checked scope boundaries: no claim planned methods pass, no regression comparison without baseline, no bootstrap benchmark, no physical ARM64 inference, and no global DoD because #87/#22/#158 and cross-agent work remain open. The current main tip `c6d6830` differs from tested SHA by documentation-only follow-up recorded in PR #171; this is not represented as a code rerun at c6d6830.
+
+### P7 exact-current-main supplemental audit — `627be923160a85a241f298d038b34f51e6ff4271`
+
+**Round 1 evidence check:** latest exact SHA confirmed by `gh run view`: Guard `50254036953`; oracle `50254728694` (`summary-engine`/`generate` success; 17 methods / 24 numerical / 180 not implemented); performance `50254728640` (100k×30 223.065 ms, 101012 KiB RSS, 5.093 ms cancel, no baseline); native E2E `50254728755` (job success, strict required-result step success, `hardware-kvm` annotation, no XML count). Regression-report jobs and E2E compile-test were skipped per event conditions.
+
+**Round 2 skeptical check:** no fixture planned result counted as a pass; no baseline comparison or 5,000× bootstrap claim; no XML record count inferred; x86_64 KVM is not physical ARM64; guard push is not ownership violation exercise. Updated #22/#158 with the latest immutable-SHA boundaries. #87 and upstream CORE/APP DoD remain unresolved, so final Completion Audit cannot pass.

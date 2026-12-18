@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `7f4182eb41d9db507ff89e0adce3b4a831a75bc6`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `627be923160a85a241f298d038b34f51e6ff4271` (exact latest main).
 
 ## CORE
 
@@ -26,10 +26,14 @@ SHA sumber yang diberikan pemanggil: `7f4182eb41d9db507ff89e0adce3b4a831a75bc6`;
 
 [Progres lengkap](progress/platform.md)
 
-- Exact-main Guard run `50240095959` sukses: `actionlint` dan `guard` lulus; `ownership` di-skip untuk event push-main. Exact-main oracle run `50240383012` sukses pada job `generate` dan `summary-engine`, termasuk regenerasi/reproducibility R, perbandingan host OLS/multivariat/NIST/summary, dan coverage gate. Dua regression reporter di-skip kondisional; total fixture/angka tidak diklaim karena log/artefak rinci tidak diambil.
-- Exact-main performance run `50240383283` sukses pada job `performance`, termasuk langkah `Report bootstrap benchmark readiness honestly`. Baseline checkout dan regression reporter di-skip; tidak ada baseline yang diberikan sehingga perbandingan regresi adalah NOT RUN. Pemeriksaan registry pada SHA yang sama masih menandai hanya summary dan OLS sebagai implemented serta `sem.pls.bootstrap` sebagai planned; langkah readiness bukan benchmark 5.000× dan bukan performance pass untuk bootstrap.
-- Exact-main native E2E run `50240383137` sukses pada job `native-engine`: APK native dan test APK terkompilasi, engine x86_64 diverifikasi, real native bridge test pada emulator dan required passing-result verifier lulus. `compile-test` di-skip untuk event dispatch dan step annotate di-skip pada run; tanpa hitungan XML atau mode akselerasi yang tidak terverifikasi. Bukti ini terbatas pada x86_64 emulator, bukan physical ARM64, seluruh API, release, atau lisensi distribusi.
-- Ringkasan exact main `7f4182e`: Guard, oracle, performance, dan native E2E lulus pada tingkat job yang dijelaskan di atas; lokal 19 suite/268 tes dan 12 YAML lulus. Gap #87 (notice/lisensi/distribusi/signing), #22 (ABI handoff), #158 (bootstrap 5.000×), ownership violating-PR, dan DoD APP/CORE tetap terbuka. Completion Audit final belum diklaim; PR eksternal #149/#99 tidak di-merge oleh sesi ini.
+- Issue #87 dikomentari dengan bukti exact-SHA dan acceptance yang tersisa: pemetaan seluruh dependensi ke APK/variant, NOTICE lengkap, resolusi GPL-3.0/A.9 dengan approval akuntabel, serta signing produksi dan verifikasi hash. Gap #22/#158/UI #154, ownership negative-PR, physical ARM64, bootstrap 5.000×, dan Completion Audit/DoD lintas-agen tetap terbuka.
+- PR #170 (`PLATFORM: record exact-main release evidence`) telah di-merge dengan squash sebagai `16afa60e2430e3506653eaabf29b53128b96b417`; push-main Guard `50252451135` SUCCESS untuk `guard` dan `actionlint`, sedangkan `ownership` di-skip pada push-main. Diff PR #170 hanya empat dokumen PLATFORM. Diff dari code SHA `d97850948e2be2c8e5a991c05f9050efc2c9d7ad` sampai `16afa60…` juga hanya dokumen, sehingga tidak ada bukti uji kode baru yang diklaim.
+- Pada 2026-12-18 08:00 UTC, artefak exact-main `statforge-android-candidate` `17206946850` dicoba melalui `gh api .../actions/artifacts/17206946850/zip` dan `gh run download 50251685818 --name statforge-android-candidate`. Keduanya redirect ke `productionresultssa15.blob.core.windows.net` dan berakhir EOF. Artefak terpisah `17206619015` juga gagal melalui `productionresultssa10.blob.core.windows.net`. Sandbox egress allowlist tidak mencakup host Azure Blob tersebut; tidak ada byte artefak, isi APK, hash, atau NOTICE yang diperiksa langsung.
+- Run cross-agent `50251893672` dan `50251893853` (workflow head `9460b5cc2f1ca5bfbfac39ba32bd0f4fd662c6bd`) akhirnya SUCCESS; keduanya juga lulus `app-package-audit`. Anotasi run pertama mencatat 8 native smoke records passed pada `hardware-kvm`; run kedua 91 XML case records passed pada `hardware-kvm`. Input `commit_sha` kandidat tidak terekspos oleh API/halaman yang dibaca, sehingga hasil ini dibatasi pada kandidat emulator yang checkout berhasil dan bukan bukti physical ARM64, full UI, varian release exact, atau approval distribusi. Komentar issue #87 `7834272278` mencatat batas akses artefak; issue tetap OPEN.
+
+- P7 rerun code SHA `16afa60e2430e3506653eaabf29b53128b96b417` (main is now `c6d6830`, documentation-only follow-up): Guard `50252451135` passed; oracle `50253012978` passed (17 methods, 24 numerical passes, 180 not implemented); performance `50253012928` passed with 100k×30 at 237.552 ms/101,188 KiB/cancel 5.089 ms, no baseline; native E2E `50253012916` passed the strict required-result verifier but no XML count or acceleration annotation. Separate cross-agent UI run `50251893853` reported 91/0/0/0 on hardware KVM; workflow control SHA `9460b5c`, but dispatch APP SHA not exposed in available metadata, so do not infer it. #87/#22/#158, physical ARM64 and full Completion DoD remain open.
+
+- Exact-main rerun at `627be92`: Guard `50254036953` passed; oracle `50254728694` jobs passed (17 methods, 24 numerical passes, 180 `not_implemented`); performance `50254728640` passed, 100k×30 at 223.065 ms / 101,012 KiB / 5.093 ms cancel, no baseline; native E2E `50254728755` passed strict verifier and `hardware-kvm` annotation, but no XML record count surfaced. No bootstrap 5,000×, physical ARM64, or distribution approval is inferred. #87/#22/#158 and upstream DoD remain open.
 
 ## Katalog
 
@@ -45,10 +49,9 @@ Laporan pembanding mesin aktual tidak tersedia.
   - [\[CORE\] Provide bootstrap implementation and 5000-replicate performance evidence](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/158)
   - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
-- for:app: 6 (maksimum 100 issue terbaru diperiksa)
+- for:app: 5 (maksimum 100 issue terbaru diperiksa)
   - [\[APP\] Grid system-missing UI test cannot find row semantics on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/154)
   - [\[APP\] Back-dismiss script import UI assertion fails on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/130)
-  - [\[APP\] Recode type confirmation UI test cannot find cancel control](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/127)
   - [\[APP\] WeightControllerTest fails on candidate adb0ce2](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/106)
   - [\[APP\] Emulator measurement confirmation test missing confirm_measure](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/104)
   - [\[APP\] Emulator instrumentation reports WorkspaceUiTest failures](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/69)

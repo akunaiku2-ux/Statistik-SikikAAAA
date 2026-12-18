@@ -86,6 +86,24 @@ class WorkflowValidationTest(unittest.TestCase):
         for job in data['jobs'].values():
             self.assertNotEqual(job.get('permissions', {}).get('checks'), 'write')
 
+    def test_cross_agent_validates_target_before_candidate_checkout(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        preflight = data['jobs']['validate-target']
+        self.assertIn('gh api', preflight['steps'][0]['run'])
+        self.assertIn('repos/$GITHUB_REPOSITORY/commits/$TARGET_SHA', preflight['steps'][0]['run'])
+        self.assertIn('GH_TOKEN', preflight['steps'][0]['env'])
+        self.assertFalse(any(step.get('uses', '').startswith('actions/checkout')
+                             for step in preflight['steps']))
+        for name in ('app-integration', 'app-instrumentation', 'app-package-audit',
+                     'app-release-flow', 'core-integration', 'core-contract',
+                     'core-oracle-ols'):
+            job = data['jobs'][name]
+            self.assertIn('validate-target', job.get('needs', []))
+            self.assertIn('needs.validate-target.result', job.get('if', ''))
+            for step in job['steps']:
+                self.assertNotIn('GH_TOKEN', step.get('env', {}))
+
     def test_app_candidate_native_smoke_is_explicit_and_verified(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-cross-agent.yml'
         data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)

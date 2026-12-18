@@ -493,4 +493,89 @@ class NativeEngineSmokeTest {
         } finally { file.delete() }
     }
 
+    @Test(timeout = 180_000)
+    fun realBridgeProfilesAndExportsGoldenV1Shapes() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File.createTempFile("platform-profile-", ".csv", context.cacheDir)
+        try {
+            file.writeText("score,group\n1,red\n,blue\n3,red\n99,\n")
+            requireNotNull(EngineGatewayLoader.load()).newSession().use { session ->
+                val id = JSONObject(session.datasetOpen(file.absolutePath, "csv", "{}")).getString("dataset_id")
+                session.datasetApply(id, """{"op":"set_user_missing","column":"score","values":[99]}""")
+                session.datasetApply(id, """{"op":"set_user_missing","column":"group","values":["blue"]}""")
+                val before = session.datasetRows(id, 0, 4, intArrayOf())
+
+                val score = JSONObject(session.datasetColumnProfile(id, 0))
+                assertEquals(id, score.getString("dataset_id"))
+                assertEquals("score", score.getString("column"))
+                assertEquals(2, score.getInt("missing_count"))
+                assertEquals(2, score.getInt("n_unique"))
+                val stats = score.getJSONObject("stats")
+                assertEquals(2, stats.getInt("n"))
+                assertEquals(2, stats.getInt("missing"))
+                assertEquals(2.0, stats.getDouble("mean"), 1e-10)
+                assertEquals(Math.sqrt(2.0), stats.getDouble("sample_std_dev"), 1e-10)
+                assertEquals(1.0, stats.getDouble("standard_error_mean"), 1e-10)
+                assertEquals(1.0, stats.getDouble("min"), 1e-10)
+                assertEquals(1.5, stats.getDouble("q1"), 1e-10)
+                assertEquals(2.0, stats.getDouble("median"), 1e-10)
+                assertEquals(2.5, stats.getDouble("q3"), 1e-10)
+                assertEquals(3.0, stats.getDouble("max"), 1e-10)
+                assertEquals(1.0, stats.getDouble("iqr"), 1e-10)
+                val bins = score.getJSONArray("sparkline_bins")
+                assertEquals(8, bins.length())
+                assertEquals(1, bins.getInt(0))
+                assertEquals(1, bins.getInt(7))
+
+                val group = JSONObject(session.datasetColumnProfile(id, 1))
+                assertEquals(2, group.getInt("missing_count"))
+                assertEquals(1, group.getInt("n_unique"))
+                assertTrue(group.isNull("stats"))
+                val groupBins = group.getJSONArray("sparkline_bins")
+                assertEquals(8, groupBins.length())
+                for (index in 0 until 8) assertEquals(0, groupBins.getInt(index))
+
+                val table = """{
+                    "columns": [
+                        {"key":"value","label":"Nilai, Δ","align":"right","format":"text","decimals":0},
+                        {"key":"name","label":"東京","align":"left","format":"text","decimals":0}
+                    ],
+                    "rows": [["a,b","café"],["<script>","x\"y"]]
+                }"""
+                val expected = mapOf(
+                    "csv" to "\"Nilai, Δ\",東京\n\"a,b\",café\n<script>,\"x\"\"y\"\n",
+                    "html" to "<table><thead><tr><th>Nilai, Δ</th><th>東京</th></tr></thead><tbody><tr><td>a,b</td><td>café</td></tr><tr><td>&lt;script&gt;</td><td>x&quot;y</td></tr></tbody></table>",
+                    "latex_booktabs" to "\\begin{tabular}{rl}\n" +
+                        "\\toprule\n" +
+                        "Nilai, Δ & 東京 " + "\\\\" + "\n" +
+                        "\\midrule\n" +
+                        "a,b & café " + "\\\\" + "\n" +
+                        "<script> & x\"y " + "\\\\" + "\n" +
+                        "\\bottomrule\n" +
+                        "\\end{tabular}\n"
+                )
+                for ((format, content) in expected) {
+                    val exported = JSONObject(session.exportTable(table, format))
+                    assertEquals(format, exported.getString("format"))
+                    assertEquals(content, exported.getString("content"))
+                }
+                try {
+                    session.exportTable(table, "pdf")
+                    throw AssertionError("unsupported export format accepted")
+                } catch (error: EngineException) {
+                    assertEquals("E_FILE_FORMAT_UNSUPPORTED", JSONObject(error.errorJson).getString("code"))
+                }
+                try {
+                    session.exportTable("""{"columns":[{"key":"value"}],"rows":[[1,2]]}""", "csv")
+                    throw AssertionError("malformed table accepted")
+                } catch (error: EngineException) {
+                    assertEquals("E_INVALID_REQUEST", JSONObject(error.errorJson).getString("code"))
+                }
+                assertEquals(before, session.datasetRows(id, 0, 4, intArrayOf()))
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
 }

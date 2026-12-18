@@ -37,8 +37,11 @@ dan `docs/blockers/platform.md` untuk bukti dan keterbatasan terkini.
   ZIP alignment dan signature. Kualitas mesin, kontrak, E2E dan audit distribusi
   harus diperiksa terpisah; workflow kandidat tidak menegakkan semuanya. Lihat `docs/release/README.md`.
 - **Uji lintas-agen** (`ci-cross-agent.yml`): `workflow_dispatch` menerima
-  target `app`/`core` dan SHA penuh; kandidat di-checkout detached tanpa
-  kredensial, build hanya izin baca. Pada PR, kandidat adalah SHA base yang
+  target `app`/`core` dan SHA penuh; satu job `validate-target` memverifikasi
+  SHA melalui GitHub API sebelum checkout kandidat. SHA yang tidak tersedia
+  membuat job kandidat skip dengan galat yang jelas; token hanya dipakai pada
+  step preflight. Kandidat di-checkout detached tanpa kredensial, build hanya
+  izin baca. Pada PR, kandidat adalah SHA base yang
   tercatat pada event, bukan commit lama yang di-hardcode; dispatch menguji
   SHA penuh yang diberikan. Tidak ada penerbitan check tambahan ke SHA base.
   APK debug standalone yang diunggah berlabel belum diverifikasi, bukan rilis;

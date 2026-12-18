@@ -40,8 +40,26 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.target || 'pr' }}-${{ inputs.commit_sha || 'head' }}-${{ inputs.instrumentation && 'instrumented' || 'normal' }}-${{ inputs.nist_polynomial && 'nist-polynomial' || 'standard' }}-${{ inputs.software_emulation && 'software' || 'kvm' }}-${{ inputs.native_smoke && 'native-smoke' || 'app-suite' }}
   cancel-in-progress: true
 jobs:
+  validate-target:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TARGET_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || inputs.commit_sha }}
+    steps:
+      - name: Validate immutable target commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'Expected a full lowercase commit SHA' >&2; exit 1; }
+          if ! gh api "repos/$GITHUB_REPOSITORY/commits/$TARGET_SHA" --jq '.sha' | grep -Fx "$TARGET_SHA"; then
+            echo "::error::Target commit $TARGET_SHA is not accessible in $GITHUB_REPOSITORY; candidate checkout and tests will not run." >&2
+            exit 1
+          fi
+          echo "Validated target commit $TARGET_SHA in $GITHUB_REPOSITORY" >> "$GITHUB_STEP_SUMMARY"
   app-integration:
-    if: ${{ github.event_name == 'pull_request' || inputs.target == 'app' }}
+    if: ${{ needs.validate-target.result == 'success' && (github.event_name == 'pull_request' || inputs.target == 'app') }}
+    needs: [validate-target]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -131,7 +149,8 @@ jobs:
           if-no-files-found: error
           retention-days: 3
   app-instrumentation:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'app' && inputs.instrumentation }}
+    if: ${{ needs.validate-target.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.target == 'app' && inputs.instrumentation }}
+    needs: [validate-target]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -266,8 +285,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   app-package-audit:
-    if: ${{ !cancelled() && needs.app-integration.result == 'success' }}
-    needs: [app-integration]
+    if: ${{ !cancelled() && needs.validate-target.result == 'success' && needs.app-integration.result == 'success' }}
+    needs: [validate-target, app-integration]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -305,7 +324,8 @@ jobs:
           done
           exit "$status"
   app-release-flow:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'app' }}
+    if: ${{ needs.validate-target.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.target == 'app' }}
+    needs: [validate-target]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -373,7 +393,8 @@ jobs:
           if-no-files-found: error
           retention-days: 3
   core-integration:
-    if: ${{ github.event_name == 'pull_request' || inputs.target == 'core' }}
+    if: ${{ needs.validate-target.result == 'success' && (github.event_name == 'pull_request' || inputs.target == 'core') }}
+    needs: [validate-target]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -425,7 +446,8 @@ jobs:
           done
           exit "$status"
   core-contract:
-    if: ${{ github.event_name == 'pull_request' || inputs.target == 'core' }}
+    if: ${{ needs.validate-target.result == 'success' && (github.event_name == 'pull_request' || inputs.target == 'core') }}
+    needs: [validate-target]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -677,7 +699,8 @@ jobs:
             exit 1
           fi
   core-oracle-ols:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'core' }}
+    if: ${{ needs.validate-target.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.target == 'core' }}
+    needs: [validate-target]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
