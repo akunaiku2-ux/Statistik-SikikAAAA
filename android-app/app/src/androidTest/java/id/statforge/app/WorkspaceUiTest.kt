@@ -110,7 +110,7 @@ class WorkspaceUiTest {
 
     @Test fun navigationAdaptsToNarrowAndWideConstraints() {
         val controller = WorkspaceController(false) { null }
-        var width by mutableStateOf(360.dp)
+        var width by mutableStateOf(320.dp)
         try {
             compose.setContent {
                 val controllerState by controller.state.collectAsState()
@@ -122,6 +122,11 @@ class WorkspaceUiTest {
             }
             compose.onNodeWithTag("navigation_bar").assertExists()
             compose.onNodeWithTag("navigation_rail").assertDoesNotExist()
+            val minTargetPx = with(compose.density) { 48.dp.toPx() }
+            for (workspace in Workspace.entries) {
+                val bounds = compose.onNodeWithTag("workspace_${workspace.name}").fetchSemanticsNode().boundsInRoot
+                assertTrue("Pill touch target below 48dp for $workspace: $bounds", bounds.width >= minTargetPx && bounds.height >= minTargetPx)
+            }
             compose.onNodeWithTag("workspace_Data").assertIsSelected()
             compose.onNodeWithTag("workspace_Analyze").performClick().assertIsSelected()
             compose.runOnIdle { width = 840.dp }
