@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,7 +26,7 @@ SHA sumber yang diberikan pemanggil: `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc`;
 
 [Progres lengkap](progress/platform.md)
 
-- Cakupan PR #163 dipisahkan dari unit lisensi: head native-only berbasis main `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc` memuat hanya profile/export, strict JUnit verifier, sort #165, dan dokumentasi terkait. Unit lisensi tetap tersimpan sebagai commit `30bd3cc36a1776ba2f2e5be5bcbeb3796fc1c20d` untuk PR PLATFORM terpisah; PR #163 belum di-merge.
+- PR #163 merge ke main exact `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`: tes JNI profile/export v1 ditambahkan sebagai tes kedelapan wajib bersama strict JUnit verifier. Exact-main E2E dispatch `50250937484` lulus build native-enabled APK, test APK, x86_64 engine check, emulator test, dan passing-result verifier; compile-test dilewati karena event dispatch. Ini bukan ARM64 fisik, semua API, atau hitungan XML yang terverifikasi melalui anotasi.
 - Main exact `3385664246f6570833b82d7e9092468376a7b94b`: Guard push `50245598584` SUCCESS. Oracle `50245630429` SUCCESS pada `summary-engine` dan `generate`; anotasi melaporkan 17 metode, 24 pass, dan 180 `not_implemented`. Performance `50245671715` SUCCESS dengan baseline `55d76ee0e03e4466cf5086bab531a0fddc99b24d`: kandidat 100.000×30 median 235.632 ms/100.960 KiB, baseline 236.000 ms/101.080 KiB, cancel 5.086 ms, `regression_comparison=pass`. Artefak oracle tidak dapat diunduh (endpoint Azure EOF), sehingga angka anotasi tidak dijadikan input katalog/oracle `status.py` dan tidak ada jumlah XML yang diklaim. Bootstrap 5.000× tetap NOT RUN.
 - Main exact `d65312c1f8ed6ea9e049c47e5b96a83d372c8cdc`: Guard push `50245785381` SUCCESS (`actionlint` dan `guard`; `ownership` di-skip untuk push-main). Hasil ini tidak dipindahkan ke head kandidat PR #163.
 - Validasi lokal tree native-only: 19 suite/271 tes Python lulus, 12 workflow YAML dan repository check 668 tracked files lulus, `check_bridge_readiness.py` melaporkan `ready: true` untuk prasyarat saja, dan 15 tes guard lulus. Tidak ada bukti lokal Cargo/R/JNI; #22/#87/#158/UI #154, ownership negative-PR, physical ARM64, signing/distribusi, serta Completion Audit/DoD tetap terbuka.
@@ -53,3 +53,5 @@ Laporan pembanding mesin aktual tidak tersedia.
   - [\[APP\] Grid system-missing UI test cannot find row semantics on emulator](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/154)
 - for:platform: 1 (maksimum 100 issue terbaru diperiksa)
   - [\[PLATFORM\] Complete APK third-party notices and distribution licensing review](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/87)
+
+- Exact-main refresh `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`: Guard `50250613366`, Rust `50250613308`, oracle `50250886899`, performance `50250934027`, dan native E2E `50250937484` seluruhnya sukses pada tingkat job sesuai batasan. Oracle mencatat 17 metode: 24 pass dan 180 not_implemented; regression reporter di-skip. Performance baseline tidak diberikan, sehingga perbandingan regresi NOT RUN; bootstrap 5.000× belum dijalankan. Native E2E verifier wajib delapan tes dan job lulus, tetapi tidak ada klaim physical ARM64 atau release.

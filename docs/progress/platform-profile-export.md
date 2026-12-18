@@ -37,3 +37,9 @@ Tanggal audit: 2026-12-18 UTC. Catatan ini khusus untuk increment verifikasi hos
 - Issue #87 tetap terbuka untuk notice/lisensi distribusi, attribution, production signing, dan approval; build/debug bukan approval distribusi.
 - PR #149 masih open dengan mergeability `UNKNOWN` pada penyegaran terbaru; tidak di-merge oleh sesi ini. PR #148 (CORE), #99/#139 (APP), dan PR lain di branch eksternal tidak diambil alih.
 - Completion Audit dua putaran dan DoD PLATFORM belum selesai; bootstrap, cakupan entrypoint/ARM64/device, lisensi/distribusi, dan status exact-SHA terbaru masih harus diverifikasi.
+
+## Follow-up exact-main reconciliation
+
+- PR #163 is now merged as `d97850948e2be2c8e5a991c05f9050efc2c9d7ad`; its verifier requires eight JNI tests, including `realBridgeProfilesAndExportsGoldenV1Shapes`.
+- Main E2E dispatch `50250937484` passed native APK/test APK build, emulator ABI check, emulator execution and strict required-result verifier. No XML count/mode annotation was claimed because its annotation step was skipped; no ARM64 physical conclusion.
+- Latest exact-main host oracle `50250886899` and performance `50250934027` also succeeded; profile/export semantics are not counted as statistical oracle method fixtures. Detailed baseline/performance metrics were not available from logs; bootstrap remains unrun.
