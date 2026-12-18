@@ -14,7 +14,7 @@
 
 | Blocker | Technical gap preventing `implemented` status |
 |---|---|
-| `G-EXPLORE` | Resolved in the current implementation: the engine emits a descriptive table, deterministic Freedman–Diaconis/Sturges histogram, bounded normal Q-Q chart, and v1 chart serialization. Exact-target hosted verification is pending; do not treat this method increment as CORE DoD completion. See `docs/adr/CORE-0017-descriptive-explore.md`. |
+| `G-EXPLORE` | Resolved in the current implementation: the engine emits a descriptive table, deterministic configurable equal-width histogram, bounded normal Q-Q chart, and v1 chart serialization. Exact-target hosted verification is pending; do not treat this method increment as CORE DoD completion. See `docs/adr/CORE-0017-descriptive-explore.md`. |
 | `G-CROSSTABS` | No categorical cross-tabulation engine, sparse-cell handling, exact association tests, or ordinal association statistics are implemented. |
 | `G-NORMALITY` | Shapiro–Wilk and Lilliefors-corrected K–S statistics, finite-sample calibration, and p-value calculation are absent. |
 | `G-HOMOGENEITY` | Levene/Bartlett variance-homogeneity tests and their distribution-based inference are absent. |

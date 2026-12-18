@@ -5288,8 +5288,20 @@ mod tests {
             Some("generic")
         );
         assert_eq!(
+            explore_blocks[1].get("id").and_then(JsonValue::as_str),
+            Some("descriptives.explore.histogram.0")
+        );
+        assert_eq!(
             explore_blocks[2].get("chart_kind").and_then(JsonValue::as_str),
             Some("qq")
+        );
+        assert_eq!(
+            explore_poll
+                .get("result")
+                .and_then(|result| result.get("options_effective"))
+                .and_then(|options| options.get("histogram_bins"))
+                .and_then(JsonValue::as_i64),
+            Some(8)
         );
         assert!(explore_blocks[1].get("x_axis").is_some());
         assert!(explore_blocks[1].get("series").is_some());

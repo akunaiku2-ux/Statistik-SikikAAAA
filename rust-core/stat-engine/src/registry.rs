@@ -295,7 +295,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let description_id = if is_descriptives {
         "Ringkasan numerik dengan simpangan baku sampel, momen bentuk terkoreksi, kuantil tipe 7, galat baku, dan interval kepercayaan t 95%.".to_owned()
     } else if is_explore {
-        "Tabel ringkasan numerik, histogram otomatis berbasis Freedman-Diaconis dengan fallback Sturges, dan plot kuantil normal untuk setiap variabel numerik.".to_owned()
+        "Tabel ringkasan numerik dengan histogram berbasis jumlah bin yang dapat dikonfigurasi dan plot kuantil normal untuk setiap variabel numerik.".to_owned()
     } else if is_ols {
         "Estimasi koefisien OLS ber-rank penuh, statistik kecocokan, dan galat baku klasik koefisien; nilai-p, interval kepercayaan, dan kovarians robust belum tersedia.".to_owned()
     } else {
@@ -304,7 +304,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let description_en = if is_descriptives {
         "Numeric summary with sample standard deviation, bias-adjusted shape moments, type-7 quantiles, standard errors, and a two-sided 95% Student-t mean interval.".to_owned()
     } else if is_explore {
-        "Numeric summary table, automatic Freedman-Diaconis histogram with Sturges fallback, and normal quantile plot for each numeric variable.".to_owned()
+        "Numeric summary table, configurable equal-width histogram, and normal quantile plot for each numeric variable.".to_owned()
     } else if is_ols {
         "Full-rank OLS coefficient estimates, fit statistics, and classical coefficient standard errors; p-values, confidence intervals, and robust covariance are not yet available.".to_owned()
     } else {
@@ -326,7 +326,16 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else {
         Vec::new()
     };
-    let options = if is_ols {
+    let options = if is_explore {
+        vec![MethodOptionDescriptor {
+            key: "histogram_bins".to_owned(),
+            kind: MethodOptionKind::Integer,
+            default: MethodOptionValue::Integer(8),
+            advanced: false,
+            label_id: "Jumlah bin histogram".to_owned(),
+            label_en: "Histogram bins".to_owned(),
+        }]
+    } else if is_ols {
         vec![MethodOptionDescriptor {
             key: "include_intercept".to_owned(),
             kind: MethodOptionKind::Boolean,
@@ -370,26 +379,15 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 verified: false,
             }]
         } else if is_explore {
-            vec![
-                MethodReferenceDescriptor {
-                    id: "freedman-diaconis-1981".to_owned(),
-                    citation_text: "Freedman, D., & Diaconis, P. (1981). On the histogram as a density estimator: L2 theory. Zeitschrift für Wahrscheinlichkeitstheorie und verwandte Gebiete, 57, 453–476.".to_owned(),
-                    doi: None,
-                    url: None,
-                    why_id: "Dasar aturan lebar bin Freedman-Diaconis untuk histogram.".to_owned(),
-                    why_en: "Basis for the Freedman-Diaconis histogram bin-width rule.".to_owned(),
-                    verified: false,
-                },
-                MethodReferenceDescriptor {
-                    id: "wilk-gnanadesikan-1968".to_owned(),
-                    citation_text: "Wilk, M. B., & Gnanadesikan, R. (1968). Probability plotting methods for the analysis of data. Biometrika, 55(1), 1–17.".to_owned(),
-                    doi: None,
-                    url: None,
-                    why_id: "Dasar penggunaan plot probabilitas normal untuk diagnostik distribusi.".to_owned(),
-                    why_en: "Basis for normal probability plots as distribution diagnostics.".to_owned(),
-                    verified: false,
-                },
-            ]
+            vec![MethodReferenceDescriptor {
+                id: "wilk-gnanadesikan-1968".to_owned(),
+                citation_text: "Wilk, M. B., & Gnanadesikan, R. (1968). Probability plotting methods for the analysis of data. Biometrika, 55(1), 1–17.".to_owned(),
+                doi: None,
+                url: None,
+                why_id: "Dasar penggunaan plot probabilitas normal untuk diagnostik distribusi.".to_owned(),
+                why_en: "Basis for normal probability plots as distribution diagnostics.".to_owned(),
+                verified: false,
+            }]
         } else {
             Vec::new()
         },
@@ -461,7 +459,10 @@ mod tests {
         assert_eq!(descriptor.slots.len(), 1);
         assert_eq!(descriptor.slots[0].key, "variables");
         assert_eq!(descriptor.profiles_supported, vec![super::CompatibilityProfile::Neutral]);
-        assert_eq!(descriptor.references.len(), 2);
+        assert_eq!(descriptor.options.len(), 1);
+        assert_eq!(descriptor.options[0].key, "histogram_bins");
+        assert_eq!(descriptor.options[0].default, super::MethodOptionValue::Integer(8));
+        assert_eq!(descriptor.references.len(), 1);
         assert!(descriptor.references.iter().all(|reference| !reference.verified));
     }
 

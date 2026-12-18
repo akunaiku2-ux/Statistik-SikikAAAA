@@ -2169,7 +2169,10 @@ fn run_method_inner(
 
     let (blocks, warnings) = match request.method_id.as_str() {
         DESCRIPTIVES_SUMMARY_ID => (run_summary(dataset, request, cancelled)?, Vec::new()),
-        DESCRIPTIVES_EXPLORE_ID => (run_explore(dataset, request, cancelled)?, Vec::new()),
+        DESCRIPTIVES_EXPLORE_ID => (
+            run_explore(dataset, request, &options_effective, cancelled)?,
+            Vec::new(),
+        ),
         OLS_ID => run_ols(dataset, request, &options_effective, cancelled)?,
         _ => return Err(EngineError::MethodNotImplemented(request.method_id.clone())),
     };
@@ -2263,6 +2266,16 @@ fn validate_method_request(
                         "option {} must be finite",
                         option.key
                     )));
+                }
+            }
+            if request.method_id == DESCRIPTIVES_EXPLORE_ID && option.key == "histogram_bins" {
+                match value {
+                    MethodOptionValue::Integer(bins) if (1..=64).contains(bins) => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "histogram_bins must be an integer from 1 through 64".to_owned(),
+                        ));
+                    }
                 }
             }
         }
@@ -2368,13 +2381,12 @@ fn run_summary(
     })])
 }
 
-
 const MAX_EXPLORE_CHART_POINTS: usize = 512;
-const MAX_HISTOGRAM_BINS: usize = 100;
 
 fn run_explore(
     dataset: &Dataset,
     request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
     cancelled: Option<&AtomicBool>,
 ) -> Result<Vec<ResultBlock>, EngineError> {
     let variables = request.roles.get("variables").ok_or_else(|| {
@@ -2382,13 +2394,29 @@ fn run_explore(
     })?;
     let mut blocks = run_summary(dataset, request, cancelled)?;
     if let Some(ResultBlock::Table(summary_table)) = blocks.first_mut() {
-        summary_table.id = "descriptives.explore.summary".to_owned();
+        summary_table.id = "descriptives.explore".to_owned();
         summary_table.title = "Exploratory Descriptive Statistics".to_owned();
+        for column in &mut summary_table.columns {
+            column.key = match column.key.as_str() {
+                "excess_kurtosis" => "kurtosis".to_owned(),
+                "standard_error_skewness" => "skewness_standard_error".to_owned(),
+                "standard_error_excess_kurtosis" => "kurtosis_standard_error".to_owned(),
+                "mean_ci_95_lower" => "mean_ci95_low".to_owned(),
+                "mean_ci_95_upper" => "mean_ci95_high".to_owned(),
+                key => key.to_owned(),
+            };
+        }
         summary_table.notes.push(
-            "Distribution graphics accompany this table: automatic histogram and normal Q-Q plot for each selected variable.".to_owned(),
+            "Distribution graphics accompany this table: equal-width histogram and normal Q-Q plot for each selected variable."
+                .to_owned(),
         );
     }
     let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let bins = match options_effective.get("histogram_bins") {
+        Some(MethodOptionValue::Integer(bins)) => usize::try_from(*bins)
+            .map_err(|_| EngineError::InvalidRequest("invalid histogram_bins".to_owned()))?,
+        _ => return Err(EngineError::InvalidRequest("invalid histogram_bins".to_owned())),
+    };
     blocks
         .try_reserve_exact(variables.len().saturating_mul(2))
         .map_err(|_| EngineError::AllocationFailed)?;
@@ -2446,9 +2474,19 @@ fn run_explore(
         if !range.is_finite() {
             return Err(EngineError::NonFiniteIntermediate { index });
         }
-        let bins = histogram_bin_count(effective_n, range, q3 - q1);
-        let histogram = build_histogram_chart(name, index, &values, effective_n, minimum, maximum, bins, cancelled)?;
-        let qq = build_normal_qq_chart(name, index, &values, effective_n, q1, median, q3, cancelled)?;
+        let sample = ExploreVariable {
+            name,
+            index,
+            values: &values,
+            effective_n,
+            minimum,
+            maximum,
+            q1,
+            median,
+            q3,
+        };
+        let histogram = build_histogram_chart(&sample, bins, cancelled)?;
+        let qq = build_normal_qq_chart(&sample, cancelled)?;
         blocks.push(ResultBlock::Chart(histogram));
         blocks.push(ResultBlock::Chart(qq));
     }
@@ -2456,30 +2494,20 @@ fn run_explore(
     Ok(blocks)
 }
 
-fn histogram_bin_count(n: u64, range: f64, iqr: f64) -> usize {
-    if range == 0.0 || n <= 1 {
-        return 1;
-    }
-    let fd_width = 2.0 * iqr / (n as f64).cbrt();
-    let raw_bins = if fd_width.is_finite() && fd_width > 0.0 {
-        (range / fd_width).ceil()
-    } else {
-        (n as f64).log2().ceil() + 1.0
-    };
-    if !raw_bins.is_finite() || raw_bins >= MAX_HISTOGRAM_BINS as f64 {
-        MAX_HISTOGRAM_BINS
-    } else {
-        (raw_bins as usize).max(1)
-    }
-}
-
-fn build_histogram_chart(
-    variable: &str,
-    variable_index: usize,
-    values: &[(f64, u64)],
+struct ExploreVariable<'a> {
+    name: &'a str,
+    index: usize,
+    values: &'a [(f64, u64)],
     effective_n: u64,
     minimum: f64,
     maximum: f64,
+    q1: f64,
+    median: f64,
+    q3: f64,
+}
+
+fn build_histogram_chart(
+    sample: &ExploreVariable<'_>,
     bins: usize,
     cancelled: Option<&AtomicBool>,
 ) -> Result<ChartBlock, EngineError> {
@@ -2488,17 +2516,18 @@ fn build_histogram_chart(
         .try_reserve_exact(bins)
         .map_err(|_| EngineError::AllocationFailed)?;
     counts.resize(bins, 0.0);
-    let range = maximum - minimum;
-    for (row, (value, weight)) in values.iter().enumerate() {
+    let range = sample.maximum - sample.minimum;
+    for (row, (value, weight)) in sample.values.iter().enumerate() {
         if row & 1023 == 0 {
             check_cancelled(cancelled)?;
         }
         let bin = if range == 0.0 {
             0
-        } else if *value == maximum {
+        } else if *value == sample.maximum {
             bins - 1
         } else {
-            (((*value - minimum) / range * bins as f64).floor() as usize).min(bins - 1)
+            (((*value - sample.minimum) / range * bins as f64).floor() as usize)
+                .min(bins - 1)
         };
         counts[bin] += *weight as f64;
         if !counts[bin].is_finite() {
@@ -2512,9 +2541,9 @@ fn build_histogram_chart(
         .map_err(|_| EngineError::AllocationFailed)?;
     for bin in 0..bins {
         let center = if range == 0.0 {
-            minimum
+            sample.minimum
         } else {
-            minimum + range * ((bin as f64 + 0.5) / bins as f64)
+            sample.minimum + range * ((bin as f64 + 0.5) / bins as f64)
         };
         if !center.is_finite() {
             return Err(EngineError::NonFiniteIntermediate { index: bin });
@@ -2523,17 +2552,17 @@ fn build_histogram_chart(
     }
 
     Ok(ChartBlock {
-        id: format!("descriptives.histogram.{variable_index}"),
+        id: format!("descriptives.explore.histogram.{}", sample.index),
         chart_kind: "generic".to_owned(),
-        title: format!("Histogram — {variable}"),
+        title: format!("Histogram — {}", sample.name),
         x_axis: ChartAxis {
-            label: variable.to_owned(),
+            label: sample.name.to_owned(),
         },
         y_axis: ChartAxis {
             label: "Frequency".to_owned(),
         },
         series: vec![ChartSeries {
-            name: variable.to_owned(),
+            name: sample.name.to_owned(),
             kind: "bars".to_owned(),
             x: centers,
             y: counts,
@@ -2541,23 +2570,17 @@ fn build_histogram_chart(
             hi: Vec::new(),
         }],
         annotations: vec![format!(
-            "Automatic bin width: Freedman-Diaconis when the computed width is finite and positive; Sturges fallback otherwise. {} bins; N={effective_n}.",
-            bins
+            "Equal-width histogram with {bins} bins; final bin includes the maximum. Frequency uses effective replicated-case N={}.",
+            sample.effective_n
         )],
     })
 }
 
 fn build_normal_qq_chart(
-    variable: &str,
-    variable_index: usize,
-    values: &[(f64, u64)],
-    effective_n: u64,
-    q1: f64,
-    median: f64,
-    q3: f64,
+    sample: &ExploreVariable<'_>,
     cancelled: Option<&AtomicBool>,
 ) -> Result<ChartBlock, EngineError> {
-    let point_count = usize::try_from(effective_n.min(MAX_EXPLORE_CHART_POINTS as u64))
+    let point_count = usize::try_from(sample.effective_n.min(MAX_EXPLORE_CHART_POINTS as u64))
         .map_err(|_| EngineError::AllocationFailed)?;
     let mut theoretical = Vec::new();
     theoretical
@@ -2574,12 +2597,14 @@ fn build_normal_qq_chart(
         let rank = if point_count == 1 {
             0
         } else {
-            ((point as f64 * (effective_n - 1) as f64) / (point_count - 1) as f64).round() as u64
+            ((point as f64 * (sample.effective_n - 1) as f64)
+                / (point_count - 1) as f64)
+                .round() as u64
         };
-        let probability = ((rank as f64 + 0.5) / effective_n as f64)
+        let probability = ((rank as f64 + 0.5) / sample.effective_n as f64)
             .clamp(f64::EPSILON, 1.0 - f64::EPSILON);
         let expected = inverse_standard_normal(probability);
-        let actual = frequency_order_statistic(values, rank)
+        let actual = frequency_order_statistic(sample.values, rank)
             .ok_or_else(|| EngineError::InvalidRequest("invalid Q-Q order statistic".to_owned()))?;
         if !expected.is_finite() || !actual.is_finite() {
             return Err(EngineError::NonFiniteIntermediate { index: point });
@@ -2588,26 +2613,33 @@ fn build_normal_qq_chart(
         observed.push(actual);
     }
 
-    let slope = (q3 - q1) / 1.348_979_500_392_163_4;
+    let slope = (sample.q3 - sample.q1) / 1.348_979_500_392_163_4;
     if !slope.is_finite() {
-        return Err(EngineError::NonFiniteIntermediate { index: variable_index });
+        return Err(EngineError::NonFiniteIntermediate {
+            index: sample.index,
+        });
     }
     let line_start = theoretical.first().copied().unwrap_or(0.0);
     let line_end = theoretical.last().copied().unwrap_or(0.0);
-    let line_y = [median + slope * line_start, median + slope * line_end];
+    let line_y = [
+        sample.median + slope * line_start,
+        sample.median + slope * line_end,
+    ];
     if line_y.iter().any(|value| !value.is_finite()) {
-        return Err(EngineError::NonFiniteIntermediate { index: variable_index });
+        return Err(EngineError::NonFiniteIntermediate {
+            index: sample.index,
+        });
     }
 
     Ok(ChartBlock {
-        id: format!("descriptives.qq.{variable_index}"),
+        id: format!("descriptives.qq.{}", sample.index),
         chart_kind: "qq".to_owned(),
-        title: format!("Normal Q-Q plot — {variable}"),
+        title: format!("Normal Q-Q plot — {}", sample.name),
         x_axis: ChartAxis {
             label: "Theoretical standard-normal quantile".to_owned(),
         },
         y_axis: ChartAxis {
-            label: format!("Observed quantile — {variable}"),
+            label: format!("Observed quantile — {}", sample.name),
         },
         series: vec![
             ChartSeries {
@@ -3312,7 +3344,10 @@ mod tests {
         let weighted_summary = run_method(weighted_dataset, &weighted_summary_request).unwrap();
         let expanded_summary = run_method(&expanded_dataset, &expanded_summary_request).unwrap();
         let (ResultBlock::Table(weighted_summary), ResultBlock::Table(expanded_summary)) =
-            (&weighted_summary.blocks[0], &expanded_summary.blocks[0]);
+            (&weighted_summary.blocks[0], &expanded_summary.blocks[0])
+        else {
+            panic!("summary outputs must be tables");
+        };
         assert_eq!(weighted_summary.rows[0][1], expanded_summary.rows[0][1]);
         for column in [3_usize, 4, 5, 6, 7, 8, 9, 10, 11] {
             match (
@@ -3342,7 +3377,10 @@ mod tests {
         let weighted_ols = run_method(weighted_dataset, &weighted_ols_request).unwrap();
         let expanded_ols = run_method(&expanded_dataset, &expanded_ols_request).unwrap();
         let (ResultBlock::Table(weighted_coefficients), ResultBlock::Table(expanded_coefficients)) =
-            (&weighted_ols.blocks[0], &expanded_ols.blocks[0]);
+            (&weighted_ols.blocks[0], &expanded_ols.blocks[0])
+        else {
+            panic!("OLS coefficient outputs must be tables");
+        };
         for (weighted_row, expanded_row) in weighted_coefficients
             .rows
             .iter()
@@ -3361,7 +3399,10 @@ mod tests {
             }
         }
         let (ResultBlock::Table(weighted_fit), ResultBlock::Table(expanded_fit)) =
-            (&weighted_ols.blocks[1], &expanded_ols.blocks[1]);
+            (&weighted_ols.blocks[1], &expanded_ols.blocks[1])
+        else {
+            panic!("OLS fit outputs must be tables");
+        };
         assert_eq!(weighted_fit.rows[0][1], expanded_fit.rows[0][1]);
         assert_eq!(weighted_fit.rows[1][1], expanded_fit.rows[1][1]);
         for row in 2..weighted_fit.rows.len() {
@@ -3431,7 +3472,14 @@ mod tests {
     fn explore_dispatch_returns_summary_histogram_and_normal_qq_chart() {
         let column = Column::new(
             "score",
-            ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0), Some(5.0), None]),
+            ColumnData::F64(vec![
+                Some(1.0),
+                Some(2.0),
+                Some(3.0),
+                Some(4.0),
+                Some(5.0),
+                None,
+            ]),
         )
         .unwrap();
         let dataset = Dataset::new("explore", "Explore demo", 6, vec![column]).unwrap();
@@ -3447,11 +3495,23 @@ mod tests {
         let result = run_method(&dataset, &request).unwrap();
         assert_eq!(result.method_id, super::DESCRIPTIVES_EXPLORE_ID);
         assert_eq!(result.blocks.len(), 3);
-        assert_eq!(result.references.len(), 2);
-        assert!(result.references.iter().all(|reference| !reference.verified));
+        assert_eq!(
+            result.options_effective.get("histogram_bins"),
+            Some(&MethodOptionValue::Integer(8))
+        );
+        assert_eq!(result.references.len(), 1);
+        assert!(result
+            .references
+            .iter()
+            .all(|reference| !reference.verified));
         match &result.blocks[0] {
             ResultBlock::Table(table) => {
-                assert_eq!(table.id, "descriptives.explore.summary");
+                assert_eq!(table.id, "descriptives.explore");
+                assert_eq!(table.columns[13].key, "kurtosis");
+                assert_eq!(table.columns[14].key, "skewness_standard_error");
+                assert_eq!(table.columns[15].key, "kurtosis_standard_error");
+                assert_eq!(table.columns[16].key, "mean_ci95_low");
+                assert_eq!(table.columns[17].key, "mean_ci95_high");
                 assert_eq!(table.rows[0][1], super::TableCell::Integer(5));
                 assert_eq!(table.rows[0][2], super::TableCell::Integer(1));
             }
@@ -3460,8 +3520,10 @@ mod tests {
         match &result.blocks[1] {
             ResultBlock::Chart(chart) => {
                 assert_eq!(chart.chart_kind, "generic");
+                assert_eq!(chart.id, "descriptives.explore.histogram.0");
                 assert_eq!(chart.series[0].kind, "bars");
-                assert_eq!(chart.series[0].y, vec![2.0, 3.0]);
+                assert_eq!(chart.series[0].y, vec![1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0]);
+                assert_eq!(chart.series[0].x.len(), 8);
                 assert_eq!(chart.series[0].x.len(), chart.series[0].y.len());
                 assert_eq!(chart.series[0].lo.len(), 0);
                 assert_eq!(chart.series[0].hi.len(), 0);
@@ -3482,6 +3544,18 @@ mod tests {
             }
             ResultBlock::Table(_) => panic!("third explore block is a Q-Q chart"),
         }
+
+        for bins in [0, 65] {
+            let mut invalid = request.clone();
+            invalid.options.insert(
+                "histogram_bins".to_owned(),
+                MethodOptionValue::Integer(bins),
+            );
+            assert!(matches!(
+                run_method(&dataset, &invalid),
+                Err(EngineError::InvalidRequest(_))
+            ));
+        }
     }
 
     #[test]
@@ -3495,8 +3569,11 @@ mod tests {
             vec![
                 Column::new("x", ColumnData::F64(values.iter().copied().map(Some).collect()))
                     .unwrap(),
-                Column::new("freq", ColumnData::I64(weights.iter().copied().map(Some).collect()))
-                    .unwrap(),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(weights.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
             ],
         )
         .unwrap();
