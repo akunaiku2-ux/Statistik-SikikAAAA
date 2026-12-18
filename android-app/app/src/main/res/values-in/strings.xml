@@ -223,4 +223,10 @@
     <string name="dataset_scope_split">Grup terpisah menggunakan:</string>
     <string name="dataset_scope_split_unknown">Sebagian kolom grup tidak dapat dikenali.</string>
     <string name="dataset_scope_raw">Kisi data, ekspor CSV, dan profil kolom menampilkan kasus mentah, bukan sampel analisis yang difilter atau dibobot.</string>
+    <string name="weight_confirmation_title">Bobot frekuensi</string>
+    <string name="weight_set_confirmation">Gunakan %1$s sebagai kolom bobot frekuensi?</string>
+    <string name="weight_clear_confirmation">Hapus bobot frekuensi yang aktif?</string>
+    <string name="weight_explanation">Bobot harus berupa jumlah bulat tidak negatif. Bobot missing atau nol mengecualikan kasus. CORE memeriksa semua nilai; perubahan memengaruhi analisis yang didukung, bukan baris mentah atau CSV. Perubahan dapat diurungkan selama sesi ini.</string>
+    <string name="weight_apply">Terapkan</string>
+    <string name="weight_clear">Hapus bobot</string>
 </resources>

@@ -61,4 +61,5 @@
     <string name="review_value_label_change">Review change</string>
     <string name="show_column_tools">Edit column settings</string>
     <string name="hide_column_tools">Hide column settings</string>
+    <string name="weight_use_column">Use as frequency weight</string>
 </resources>

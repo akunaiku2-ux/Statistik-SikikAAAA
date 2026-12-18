@@ -388,6 +388,38 @@ class WorkspaceController(
         }
     }
 
+    /** Configure CORE frequency weights; the engine validates every stored value atomically. */
+    fun setWeight(expectedId: String, expectedRevision: Long, columnName: String?) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) throw InputProblem(
+                if (indonesian) "Dataset berubah; pilih ulang bobot." else "The dataset changed; choose weights again.")
+            val dataset = requireNotNull(selected)
+            val column = columnName?.let { name ->
+                dataset.columns.singleOrNull { it.name == name && it.dtype in setOf("f64", "i64") }
+                    ?: throw InputProblem(if (indonesian) "Kolom bobot numerik tidak tersedia." else "The numeric weight column is unavailable.")
+            }
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("weight"))
+                put("column", columnName?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                val actual = info.weightColumn
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && info.columnCount == dataset.columnCount &&
+                    info.columns.map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) } &&
+                    info.filterActive == dataset.filterActive && info.splitColumns == dataset.splitColumns &&
+                    if (column == null) actual == null || actual is kotlinx.serialization.json.JsonNull
+                    else actual is kotlinx.serialization.json.JsonPrimitive && !actual.isString && actual.content == column.index.toString()) {
+                    "Unexpected weight response"
+                }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
     /** CORE sorts whole rows stably; the engine owns ordering and missing-value semantics. */
     fun sortRows(expectedId: String, expectedRevision: Long, columnName: String, direction: String) {
         if (closing || mutable.value.busy || direction !in setOf("asc", "desc")) return

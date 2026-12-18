@@ -247,6 +247,7 @@ private data class PendingCellEdit(val detail: DataCellDetail, val input: String
 private data class MeasureChange(val datasetId: String, val revision: Long, val column: String, val measure: String)
 private data class ColumnRename(val datasetId: String, val revision: Long, val oldName: String, val newName: String)
 private data class ColumnDrop(val datasetId: String, val revision: Long, val column: String)
+private data class WeightChange(val datasetId: String, val revision: Long, val column: String?)
 private data class RowSort(val datasetId: String, val revision: Long, val column: String, val direction: String)
 private data class MissingCodeAddition(val datasetId: String, val revision: Long, val column: String, val input: String)
 private data class MissingCodeRemoval(val datasetId: String, val revision: Long, val column: String, val index: Int)
@@ -261,6 +262,19 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
     var cellDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
     var editDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
     var pendingCellEdit by remember { mutableStateOf<PendingCellEdit?>(null) }
+    var pendingWeight by remember { mutableStateOf<WeightChange?>(null) }
+    pendingWeight?.let { change ->
+        AlertDialog(onDismissRequest = { pendingWeight = null },
+            title = { Text(stringResource(R.string.weight_confirmation_title)) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(if (change.column == null) stringResource(R.string.weight_clear_confirmation)
+                    else stringResource(R.string.weight_set_confirmation, change.column))
+                Text(stringResource(R.string.weight_explanation), style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { TextButton(onClick = { pendingWeight = null; controller.setWeight(change.datasetId, change.revision, change.column) },
+                enabled = !state.busy, modifier = Modifier.testTag("confirm_weight")) { Text(stringResource(R.string.weight_apply)) } },
+            dismissButton = { TextButton(onClick = { pendingWeight = null }, modifier = Modifier.testTag("cancel_weight")) { Text(stringResource(R.string.cancel)) } })
+    }
     pendingCellEdit?.let { change ->
         AlertDialog(
             onDismissRequest = { pendingCellEdit = null },
@@ -527,7 +541,9 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 dataset?.let { pendingDrop = ColumnDrop(it.datasetId, it.revision, inspected.column.name) }
             }, canDrop = (dataset?.columns?.size ?: 0) > 1, onSort = { direction ->
                 dataset?.let { pendingSort = RowSort(it.datasetId, it.revision, inspected.column.name, direction) }
-            }, canSort = dataset?.filterActive == false, onAddMissingCode = { input ->
+            }, canSort = dataset?.filterActive == false, onSetWeight = {
+                dataset?.let { pendingWeight = WeightChange(it.datasetId, it.revision, inspected.column.name) }
+            }, onAddMissingCode = { input ->
                 dataset?.let { pendingMissingCode = MissingCodeAddition(it.datasetId, it.revision, inspected.column.name, input) }
             }, onRemoveMissingCode = { index ->
                 dataset?.let { pendingMissingRemoval = MissingCodeRemoval(it.datasetId, it.revision, inspected.column.name, index) }
@@ -590,6 +606,9 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = controller::undo, enabled = !state.busy && dataset.canUndo) { Text(stringResource(R.string.undo)) }
                     OutlinedButton(onClick = controller::redo, enabled = !state.busy && dataset.canRedo) { Text(stringResource(R.string.redo)) }
+                    if (dataset.weightColumn != null && dataset.weightColumn !is JsonNull)
+                        OutlinedButton(onClick = { pendingWeight = WeightChange(dataset.datasetId, dataset.revision, null) },
+                            enabled = !state.busy, modifier = Modifier.testTag("clear_weight")) { Text(stringResource(R.string.weight_clear)) }
                 }
             }
             val sample = state.samples.firstOrNull { it.id == state.sampleId }

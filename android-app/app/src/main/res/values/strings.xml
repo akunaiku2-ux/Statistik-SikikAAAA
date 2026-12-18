@@ -223,4 +223,10 @@
     <string name="dataset_scope_split">Split groups use:</string>
     <string name="dataset_scope_split_unknown">Some split columns could not be identified.</string>
     <string name="dataset_scope_raw">The data grid, CSV export, and column profiles show raw cases, not the filtered or weighted analysis sample.</string>
+    <string name="weight_confirmation_title">Frequency weight</string>
+    <string name="weight_set_confirmation">Use %1$s as the frequency-weight column?</string>
+    <string name="weight_clear_confirmation">Clear the active frequency weight?</string>
+    <string name="weight_explanation">Weights must be nonnegative whole counts. Missing or zero weights exclude cases. CORE validates all values; this affects supported analyses, not raw rows or CSV. The change is undoable within this session.</string>
+    <string name="weight_apply">Apply</string>
+    <string name="weight_clear">Clear weight</string>
 </resources>
