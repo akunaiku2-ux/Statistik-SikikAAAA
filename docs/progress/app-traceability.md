@@ -1,8 +1,8 @@
 # Keterlacakan APP — belum selesai
 
-## Status bukti terkini — APP code/test `ea4231f`, current merge-head `62c1d8b` (2026-12-18)
+## Status bukti terkini — A0 design audit; APP source/test `ea4231f`; docs head `d52ce80` (2026-12-16)
 
-Prompt yang dilampirkan dibandingkan byte-identik dengan `docs/master-prompts/02-AGEN-2-APP-android-ui.md` dan `MASTER-PROMPT-APP.md`; SHA-256 `c8fc1aa174e7b88b905566d5066519a21c1a15c175f336d35e85f47da6aa69a7`. APP source/test SHA `ea4231feff6aca8fa74072e73e6a02f80851a982`; sync merge `62c1d8b698beba4ef1a245cc3afd5c01d16ee45a` imports `origin/main=c122ddf`; later commits only refresh APP documentation. Reviewed upstream diff hanya mencakup `.github`, docs PLATFORM, `qa`, `scripts`, dan `tools`; tidak ada file APP berubah. Merge-head CI belum dilaporkan pada pengecekan terakhir. Exact PR checks dan UI/native-smoke evidence yang dirinci di bawah berlaku untuk `ea4231f`, bukan klaim lulus merge-head baru.
+Prompt lampiran byte-identik dengan dua salinan repo; SHA-256 `c8fc1aa174e7b88b905566d5066519a21c1a15c175f336d35e85f47da6aa69a7`. APP source/test tetap `ea4231feff6aca8fa74072e73e6a02f80851a982`. `origin/main=9f411e7` disinkronkan; delta setelah c122 hanya dokumentasi PLATFORM. Current docs-only head `d52ce80e2836a973c07cb8d75ec53ed4eec8d171`; PR #99 OPEN/CLEAN, label `for:app` terpasang. Exact head checks 50288526721, 50288526954, 50288526732, 50288526740 lulus Android, compile-test, guard, ownership, actionlint, native-prerequisites dan runtime-license-audit; native-engine skipped. UI/native evidence di bawah tetap spesifik pada source/test `ea4231f`, bukan run produk baru dari dokumentasi.
 
 Exact full UI run 50283326207 sukses seluruh job APP: integration, release-flow, package audit dan instrumentation, 97/0/0/0 XML records x86_64 hardware-KVM. Annotation 155094953861 menamai quick-sample, grid-missing, 3-tap sample, Activity recreation; Guided/Expert regression test baru ikut full suite tetapi tidak muncul sebagai annotation tersendiri. Artifact XML tetap belum dapat diunduh, jadi jangan klaim per-test XML telah diperiksa. Full-suite pass bukan performance/TalkBack/device proof.
 
