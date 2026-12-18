@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `8bd3e831a1c59fb91f752a47c6d352f6e4f1a8d4`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `c68f29baadeaa3ad7e363ad0dc46a982fa362f8b`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `8bd3e831a1c59fb91f752a47c6d352f6e4f1a8d4`;
 
 [Progres lengkap](progress/platform.md)
 
-- PR #151 merge `ab4207253084d236a38ebd92cb17ded6099927d3`: fixture recode JNI memeriksa string/numerik, fallback keep/missing, system/user missing, galat tipe dan signed-zero atomik, serta undo/redo. Kompilasi PR `50237054194` dan kandidat APP exact `fbe21b056b21e74902cb4ca70dc79921d182ee19` JNI `50237073621` lulus (5 XML records, 0 failure/error/skipped, x86_64 hardware KVM); ini bukan seluruh recode atau perangkat fisik. UI kandidat sama `50237076215` dan kandidat `482c037c98eb55dbbf59f9aa09b52b18a50c79b4` JNI `50237677651` / UI `50237680354` masih berjalan saat dicatat. #99 diinformasikan.
-- Main exact `e25bd45e0f5faa92300793636e9d17391bf3c4b5`: E2E `50236856232` lulus pada KVM dengan empat tes JNI yang diwajibkan saat itu, sementara oracle `50236850588` dan baseline performance `50236853127` sesuai angka pada catatan sebelumnya. Ini belum membuktikan fixture recode pada main terbaru atau release produksi.
-- APP exact `fbe21b056b21e74902cb4ca70dc79921d182ee19` UI `50237076215` gagal 1 dari 88 XML records pada `dataGridDistinguishesUserAndSystemMissing`: `performScrollTo` tidak menemukan content description `score, row 2: system missing`. Hardware KVM x86_64; akar penyebab belum diketahui. JNI exact `50237073621` lulus 5 kasus tetapi bukan bukti UI. Issue #154 dibuat, #99 diinformasikan, retry exact `50238239071` sedang berjalan; jangan menganggap retry lulus atau penyebab terdiagnosis.
-- APP exact `7954a4bdb96643f54cdb1a062cb89361af833692` UI `50236533860` lulus 87 XML records dan JNI `50236530884` lulus 4, tanpa failure/error/skipped pada KVM; #99 diinformasikan. Hasil lain untuk APP `482c037c98eb55dbbf59f9aa09b52b18a50c79b4` `50237677651`/`50237680354` masih berjalan saat dicatat.
+- Issue #154: UI exact `fbe21b056b21e74902cb4ca70dc79921d182ee19` retry `50238239071` kembali gagal dan kandidat `482c037c98eb55dbbf59f9aa09b52b18a50c79b4` UI `50237680354` juga gagal pencarian semantics row-2 yang sama; masing-masing 87 pass/1 fail XML pada KVM. Kotlin sumber menunjukkan sel berada di LazyColumn dan tes mencari deskripsi langsung sebelum memastikan row termaterialisasi; ini hipotesis test harness, bukan diagnosis atau bukti semantik benar. #154/#99 diinformasikan. JNI `482c` `50237677651` lulus 5 kasus independen.
+- Main exact `ab4207253084d236a38ebd92cb17ded6099927d3` E2E `50237898076` lulus verifier 5 kasus pada x86_64 KVM. Untuk kandidat APP `9f9ddd930d4728710f34c1a59c4207552c1d6b15`, JNI `50238805142` dan UI `50238807988` sedang berjalan saat dicatat; PR #157 compile `50238787508` lulus tetapi belum membuktikan runtime fixture indikator.
+- PR #157 merge `c68f29baadeaa3ad7e363ad0dc46a982fa362f8b`: JNI independen indikator (level raw dengan filter/bobot aktif, referensi, missing, benturan nama, history) lulus untuk APP exact `9f9ddd930d4728710f34c1a59c4207552c1d6b15` pada `50238805142`: enam XML records, 0 failure/error/skipped, x86_64 hardware KVM; kompilasi PR `50239438637` lulus. UI kandidat yang sama `50238807988` gagal 1 dari 89 records pada isu #154; #99/#154 diinformasikan. Ini bukan perangkat fisik atau seluruh kombinasi indikator.
+- Head APP berikutnya `ec296fe5c4bc19454a553826848522e1984e3112` telah didispatch JNI `50239872234` dan UI `50239874807`; hasil belum diketahui saat dicatat. Issue #154 tetap terbuka setelah dua run exact `fbe21b` dan satu run masing-masing `482c` dan `9f9ddd` gagal; source inspection menyarankan kemungkinan materialisasi LazyColumn, belum ada diagnosis terverifikasi.
 
 ## Katalog
 
@@ -41,7 +41,8 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 ## Issue terbuka
 
-- for:core: 2 (maksimum 100 issue terbaru diperiksa)
+- for:core: 3 (maksimum 100 issue terbaru diperiksa)
+  - [\[CORE\] Provide bootstrap implementation and 5000-replicate performance evidence](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/158)
   - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
 - for:app: 6 (maksimum 100 issue terbaru diperiksa)

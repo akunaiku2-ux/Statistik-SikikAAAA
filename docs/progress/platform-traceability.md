@@ -72,3 +72,7 @@ PR #147 merged `c2241259fd4b3df4841cf19031be90b0d68acdf1`. Independent Android/J
 ### P7 typed-recode JNI increment
 
 PR #151 merged `ab4207253084d236a38ebd92cb17ded6099927d3`. Exact APP `fbe21b056b21e74902cb4ca70dc79921d182ee19` independent JNI run `50237073621` passed five cases on x86_64 KVM, including typed recode/fallback, missing, invalid-type and signed-zero rejection, and history. Evidence remains bounded; physical arm64, all recode variants, complete B.4/B.6 and distribution approval remain open.
+
+### P7 indicator JNI increment
+
+PR #157 merged `c68f29baadeaa3ad7e363ad0dc46a982fa362f8b`. Independent JNI `50238805142` on APP `9f9ddd930d4728710f34c1a59c4207552c1d6b15` passed six cases on x86_64 KVM, including bounded indicators under filter/weight and missing/reference/history. Its UI run `50238807988` separately failed #154. This fixture is not physical ARM64, all indicator combinations, or distribution proof; completion criteria remain open.
