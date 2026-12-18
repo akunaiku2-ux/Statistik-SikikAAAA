@@ -76,3 +76,5 @@ Diperbarui 2026-12-18.
 - **P7 exact current-main rerun (`3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`):** Oracle `50285033680` passed 18 methods / 24 numerical pass / 192 `not_implemented`; Explore remains planned. Performance `50285033626` passed 100k×30 at 158.146 ms / 100928 KiB / cancel 5.081 ms; no baseline, no bootstrap 5000×. Native E2E `50285033070` strict hardware-KVM smoke passed; compile-test skipped and no XML count surfaced. Guard `50283898560` guard/actionlint passed. All evidence hosted and exact-main dispatched; no physical ARM64/full ABI/release approval claim.
 
 - **Post-PR #202 current main:** `85cff08016d6c3a28e349a720d43518732a1a991` is docs-only over P7 tested code `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`; Guard `50286001373` guard/actionlint passed, ownership skipped on main push. Code-level test results above remain accurately tied to the tested SHA.
+
+- **Post-PR #203:** current main `c122ddf304a11d97f66b7938746a386f87ec5427` is documentation-only over P7 tested code `3a47417f8ae74f3d2ce5f440d91a7b3e53ba03e4`; Guard `50286256770` guard/actionlint passed; ownership skipped on main push.
