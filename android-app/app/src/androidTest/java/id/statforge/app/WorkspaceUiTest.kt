@@ -1724,7 +1724,9 @@ class WorkspaceUiTest {
         try {
             compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, dataset = dataset, rows = rows), controller, indonesian = false) } }
             compose.onNodeWithContentDescription(context.getString(R.string.user_missing_cell, "score", 1L, "99")).performScrollTo().assertExists()
-            compose.onNodeWithContentDescription(context.getString(R.string.system_missing_cell, "score", 2L)).performScrollTo().assertExists()
+            // Explicitly materialize row two in the lazy grid before querying its accessible cell.
+            compose.onNodeWithTag("data_list").performScrollToNode(hasTestTag("data_cell_0_1"))
+            compose.onNodeWithContentDescription(context.getString(R.string.system_missing_cell, "score", 2L)).assertExists()
             compose.onNodeWithTag("data_list").performScrollToNode(hasTestTag("data_cell_0_0"))
             compose.onNodeWithTag("data_cell_0_0").performClick()
             compose.onNodeWithTag("cell_detail_value").assertTextContains("99", substring = true)
