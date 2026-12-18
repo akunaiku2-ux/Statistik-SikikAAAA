@@ -12,28 +12,32 @@ class DatasetImportFormatTest {
         }
     }
 
-    @Test fun unsupportedCodecNeverEntersCopyOrEngineBranch() {
+    @Test fun unsupportedCodecsNeverEnterCopyOrEngineBranch() {
         var copies = 0
         var engineOpens = 0
-        val result = runCatching {
-            withDatasetImportFormat("survey.sav", unsupported = { throw UnsupportedOperationException("unsupported") }) {
-                copies++
-                engineOpens++
-                it
+        listOf("survey.sav", "survey.zsav", "survey.dta", "survey.parquet", "project.sforge", "survey.csv.bak", "survey.").forEach { name ->
+            val result = runCatching {
+                withDatasetImportFormat(name, unsupported = { throw UnsupportedOperationException("unsupported") }) {
+                    copies++
+                    engineOpens++
+                    it
+                }
             }
+            assertTrue("Expected unsupported format: $name", result.exceptionOrNull() is UnsupportedOperationException)
         }
-        assertTrue(result.exceptionOrNull() is UnsupportedOperationException)
         assertEquals(0, copies)
         assertEquals(0, engineOpens)
     }
 
-    @Test fun supportedCodecRunsImportBranchWithCanonicalFormat() {
+    @Test fun supportedCodecsRunImportBranchWithCanonicalFormat() {
         val copiedFormats = mutableListOf<String>()
-        val format = withDatasetImportFormat("Survey.CSV", unsupported = { error("unexpected rejection") }) {
-            copiedFormats += it
-            it
+        listOf("Survey.CSV" to "csv", "household.TsV" to "tsv").forEach { (name, expected) ->
+            val format = withDatasetImportFormat(name, unsupported = { error("unexpected rejection") }) {
+                copiedFormats += it
+                it
+            }
+            assertEquals(expected, format)
         }
-        assertEquals("csv", format)
-        assertEquals(listOf("csv"), copiedFormats)
+        assertEquals(listOf("csv", "tsv"), copiedFormats)
     }
 }
