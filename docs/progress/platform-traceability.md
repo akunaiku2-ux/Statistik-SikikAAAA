@@ -391,3 +391,7 @@ This is the required two-pass skeptic review for this continuation cycle, **not*
 ### PR #214 validation — PLATFORM evidence refresh
 
 PR #214 exact head `809866f05aea24341bd09b617f29f6c92d93b4df` changes only `docs/STATUS.md`, `docs/blockers/platform.md`, `docs/progress/platform.md`, and this traceability matrix. Guard run `50307789023` passed `guard`, `ownership`, and `actionlint`. PR #214 remains OPEN; this validation confirms the documentation change and ownership path only, not final completion or any CORE/APP DoD.
+
+### APP exact-head instrumentation recheck queued
+
+APP PR #99 remains at immutable head `2552d0fb3481b807a660f197092d718fb6db483c`; its current check rollup passes Android, compile-test, native prerequisites, runtime-license, Guard/ownership/actionlint while native-engine is skipped. Since issue #209's prior instrumentation run `50292472301` timed out with no XML, PLATFORM dispatched a fresh exact-target APP instrumentation-only cross-agent run `50308823074` with software emulation disabled. It was QUEUED at the last read-back. This is a pending test, not a result; do not infer pass, failure cause, or source fix until terminal evidence exists. No APP files changed.
