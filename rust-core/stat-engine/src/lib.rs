@@ -19,7 +19,8 @@ pub use registry::{
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
     MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID,
     CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, LEVENE_ID, OLS_ID,
-    PEARSON_ID, SHAPIRO_WILK_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
+    PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID,
+    TTEST_PAIRED_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -2177,6 +2178,7 @@ fn run_method_inner(
         ),
         CROSSTABS_ASSOCIATION_ID => run_crosstabs(dataset, request, cancelled)?,
         PEARSON_ID => run_pearson_correlation(dataset, request, &options_effective, cancelled)?,
+        SPEARMAN_ID => run_spearman_correlation(dataset, request, &options_effective, cancelled)?,
         SHAPIRO_WILK_ID => run_shapiro_wilk(dataset, request, &options_effective, cancelled)?,
         LEVENE_ID => run_levene(dataset, request, &options_effective, cancelled)?,
         BARTLETT_ID => run_bartlett(dataset, request, &options_effective, cancelled)?,
@@ -2462,6 +2464,50 @@ fn validate_method_request(
                 }
             }
             if request.method_id == PEARSON_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == SPEARMAN_ID && option.key == "alternative" {
+                match value {
+                    MethodOptionValue::String(alternative)
+                        if alternative == "two.sided"
+                            || alternative == "less"
+                            || alternative == "greater" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "alternative must be two.sided, less, or greater".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == SPEARMAN_ID && option.key == "exact" {
+                match value {
+                    MethodOptionValue::Boolean(false) => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "Spearman currently supports only the asymptotic exact=false option"
+                                .to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == SPEARMAN_ID && option.key == "continuity" {
+                match value {
+                    MethodOptionValue::Boolean(false) => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "Spearman currently supports continuity=false only".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == SPEARMAN_ID && option.key == "na_action" {
                 match value {
                     MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
                     _ => {
@@ -3192,6 +3238,286 @@ fn run_pearson_correlation(
                 "Pearson product-moment correlation; the zero-correlation test uses a t distribution and confidence limits use Fisher's z transform."
                     .to_owned(),
                 format!("Alternative: {alternative}; confidence level: {confidence:.3}."),
+            ],
+        })],
+        warnings,
+    ))
+}
+
+fn weighted_midranks(
+    values: &[f64],
+    weights: &[u64],
+    cancelled: Option<&AtomicBool>,
+) -> Result<Vec<f64>, EngineError> {
+    if values.len() != weights.len() {
+        return Err(EngineError::InvalidRequest(
+            "rank values and weights must have the same length".to_owned(),
+        ));
+    }
+    let mut order = Vec::new();
+    order
+        .try_reserve_exact(values.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    order.extend(0..values.len());
+    check_cancelled(cancelled)?;
+    order.sort_by(|left, right| values[*left].total_cmp(&values[*right]));
+    check_cancelled(cancelled)?;
+    let mut ranks = Vec::new();
+    ranks
+        .try_reserve_exact(values.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    ranks.resize(values.len(), 0.0);
+    let mut cumulative = 0_u64;
+    let mut start = 0_usize;
+    while start < order.len() {
+        check_cancelled(cancelled)?;
+        let value = values[order[start]];
+        let mut end = start + 1;
+        let mut tied_weight = weights[order[start]];
+        while end < order.len() && values[order[end]] == value {
+            tied_weight = tied_weight
+                .checked_add(weights[order[end]])
+                .ok_or_else(|| EngineError::InvalidRequest("rank frequency overflow".to_owned()))?;
+            end += 1;
+        }
+        let rank = cumulative as f64 + (tied_weight as f64 + 1.0) * 0.5;
+        for index in start..end {
+            ranks[order[index]] = rank;
+        }
+        cumulative = cumulative.checked_add(tied_weight).ok_or_else(|| {
+            EngineError::InvalidRequest("rank frequency overflow".to_owned())
+        })?;
+        start = end;
+    }
+    Ok(ranks)
+}
+
+fn run_spearman_correlation(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let variables = request.roles.get("variables").ok_or_else(|| {
+        EngineError::InvalidRequest("required role variables is missing".to_owned())
+    })?;
+    if variables.len() != 2 || variables[0] == variables[1] {
+        return Err(EngineError::InvalidRequest(
+            "Spearman correlation requires two different numeric variables".to_owned(),
+        ));
+    }
+    let first = dataset
+        .column(&variables[0])
+        .ok_or_else(|| EngineError::ColumnNotFound(variables[0].clone()))?;
+    let second = dataset
+        .column(&variables[1])
+        .ok_or_else(|| EngineError::ColumnNotFound(variables[1].clone()))?;
+    if first.data().len() != second.data().len() {
+        return Err(EngineError::InvalidRequest(
+            "Spearman variables must have the same number of rows".to_owned(),
+        ));
+    }
+    let alternative = match options_effective.get("alternative") {
+        Some(MethodOptionValue::String(value))
+            if value == "two.sided" || value == "less" || value == "greater" =>
+        {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "alternative must be two.sided, less, or greater".to_owned(),
+            ));
+        }
+    };
+    if !matches!(options_effective.get("exact"), Some(MethodOptionValue::Boolean(false))) {
+        return Err(EngineError::InvalidRequest(
+            "Spearman currently supports only the asymptotic exact=false option".to_owned(),
+        ));
+    }
+    if !matches!(
+        options_effective.get("continuity"),
+        Some(MethodOptionValue::Boolean(false))
+    ) {
+        return Err(EngineError::InvalidRequest(
+            "Spearman currently supports continuity=false only".to_owned(),
+        ));
+    }
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut values_x = Vec::new();
+    let mut values_y = Vec::new();
+    let mut weights = Vec::new();
+    values_x
+        .try_reserve_exact(first.data().len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    values_y
+        .try_reserve_exact(first.data().len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    weights
+        .try_reserve_exact(first.data().len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut effective_n = 0_u64;
+    let mut missing_rows = 0_usize;
+    for row in 0..first.data().len() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(row_weights) => match row_weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing_rows = missing_rows.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        let (Some(x), Some(y)) = (numeric_value_at(first, row)?, numeric_value_at(second, row)?)
+        else {
+            missing_rows = missing_rows.saturating_add(1);
+            continue;
+        };
+        effective_n = effective_n
+            .checked_add(weight)
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective Spearman sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        values_x.push(x);
+        values_y.push(y);
+        weights.push(weight);
+    }
+    if na_action == "fail" && missing_rows > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "Spearman variables {} and {} have {missing_rows} incomplete cases; use na_action=omit to exclude them",
+            variables[0], variables[1]
+        )));
+    }
+    if effective_n < 3 {
+        return Err(EngineError::InvalidRequest(format!(
+            "Spearman correlation test requires at least 3 complete observations; found {effective_n}"
+        )));
+    }
+    let ranks_x = weighted_midranks(&values_x, &weights, cancelled)?;
+    let ranks_y = weighted_midranks(&values_y, &weights, cancelled)?;
+    let mut count = 0_u64;
+    let mut mean_x = 0.0;
+    let mut mean_y = 0.0;
+    let mut sum_xx = 0.0;
+    let mut sum_yy = 0.0;
+    let mut sum_xy = 0.0;
+    for index in 0..weights.len() {
+        if index & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = weights[index];
+        let next_count = count + weight;
+        let weight_f = weight as f64;
+        let next_count_f = next_count as f64;
+        let delta_x = ranks_x[index] - mean_x;
+        let delta_y = ranks_y[index] - mean_y;
+        let next_mean_x = mean_x + delta_x * weight_f / next_count_f;
+        let next_mean_y = mean_y + delta_y * weight_f / next_count_f;
+        sum_xx += weight_f * delta_x * (ranks_x[index] - next_mean_x);
+        sum_yy += weight_f * delta_y * (ranks_y[index] - next_mean_y);
+        sum_xy += weight_f * delta_x * (ranks_y[index] - next_mean_y);
+        mean_x = next_mean_x;
+        mean_y = next_mean_y;
+        count = next_count;
+    }
+    if !sum_xx.is_finite() || !sum_yy.is_finite() || !sum_xy.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    if sum_xx <= 0.0 || sum_yy <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "Spearman correlation is undefined when either variable is constant".to_owned(),
+        ));
+    }
+    let correlation = (sum_xy / (sum_xx.sqrt() * sum_yy.sqrt())).clamp(-1.0, 1.0);
+    let count_f = effective_n as f64;
+    let denominator = (count_f.powi(3) - count_f) / 6.0;
+    let statistic = denominator * (1.0 - correlation);
+    let test_correlation = 1.0 - statistic / denominator;
+    let degrees_freedom = effective_n - 2;
+    let df = usize::try_from(degrees_freedom).map_err(|_| {
+        EngineError::InvalidRequest(
+            "Spearman degrees of freedom exceed the result-table range".to_owned(),
+        )
+    })?;
+    let n = usize::try_from(effective_n).map_err(|_| {
+        EngineError::InvalidRequest(
+            "Spearman sample size exceeds the result-table integer range".to_owned(),
+        )
+    })?;
+    let p_value = if test_correlation.abs() >= 1.0 {
+        match alternative {
+            "two.sided" => 0.0,
+            "greater" if test_correlation > 0.0 => 0.0,
+            "less" if test_correlation < 0.0 => 0.0,
+            _ => 1.0,
+        }
+    } else {
+        let t_statistic =
+            test_correlation / ((1.0 - test_correlation.powi(2)) / degrees_freedom as f64).sqrt();
+        let cdf = student_t_cdf(t_statistic, degrees_freedom as f64);
+        match alternative {
+            "two.sided" => 2.0 * cdf.min(1.0 - cdf),
+            "less" => cdf,
+            "greater" => 1.0 - cdf,
+            _ => unreachable!("alternative is validated"),
+        }
+        .clamp(0.0, 1.0)
+    };
+    if !correlation.is_finite() || !statistic.is_finite() || !p_value.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let warnings = if missing_rows > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!("{missing_rows} baris tidak lengkap dikeluarkan dari korelasi."),
+            message_en: format!(
+                "{missing_rows} incomplete rows were omitted from the correlation."
+            ),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "correlation.spearman".to_owned(),
+            title: "Spearman Rank Correlation".to_owned(),
+            columns: vec![
+                table_column("correlation", "Spearman rho", "num", 8),
+                table_column("statistic", "S", "num", 8),
+                table_column("df", "df", "int", 0),
+                table_column("p_value", "p-value", "p", 8),
+                table_column("n", "N", "int", 0),
+            ],
+            rows: vec![vec![
+                TableCell::Number(Some(correlation)),
+                TableCell::Number(Some(statistic)),
+                TableCell::Integer(df),
+                TableCell::Number(Some(p_value)),
+                TableCell::Integer(n),
+            ]],
+            notes: vec![
+                "Spearman's rho uses average ranks for tied values; S is the rank-difference statistic and inference uses R's asymptotic t approximation (exact=false, continuity=false)."
+                    .to_owned(),
+                format!("Alternative: {alternative}.")
             ],
         })],
         warnings,
@@ -6376,6 +6702,185 @@ mod tests {
             panic!("Pearson correlation output should be a table");
         };
         assert_eq!(omitted_table.rows[0][6], super::TableCell::Integer(3));
+    }
+
+    #[test]
+    fn spearman_correlation_matches_all_saved_tied_rank_fixtures() {
+        let x = [1_i64, 2, 2, 4, 5, 6, 7, 7, 9, 10, 11, 12];
+        let base_y = [2.0, 1.0, 3.0, 5.0, 4.0, 7.0, 6.0, 8.0, 10.0, 9.0, 12.0, 11.0];
+        for case in 1..=12 {
+            let last_adjustment = (case % 4) as f64 * 0.4;
+            let mut y = base_y;
+            y[11] += last_adjustment;
+            let dataset_id = format!("spearman-fixture-{case}");
+            let dataset = Dataset::new(
+                dataset_id.clone(),
+                "Spearman tied-rank fixture",
+                x.len(),
+                vec![
+                    Column::new("x", ColumnData::I64(x.iter().copied().map(Some).collect()))
+                        .unwrap(),
+                    Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect()))
+                        .unwrap(),
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::SPEARMAN_ID,
+                dataset_id,
+                CompatibilityProfile::Neutral,
+            );
+            request
+                .roles
+                .insert("variables".into(), vec!["x".into(), "y".into()]);
+            request.options.insert(
+                "exact".into(),
+                MethodOptionValue::Boolean(false),
+            );
+            request.options.insert(
+                "continuity".into(),
+                MethodOptionValue::Boolean(false),
+            );
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("Spearman output should be a table");
+            };
+            assert_eq!(table.id, "correlation.spearman");
+            assert_eq!(table.rows[0][2], super::TableCell::Integer(10));
+            assert_eq!(table.rows[0][4], super::TableCell::Integer(12));
+            let (expected_rho, expected_statistic, expected_p) = if case % 4 == 3 {
+                (
+                    0.9614094269768305,
+                    11.036903884626474,
+                    6.317086580575409e-7,
+                )
+            } else {
+                (
+                    0.9543918399186054,
+                    13.043933783278845,
+                    1.4393331974339716e-6,
+                )
+            };
+            assert_close(number_cell(&table.rows[0][0]), expected_rho, 1.0e-10);
+            assert_close(number_cell(&table.rows[0][1]), expected_statistic, 1.0e-10);
+            assert_close(number_cell(&table.rows[0][3]), expected_p, 1.0e-10);
+        }
+    }
+
+    #[test]
+    fn spearman_frequency_weights_match_replication_and_missing_policy() {
+        let x = [1.0, 2.0, 2.0, 4.0, 5.0];
+        let y = [3.0, 1.0, 2.0, 5.0, 4.0];
+        let frequencies = [1_i64, 2, 1, 2, 1];
+        let raw = Dataset::new(
+            "spearman-weighted",
+            "Weighted Spearman data",
+            x.len(),
+            vec![
+                Column::new("x", ColumnData::F64(x.iter().copied().map(Some).collect()))
+                    .unwrap(),
+                Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect()))
+                    .unwrap(),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(frequencies.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".into()),
+            })
+            .unwrap();
+        let mut weighted_request = MethodRequest::new(
+            super::SPEARMAN_ID,
+            "spearman-weighted",
+            CompatibilityProfile::Neutral,
+        );
+        weighted_request
+            .roles
+            .insert("variables".into(), vec!["x".into(), "y".into()]);
+        let weighted = run_method(history.current_dataset(), &weighted_request).unwrap();
+        let ResultBlock::Table(weighted_table) = &weighted.blocks[0] else {
+            panic!("Spearman output should be a table");
+        };
+        assert_eq!(weighted_table.rows[0][4], super::TableCell::Integer(7));
+
+        let mut expanded_x = Vec::new();
+        let mut expanded_y = Vec::new();
+        for row in 0..x.len() {
+            for _ in 0..frequencies[row] {
+                expanded_x.push(Some(x[row]));
+                expanded_y.push(Some(y[row]));
+            }
+        }
+        let expanded = Dataset::new(
+            "spearman-expanded",
+            "Expanded Spearman data",
+            expanded_x.len(),
+            vec![
+                Column::new("x", ColumnData::F64(expanded_x)).unwrap(),
+                Column::new("y", ColumnData::F64(expanded_y)).unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut expanded_request = weighted_request.clone();
+        expanded_request.dataset_id = "spearman-expanded".into();
+        let expanded_result = run_method(&expanded, &expanded_request).unwrap();
+        let ResultBlock::Table(expanded_table) = &expanded_result.blocks[0] else {
+            panic!("Spearman output should be a table");
+        };
+        for column in [0_usize, 1, 3] {
+            assert_close(
+                number_cell(&weighted_table.rows[0][column]),
+                number_cell(&expanded_table.rows[0][column]),
+                1.0e-12,
+            );
+        }
+
+        let missing = Dataset::new(
+            "spearman-missing",
+            "Spearman missing case",
+            4,
+            vec![
+                Column::new(
+                    "x",
+                    ColumnData::F64(vec![Some(1.0), Some(2.0), None, Some(4.0)]),
+                )
+                .unwrap(),
+                Column::new(
+                    "y",
+                    ColumnData::F64(vec![Some(2.0), Some(4.0), Some(3.0), Some(1.0)]),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut missing_request = MethodRequest::new(
+            super::SPEARMAN_ID,
+            "spearman-missing",
+            CompatibilityProfile::Neutral,
+        );
+        missing_request
+            .roles
+            .insert("variables".into(), vec!["x".into(), "y".into()]);
+        assert!(matches!(
+            run_method(&missing, &missing_request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+        missing_request.options.insert(
+            "na_action".into(),
+            MethodOptionValue::String("omit".into()),
+        );
+        let omitted = run_method(&missing, &missing_request).unwrap();
+        assert_eq!(omitted.warnings.len(), 1);
+        let ResultBlock::Table(omitted_table) = &omitted.blocks[0] else {
+            panic!("Spearman output should be a table");
+        };
+        assert_eq!(omitted_table.rows[0][4], super::TableCell::Integer(3));
     }
 
     #[test]

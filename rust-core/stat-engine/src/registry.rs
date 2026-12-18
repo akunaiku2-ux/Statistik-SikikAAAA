@@ -16,6 +16,7 @@ pub const ANOVA_ONEWAY_ID: &str = "general.anova.oneway";
 pub const ANOVA_TWOWAY_ID: &str = "general.anova.twoway";
 pub const OLS_ID: &str = "general.reg.ols";
 pub const PEARSON_ID: &str = "general.corr.pearson";
+pub const SPEARMAN_ID: &str = "general.corr.spearman";
 
 const METHOD_IDS: &[&str] = &[
     "general.descriptives.summary",
@@ -301,6 +302,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let is_anova_twoway = method_id == ANOVA_TWOWAY_ID;
     let is_ols = method_id == OLS_ID;
     let is_pearson = method_id == PEARSON_ID;
+    let is_spearman = method_id == SPEARMAN_ID;
     let implemented = is_descriptives
         || is_explore
         || is_crosstabs
@@ -313,7 +315,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         || is_anova_oneway
         || is_anova_twoway
         || is_ols
-        || is_pearson;
+        || is_pearson
+        || is_spearman;
     let title_en = humanize(&method);
     let title_id = if is_descriptives {
         "Ringkasan deskriptif".to_owned()
@@ -341,6 +344,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Regresi kuadrat terkecil biasa".to_owned()
     } else if is_pearson {
         "Korelasi Pearson".to_owned()
+    } else if is_spearman {
+        "Korelasi peringkat Spearman".to_owned()
     } else {
         format!("Metode {}", title_en)
     };
@@ -370,6 +375,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Estimasi koefisien OLS ber-rank penuh, statistik kecocokan, dan galat baku klasik koefisien; nilai-p, interval kepercayaan, dan kovarians robust belum tersedia.".to_owned()
     } else if is_pearson {
         "Korelasi Pearson product-moment, uji t untuk korelasi nol, nilai-p sesuai hipotesis alternatif, dan interval kepercayaan transformasi Fisher.".to_owned()
+    } else if is_spearman {
+        "Korelasi peringkat Spearman dengan peringkat midrank untuk ties dan uji asimtotik t, termasuk hipotesis alternatif satu atau dua sisi.".to_owned()
     } else {
         "Metode tercatat dalam registri dan belum tersedia.".to_owned()
     };
@@ -399,6 +406,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Full-rank OLS coefficient estimates, fit statistics, and classical coefficient standard errors; p-values, confidence intervals, and robust covariance are not yet available.".to_owned()
     } else if is_pearson {
         "Pearson product-moment correlation, a t test of zero correlation, alternative-specific p-values, and Fisher-transformation confidence intervals.".to_owned()
+    } else if is_spearman {
+        "Spearman rank correlation with average ranks for ties and asymptotic t inference for one- or two-sided alternatives.".to_owned()
     } else {
         "This method is registered but not yet implemented.".to_owned()
     };
@@ -440,7 +449,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
             categorical_slot("rows", "Baris", "Rows"),
             categorical_slot("columns", "Kolom", "Columns"),
         ]
-    } else if is_pearson {
+    } else if is_pearson || is_spearman {
         vec![numeric_slot("variables", "Variabel", "Variables", 2, 2)]
     } else if is_ols {
         vec![
@@ -456,7 +465,42 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else {
         Vec::new()
     };
-    let options = if is_pearson {
+    let options = if is_spearman {
+        vec![
+            MethodOptionDescriptor {
+                key: "exact".to_owned(),
+                kind: MethodOptionKind::Boolean,
+                default: MethodOptionValue::Boolean(false),
+                advanced: false,
+                label_id: "Uji eksak".to_owned(),
+                label_en: "Exact test".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "continuity".to_owned(),
+                kind: MethodOptionKind::Boolean,
+                default: MethodOptionValue::Boolean(false),
+                advanced: false,
+                label_id: "Koreksi kontinuitas".to_owned(),
+                label_en: "Continuity correction".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "alternative".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("two.sided".to_owned()),
+                advanced: false,
+                label_id: "Hipotesis alternatif".to_owned(),
+                label_en: "Alternative hypothesis".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "na_action".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("fail".to_owned()),
+                advanced: false,
+                label_id: "Penanganan nilai hilang".to_owned(),
+                label_en: "Missing-value action".to_owned(),
+            },
+        ]
+    } else if is_pearson {
         vec![
             MethodOptionDescriptor {
                 key: "alternative".to_owned(),
@@ -794,6 +838,16 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 why_en: "Reference for analysis of variance as a method for comparing group means.".to_owned(),
                 verified: false,
             }]
+        } else if is_spearman {
+            vec![MethodReferenceDescriptor {
+                id: "spearman-1904".to_owned(),
+                citation_text: "Spearman, C. (1904). The proof and measurement of association between two things. The American Journal of Psychology, 15(1), 72–101.".to_owned(),
+                doi: None,
+                url: None,
+                why_id: "Rujukan ukuran asosiasi berbasis peringkat Spearman.".to_owned(),
+                why_en: "Reference for Spearman's rank-based measure of association.".to_owned(),
+                verified: false,
+            }]
         } else if is_pearson {
             vec![MethodReferenceDescriptor {
                 id: "pearson-1895".to_owned(),
@@ -898,8 +952,8 @@ mod tests {
     use super::{
         method_catalog, method_descriptor, method_ids, MethodStatus, ANOVA_ONEWAY_ID,
         ANOVA_TWOWAY_ID, BARTLETT_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, LEVENE_ID,
-        OLS_ID, PEARSON_ID, SHAPIRO_WILK_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID,
-        TTEST_PAIRED_ID,
+        OLS_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID, TTEST_INDEPENDENT_ID,
+        TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
     };
 
     #[test]
@@ -1089,6 +1143,18 @@ mod tests {
         assert_eq!(descriptor.slots[0].min, 2);
         assert_eq!(descriptor.slots[0].max, 2);
         assert_eq!(descriptor.options.len(), 3);
+        assert_eq!(descriptor.references.len(), 1);
+    }
+
+    #[test]
+    fn spearman_catalog_descriptor_exposes_two_variables_and_asymptotic_options() {
+        let descriptor = method_descriptor(SPEARMAN_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.slots.len(), 1);
+        assert_eq!(descriptor.slots[0].key, "variables");
+        assert_eq!(descriptor.slots[0].min, 2);
+        assert_eq!(descriptor.slots[0].max, 2);
+        assert_eq!(descriptor.options.len(), 4);
         assert_eq!(descriptor.references.len(), 1);
     }
 
