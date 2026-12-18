@@ -436,10 +436,15 @@ class WorkspaceController(
                 val added = info.columns.drop(dataset.columns.size)
                 val oldNames = dataset.columns.map { it.name }.toSet()
                 val oldIndices = dataset.columns.map { it.index }.toSet()
+                val expectedLevels = added.size - if (includeMissing) 1 else 0
+                val expectedNames = if (expectedLevels < 0) emptyList() else
+                    (0 until expectedLevels).map { "${prefix}_level_${it + if (dropFirst) 2 else 1}" } +
+                        if (includeMissing) listOf("${prefix}_missing") else emptyList()
                 require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
                     info.rowCount == dataset.rowCount && added.size in 1..256 &&
                     info.columnCount.toLong() == dataset.columnCount.toLong() + added.size &&
                     info.columns.take(dataset.columns.size).map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) } &&
+                    added.map { it.name } == expectedNames &&
                     added.all { it.index >= 0 && it.index !in oldIndices && it.name !in oldNames && it.dtype == "bool" && it.measure == "nominal" } &&
                     added.map { it.name }.distinct().size == added.size && added.map { it.index }.distinct().size == added.size &&
                     info.filterActive == dataset.filterActive && info.weightColumn == dataset.weightColumn && info.splitColumns == dataset.splitColumns) {
