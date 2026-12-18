@@ -741,8 +741,9 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 url: None,
                 why_id: "Rujukan desain faktorial dan analisis efek utama serta interaksi."
                     .to_owned(),
-                why_en: "Reference for factorial designs and analysis of main and interaction effects."
-                    .to_owned(),
+                why_en:
+                    "Reference for factorial designs and analysis of main and interaction effects."
+                        .to_owned(),
                 verified: false,
             }]
         } else if is_anova_oneway {
@@ -1042,5 +1043,4 @@ mod tests {
         assert_eq!(descriptor.options[0].key, "na_action");
         assert_eq!(descriptor.references.len(), 1);
     }
-
 }
