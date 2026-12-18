@@ -918,6 +918,24 @@ class WorkspaceUiTest {
         } finally { compose.runOnIdle { controller.close() } }
     }
 
+    @Test fun groupedResultShowsIdentityAndBlocksContextLosingExport() {
+        val controller = WorkspaceController(false) { null }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val result = ContractJson.result("""{"contract":"1.0","method_id":"test","profile":"neutral","seed":0,"engine_version":"test","options_effective":{},"warnings":[{"code":"W","message_id":"Peringatan","message_en":"Grouped warning","split_group":{"index":1,"keys":{"region":"A"}}}],"blocks":[{"type":"table","id":"grouped","split_group":{"index":2,"keys":{"region":"B","missing":null}},"columns":[{"key":"v"}],"rows":[[1]],"notes":[]}],"references":[]}""")
+        try {
+            compose.setContent { StatForgeTheme { StatForgeScreen(WorkspaceState(connection = Connection.Ready, workspace = Workspace.Output, result = result), controller, false) } }
+            compose.onNodeWithText(context.getString(R.string.split_group_index, 1)).performScrollTo().assertExists()
+            compose.onNodeWithText("\"region\" = \"A\"").assertExists()
+            compose.onNodeWithText(context.getString(R.string.split_group_index, 2)).performScrollTo().assertExists()
+            compose.onNodeWithText("\"region\" = \"B\"").assertExists()
+            compose.onNodeWithText("\"missing\" = null").assertExists()
+            compose.onNodeWithText(context.getString(R.string.split_group_export_unavailable)).performScrollTo().assertExists()
+            compose.onNodeWithText(context.getString(R.string.export_table_csv)).performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithTag("result_toggle_grouped").performScrollTo().performClick()
+            compose.onNodeWithText(context.getString(R.string.split_group_index, 2)).assertExists()
+        } finally { compose.runOnIdle { controller.close() } }
+    }
+
     @Test fun unsupportedNestedTableCannotBeExportedSilently() {
         val controller = WorkspaceController(false) { null }
         val context = InstrumentationRegistry.getInstrumentation().targetContext

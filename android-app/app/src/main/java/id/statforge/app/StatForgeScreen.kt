@@ -51,6 +51,8 @@ import id.statforge.engine.api.*
 import id.statforge.canvas.ModelSketch
 import id.statforge.datastudio.ColumnInspector
 import id.statforge.output.ResultChart
+import id.statforge.output.splitGroupDisplay
+import id.statforge.output.hasSplitGroupMetadata
 import id.statforge.output.canExportChartSvg
 import id.statforge.output.canExportChartPng
 import kotlinx.coroutines.Dispatchers
@@ -1186,6 +1188,7 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
         items(result.warnings) { warning ->
             Column {
                 ProvenanceLabel(resultProvenance(warning.commandIndex, warning.sourceLine, warning.methodId))
+                SplitGroupLabel(warning.splitGroup)
                 Text(safeEngineMessage(if (indonesian) warning.messageId else warning.messageEn, indonesian))
             }
         }
@@ -1275,6 +1278,18 @@ private fun ReferenceCard(reference: JournalReference, indonesian: Boolean) {
 }
 
 @Composable
+private fun SplitGroupLabel(value: kotlinx.serialization.json.JsonElement?) {
+    val group = remember(value) { splitGroupDisplay(value) } ?: return
+    Column(Modifier.testTag("split_group_context")) {
+        Text(if (group.index == null) stringResource(R.string.split_group_unknown)
+            else stringResource(R.string.split_group_index, group.index), style = MaterialTheme.typography.labelMedium)
+        group.keys.forEach { (name, value) -> Text("$name = $value", style = MaterialTheme.typography.bodySmall) }
+        if (group.incomplete) Text(stringResource(R.string.split_group_incomplete), color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
 private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: (String) -> Unit, onExport: (String) -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     val kind = cellText(block["type"])
@@ -1295,6 +1310,9 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: (String
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("result_toggle_$blockId")) { Text(stringResource(if (expanded) R.string.collapse_result else R.string.expand_result)) }
         }
+        SplitGroupLabel(block["split_group"])
+        if (hasSplitGroupMetadata(block) && kind in setOf("table", "chart"))
+            Text(stringResource(R.string.split_group_export_unavailable), style = MaterialTheme.typography.bodySmall)
         if (expanded) ProvenanceLabel(resultProvenance(block["command_index"], block["source_line"], block["method_id"]))
         if (expanded) when (kind) {
             "text" -> Text(cellText(block["markdown"]))

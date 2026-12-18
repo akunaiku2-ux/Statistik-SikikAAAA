@@ -212,4 +212,8 @@
     <string name="slot_preview">Selected preview: %1$s</string>
     <string name="slot_preview_more">%1$d more selected; open the sheet to review all.</string>
     <string name="slot_preview_truncated">A name is shortened here; open the sheet to view it in full.</string>
+    <string name="split_group_index">Split group %1$d</string>
+    <string name="split_group_unknown">Split group: unknown</string>
+    <string name="split_group_incomplete">Group identity is incomplete or unsupported.</string>
+    <string name="split_group_export_unavailable">Export is unavailable because it would omit split group identity.</string>
 </resources>

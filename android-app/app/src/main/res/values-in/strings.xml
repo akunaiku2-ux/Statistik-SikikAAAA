@@ -212,4 +212,8 @@
     <string name="slot_preview">Pratinjau pilihan: %1$s</string>
     <string name="slot_preview_more">%1$d pilihan lainnya; buka panel untuk meninjau semuanya.</string>
     <string name="slot_preview_truncated">Nama dipersingkat di sini; buka panel untuk melihat nama lengkap.</string>
+    <string name="split_group_index">Grup terpisah %1$d</string>
+    <string name="split_group_unknown">Grup terpisah: tidak diketahui</string>
+    <string name="split_group_incomplete">Identitas grup tidak lengkap atau tidak didukung.</string>
+    <string name="split_group_export_unavailable">Ekspor tidak tersedia karena akan menghilangkan identitas grup.</string>
 </resources>
