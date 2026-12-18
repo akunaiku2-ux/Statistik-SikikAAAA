@@ -204,6 +204,44 @@ fn dataset_split_weight_smoke() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+// Exercise delimited export and a blocked publish in a caller-owned temporary directory.
+fn dataset_export_smoke(directory: &str) -> Result<(), Box<dyn Error>> {
+    let root = std::path::Path::new(directory);
+    let session = new_session();
+    let text = Column::new("text", ColumnData::Str(vec![Some("a,b".into()), Some("line\nx".into()), None, Some("".into())]))?;
+    let number = Column::new("value", ColumnData::I64(vec![Some(1), Some(2), None, Some(4)]))?;
+    session.register_dataset(Dataset::new("fixture", "Export probe", 4, vec![text, number])?)?;
+    let before = session.dataset_info("fixture")?;
+    let csv_path = root.join("export.csv");
+    let tsv_path = root.join("export.tsv");
+    fs::write(&csv_path, "old csv")?;
+    fs::write(&tsv_path, "old tsv")?;
+    let csv_path = csv_path.to_str().ok_or("non-UTF-8 CSV path")?;
+    let tsv_path = tsv_path.to_str().ok_or("non-UTF-8 TSV path")?;
+    let csv = session.dataset_save("fixture", csv_path, "CSV")?;
+    let tsv = session.dataset_save("fixture", tsv_path, "tsv")?;
+    let csv_text = fs::read_to_string(csv_path)?;
+    let tsv_text = fs::read_to_string(tsv_path)?;
+    let blocked_path = root.join("blocked.csv");
+    fs::create_dir(&blocked_path)?;
+    fs::write(blocked_path.join("marker"), "preserve")?;
+    let blocked = match session.dataset_save("fixture", blocked_path.to_str().ok_or("non-UTF-8 blocked path")?, "csv") {
+        Ok(_) => return Err("export to non-empty directory unexpectedly succeeded".into()),
+        Err(error) => error.error_json,
+    };
+    let marker = fs::read_to_string(blocked_path.join("marker"))?;
+    let after = session.dataset_info("fixture")?;
+    let mut entries = fs::read_dir(root)?.map(|item| {
+        let name = item?.file_name().into_string().map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 filename"))?;
+        Ok::<_, io::Error>(statforge::BridgeJsonValue::string(&name).to_json())
+    }).collect::<Result<Vec<_>, _>>()?;
+    entries.sort();
+    println!(r#"{{"before":{before},"after":{after},"csv":{csv},"tsv":{tsv},"csv_text":{},"tsv_text":{},"blocked":{blocked},"marker":{},"entries":[{}]}}"#,
+        statforge::BridgeJsonValue::string(&csv_text).to_json(), statforge::BridgeJsonValue::string(&tsv_text).to_json(),
+        statforge::BridgeJsonValue::string(&marker).to_json(), entries.join(","));
+    Ok(())
+}
+
 // Bounded facade probe for sample-standardized zscore and power parsing.
 // Hand-derived expected values live in the independent Python checker.
 fn dataset_compute_smoke() -> Result<(), Box<dyn Error>> {
@@ -379,6 +417,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     if args.len() == 2 && args[1] == "dataset-weight-smoke" { return dataset_weight_smoke(); }
     if args.len() == 2 && args[1] == "dataset-split-weight-smoke" { return dataset_split_weight_smoke(); }
     if args.len() == 2 && args[1] == "dataset-compute-smoke" { return dataset_compute_smoke(); }
+    if args.len() == 3 && args[1] == "dataset-export-smoke" { return dataset_export_smoke(&args[2]); }
     if args.len() == 2 && args[1] == "performance" { return performance_probe(); }
     if args.len() != 3 || args[1] != "run-fixture" {
         return Err("usage: statforge-catalog-probe [run-fixture FIXTURE]".into());
