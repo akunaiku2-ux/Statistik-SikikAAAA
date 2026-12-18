@@ -19,23 +19,38 @@ dan `docs/blockers/platform.md` untuk bukti dan keterbatasan terkini.
 - **Kontrak** (`ci-contract.yml`): tes skema/contoh dan, jika `stat-ffi` ada,
   probe Rust memanggil katalog mesin nyata lalu memeriksa skema dan ID A.8.
   API yang belum tersedia tidak dianggap lulus.
-- **Oracle R** (`ci-oracle.yml`): menghasilkan dan memvalidasi fixture R,
-  memeriksa drift snapshot, dan menjalankan probe facade Rust terhadap fixture
-  OLS dan summary beserta sebagian kasus tepi dan cakupan metode implemented.
-  Ini pengujian host, bukan JNI atau validasi seluruh metode planned.
-  `ci-cross-agent.yml` juga memiliki dispatch CORE untuk target SHA terpisah.
-  Lihat `qa/engine-probe/README.md`.
+- **Oracle R** (`ci-oracle.yml`): full R/Rust differential harness untuk push
+  main yang relevan, jadwal mingguan (`37 6 * * 1`), dan dispatch manual. PR
+  memakai `ci-oracle-pr.yml`: tes drift/comparator Python serta tepat
+  `ols_01.json` dan `summary_01.json` melalui engine probe. Coverage PR gagal
+  bila catalog memiliki metode implemented di luar subset atau laporan melebihi
+  subset. Full harness, fixture lain, NIST, dan edge cases pada workflow PR
+  adalah **NOT RUN**; planned bukan pass numerik. Ini pengujian host, bukan JNI
+  atau validasi seluruh metode planned. `ci-cross-agent.yml` juga memiliki
+  dispatch CORE untuk target SHA terpisah. Lihat `qa/engine-probe/README.md`.
+- **Lisensi dokumen** (`ci-license-docs.yml`): push/PR untuk
+  `docs/licenses/**` dan policy/test terkait menjalankan tes Python dokumen,
+  renderer, dan policy dengan evidence sintetis. Ini bukan resolusi dependensi,
+  rekonsiliasi arsip Cargo, audit APK, signing, atau approval distribusi.
 - **Performa** (`ci-performance.yml`): probe release memproses 100.000 × 30 dan mengukur pembatalan; median tiga sampel kandidat/base dibandingkan pada runner yang sama dan hasil disimpan sebagai artefak. Tanpa baseline, perbandingan tidak dijalankan; bootstrap 5.000× belum tersedia. Regresi >25% pada push main dilaporkan oleh job terpisah yang tidak menjalankan kode kandidat. Lihat `qa/perf/README.md`.
 - **NIST** (`ci-nist.yml`): memeriksa observasi, koefisien dan standard error
   Longley terhadap sumber primer; koneksi ke situs NIST adalah ketergantungan
   eksternal. Dataset Norris/NoInt1 juga digunakan oleh tes Rust terpisah.
 - **Native E2E** (`ci-e2e.yml`): push main relevan, jadwal mingguan atau dispatch;
   gagal jelas bila bridge atau KVM belum tersedia. Tes menggunakan gateway nyata,
-  bukan fake, dan belum pernah dijalankan pada emulator. Lihat `qa/e2e/README.md`.
+  bukan fake; hasil emulator hanya diklaim untuk run exact-SHA yang berhasil,
+  bukan untuk perangkat fisik ARM64 atau cakupan seluruh API. Lihat `qa/e2e/README.md`.
 - **Rilis** (`release.yml`): tes alur release pada PR menggunakan tool uji;
   kandidat arm64 hanya pada push dan melewati audit metadata POM, ABI, ELF,
-  ZIP alignment dan signature. Kualitas mesin, kontrak, E2E dan audit distribusi
-  harus diperiksa terpisah; workflow kandidat tidak menegakkan semuanya. Lihat `docs/release/README.md`.
+  ZIP alignment dan signature. `ci-bridge.yml` dan `release.yml` tidak lagi
+  menyertakan `docs/licenses/**` dalam allowlist push/PR. Perubahan campuran
+  kode+lisensi tetap memicu workflow berat melalui path kode dan checkout tetap
+  memuat dokumen lisensi. Perubahan **hanya dokumen lisensi** menjalankan
+  workflow ringan di atas; native/release job, kandidat, signing, dan full
+  license/release audit adalah **NOT RUN**, bukan lulus. Dispatch manual
+  `ci-bridge.yml` tetap dapat menjalankan audit native/lisensi penuh. Kualitas
+  mesin, kontrak, E2E dan audit distribusi harus diperiksa terpisah; workflow
+  kandidat tidak menegakkan semuanya. Lihat `docs/release/README.md`.
 - **Uji lintas-agen** (`ci-cross-agent.yml`): `workflow_dispatch` menerima
   target `app`/`core` dan SHA penuh; satu job `validate-target` memverifikasi
   SHA melalui GitHub API sebelum checkout kandidat. SHA yang tidak tersedia
@@ -47,8 +62,11 @@ dan `docs/blockers/platform.md` untuk bukti dan keterbatasan terkini.
   APK debug standalone yang diunggah berlabel belum diverifikasi, bukan rilis;
   job audit terpisah memeriksa ABI/native ELF, ZIP alignment dan signature. `instrumentation=true` secara eksplisit mengaktifkan emulator x86_64; job ini tidak membuktikan JNI bila bridge belum ada. Tanpa akses KVM job gagal segera sesudah kompilasi APK tes dan melaporkan bahwa tes perangkat tidak berjalan. Untuk diagnostik saja, `software_emulation=true` mengizinkan fallback software yang dapat sangat lambat dan habis waktu; tidak mengubah gate bukti. Contoh run `50054269986` menghabiskan 20 menit pada boot software tanpa berhasil.
 
-Push dibatasi ke main dan PR ke main untuk menghindari pemicu ganda, dengan
-concurrency dan timeout. Cache hanya dipasang ketika teknologi dipakai; Go
+Push dan PR dibatasi ke main. Oracle full dan quick-PR memakai trigger event
+yang saling terpisah; dokumen lisensi memakai workflow ringan yang terpisah dari
+allowlist workflow berat. Perubahan campuran tetap dapat memicu beberapa
+pemeriksaan yang memang relevan. Concurrency dan timeout tetap wajib. Cache
+hanya dipasang ketika teknologi dipakai; Go
 untuk instalasi actionlint tidak menggunakan cache. Artefak dan log diagnostik
 berumur pendek. `workflow_dispatch` telah berhasil terhadap branch PLATFORM di
 sesi ini, tetapi ketersediaan workflow/izin GitHub bisa berubah; jangan
@@ -78,7 +96,7 @@ emulator gagal boot atau hasil tes tidak ada, bukti JNI tidak ada.
 
 ### Menjalankan ulang oracle R secara manual
 
-Gunakan `gh workflow run ci-oracle.yml --ref main` untuk regenerasi fixture R dan membandingkan facade pada tree main yang ditunjuk saat dispatch. Pemicu manual memiliki grup concurrency berbeda dari push sehingga tidak membatalkan pemeriksaan otomatis; tulis SHA dan URL run dalam catatan. Job pembuat issue otomatis tetap hanya berjalan pada kegagalan push main, sehingga hasil dispatch perlu dilaporkan secara eksplisit. Planned bukan pass numerik.
+Gunakan `gh workflow run ci-oracle.yml --ref main` untuk regenerasi fixture R dan membandingkan facade pada tree main yang ditunjuk saat dispatch. Full oracle juga berjalan pada jadwal mingguan; PR memakai quick subset otomatis dan tidak menggantikan run full. Pemicu manual memiliki grup concurrency berbeda dari push/schedule sehingga tidak membatalkan pemeriksaan otomatis; tulis SHA dan URL run dalam catatan. Job pembuat issue otomatis tetap hanya berjalan pada kegagalan push main, sehingga hasil dispatch/schedule perlu dilaporkan secara eksplisit. Planned bukan pass numerik.
 
 Native E2E `ci-e2e.yml` tetap fail-closed pada KVM untuk push dan jadwal.
 Dispatch manual dapat memilih `software_emulation=true` sebagai fallback
