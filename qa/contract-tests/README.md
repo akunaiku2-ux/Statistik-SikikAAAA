@@ -90,7 +90,7 @@ n/missing/mean yang dihitung manual, penggantian mask, penolakan grup satu
 kondisi tanpa perubahan seleksi/baris, serta undo/redo. Ini satu fixture, bukan
 pengujian semua jenis perbandingan/missing, parser skrip, atau JNI.
 
-Probe host `dataset-multi-sort-smoke` menguji satu permutasi multi-key
-(region asc, skor desc) yang dihitung manual, stabilitas tie, dua jenis
+Probe host `dataset-multi-sort-smoke` menguji dua permutasi multi-key
+(group asc/skor desc dan group desc/skor asc) yang dihitung manual, stabilitas tie, dua jenis
 missing, keselarasan kolom/bobot/mask filter, input duplikat atomik dan
 undo/redo. Ini fixture terbatas, bukan seluruh tipe/arah atau JNI.
