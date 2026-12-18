@@ -1,5 +1,14 @@
 # Progres APP
 
+## Status kerja saat ini — 2026-12-18
+
+- Fase aktif: A7 hardening/evidence, setelah implementasi besar A1–A6 yang masih memiliki item DoD parsial. PR #99 tetap terbuka di branch sesi; tidak menyinkronkan dengan `origin/main` karena fitur APP dalam PR memang belum berada di main.
+- Perubahan terbaru: guard impor CSV/TSV kini membungkus cabang copy dan `datasetOpen` (`withDatasetImportFormat`), dengan unit tests jalur unsupported dan normalisasi CSV; tes Compose disclosure diperluas ke Indonesia `id-ID`.
+- SHA `3de2442`: `gh pr view 99 --json statusCheckRollup` menunjukkan ownership lulus dan actionlint lulus; guard, Android, compile-test, native prerequisites, runtime-license-audit antre/berjalan; `native-engine` dilewati. Belum ada bukti hasil untuk perubahan SHA ini. Dispatch cross-agent baru gagal HTTP 403 rate limit; coba lewat PR checks lagi, jangan anggap tes pass.
+- Emulator exact kandidat sebelumnya `ec296fe` UI lulus 89/0/0/0 pada run 50239795606 dan JNI smoke independen lulus pada 50240924007; itu bukan bukti untuk perubahan impor yang lebih baru. Pengulangan UI penuh 50240927493 belum dapat diperiksa ketika REST rate limit aktif.
+- Langkah terdekat: tunggu/verifikasi check PR untuk `3de2442`, jalankan UI+JNI kandidat jika dispatch bisa dilakukan, perbaiki kegagalan nyata, lalu teruskan DoD A7 (100k×30/FPS/memori, layout seluruh layar, license/release gates, dua putaran completion audit) tanpa menyatakan fase selesai sebelum terbukti.
+
+
 ## 2026-12-16 — A0 dimulai; A1 fondasi kontrak
 
 - Repositori awal hanya memiliki `LICENSE` (GPL-3.0); `git fetch --all` berhasil. Branch sesi Arena digunakan; aturan branch dalam prompt tidak mengesampingkan aturan lingkungan sesi.
