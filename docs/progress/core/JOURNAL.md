@@ -2,7 +2,7 @@
 
 Entries are append-only. Timestamps and hosted evidence identify the observed snapshot; no local Rust test is claimed.
 
-## 2026-12-19 — prompt persistence, audit, and quick-subset triage
+## 2026-12-18 — prompt persistence, audit, and quick-subset triage
 
 - **Source prompt:** copied the user-provided `/tmp/arena-coding-uploads/01-AGEN-1-CORE-mesin-rust (2).md` byte-for-byte to `docs/agents/core/MASTER_PROMPT.md`. SHA-256 of both files: `68a5a1fcda8eb5afadef32503fbaa2c57e06404a964bb74758f01a811e61f931`; 67,562 bytes; end marker present; 1 `# BAGIAN A`, 1 `# BAGIAN B`, 14 `## A.*` and 14 `## B.*` headings. This supplied v2 prompt is not byte-identical to the older `docs/progress/core-master-prompt.md` referenced in Issue #197 (that older file hashes to `48e9ce5685f4dc250273d828ecdfd9af36fdec7ec128d1de531f5b448ff1b42e`); the new exact copy is authoritative for this session.
 - **Branch/ownership:** stayed on session-mandated `arena/b4574895-statistik-sikikaaaa`, PR #208 open, no source/QA/APP/PLATFORM paths edited. The supplied bootstrap asks for a new agent branch and bootstrap PR; this conflicts with Arena's fixed active branch and existing open PR, so the active branch/status authority was followed.
@@ -13,3 +13,10 @@ Entries are append-only. Timestamps and hosted evidence identify the observed sn
 - **Validation:** prompt hash/heading/end-marker checks passed; `git diff --check` is pending until this documentation update is reviewed. Rust tests were not run locally because the Rust toolchain is absent.
 - **Boundary review:** enumerated all open `for:core` Issues and read incoming APP→CORE / PLATFORM→CORE request notes. Existing requests are either historical/resolved by later CORE notes or remain separately non-blocking (notably #55/#22); no change to their contracts was made in this unit. Current PR rollup later completed: Android, compile-test, native-prerequisites, actionlint, ownership, performance, runtime-license-audit, schema, script-contract, guard, and Rust passed; `native-engine` and report-regression skipped; only quick-pr-subset failed. These skipped checks are not treated as runtime/device proof.
 - **Documentation validation:** `git diff --check` passed. No Rust tests were run locally; hosted evidence above is exact-head GitHub Actions evidence.
+
+## 2026-12-18 — repeated quick-subset result and blocker record
+
+- Pushed documentation commit `2fd4a87963c7979de6e21e4d387a24c0fbb0a4be` to the fixed branch; it did not alter Rust or QA sources. Exact-head quick run [`50437316173`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50437316173) reproduced the same failure at `Verify quick-subset coverage fails closed`; drift/comparator, probe build, OLS/summary, and explore steps passed. Current `gh pr checks 208` rollup has Rust, Android, compile-test, native-prerequisites, actionlint, ownership, performance, runtime-license-audit, schema, script-contract, and guard passing; `native-engine` and report-regression skipped; quick subset failed.
+- Appended the bounded evidence and ownership handoff to `docs/blockers/core.md`. Issue #218 is open with `for:platform`; CORE does not own the QA/workflow/fixture paths and has not changed the check semantics. This is not an external-blocked status; C-002 remains the only active ledger task.
+- Re-read incoming APP and PLATFORM request notes at the task boundary; the model/project and native bridge requests remain represented by open Issues #55/#22, and other notes are historical or documented in later CORE work. No cross-agent request was modified.
+- Prompt file validation remains unchanged and `git diff --check` passes for this documentation update.

@@ -15,8 +15,9 @@ This is an interim map, not the B.11 final audit. Evidence is bounded to the nam
 
 ## Quick-subset evidence detail
 
-- PR #208 head: `78c56d24adc4e96beb301c7f706395a643a55c95`.
+- PR #208 engine-source head: `78c56d24adc4e96beb301c7f706395a643a55c95`; current documentation head: `2fd4a87963c7979de6e21e4d387a24c0fbb0a4be`.
 - Rust check: [run 50436816713](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50436816713), observed success.
 - Quick PR oracle: [run 50436816721](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50436816721), observed failure at `Verify quick-subset coverage fails closed`; annotation is generic. `gh run view --log-failed` and artifact download returned EOF, so detailed stdout/report was unavailable.
 - The checker code explicitly errors for an implemented method outside its subset, missing adapters, missing fixtures/reports, or non-pass reports. The catalog/dispatch source contains 20 methods, while the quick map names OLS, summary, and explore. The exact triggering method list is not available from the failed artifact and is intentionally not invented here.
+- Repeat on docs-only current head: [run 50437316173](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50437316173), same single failed coverage-validation step.
 - Cross-agent work request: [Issue #218](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/218), assigned `for:platform`.
