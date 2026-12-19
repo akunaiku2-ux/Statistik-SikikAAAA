@@ -21,6 +21,24 @@ class OwnershipTest(unittest.TestCase):
         self.assertFalse(guard.allowed(path, M['agent-app/']))
         self.assertTrue(guard.allowed('android-app/app/build.gradle.kts', M['agent-app/']))
 
+    def test_charter_prompt_memory_paths_have_role_owners(self):
+        examples = {
+            'agent-core/': ['docs/agents/core/MASTER_PROMPT.md', 'docs/progress/core/LEDGER.md'],
+            'agent-app/': ['docs/agents/app/MASTER_PROMPT.md', 'docs/progress/app/JOURNAL.md'],
+            'agent-platform/': [
+                '.editorconfig', '.gitignore', 'SECURITY.md',
+                'docs/agents/platform/MASTER_PROMPT.md',
+                'docs/progress/platform/LEDGER.md',
+            ],
+        }
+        for owner, paths in examples.items():
+            for path in paths:
+                with self.subTest(owner=owner, path=path):
+                    self.assertTrue(guard.allowed(path, M[owner]))
+                    other_owners = [role for role, patterns in M.items()
+                                    if role != owner and guard.allowed(path, patterns)]
+                    self.assertEqual([], other_owners)
+
     def test_non_owner_cannot_change_guard(self):
         self.assertFalse(guard.allowed('.github/ownership.yml', M['agent-core/']))
         self.assertTrue(guard.allowed('.github/ownership.yml', M['agent-platform/']))
