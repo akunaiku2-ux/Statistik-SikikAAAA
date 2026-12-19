@@ -52,6 +52,28 @@ class WorkflowValidationTest(unittest.TestCase):
             with self.assertRaises(module.yaml.YAMLError):
                 module.validate(path)
 
+    def test_developer_dispatch_workflows_are_scoped_and_read_only(self):
+        root = Path(__file__).resolve().parents[2] / '.github/workflows'
+        for name in ('dev-rust.yml', 'dev-oracle.yml', 'dev-android.yml'):
+            data = module.yaml.load((root / name).read_text(), Loader=module.yaml.BaseLoader)
+            self.assertEqual(list(data['on']), ['workflow_dispatch'], name)
+            self.assertEqual(data['permissions'], {'contents': 'read'}, name)
+            self.assertEqual(data['concurrency']['cancel-in-progress'], 'true', name)
+            for job in data['jobs'].values():
+                self.assertIn('timeout-minutes', job, name)
+                self.assertTrue(any('GITHUB_STEP_SUMMARY' in step.get('run', '')
+                                    for step in job['steps']), name)
+        rust = module.yaml.load((root / 'dev-rust.yml').read_text(), Loader=module.yaml.BaseLoader)
+        cache = next(step for step in rust['jobs']['dev-rust']['steps']
+                     if step.get('uses', '').startswith('Swatinem/rust-cache@'))
+        self.assertEqual(cache['with']['save-if'], "${{ github.ref == 'refs/heads/main' }}")
+        oracle = module.yaml.load((root / 'dev-oracle.yml').read_text(), Loader=module.yaml.BaseLoader)
+        self.assertIn('select_oracle_fixtures.py', str(oracle['jobs']['dev-oracle']['steps']))
+        self.assertIn('qa/oracle-harness/Cargo.toml', str(oracle['jobs']['dev-oracle']['steps']))
+        android = module.yaml.load((root / 'dev-android.yml').read_text(), Loader=module.yaml.BaseLoader)
+        self.assertIn("github.ref == 'refs/heads/main'", android['jobs']['dev-android']['steps'][-1]['if'])
+        self.assertIn('testDebugUnitTest', str(android['jobs']['dev-android']['steps']))
+
     def test_arena_ownership_receives_pr_labels(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-guard.yml'
         data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)

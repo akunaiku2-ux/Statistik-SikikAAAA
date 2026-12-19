@@ -1,0 +1,111 @@
+name: Developer Android build
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: Build variant (release is main-only)
+        type: choice
+        required: true
+        default: debug
+        options:
+          - debug
+          - release
+      test_filter:
+        description: Optional exact Gradle test class or method filter (debug only)
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.variant }}
+  cancel-in-progress: true
+jobs:
+  dev-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Require Android project
+        run: test -x android-app/gradlew && test -f android-app/settings.gradle.kts
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Detect native bridge inputs
+        id: native
+        run: |
+          if [[ -f android-app/engine-bridge/build.gradle.kts && -f rust-core/Cargo.lock ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+            echo 'Native bridge inputs incomplete; Gradle will use project defaults.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          workspaces: |
+            rust-core
+            qa/bridge-bindgen
+      - name: Install cargo-ndk for native bridge
+        if: steps.native.outputs.enabled == 'true'
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Validate requested build mode
+        env:
+          VARIANT: ${{ inputs.variant }}
+          TEST_FILTER: ${{ inputs.test_filter }}
+          REF_TO_TEST: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [[ "$VARIANT" == release && "$REF_TO_TEST" != refs/heads/main ]]; then
+            echo '::error::Release builds are permitted only from main.'
+            exit 2
+          fi
+          if [[ "$VARIANT" != debug && "$VARIANT" != release ]]; then
+            echo '::error::Unknown Android variant.'
+            exit 2
+          fi
+          if (( ${#TEST_FILTER} > 180 )) || [[ "$TEST_FILTER" == *$'\n'* || "$TEST_FILTER" == *$'\r'* ]]; then
+            echo '::error::Test filter is too long or contains a line break.'
+            exit 2
+          fi
+      - name: Run selected Android checks
+        if: inputs.variant == 'debug'
+        working-directory: android-app
+        env:
+          TEST_FILTER: ${{ inputs.test_filter }}
+        run: |
+          set -euo pipefail
+          args=(--no-daemon --no-watch-fs --console=plain --stacktrace)
+          if [[ -n "$TEST_FILTER" ]]; then
+            args+=(--tests "$TEST_FILTER")
+          fi
+          bash ./gradlew "${args[@]}" testDebugUnitTest lintDebug assembleDebug
+          {
+            echo '## Developer Android build'
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Ref: $GITHUB_REF"
+            echo '- Variant: debug'
+            echo "- Test filter: ${TEST_FILTER:-all unit tests}"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Build release variant on main only
+        if: inputs.variant == 'release' && github.ref == 'refs/heads/main'
+        working-directory: android-app
+        run: |
+          set -euo pipefail
+          bash ./gradlew --no-daemon --no-watch-fs --console=plain --stacktrace assembleRelease
+          {
+            echo '## Developer Android build'
+            echo "- Commit: $GITHUB_SHA"
+            echo '- Ref: `refs/heads/main`'
+            echo '- Variant: release; workflow does not sign or publish an artifact.'
+          } >> "$GITHUB_STEP_SUMMARY"
