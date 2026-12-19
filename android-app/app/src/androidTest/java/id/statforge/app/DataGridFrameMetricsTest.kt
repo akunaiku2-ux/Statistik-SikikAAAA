@@ -34,15 +34,21 @@ class DataGridFrameMetricsTest {
 
     @Test fun reportsFrameTimingForAWindowedGridScroll() {
         val frameDurationsNanos = CopyOnWriteArrayList<Long>()
+        val frameTimestampsNanos = CopyOnWriteArrayList<Long>()
+        val droppedFrameReports = java.util.concurrent.atomic.AtomicInteger()
         val handlerThread = HandlerThread("statforge-grid-frame-metrics").apply { start() }
         val activity = compose.activity
-        val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
+        val listener = Window.OnFrameMetricsAvailableListener { _, metrics, droppedReports ->
             metrics.getMetric(FrameMetrics.TOTAL_DURATION)
                 .takeIf { it > 0L }
                 ?.let(frameDurationsNanos::add)
+            metrics.getMetric(FrameMetrics.TIMESTAMP)
+                .takeIf { it > 0L }
+                ?.let(frameTimestampsNanos::add)
+            if (droppedReports > 0) droppedFrameReports.addAndGet(droppedReports)
         }
         val controller = WorkspaceController(false) { null }
-        activity.window.addOnFrameMetricsAvailableListener(listener, Handler(handlerThread.looper))
+        var listenerAttached = false
         try {
             val columns = (0 until 30).map { index ->
                 DatasetColumn(index, "v$index", dtype = "f64", measure = "scale", missingCount = 0)
@@ -80,6 +86,8 @@ class DataGridFrameMetricsTest {
                 StatForgeTheme { StatForgeScreen(state.value, controller, indonesian = false) }
             }
             compose.onNodeWithTag("data_list").performScrollToNode(hasTestTag("data_cell_0_49"))
+            activity.window.addOnFrameMetricsAvailableListener(listener, Handler(handlerThread.looper))
+            listenerAttached = true
             repeat(4) {
                 compose.onNodeWithTag("data_list").performTouchInput { swipeUp() }
                 compose.onNodeWithTag("data_list").performTouchInput { swipeDown() }
@@ -88,24 +96,35 @@ class DataGridFrameMetricsTest {
             // Give Window's asynchronous frame-metrics callback time to deliver its queue.
             Thread.sleep(250)
 
-            val sorted = frameDurationsNanos.sorted()
-            assertTrue("Expected frame timing samples from the Data grid", sorted.size >= 10)
-            val p50Millis = sorted[sorted.size / 2] / 1_000_000.0
-            val p95Millis = sorted[((sorted.size - 1) * 95) / 100] / 1_000_000.0
-            val maxMillis = sorted.last() / 1_000_000.0
+            val sortedDurations = frameDurationsNanos.sorted()
+            val sortedTimestamps = frameTimestampsNanos.sorted()
+            val frameIntervals = sortedTimestamps.zipWithNext { previous, next -> next - previous }
+                .filter { it > 0L }
+                .sorted()
+            assertTrue("Expected frame timing samples from the Data grid", sortedDurations.size >= 10)
+            assertTrue("Expected consecutive frame timestamps from the Data grid", frameIntervals.size >= 5)
+            val durationP50Millis = sortedDurations[sortedDurations.size / 2] / 1_000_000.0
+            val durationP95Millis = sortedDurations[((sortedDurations.size - 1) * 95) / 100] / 1_000_000.0
+            val durationMaxMillis = sortedDurations.last() / 1_000_000.0
+            val intervalP50Nanos = frameIntervals[frameIntervals.size / 2]
+            val intervalP95Millis = frameIntervals[((frameIntervals.size - 1) * 95) / 100] / 1_000_000.0
+            val estimatedMedianHz = 1_000_000_000.0 / intervalP50Nanos
+            @Suppress("DEPRECATION")
             val configuredRefreshHz = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 activity.display?.refreshRate ?: 0f
             } else {
-                @Suppress("DEPRECATION") activity.windowManager.defaultDisplay.refreshRate
+                activity.windowManager.defaultDisplay.refreshRate
             }
             println(
-                "STATFORGE_GRID_FRAME_METRICS samples=${sorted.size} " +
+                "STATFORGE_GRID_FRAME_METRICS samples=${sortedDurations.size} " +
                     "configured_refresh_hz=$configuredRefreshHz " +
-                    "total_duration_p50_ms=$p50Millis total_duration_p95_ms=$p95Millis " +
-                    "total_duration_max_ms=$maxMillis",
+                    "estimated_median_frame_hz=$estimatedMedianHz " +
+                    "frame_interval_p95_ms=$intervalP95Millis " +
+                    "total_duration_p50_ms=$durationP50Millis total_duration_p95_ms=$durationP95Millis " +
+                    "total_duration_max_ms=$durationMaxMillis dropped_frame_reports=${droppedFrameReports.get()}",
             )
         } finally {
-            activity.window.removeOnFrameMetricsAvailableListener(listener)
+            if (listenerAttached) activity.window.removeOnFrameMetricsAvailableListener(listener)
             handlerThread.quitSafely()
             handlerThread.join(TimeUnit.SECONDS.toMillis(2))
             compose.runOnIdle { controller.close() }
