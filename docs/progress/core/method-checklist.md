@@ -2,7 +2,7 @@
 
 Source of truth: A.8 in `docs/agents/core/MASTER_PROMPT.md`; IDs and priorities are cross-checked against the Rust registry. `[x]` means an executable engine path is registered and implementation code exists, **not** that SOP completion or latest Rust verification is established. McNemar, Cochran Q, Mantel–Haenszel, and Cohen kappa have engine code and tests authored; Rust formatting/build/tests must run in GitHub Actions, not locally.
 
-**Progress: 27/283 implementation paths present; 256/283 planned.** Priorities: 122 P1, 161 P2. `[x]` here still denotes an engine/catalog path exists, not 100% SOP verification; root `PROGRESS.md` is the strict completion tracker. C-002 remains `IN_PROGRESS`.
+**Progress: 29/283 implementation paths present; 254/283 planned.** Priorities: 122 P1, 161 P2. `[x]` here still denotes an engine/catalog path exists, not 100% SOP verification; root `PROGRESS.md` is the strict completion tracker. C-002 remains `IN_PROGRESS`.
 
 ## P1
 
@@ -19,8 +19,8 @@ Source of truth: A.8 in `docs/agents/core/MASTER_PROMPT.md`; IDs and priorities 
 - [x] `general.ttest.paired` — engine/catalog implementation present.
 - [x] `general.anova.oneway` — engine/catalog implementation present.
 - [x] `general.anova.twoway` — engine/catalog implementation present.
-- [ ] `general.anova.ancova` — planned.
-- [ ] `general.anova.manova` — planned.
+- [x] `general.anova.ancova` — dedicated engine module, dispatch/registry, multi-DGP tests, synthetic datasets, and literature note present; strict acceptance/PR closure pending.
+- [x] `general.anova.manova` — dedicated engine module, dispatch/registry, multi-DGP tests, synthetic datasets, and literature note present; strict acceptance/PR closure pending.
 - [ ] `general.posthoc.tukey` — planned.
 - [ ] `general.posthoc.bonferroni` — planned.
 - [ ] `general.posthoc.games_howell` — planned.
