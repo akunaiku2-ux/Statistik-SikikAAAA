@@ -5,6 +5,9 @@ use crate::{Column, ColumnData, DataError, Dataset};
 
 const MILLIS_PER_DAY: i64 = 86_400_000;
 const EXCEL_UNIX_EPOCH_DAYS: f64 = 25_569.0;
+const METADATA_SHEET: &str = "__statforge_metadata";
+const METADATA_MARKER: &str = "StatForge XLSX metadata v1";
+static EMPTY_CELL: Data = Data::Empty;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum InferredType {
@@ -26,11 +29,20 @@ impl Dataset {
         has_header: bool,
     ) -> Result<Self, DataError> {
         let mut workbook: Xlsx<_> = open_workbook(path).map_err(xlsx_read_error)?;
-        let sheet_name = workbook
-            .sheet_names()
-            .first()
+        let sheet_names = workbook.sheet_names();
+        let sheet_name = sheet_names
+            .iter()
+            .find(|name| name.as_str() != METADATA_SHEET)
             .cloned()
             .ok_or(DataError::NoTabularColumns { format: "xlsx" })?;
+        let metadata_row_count = if sheet_names.iter().any(|name| name == METADATA_SHEET) {
+            let metadata = workbook
+                .worksheet_range(METADATA_SHEET)
+                .map_err(xlsx_read_error)?;
+            xlsx_metadata_row_count(&metadata)?
+        } else {
+            None
+        };
         let range = workbook
             .worksheet_range(&sheet_name)
             .map_err(xlsx_read_error)?;
@@ -46,15 +58,20 @@ impl Dataset {
         let names = (0..width)
             .map(|index| xlsx_column_name(rows.first(), index, has_header))
             .collect::<Vec<_>>();
-        let row_count = rows.len().saturating_sub(data_start);
+        let observed_row_count = rows.len().saturating_sub(data_start);
+        let row_count = metadata_row_count
+            .unwrap_or(observed_row_count)
+            .max(observed_row_count);
         let columns = names
             .into_iter()
             .enumerate()
             .map(|(index, name)| {
-                let cells = rows
-                    .iter()
-                    .skip(data_start)
-                    .map(|row| row.get(index).unwrap_or(&Data::Empty))
+                let cells = (0..row_count)
+                    .map(|row| {
+                        rows.get(data_start + row)
+                            .and_then(|values| values.get(index))
+                            .unwrap_or(&EMPTY_CELL)
+                    })
                     .collect::<Vec<_>>();
                 xlsx_column(name, &cells)
             })
@@ -149,11 +166,56 @@ impl Dataset {
                 }
             }
         }
+        let metadata = workbook
+            .add_worksheet()
+            .set_name(METADATA_SHEET)
+            .map_err(xlsx_write_error)?;
+        metadata.set_hidden(true);
+        metadata
+            .write_string(0, 0, METADATA_MARKER)
+            .map_err(xlsx_write_error)?;
+        metadata
+            .write_number(1, 0, self.row_count() as f64)
+            .map_err(xlsx_write_error)?;
         let mut bytes = Vec::new();
         workbook
             .save_to_writer(&mut bytes)
             .map_err(xlsx_write_error)?;
         Ok(bytes)
+    }
+}
+
+fn xlsx_metadata_row_count(range: &calamine::Range<Data>) -> Result<Option<usize>, DataError> {
+    let rows = range.rows().collect::<Vec<_>>();
+    if !matches!(
+        rows.first().and_then(|row| row.first()),
+        Some(Data::String(marker)) if marker == METADATA_MARKER
+    ) {
+        return Err(DataError::TabularCodec {
+            format: "xlsx",
+            reason: "reserved metadata worksheet has an invalid marker".to_owned(),
+        });
+    }
+    match rows.get(1).and_then(|row| row.first()) {
+        Some(Data::Int(value)) => usize::try_from(*value)
+            .map(Some)
+            .map_err(|_| invalid_xlsx_row_count(*value as f64)),
+        Some(Data::Float(value))
+            if value.is_finite() && *value >= 0.0 && value.fract() == 0.0 =>
+        {
+            usize::try_from(*value as u64)
+                .map(Some)
+                .map_err(|_| invalid_xlsx_row_count(*value))
+        }
+        Some(value) => Err(unexpected_xlsx_cell(value, "non-negative metadata row count")),
+        None => Ok(None),
+    }
+}
+
+fn invalid_xlsx_row_count(value: f64) -> DataError {
+    DataError::TabularCodec {
+        format: "xlsx",
+        reason: format!("invalid metadata row count: {value}"),
     }
 }
 
