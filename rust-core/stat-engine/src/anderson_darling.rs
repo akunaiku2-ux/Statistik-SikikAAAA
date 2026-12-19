@@ -202,8 +202,7 @@ fn log_standard_normal_survival(z: f64) -> Result<f64, EngineError> {
         let mills = 1.0 - inverse_square + 3.0 * inverse_square.powi(2)
             - 15.0 * inverse_square.powi(3)
             + 105.0 * inverse_square.powi(4);
-        let log_tail =
-            -0.5 * z * z - 0.5 * (2.0 * std::f64::consts::PI).ln() - z.ln() + mills.ln();
+        let log_tail = -0.5 * z * z - 0.5 * (2.0 * std::f64::consts::PI).ln() - z.ln() + mills.ln();
         return log_tail
             .is_finite()
             .then_some(log_tail)

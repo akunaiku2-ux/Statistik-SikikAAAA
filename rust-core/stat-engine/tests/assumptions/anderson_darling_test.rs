@@ -1,7 +1,6 @@
 use stat_data::{Column, ColumnData, Dataset};
 use stat_engine::{
-    run_method, CompatibilityProfile, MethodRequest, ResultBlock, TableCell,
-    ANDERSON_DARLING_ID,
+    run_method, CompatibilityProfile, MethodRequest, ResultBlock, TableCell, ANDERSON_DARLING_ID,
 };
 
 use crate::realistic_dgp::{anderson_darling_values, Scenario};
@@ -130,7 +129,9 @@ fn rejects_constant_small_and_fail_on_missing_samples_without_nonfinite_results(
         "small-ad",
         CompatibilityProfile::Neutral,
     );
-    small.roles.insert("variables".to_owned(), vec!["x".to_owned()]);
+    small
+        .roles
+        .insert("variables".to_owned(), vec!["x".to_owned()]);
     let small_data = Dataset::new(
         "small-ad",
         "Small sample",
@@ -140,9 +141,13 @@ fn rejects_constant_small_and_fail_on_missing_samples_without_nonfinite_results(
     .unwrap();
     assert!(run_method(&small_data, &small).is_err());
 
-    let missing_data = dataset(vec![Some(0.0); 20].into_iter().enumerate().map(|(i, v)| {
-        if i == 4 { None } else { v }
-    }).collect());
+    let missing_data = dataset(
+        vec![Some(0.0); 20]
+            .into_iter()
+            .enumerate()
+            .map(|(i, v)| if i == 4 { None } else { v })
+            .collect(),
+    );
     let mut fail_request = MethodRequest::new(
         ANDERSON_DARLING_ID,
         missing_data.dataset_id(),

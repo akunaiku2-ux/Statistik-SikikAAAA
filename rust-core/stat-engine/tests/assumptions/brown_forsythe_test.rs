@@ -41,10 +41,16 @@ fn analyze(data: &Dataset) -> stat_engine::MethodResult {
 fn assert_asset_matches(rows: &[(i64, Option<f64>)], asset: &str) {
     let records = asset.lines().skip(1).collect::<Vec<_>>();
     assert_eq!(records.len(), rows.len());
-    for (index, (record, (expected_group, expected_value))) in records.iter().zip(rows).enumerate() {
+    for (index, (record, (expected_group, expected_value))) in records.iter().zip(rows).enumerate()
+    {
         let mut fields = record.split(',');
         let observed_group = fields.next().unwrap().parse::<i64>().unwrap();
-        assert_eq!(observed_group, *expected_group, "group at row {}", index + 1);
+        assert_eq!(
+            observed_group,
+            *expected_group,
+            "group at row {}",
+            index + 1
+        );
         let observed = fields.next().unwrap();
         match (observed.is_empty(), expected_value) {
             (true, None) => {}
@@ -52,7 +58,10 @@ fn assert_asset_matches(rows: &[(i64, Option<f64>)], asset: &str) {
                 let observed = observed.parse::<f64>().unwrap();
                 assert!((observed - expected).abs() < 1e-12);
             }
-            _ => panic!("saved DGP row {} does not match deterministic generator", index + 1),
+            _ => panic!(
+                "saved DGP row {} does not match deterministic generator",
+                index + 1
+            ),
         }
     }
 }
