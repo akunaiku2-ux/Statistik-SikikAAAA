@@ -79,7 +79,7 @@ fun ColumnInspector(
     // Long inspector forms must be reachable even when the sheet initially exceeds
     // the partially expanded viewport; keep a single fully expanded scroll surface.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, modifier = Modifier.testTag("column_inspector_sheet")) {
         // A sheet owns a separate dialog window and focus tree.
         val focusManager = LocalFocusManager.current
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

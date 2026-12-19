@@ -11,6 +11,10 @@
     <string name="sample_hint">Pilih contoh dataset untuk memulai.</string>
     <string name="no_samples">Mesin ini tidak menyediakan contoh dataset.</string>
     <string name="dataset_size">%1$d baris · %2$d kolom</string>
+    <string name="column_detail_title">Detail kolom</string>
+    <string name="column_detail_empty">Pilih kolom pada tabel untuk melihat profil dan metadatanya.</string>
+    <string name="column_detail_partial">Beberapa bidang profil tidak didukung dan tidak ditampilkan.</string>
+    <string name="column_detail_actions">Tindakan kolom lainnya</string>
     <string name="previous">Sebelumnya</string>
     <string name="next">Berikutnya</string>
     <string name="change_sample">Buka contoh lain</string>

@@ -16,7 +16,7 @@ Charter source: `docs/agents/app/MASTER_PROMPT.md` (CHARTER v2.0.0). Tugas yang 
 | A-010 | `engine-api` | Antarmuka A.7.2, model + parser JSON bertipe (toleran field tak dikenal), pemeta galat manusiawi, `EngineGatewayLoader`; tes terhadap fixture JSON. | DONE | `android-app/engine-api`; contract/parser and tests; hosted CI in progress docs. |
 | A-011 | `core-designsystem` | `MaterialExpressiveTheme`, tipografi `tnum`, warna dinamis + akademik, AMOLED, komponen dasar. | DONE | `android-app/core-designsystem`; hosted Android build evidence in progress docs. |
 | A-012 | `core-common` | Formatter angka APA, dispatcher, helper i18n (`values-in`/`values`). | DONE | `android-app/core-common`; unit-test and Android CI evidence in progress docs. |
-| A-013 | Shell aplikasi | Activity edge-to-edge, navigasi adaptif (pill/`FloatingToolbar` vs rail + split-pane), Predictive Back, layar "mesin belum terpasang". | IN_PROGRESS | Activity, pill/rail navigation, predictive back and missing-engine path exist; audit found no split-pane implementation in the shell. This gap is the active acceptance item; do not claim A-013 complete. |
+| A-013 | Shell aplikasi | Activity edge-to-edge, navigasi adaptif (pill/`FloatingToolbar` vs rail + split-pane), Predictive Back, layar "mesin belum terpasang". | IN_PROGRESS | Live-constraint compact/medium/expanded classes and expanded Data Studio table/detail pane implemented; adaptive Compose instrumentation added. Android checks and exact-target x86_64 instrumentation pending; do not claim A-013 complete until evidence is recorded. |
 | A-014 | Walking skeleton E2E | Sample → metode → Run → hasil, dengan fake pada tes; 4 workspace dapat dinavigasi dengan konten nyata; PR pertama kecil lebih awal bila memungkinkan. | TODO | Walking-skeleton tests and historical exact instrumentation evidence in `docs/progress/app-traceability.md`. |
 | A-015 | Data Studio: grid | Virtualisasi, paging berjendela, header/kolom tersemat. | TODO | `WindowPaging.kt`, `ColumnWindow.kt`, grid UI/controller tests and hosted instrumentation evidence exist; bounded paging evidence is in progress docs. |
 | A-016 | Data Studio: inspector | `ModalBottomSheet`, sparkline, missing, ubah Measure. | TODO | `ColumnInspector.kt` and inspector UI tests exist; evidence in exact suite run `50435783055`. Acceptance not formally closed. |
@@ -47,7 +47,7 @@ Charter source: `docs/agents/app/MASTER_PROMPT.md` (CHARTER v2.0.0). Tugas yang 
 
 ## Serialisasi dan batas klaim
 
-- Hanya A-017 berstatus `IN_PROGRESS`; tidak ada tugas lain yang berjalan paralel.
+- Hanya A-013 berstatus `IN_PROGRESS`; A-014–A-040 tetap `TODO` sampai acceptance serial sebelumnya ditutup.
 - A-018 dicatat TODO karena bukti SAF terpilih hanya membuktikan round-trip CSV, bukan seluruh format yang diminta.
 - Bukti A-017 di emulator x86_64 hardware-KVM tidak setara perangkat ARM64 fisik, dan tidak menutup seluruh operasi Data Studio.
 - A-038 sampai A-040 tidak boleh dimulai sebelum tugas sebelumnya ditutup dan DoD ditinjau; dua Completion Audit dan `FINAL_REPORT.md` belum dikerjakan.

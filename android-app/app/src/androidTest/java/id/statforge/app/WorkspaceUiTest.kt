@@ -54,6 +54,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTextInput
@@ -137,6 +138,38 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("workspace_Data").assertExists()
             compose.onNodeWithTag("workspace_Output").assertExists()
         } finally { compose.runOnIdle { controller.close() } }
+    }
+
+    @Test fun adaptiveInspectorUsesExpandedDetailPaneAndCompactSheet() {
+        val controller = WorkspaceController(false) { FakeEngineGateway() }
+        var width by mutableStateOf(840.dp)
+        try {
+            compose.setContent {
+                val state by controller.state.collectAsState()
+                StatForgeTheme {
+                    Box(Modifier.requiredWidth(width).height(900.dp)) {
+                        StatForgeScreen(state, controller, false)
+                    }
+                }
+            }
+            compose.runOnIdle { controller.start() }
+            compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
+            compose.runOnIdle { controller.loadSample("sample.test") }
+            compose.waitUntil(10_000) { controller.state.value.rows != null && !controller.state.value.busy }
+            compose.onNodeWithTag("column_header_0").performScrollTo().performClick()
+            compose.waitUntil(10_000) { controller.state.value.inspectedColumn != null && !controller.state.value.busy }
+            compose.onNodeWithTag("data_split_pane").assertExists()
+            compose.onNodeWithTag("column_inspector_side_pane").assertExists()
+            compose.onNodeWithTag("column_inspector_sheet").assertDoesNotExist()
+
+            compose.runOnIdle { width = 320.dp }
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("column_inspector_sheet").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("data_split_pane").assertDoesNotExist()
+            compose.onNodeWithTag("column_inspector_side_pane").assertDoesNotExist()
+            compose.onNodeWithTag("column_inspector_sheet").assertExists()
+        } finally {
+            compose.runOnIdle { controller.close() }
+        }
     }
 
     @Test fun engineInitializationShowsExpressiveIndeterminateIndicatorAndAccessibleText() {

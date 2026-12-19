@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import id.statforge.engine.api.*
 import id.statforge.canvas.ModelSketch
@@ -111,7 +112,8 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
     }
     val workspaceStateHolder = rememberSaveableStateHolder()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 600.dp
+        val windowSizeClass = appWindowSizeClass(maxWidth)
+        val wide = windowSizeClass != AppWindowSizeClass.Compact
         Scaffold(
             topBar = {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
@@ -188,7 +190,7 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                         }
                         Connection.Ready -> workspaceStateHolder.SaveableStateProvider(state.workspace.name) {
                             when (state.workspace) {
-                                Workspace.Data -> DataScreen(state, controller, indonesian)
+                                Workspace.Data -> DataScreen(state, controller, indonesian, splitPane = windowSizeClass == AppWindowSizeClass.Expanded)
                                 Workspace.Analyze -> AnalyzeScreen(state, controller, indonesian)
                                 Workspace.Canvas -> ModelSketch()
                                 Workspace.Output -> OutputScreen(state, controller, indonesian)
@@ -199,6 +201,15 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
             }
         }
     }
+}
+
+private enum class AppWindowSizeClass { Compact, Medium, Expanded }
+
+/** Classify live available width so desktop-style resize updates layout without stale configuration reads. */
+private fun appWindowSizeClass(width: Dp): AppWindowSizeClass = when {
+    width < 600.dp -> AppWindowSizeClass.Compact
+    width < 840.dp -> AppWindowSizeClass.Medium
+    else -> AppWindowSizeClass.Expanded
 }
 
 /** Compact phone navigation rendered as a floating pill; items expose selected tab semantics and >=48dp targets. */
@@ -313,8 +324,9 @@ private data class ValueLabelChange(val datasetId: String, val revision: Long, v
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
+private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean, splitPane: Boolean) {
     val dataset = state.dataset
+    var showInspectorSheet by remember(dataset?.datasetId) { mutableStateOf(false) }
     val context = LocalContext.current
     var cellDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
     var editDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
@@ -713,8 +725,11 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
             modifier = Modifier.testTag("cancel_dataset_csv")) { Text(stringResource(R.string.cancel)) } },
     )
     val horizontal = rememberScrollState()
-    state.inspectedColumn?.let { inspected ->
-        ColumnInspector(inspected.column, inspected.profile, controller::closeInspector,
+    if (!splitPane || showInspectorSheet) state.inspectedColumn?.let { inspected ->
+        ColumnInspector(inspected.column, inspected.profile, onDismiss = {
+            showInspectorSheet = false
+            controller.closeInspector()
+        },
             onChangeMeasure = { measure ->
                 dataset?.let { pendingMeasure = MeasureChange(it.datasetId, it.revision, inspected.column.name, measure) }
             }, busy = state.busy, existingNames = dataset?.columns?.map { it.name }.orEmpty(),
@@ -760,7 +775,10 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
         }
         requestedRow = null
     }
-    LazyColumn(state = listState, modifier = Modifier.testTag("data_list"), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
+    Row(Modifier.fillMaxSize().testTag(if (splitPane) "data_split_pane" else "data_workspace")) {
+        Box(Modifier.weight(if (splitPane) 0.64f else 1f).fillMaxHeight()) {
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag("data_list"),
+                verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.data), style = MaterialTheme.typography.headlineSmall) }
         item { Text(stringResource(R.string.dataset_import_limit), style = MaterialTheme.typography.bodySmall) }
         item {
@@ -936,6 +954,46 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                         if (rows.offset + rows.rowCount < dataset.rowCount) OutlinedButton(onClick = { controller.showPage(rows.offset + rows.rowCount) }, enabled = !state.busy) { Text(stringResource(R.string.next)) }
                     }
                 }
+            }
+            }
+        }
+        if (splitPane) {
+            VerticalDivider(Modifier.fillMaxHeight())
+            ColumnDetailPane(state, Modifier.weight(0.36f), onOpenInspector = { showInspectorSheet = true })
+        }
+    }
+}
+
+@Composable
+private fun ColumnDetailPane(state: WorkspaceState, modifier: Modifier = Modifier, onOpenInspector: () -> Unit) {
+    val inspected = state.inspectedColumn
+    Column(modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(20.dp)
+        .testTag("column_inspector_side_pane"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.column_detail_title), style = MaterialTheme.typography.titleLarge)
+        if (inspected == null) {
+            Text(stringResource(R.string.column_detail_empty), style = MaterialTheme.typography.bodyMedium)
+        } else {
+            Text(inspected.column.label?.takeIf { it.isNotBlank() } ?: inspected.column.name,
+                style = MaterialTheme.typography.headlineSmall)
+            Text("${inspected.column.name} · ${inspected.column.dtype} · ${inspected.column.measure}",
+                style = MaterialTheme.typography.bodyMedium)
+            inspected.profile.missingCount?.let {
+                Text(stringResource(id.statforge.feature.data.studio.R.string.missing_count, it))
+            }
+            inspected.profile.uniqueCount?.let {
+                Text(stringResource(id.statforge.feature.data.studio.R.string.unique_count, it))
+            }
+            if (inspected.profile.stats.isNotEmpty()) {
+                Text(stringResource(id.statforge.feature.data.studio.R.string.statistics), style = MaterialTheme.typography.titleMedium)
+                inspected.profile.stats.forEach { (name, value) -> Text("$name: $value") }
+            }
+            if (inspected.profile.unsupportedStats || inspected.profile.unsupportedSparkline) {
+                Text(stringResource(R.string.column_detail_partial), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error)
+            }
+            OutlinedButton(onClick = onOpenInspector, enabled = !state.busy,
+                modifier = Modifier.fillMaxWidth().testTag("open_column_inspector")) {
+                Text(stringResource(R.string.column_detail_actions))
             }
         }
     }

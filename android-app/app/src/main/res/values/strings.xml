@@ -11,6 +11,10 @@
     <string name="sample_hint">Choose a sample dataset to begin.</string>
     <string name="no_samples">No sample datasets are available from this engine.</string>
     <string name="dataset_size">%1$d rows · %2$d columns</string>
+    <string name="column_detail_title">Column details</string>
+    <string name="column_detail_empty">Select a column in the table to inspect its profile and metadata.</string>
+    <string name="column_detail_partial">Some profile fields are unsupported and are not shown.</string>
+    <string name="column_detail_actions">More column actions</string>
     <string name="previous">Previous</string>
     <string name="next">Next</string>
     <string name="change_sample">Open another sample</string>
