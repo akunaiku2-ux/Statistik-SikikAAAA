@@ -55,7 +55,7 @@ fn request(data: &Dataset, na_action: &str) -> MethodRequest {
     request
 }
 
-fn result_table<'a>(result: &'a stat_engine::MethodResult) -> &'a TableBlock {
+fn result_table(result: &stat_engine::MethodResult) -> &TableBlock {
     result
         .blocks
         .iter()

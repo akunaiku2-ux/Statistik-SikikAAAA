@@ -239,6 +239,7 @@ pub fn brown_forsythe_rows(scenario: Scenario) -> Vec<(i64, Option<f64>)> {
     rows
 }
 
+#[allow(dead_code)]
 #[derive(Clone, Debug)]
 pub struct AncovaRow {
     pub group: i64,
@@ -249,6 +250,7 @@ pub struct AncovaRow {
 
 /// Deterministic three-arm ANCOVA DGPs with confounding, slope heterogeneity,
 /// heteroskedastic heavy tails, and a missing/collinear edge scenario.
+#[allow(dead_code)]
 pub fn ancova_rows(scenario: Scenario) -> Vec<AncovaRow> {
     let (seed, n) = match scenario {
         Scenario::Baseline => (0xAC_2026_0001, 750),
@@ -300,6 +302,7 @@ pub fn ancova_rows(scenario: Scenario) -> Vec<AncovaRow> {
         .collect()
 }
 
+#[allow(dead_code)]
 #[derive(Clone, Debug)]
 pub struct ManovaRow {
     pub group: i64,
@@ -309,6 +312,7 @@ pub struct ManovaRow {
 
 /// Deterministic correlated two-response MANOVA DGPs with multivariate normal,
 /// heterogeneous-effect, heavy-tailed, and near-collinear/missing scenarios.
+#[allow(dead_code)]
 pub fn manova_rows(scenario: Scenario) -> Vec<ManovaRow> {
     let (seed, n) = match scenario {
         Scenario::Baseline => (0xA1_2026_0001, 750),
