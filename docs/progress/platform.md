@@ -855,3 +855,8 @@ Rechecked exact current-main run SHA for Oracle, performance, and E2E; confirmed
 - Added dispatch-only `dev-rust`, `dev-oracle`, `dev-android` workflows locally with read-only permissions, bounded inputs, concurrency/timeouts, trusted-main cache writes, main-only release variant, summaries, and a fixture-selector-backed real Rust oracle subset. Added bounded selector tests.
 - Local checks: workflow validator 17/17, workflow test suite 30 passed, oracle selector 5 passed / 3 subtests, ownership suite 9 passed / 16 subtests, workflow `run` shell blocks passed `bash -n`; selector integration copied 12 matching exact fixtures. These remain local evidence on unpushed branch changes.
 - `gh auth status` now fails for both `GH_TOKEN` and `GITHUB_TOKEN`; recorded in blocker. Hosted Actions and publication are pending reconnection; do not count local checks as P-005 acceptance.
+
+
+### P-005 developer dispatch workflows — complete (2026-12-19)
+
+PR #226 exact head `b30e3e31d981d4d4d519e399e42b7f7b37e808fa` passed hosted Guard/actionlint/ownership (`50446697002`), quick PR oracle subset (`50446697018`), and Rust checks (`50446697023`). The initially failing actionlint run was traced locally to ShellCheck SC2016 from backticks in a single-quoted Markdown summary; correction removed the backticks. Current `gh pr checks 226` reports all five required checks PASS. PR remains OPEN, not merged.
