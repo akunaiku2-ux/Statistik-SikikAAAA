@@ -5,9 +5,9 @@ use std::sync::atomic::AtomicBool;
 use stat_data::{Dataset, Value, MAX_FREQUENCY_WEIGHT_TOTAL};
 
 use super::super::{
-    category_at, category_cmp, category_label, check_cancelled,
-    dataset_frequency_weights, gamma_q, log_gamma, table_column, EngineError, ResultBlock,
-    ResultWarning, TableBlock, TableCell, MethodRequest,
+    category_at, category_cmp, category_label, check_cancelled, dataset_frequency_weights, gamma_q,
+    log_gamma, table_column, EngineError, MethodRequest, ResultBlock, ResultWarning, TableBlock,
+    TableCell,
 };
 
 const MAX_CROSSTAB_CATEGORIES: usize = 64;
@@ -319,12 +319,17 @@ pub(crate) fn run_crosstabs(
         });
     }
     if sparse > 0 {
-        warnings.push(ResultWarning { code: "W_CHI_SQUARE_EXPECTED_LT5".into(), message_id: format!("{sparse} sel memiliki frekuensi harapan di bawah 5.") , message_en: format!("{sparse} cells have expected counts below 5; the chi-square approximation may be inaccurate.") });
+        warnings.push(ResultWarning {
+            code: "W_CHI_SQUARE_EXPECTED_LT5".into(),
+            message_id: format!("{sparse} sel memiliki frekuensi harapan di bawah 5."),
+            message_en: format!(
+                "{sparse} cells have expected counts below 5; the chi-square approximation may be inaccurate."
+            ),
+        });
     }
     check_cancelled(cancelled)?;
     Ok((blocks, warnings))
 }
-
 
 fn fisher_2x2(
     counts: &[u64],

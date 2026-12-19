@@ -44,7 +44,9 @@ fn analyze(data: &Dataset) -> stat_engine::MethodResult {
 fn assert_asset_matches(generated: &[(Option<i64>, Option<i64>)], asset: &str) {
     let records = asset.lines().skip(1).collect::<Vec<_>>();
     assert_eq!(records.len(), generated.len());
-    for (index, (record, (expected_row, expected_column))) in records.iter().zip(generated).enumerate() {
+    for (index, (record, (expected_row, expected_column))) in
+        records.iter().zip(generated).enumerate()
+    {
         let mut fields = record.split(',');
         for (field, expected) in [fields.next().unwrap(), fields.next().unwrap()]
             .into_iter()
@@ -82,10 +84,7 @@ fn number(cell: &TableCell) -> f64 {
     }
 }
 
-fn statistic_row<'a>(
-    result: &'a stat_engine::MethodResult,
-    label: &str,
-) -> &'a Vec<TableCell> {
+fn statistic_row<'a>(result: &'a stat_engine::MethodResult, label: &str) -> &'a Vec<TableCell> {
     statistics_table(result)
         .rows
         .iter()
@@ -131,7 +130,7 @@ fn four_seeded_contingency_dgps_match_cell_truth_and_association_inference() {
         assert_eq!(rows.len(), expected_rows);
         assert_asset_matches(&rows, asset);
         let valid_n = rows.iter().filter(|(row, column)| row.is_some() && column.is_some()).count();
-        let result = analyze(&dataset(rows));
+        let result = analyze(&dataset(rows.clone()));
         assert_eq!(result.blocks.len(), 3);
         let counts = counts_table(&result);
         let category_count = counts.columns.len() - 2;

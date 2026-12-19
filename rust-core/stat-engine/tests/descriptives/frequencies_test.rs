@@ -83,10 +83,12 @@ fn four_seeded_categorical_dgps_match_counts_percentages_and_missing_totals() {
             counts
         });
         let missing = values.iter().filter(|value| value.is_none()).count();
+        let total_rows = values.len();
         let result = analyze(&dataset(values, Measure::Ordinal));
         let rows = frequency_rows(&result);
         assert_eq!(rows.len(), counts.len() + usize::from(missing > 0));
 
+        let valid_total = values_valid(&counts);
         let mut cumulative = 0usize;
         for (row_index, (category, count)) in counts.iter().enumerate() {
             let row = &rows[row_index];
@@ -98,15 +100,16 @@ fn four_seeded_categorical_dgps_match_counts_percentages_and_missing_totals() {
             let TableCell::Number(Some(valid_percent)) = &row[3] else {
                 panic!("valid percent must be defined for observed categories");
             };
-            let valid_total = values_valid(&counts);
-            assert!((percent - (*count as f64 / values.len() as f64 * 100.0)).abs() < 1e-9);
+            assert!((percent - (*count as f64 / total_rows as f64 * 100.0)).abs() < 1e-9);
             assert!((valid_percent - (*count as f64 / valid_total as f64 * 100.0)).abs() < 1e-9);
             cumulative += count;
             let TableCell::Number(Some(cumulative_percent)) = &row[4] else {
                 panic!("ordinal cumulative percent must be defined");
             };
             assert!(valid_percent.is_finite() && (0.0..=100.0).contains(valid_percent));
-            assert!((cumulative_percent - cumulative as f64 / (values_valid(&counts) as f64) * 100.0).abs() < 1e-9);
+            assert!(
+                (cumulative_percent - cumulative as f64 / valid_total as f64 * 100.0).abs() < 1e-9
+            );
         }
         if missing > 0 {
             let row = rows.last().unwrap();
@@ -115,7 +118,7 @@ fn four_seeded_categorical_dgps_match_counts_percentages_and_missing_totals() {
             let TableCell::Number(Some(missing_percent)) = &row[2] else {
                 panic!("missing percent must be reported");
             };
-            assert!((*missing_percent - 100.0 * missing as f64 / values.len() as f64).abs() < 1e-9);
+            assert!((*missing_percent - 100.0 * missing as f64 / total_rows as f64).abs() < 1e-9);
             assert_eq!(row[3], TableCell::Number(None));
             assert_eq!(row[4], TableCell::Number(None));
             assert_eq!(result.warnings.len(), 1);
@@ -133,6 +136,7 @@ fn values_valid(counts: &BTreeMap<i64, usize>) -> usize {
 #[test]
 fn nominal_measurement_keeps_cumulative_percent_undefined() {
     let data = dataset(frequency_values(Scenario::Baseline), Measure::Nominal);
-    let rows = frequency_rows(&analyze(&data));
+    let result = analyze(&data);
+    let rows = frequency_rows(&result);
     assert!(rows.iter().all(|row| row[4] == TableCell::Number(None)));
 }
