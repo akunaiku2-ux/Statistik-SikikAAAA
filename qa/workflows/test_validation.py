@@ -396,7 +396,7 @@ class WorkflowValidationTest(unittest.TestCase):
             for event in ('push', 'schedule', 'workflow_dispatch'):
                 self.assertIn(f"github.event_name == '{event}'", condition)
 
-    def test_quick_pr_oracle_is_explicitly_bounded(self):
+    def test_quick_pr_oracle_checks_committed_references_without_regeneration(self):
         root = Path(__file__).resolve().parents[2] / '.github/workflows'
         full = module.yaml.load((root / 'ci-oracle.yml').read_text(), Loader=module.yaml.BaseLoader)
         quick = module.yaml.load((root / 'ci-oracle-pr.yml').read_text(), Loader=module.yaml.BaseLoader)
@@ -412,12 +412,14 @@ class WorkflowValidationTest(unittest.TestCase):
                          '--cases frequency_01.json', '--cases association_01.json',
                          'check_method_fixtures.py', 'test_method_fixtures.py',
                          'check_explore.py', 'test_explore.py', 'test_explore_edges.py',
-                         '--pr-subset', 'check_coverage.py',
+                         'qa/oracle-harness/Cargo.toml', 'verify_rust_report.py',
+                         '--coverage-report', 'check_lock_consistency.py',
                          'python3 qa/oracle/test_fixtures.py tools/oracle_r/fixtures', 'NOT RUN'):
             self.assertIn(required, commands)
         self.assertNotIn("unittest discover -s qa/oracle -p 'test_fixtures.py'", commands)
+        self.assertNotIn('Rscript tools/oracle_r/generate.R', commands)
         for forbidden in ('generate_multivariate.R', 'check_multi_ols.py', 'check_nist_facade.py',
-                          'report-numeric-regression'):
+                          'report-numeric-regression', '--pr-subset'):
             self.assertNotIn(forbidden, commands)
         self.assertNotIn('report-numeric-regression', quick['jobs'])
 

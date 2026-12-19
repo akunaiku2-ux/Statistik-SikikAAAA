@@ -34,6 +34,7 @@ jobs:
           python3 -m unittest discover -s qa/engine-probe -p 'test_method_fixtures.py' -v
           python3 -m unittest discover -s qa/engine-probe -p 'test_pr_subset.py' -v
       - name: Build direct engine probe
+        id: probe-build
         run: cargo build --manifest-path qa/engine-probe/Cargo.toml
       - name: Run exactly one OLS and one summary fixture
         run: |
@@ -74,22 +75,38 @@ jobs:
             "$PWD/tools/oracle_r/fixtures/general.descriptives.explore" \
             --cases explore_01.json --output "$RUNNER_TEMP/explore-report.json" \
             --catalog "$RUNNER_TEMP/oracle-catalog.json"
-      - name: Verify quick-subset coverage fails closed
-        if: ${{ always() && !cancelled() }}
+      - name: Verify every committed R fixture for implemented CORE methods
+        if: ${{ always() && !cancelled() && steps.probe-build.outcome == 'success' }}
         run: |
-          if ! python3 qa/engine-probe/check_coverage.py \
-            "$RUNNER_TEMP/oracle-catalog.json" tools/oracle_r/fixtures "$RUNNER_TEMP" \
-            --pr-subset --output "$RUNNER_TEMP/coverage-report.json" \
-            --markdown "$RUNNER_TEMP/coverage-report.md" > "$RUNNER_TEMP/coverage-check.log" 2>&1; then
-            cat "$RUNNER_TEMP/coverage-check.log"
-            python3 scripts/annotate_failure.py "$RUNNER_TEMP/coverage-check.log" CORE-quick-oracle-coverage
+          python3 qa/oracle-harness/check_lock_consistency.py rust-core/Cargo.lock qa/oracle-harness/Cargo.lock
+          if ! cargo test --locked --manifest-path qa/oracle-harness/Cargo.toml > "$RUNNER_TEMP/oracle-harness-tests.log" 2>&1; then
+            cat "$RUNNER_TEMP/oracle-harness-tests.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/oracle-harness-tests.log" CORE-oracle-harness-tests
             exit 1
           fi
-          cat "$RUNNER_TEMP/coverage-check.log"
+          cat "$RUNNER_TEMP/oracle-harness-tests.log"
+          if ! cargo run --locked --quiet --manifest-path qa/oracle-harness/Cargo.toml -- \
+            tools/oracle_r/fixtures "$RUNNER_TEMP/rust-oracle-report.json" "$RUNNER_TEMP/rust-oracle-report.md" \
+            > "$RUNNER_TEMP/rust-oracle-run.log" 2>&1; then
+            cat "$RUNNER_TEMP/rust-oracle-run.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/rust-oracle-run.log" CORE-oracle-run
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/rust-oracle-run.log"
+          if ! python3 qa/oracle-harness/verify_rust_report.py \
+            tools/oracle_r/fixtures "$RUNNER_TEMP/oracle-catalog.json" "$RUNNER_TEMP/rust-oracle-report.json" \
+            --coverage-report "$RUNNER_TEMP/coverage-report.json" \
+            --markdown "$RUNNER_TEMP/coverage-report.md" > "$RUNNER_TEMP/oracle-coverage-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/oracle-coverage-check.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/oracle-coverage-check.log" CORE-oracle-coverage
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/oracle-coverage-check.log"
+          cat "$RUNNER_TEMP/coverage-report.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Record quick-subset evidence boundary
         if: ${{ always() && !cancelled() }}
         run: |
-          echo 'Quick PR subset only: ols_01.json, summary_01.json, explore_01.json when implemented, frequency_01.json when implemented, and association_01.json when implemented. Full R/Rust differential harness, all remaining fixtures, NIST, edge cases, and scheduled/main oracle execution are NOT RUN in this workflow.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'PR oracle scope: all committed R fixture cases are run against the real CORE facade for every implemented method; this uses stored fixture references, not fresh R regeneration. NIST facade suites and separate hand-written numerical boundary probes are NOT RUN.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v6
         if: ${{ always() && !cancelled() }}
         with:
@@ -98,7 +115,11 @@ jobs:
             ${{ runner.temp }}/ols-report.json
             ${{ runner.temp }}/summary-report.json
             ${{ runner.temp }}/explore-report.json
+            ${{ runner.temp }}/frequency-report.json
+            ${{ runner.temp }}/association-report.json
             ${{ runner.temp }}/oracle-catalog.json
+            ${{ runner.temp }}/rust-oracle-report.json
+            ${{ runner.temp }}/rust-oracle-report.md
             ${{ runner.temp }}/coverage-report.json
             ${{ runner.temp }}/coverage-report.md
           if-no-files-found: warn
