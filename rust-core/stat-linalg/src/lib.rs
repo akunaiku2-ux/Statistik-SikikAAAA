@@ -1020,7 +1020,7 @@ impl Matrix {
                     sum -= lower.data[row * order + shared] * lower.data[col * order + shared];
                 }
                 if col == row {
-                    if !(sum > 0.0) {
+                    if sum <= 0.0 || sum.is_nan() {
                         return Err(LinalgError::NotPositiveDefinite { pivot: row });
                     }
                     lower.data[row * order + col] = sum.sqrt();
@@ -1382,12 +1382,12 @@ mod tests {
         }
         let rhs = vec![1.0_f64, 2.0, 3.0, 4.0];
         let solution = cholesky.solve(&rhs).unwrap();
-        for row in 0..order {
+        for (row, expected) in rhs.iter().enumerate() {
             let mut product = 0.0_f64;
-            for col in 0..order {
-                product += matrix.get(row, col).unwrap() * solution[col];
+            for (col, coefficient) in solution.iter().enumerate() {
+                product += matrix.get(row, col).unwrap() * coefficient;
             }
-            assert_close(product, rhs[row], 1e-12);
+            assert_close(product, *expected, 1e-12);
         }
     }
 
@@ -1427,15 +1427,14 @@ mod tests {
             let cholesky = matrix.cholesky_decompose().unwrap();
             let rhs = vec![1.0_f64, -2.0, 3.0];
             let solution = cholesky.solve(&rhs).unwrap();
-            for row in 0..order {
+            for (row, expected) in rhs.iter().enumerate() {
                 let mut product = 0.0_f64;
-                for col in 0..order {
-                    product += matrix.get(row, col).unwrap() * solution[col];
+                for (col, coefficient) in solution.iter().enumerate() {
+                    product += matrix.get(row, col).unwrap() * coefficient;
                 }
                 prop_assert!(
-                    (product - rhs[row]).abs() <= 1e-9 * (1.0 + rhs[row].abs()),
-                    "Cholesky solve differs at row {row}: {product} versus {}",
-                    rhs[row]
+                    (product - expected).abs() <= 1e-9 * (1.0 + expected.abs()),
+                    "Cholesky solve differs at row {row}: {product} versus {expected}"
                 );
             }
         }
