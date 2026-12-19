@@ -4183,8 +4183,12 @@ fn run_cronbach_alpha(
     let warnings = if missing_rows > 0 {
         vec![ResultWarning {
             code: "W_LISTWISE_DELETION".to_owned(),
-            message_id: format!("{missing_rows} baris tidak lengkap dikeluarkan dari alfa Cronbach."),
-            message_en: format!("{missing_rows} incomplete rows were omitted from Cronbach's alpha."),
+            message_id: format!(
+                "{missing_rows} baris tidak lengkap dikeluarkan dari alfa Cronbach."
+            ),
+            message_en: format!(
+                "{missing_rows} incomplete rows were omitted from Cronbach's alpha."
+            ),
         }]
     } else {
         Vec::new()
@@ -4204,7 +4208,10 @@ fn run_cronbach_alpha(
                 TableCell::Integer(item_count),
             ]],
             notes: vec![
-                format!("Alpha type: {}.", if standardized { "standardized" } else { "raw" }),
+                format!(
+                    "Alpha type: {}.",
+                    if standardized { "standardized" } else { "raw" }
+                ),
                 "Cronbach's alpha is computed on the common complete-case sample.".to_owned(),
             ],
         })],
@@ -7810,8 +7817,12 @@ mod tests {
             [2.0, 1.0, 3.0, 3.0, 5.0, 4.0, 4.0, 5.0, 2.0, 4.0, 3.0, 5.0],
             [1.0, 3.0, 2.0, 4.0, 3.0, 5.0, 4.0, 5.0, 1.0, 4.0, 2.0, 3.0],
         ];
-        let item2_noise = [0.0, 1.0, -1.0, 0.0, 2.0, -2.0, 1.0, 0.0, -1.0, 2.0, -2.0, 1.0];
-        let item3_noise = [1.0, 0.0, 1.0, -1.0, 0.0, -1.0, 2.0, -2.0, 1.0, 0.0, -1.0, 1.0];
+        let item2_noise = [
+            0.0, 1.0, -1.0, 0.0, 2.0, -2.0, 1.0, 0.0, -1.0, 2.0, -2.0, 1.0,
+        ];
+        let item3_noise = [
+            1.0, 0.0, 1.0, -1.0, 0.0, -1.0, 2.0, -2.0, 1.0, 0.0, -1.0, 1.0,
+        ];
         let expected = [
             0.8158703705562862,
             0.821386101439934,
@@ -7828,19 +7839,13 @@ mod tests {
         ];
         for case in 1..=12 {
             let mut item_columns = Vec::new();
-            for item in 0..3 {
+            for (item, base_item) in base_items.iter().enumerate() {
                 let mut values = Vec::new();
                 for row in 0..12 {
                     let value = match item {
-                        0 => base_items[item][row] + case as f64 / 100.0,
-                        1 => {
-                            base_items[item][row]
-                                + (case as f64 - 6.0) / 30.0 * item2_noise[row]
-                        }
-                        _ => {
-                            base_items[item][row]
-                                + (case as f64 - 6.0) / 45.0 * item3_noise[row]
-                        }
+                        0 => base_item[row] + case as f64 / 100.0,
+                        1 => base_item[row] + (case as f64 - 6.0) / 30.0 * item2_noise[row],
+                        _ => base_item[row] + (case as f64 - 6.0) / 45.0 * item3_noise[row],
                     };
                     values.push(Some(value));
                 }
@@ -7923,10 +7928,9 @@ mod tests {
             "items".into(),
             vec!["item1".into(), "item2".into(), "item3".into()],
         );
-        weighted_request.options.insert(
-            "standardized".into(),
-            MethodOptionValue::Boolean(true),
-        );
+        weighted_request
+            .options
+            .insert("standardized".into(), MethodOptionValue::Boolean(true));
         let weighted = run_method(history.current_dataset(), &weighted_request).unwrap();
         let ResultBlock::Table(weighted_table) = &weighted.blocks[0] else {
             panic!("Cronbach alpha output should be a table");
