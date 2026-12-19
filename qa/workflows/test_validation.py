@@ -31,6 +31,9 @@ class WorkflowValidationTest(unittest.TestCase):
         for command in ('check_repo_quality.py', 'typos', 'editorconfig-checker', 'markdownlint-cli2'):
             self.assertIn(command, runs)
         self.assertTrue(any(step.get('name') == 'Check spelling in changed source and configuration' for step in steps))
+        spelling_report = next(step for step in steps if step.get('name') == 'Surface spelling diagnostics')
+        self.assertIn("steps.typos.outcome == 'failure'", spelling_report['if'])
+        self.assertIn('report.read_text', spelling_report['run'])
         link_check = next(step for step in steps if step.get('name') == 'Check links in changed Markdown files')
         self.assertTrue(link_check['uses'].startswith('lycheeverse/lychee-action@'))
         self.assertIn('steps.quality.outputs.args', link_check['with']['args'])

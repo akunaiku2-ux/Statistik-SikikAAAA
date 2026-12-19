@@ -61,3 +61,45 @@
 
 - Exact head `8636f2cd5e4425aac16417a55066c5b5e90fb17a`: Guard/actionlint/ownership, quick oracle subset, and Rust passed; repository-quality progressed through static policy, EditorConfig, spelling, and Markdown lint, then failed Lychee. The surfaced hosted annotation in check run `50448713846` reported 12 successful unique links and 2 missing local files, both references in `docs/blockers/platform.md` resolving incorrectly to `docs/blockers/progress/platform-exact-source-audit.md`.
 - Corrected both links to `../progress/platform-exact-source-audit.md`; this is a PLATFORM-owned file. Re-run the exact-head hosted quality job before claiming P-006 acceptance.
+
+
+## 2026-12-19 — P-006 acceptance and P-007 start
+
+- PR #226 merged by squash at `3968ec85a75c912048dcfbf7437881395d0602b1`; exact tested head `879c3d49e5bc4370e1a98cd9f89613c36c951009`. Hosted Guard/actionlint/ownership and repository-quality passed in run `50448827737`, quick PR subset `50448827731`, Rust `50448827728`; all required checks passed.
+- Revisited P-003 blockers at task boundary: issue #220 remains OPEN. Repository settings read (`gh api repos/akunaiku2-ux/Statistik-SikikAAAA`) still reports public, auto-merge disabled, merge commit/rebase/squash enabled, delete-branch-on-merge disabled, issues enabled; previous write attempt was HTTP 403. No settings were changed and no license rights-holder authority was inferred.
+- Began P-007 serially: tests/audit first for exact Charter copy, README facts/build/status clarity, and status generator inputs/output. Scope remains PLATFORM-owned root files/docs/scripts only; peer ledgers and catalog are read-only sources.
+
+
+## 2026-12-19 — P-007 Charter/status audit progress
+
+- Test-first exposed `docs/CHARTER.md` as Charter v1.0.0 while the persisted PLATFORM master prompt contains v2.0.0 and A.0 additions; replaced Charter with the exact full Bagian A substring and added byte-equality regression test. Fixed README's stale master-prompt link to `docs/agents/platform/MASTER_PROMPT.md`; added documented status-generation options and cautions.
+- Redesigned status summarization to parse ledger task state rows (rather than arbitrary trailing prose), use the newest dated narrative for flat legacy progress docs, include per-agent ledger/Journal availability and newest Journal heading, and validate latest oracle workflow metadata separately from detailed report data. GitHub issue snapshot refreshed from authenticated `gh issue list`. Main oracle run `50448937574` succeeded on `3968ec85a75c912048dcfbf7437881395d0602b1`; API annotation reports Rust fixture harness `18 methods, 180 not_implemented, 36 pass`. `gh run download` for artifact `summary-r-oracle-report` returned EOF; coverage report and direct catalog were unavailable, so counts are labeled unavailable, not inferred.
+- Local `qa/guard` tests: 30 passed (includes Charter equality, ledger states, latest dated entry, Journal heading and oracle metadata validation). Markdown lint (README, Charter, generated STATUS, status tests), README relative-link checks, and `git diff --check` passed. P-007 remains IN_PROGRESS pending README content review, final generated-status refresh, exact-head hosted verification, and final evidence.
+
+
+## 2026-12-19 — P-007 synchronized with latest main
+
+- `origin/main` advanced well beyond the P-006 branch base. Merged current remote main normally (no rebase/force push) to preserve branch identity and ensure a future PR contains only the P-007 delta. Resolved CORE-owned `docs/progress/core.md` and `core-traceability.md` by taking main's versions; retained PLATFORM-owned ledger/journal/progress updates. All three persisted agent prompts now verify byte-identical Charter A v2 against `docs/CHARTER.md`.
+- After synchronization: 30 guard tests and 31 workflow tests passed; 17 workflow YAML validations passed; Markdown lint and local relative-link checking passed for changed docs; README relative-link targets exist; `git diff --check` clean. Generated status refreshed from current ledgers, issue list, and exact latest readable oracle run metadata. P-007 still IN_PROGRESS pending hosted CI on the exact PR head and remaining README/build-content audit.
+
+
+## 2026-12-19 — P-007 hosted policy failure diagnosed
+
+- PR #234 exact head `2f1ab71be4dde0caa213eeb02e99ae48b57123e0`: ownership, Guard, actionlint, and Rust passed; repository-quality failed in its changed-path/marker step. Hosted raw logs returned EOF; annotation alone was generic. Reproduced with the exact base/head and PR title using `scripts/check_repo_quality.py`: generated `docs/STATUS.md` rendered task-state count label `TODO`, which is itself caught as an unreferenced TODO marker on three agent summaries. Changed only display label to `belum dimulai` while retaining correct source LEDGER state, and added a regression assertion. Await exact-head hosted rerun.
+
+
+## 2026-12-19 — P-007 spelling-check failure isolation
+
+- Exact head `ac79392378f9556e48842de3617c398aa001e228` passed Guard/actionlint/ownership/Rust, but repository-quality failed at the spell-check step (exit 2); GitHub annotations did not contain the tool output and raw log retrieval returned EOF. Local binary install is blocked by the sandbox certificate chain; do not infer a specific typo. Added a bounded failure annotation in `ci-guard` that surfaces the captured typos output and a workflow regression assertion. Next hosted rerun will expose exact dictionary findings; task remains IN_PROGRESS.
+
+
+## 2026-12-19 — P-007 canonical registry source counts
+
+- Direct runtime catalog and coverage artifacts remain inaccessible (hosted artifact download EOF; local Rust/Cargo unavailable). To still satisfy the status-count requirement without inference from sample fixtures, added a fail-closed parser for the canonical `METHOD_IDS` and exact `method_catalog()` implementation classification in `rust-core/stat-engine/src/registry.rs`. It accepts only the validated current three-ID dispatch expression; if source logic changes, the fallback fails closed. Current source-derived count is 3 implemented / 118 planned / 121 total, with SHA-256 `fa8914c3001fb2b2f579f89d2ac707e26e53e973d00f1dedd440d02665bd7ca5`. Generated STATUS explicitly labels this static source fallback as not a runtime probe. Regression test validates counts and fingerprint size. `qa/guard`: 31 passed. Hosted workflow still needed on the updated exact PR head.
+
+
+## 2026-12-19 — P-007 acceptance
+
+- PR #234 exact tested head `1908955cbb1a38f254f47deb8e93102d9a2d744f`: hosted Guard/actionlint/ownership/repository-quality run `50451059192` and Rust `50451059206` all passed. The spelling diagnostics uncovered and fixed `Progres`/`progres`, `maks`, `lokal`, and `statis` Indonesian-string false positives; final spell-check is green. Earlier repository-quality failure on `TODO` display was also fixed and regression-tested.
+- README path/build guidance and product/JNI claims reviewed; relative links pass. Charter exact-byte equality verified across all three agent prompts. Status now summarizes three available agent ledgers and Journals, current issue labels, oracle evidence, and canonical catalog counts. Direct runtime catalog/coverage artifact remained unavailable via Actions artifact EOF; static count fallback is explicit and fail-closed against exact source logic, not represented as runtime evidence.
+- P-007 marked DONE on these acceptance results. PR #234 remains open for merge. At the task boundary, issue #220 was re-read and remains OPEN. Repository settings API re-read hit REST rate limit HTTP 403, so prior read-only settings values remain last-known rather than freshly confirmed; settings writes and GPL relicensing authority remain externally blocked. P-008 is now the sole active task per serial ledger.

@@ -92,6 +92,7 @@ jobs:
             "$(go env GOPATH)/bin/editorconfig-checker" "${present[@]}"
           fi
       - name: Check spelling in changed source and configuration
+        id: typos
         run: |
           set -euo pipefail
           base="$BASE_SHA"
@@ -109,8 +110,21 @@ jobs:
             esac
           done
           if ((${#spellcheck[@]})); then
-            qa/repository-quality/node_modules/.bin/typos "${spellcheck[@]}"
+            qa/repository-quality/node_modules/.bin/typos "${spellcheck[@]}" 2>&1 | tee "$RUNNER_TEMP/typos.log"
           fi
+      - name: Surface spelling diagnostics
+        if: always() && steps.typos.outcome == 'failure'
+        env:
+          REPORT_PATH: ${{ runner.temp }}/typos.log
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          report = Path(os.environ['REPORT_PATH'])
+          text = report.read_text(encoding='utf-8', errors='replace') if report.is_file() else 'Typos report was not created.'
+          text = text[:50000].replace('%', '%25').replace('\\r', '%0D').replace('\\n', '%0A')
+          print(f'::error title=Spelling findings::{text}')
+          PY
       - name: Lint changed Markdown and prepare link-check input
         id: quality
         run: |
