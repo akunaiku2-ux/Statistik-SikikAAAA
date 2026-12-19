@@ -379,12 +379,8 @@ mod tests {
     }
 
     fn table_cells(dataset: &Dataset, variable: &str) -> Vec<Vec<TableCell>> {
-        let (blocks, warnings) = run_frequencies(
-            dataset,
-            &request(dataset.dataset_id(), &[variable]),
-            None,
-        )
-        .unwrap();
+        let (blocks, warnings) =
+            run_frequencies(dataset, &request(dataset.dataset_id(), &[variable]), None).unwrap();
         assert!(warnings.is_empty());
         match blocks.into_iter().next().unwrap() {
             ResultBlock::Table(table) => table.rows,
@@ -394,16 +390,15 @@ mod tests {
 
     #[test]
     fn frequencies_match_openstax_work_hours_reference_counts() {
-        let values = vec![
-            5, 6, 3, 3, 2, 4, 7, 5, 2, 3, 5, 6, 5, 4, 4, 3, 5, 2, 5, 3,
-        ];
+        let values = vec![5, 6, 3, 3, 2, 4, 7, 5, 2, 3, 5, 6, 5, 4, 4, 3, 5, 2, 5, 3];
         let column = Column::new(
             "hours",
             ColumnData::I64(values.into_iter().map(Some).collect()),
         )
         .unwrap()
         .with_measure(Measure::Ordinal);
-        let dataset = Dataset::new("freq.openstax", "OpenStax reference", 20, vec![column]).unwrap();
+        let dataset =
+            Dataset::new("freq.openstax", "OpenStax reference", 20, vec![column]).unwrap();
         let rows = table_cells(&dataset, "hours");
         let expected = [(2, 3), (3, 5), (4, 3), (5, 6), (6, 2), (7, 1)];
         assert_eq!(rows.len(), expected.len());
@@ -421,18 +416,19 @@ mod tests {
     fn frequencies_separate_system_and_user_missing_from_valid_percentages() {
         let column = Column::new(
             "response",
-            ColumnData::Str(vec![Some("A".into()), Some("B".into()), None, Some("M".into())]),
+            ColumnData::Str(vec![
+                Some("A".into()),
+                Some("B".into()),
+                None,
+                Some("M".into()),
+            ]),
         )
         .unwrap()
         .with_user_missing(vec![Value::Str("M".into())])
         .unwrap();
         let dataset = Dataset::new("freq.missing", "Missing reference", 4, vec![column]).unwrap();
-        let (blocks, warnings) = run_frequencies(
-            &dataset,
-            &request(dataset.dataset_id(), &["response"]),
-            None,
-        )
-        .unwrap();
+        let (blocks, warnings) =
+            run_frequencies(&dataset, &request(dataset.dataset_id(), &["response"]), None).unwrap();
         assert_eq!(warnings.len(), 1);
         let ResultBlock::Table(table) = &blocks[0] else {
             panic!("frequency method returned a non-table block");
@@ -442,7 +438,10 @@ mod tests {
         assert_eq!(table.rows[0][2], TableCell::Number(Some(25.0)));
         assert_eq!(table.rows[0][3], TableCell::Number(Some(50.0)));
         assert_eq!(table.rows[1][0], TableCell::Text("B".into()));
-        assert_eq!(table.rows[2][0], TableCell::Text("Missing (system/user)".into()));
+        assert_eq!(
+            table.rows[2][0],
+            TableCell::Text("Missing (system/user)".into())
+        );
         assert_eq!(table.rows[2][1], TableCell::Integer(2));
         assert_eq!(table.rows[2][2], TableCell::Number(Some(50.0)));
         assert_eq!(table.rows[2][3], TableCell::Number(None));
@@ -453,7 +452,12 @@ mod tests {
     fn frequencies_apply_active_integer_weights_without_expanding_rows() {
         let categories = Column::new(
             "arm",
-            ColumnData::Str(vec![Some("A".into()), Some("B".into()), Some("A".into()), None]),
+            ColumnData::Str(vec![
+                Some("A".into()),
+                Some("B".into()),
+                Some("A".into()),
+                None,
+            ]),
         )
         .unwrap();
         let weights = Column::new(
@@ -461,7 +465,13 @@ mod tests {
             ColumnData::I64(vec![Some(2), Some(1), Some(3), Some(4)]),
         )
         .unwrap();
-        let dataset = Dataset::new("freq.weights", "Weighted counts", 4, vec![categories, weights]).unwrap();
+        let dataset = Dataset::new(
+            "freq.weights",
+            "Weighted counts",
+            4,
+            vec![categories, weights],
+        )
+        .unwrap();
         let mut history = DatasetHistory::new(dataset);
         history
             .apply(DatasetOperation::SetWeightColumn {
@@ -469,7 +479,8 @@ mod tests {
             })
             .unwrap();
         let dataset = history.current_dataset();
-        let (blocks, _) = run_frequencies(dataset, &request(dataset.dataset_id(), &["arm"]), None).unwrap();
+        let (blocks, _) =
+            run_frequencies(dataset, &request(dataset.dataset_id(), &["arm"]), None).unwrap();
         let ResultBlock::Table(table) = &blocks[0] else {
             panic!("frequency method returned a non-table block");
         };
