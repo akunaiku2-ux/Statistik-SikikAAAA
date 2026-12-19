@@ -1,6 +1,7 @@
 package id.statforge.app
 
 import android.os.Build
+import android.os.Debug
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.FrameMetrics
@@ -82,6 +83,9 @@ class DataGridFrameMetricsTest {
             val state = mutableStateOf(
                 WorkspaceState(connection = Connection.Ready, dataset = dataset, rows = rows),
             )
+            val runtime = Runtime.getRuntime()
+            val javaHeapBefore = runtime.totalMemory() - runtime.freeMemory()
+            val nativeHeapBefore = Debug.getNativeHeapAllocatedSize()
             compose.setContent {
                 StatForgeTheme { StatForgeScreen(state.value, controller, indonesian = false) }
             }
@@ -115,13 +119,17 @@ class DataGridFrameMetricsTest {
             } else {
                 activity.windowManager.defaultDisplay.refreshRate
             }
+            val javaHeapAfter = runtime.totalMemory() - runtime.freeMemory()
+            val nativeHeapAfter = Debug.getNativeHeapAllocatedSize()
             println(
                 "STATFORGE_GRID_FRAME_METRICS samples=${sortedDurations.size} " +
                     "configured_refresh_hz=$configuredRefreshHz " +
                     "estimated_median_frame_hz=$estimatedMedianHz " +
                     "frame_interval_p95_ms=$intervalP95Millis " +
                     "total_duration_p50_ms=$durationP50Millis total_duration_p95_ms=$durationP95Millis " +
-                    "total_duration_max_ms=$durationMaxMillis dropped_frame_reports=${droppedFrameReports.get()}",
+                    "total_duration_max_ms=$durationMaxMillis dropped_frame_reports=${droppedFrameReports.get()} " +
+                    "java_heap_delta_bytes=${javaHeapAfter - javaHeapBefore} " +
+                    "native_heap_delta_bytes=${nativeHeapAfter - nativeHeapBefore}",
             )
         } finally {
             if (listenerAttached) activity.window.removeOnFrameMetricsAvailableListener(listener)
