@@ -57,7 +57,9 @@ pub(super) fn run_mcnemar(
             check_cancelled(cancelled)?;
         }
         let has_usable_weight = match weights.as_ref() {
-            Some(weights) => matches!(weights.get(row).copied().flatten(), Some(weight) if weight > 0),
+            Some(weights) => {
+                matches!(weights.get(row).copied().flatten(), Some(weight) if weight > 0)
+            }
             None => true,
         };
         if !has_usable_weight {
@@ -121,11 +123,15 @@ pub(super) fn run_mcnemar(
         cells[index] = cells[index]
             .checked_add(weight)
             .filter(|count| *count <= stat_data::MAX_FREQUENCY_WEIGHT_TOTAL)
-            .ok_or_else(|| EngineError::InvalidRequest("paired cell count overflow".to_owned()))?;
+            .ok_or_else(|| {
+                EngineError::InvalidRequest("paired cell count overflow".to_owned())
+            })?;
         effective_n = effective_n
             .checked_add(weight)
             .filter(|count| *count <= stat_data::MAX_FREQUENCY_WEIGHT_TOTAL)
-            .ok_or_else(|| EngineError::InvalidRequest("effective N exceeds supported count".to_owned()))?;
+            .ok_or_else(|| {
+                EngineError::InvalidRequest("effective N exceeds supported count".to_owned())
+            })?;
     }
     if na_action == "fail" && dropped > 0 {
         return Err(EngineError::InvalidRequest(format!(
@@ -259,13 +265,17 @@ pub(super) fn run_mcnemar(
         });
     }
     check_cancelled(cancelled)?;
-    Ok((vec![ResultBlock::Table(table), ResultBlock::Table(result)], warnings))
+    Ok((
+        vec![ResultBlock::Table(table), ResultBlock::Table(result)],
+        warnings,
+    ))
 }
 
 fn one_role<'a>(request: &'a MethodRequest, key: &str) -> Result<&'a str, EngineError> {
-    let values = request.roles.get(key).ok_or_else(|| {
-        EngineError::InvalidRequest(format!("required role {key} is missing"))
-    })?;
+    let values = request
+        .roles
+        .get(key)
+        .ok_or_else(|| EngineError::InvalidRequest(format!("required role {key} is missing")))?;
     if values.len() != 1 {
         return Err(EngineError::InvalidRequest(format!(
             "role {key} must contain exactly one variable"
@@ -352,11 +362,21 @@ mod tests {
 
     use super::{exact_binomial_two_sided, run_mcnemar};
 
-    fn options(exact: bool, continuity: bool, na_action: &str) -> BTreeMap<String, MethodOptionValue> {
+    fn options(
+        exact: bool,
+        continuity: bool,
+        na_action: &str,
+    ) -> BTreeMap<String, MethodOptionValue> {
         BTreeMap::from([
             ("exact".to_owned(), MethodOptionValue::Boolean(exact)),
-            ("continuity".to_owned(), MethodOptionValue::Boolean(continuity)),
-            ("na_action".to_owned(), MethodOptionValue::String(na_action.to_owned())),
+            (
+                "continuity".to_owned(),
+                MethodOptionValue::Boolean(continuity),
+            ),
+            (
+                "na_action".to_owned(),
+                MethodOptionValue::String(na_action.to_owned()),
+            ),
         ])
     }
 

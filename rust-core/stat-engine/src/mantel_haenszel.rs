@@ -4,7 +4,8 @@ use stat_data::{Column, Dataset, Measure, Value, MAX_FREQUENCY_WEIGHT_TOTAL};
 
 use super::{
     category_at, category_cmp, category_label, check_cancelled, dataset_frequency_weights, gamma_q,
-    EngineError, MethodOptionValue, MethodRequest, ResultBlock, ResultWarning, TableBlock, TableCell,
+    EngineError, MethodOptionValue, MethodRequest, ResultBlock, ResultWarning, TableBlock,
+    TableCell,
 };
 
 /// Classical Cochran–Mantel–Haenszel test for a series of stratified 2×2 tables.
