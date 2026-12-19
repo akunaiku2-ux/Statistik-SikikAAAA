@@ -554,6 +554,14 @@ impl Session {
         options_json: &str,
     ) -> Result<String, BridgeError> {
         let normalized = format.to_ascii_lowercase();
+        if normalized == "xlsx" {
+            let has_header = parse_dataset_open_options(options_json)?;
+            let dataset_id = self.allocate_dataset_id()?;
+            let name = dataset_name_from_path(path);
+            let dataset = Dataset::from_xlsx_file(dataset_id, name, path, has_header)
+                .map_err(BridgeError::from)?;
+            return self.register_dataset(dataset);
+        }
         let delimiter = match normalized.as_str() {
             "csv" => ',',
             "tsv" => '\t',
@@ -738,6 +746,18 @@ impl Session {
     ) -> Result<String, BridgeError> {
         let dataset = self.dataset(dataset_id)?;
         let normalized = format.to_ascii_lowercase();
+        if normalized == "xlsx" {
+            let contents = dataset.to_xlsx_bytes().map_err(BridgeError::from)?;
+            sforge::write_bytes_atomically(path, &contents, "dataset export")?;
+            return Ok(object(vec![
+                ("dataset_id", JsonValue::string(dataset.dataset_id())),
+                ("format", JsonValue::string(normalized)),
+                ("path", JsonValue::string(path)),
+                ("bytes_written", JsonValue::number_usize(contents.len())),
+                ("revision", JsonValue::number_u64(dataset.revision())),
+            ])
+            .to_json());
+        }
         let delimiter = match normalized.as_str() {
             "csv" => ',',
             "tsv" => '\t',
