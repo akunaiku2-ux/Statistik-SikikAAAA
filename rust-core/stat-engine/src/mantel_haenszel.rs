@@ -198,14 +198,53 @@ pub(super) fn run_mantel_haenszel(
         title: format!("Stratified 2×2 counts: {row_name} × {col_name} by {strata_name}"),
         columns: vec![
             super::table_column("stratum", strata_name, "text", 0),
-            super::table_column("row0_col0", &format!("{} × {}", category_label(row_column, &row_levels[0]), category_label(col_column, &col_levels[0])), "int", 0),
-            super::table_column("row0_col1", &format!("{} × {}", category_label(row_column, &row_levels[0]), category_label(col_column, &col_levels[1])), "int", 0),
-            super::table_column("row1_col0", &format!("{} × {}", category_label(row_column, &row_levels[1]), category_label(col_column, &col_levels[0])), "int", 0),
-            super::table_column("row1_col1", &format!("{} × {}", category_label(row_column, &row_levels[1]), category_label(col_column, &col_levels[1])), "int", 0),
+            super::table_column(
+                "row0_col0",
+                &format!(
+                    "{} × {}",
+                    category_label(row_column, &row_levels[0]),
+                    category_label(col_column, &col_levels[0])
+                ),
+                "int",
+                0,
+            ),
+            super::table_column(
+                "row0_col1",
+                &format!(
+                    "{} × {}",
+                    category_label(row_column, &row_levels[0]),
+                    category_label(col_column, &col_levels[1])
+                ),
+                "int",
+                0,
+            ),
+            super::table_column(
+                "row1_col0",
+                &format!(
+                    "{} × {}",
+                    category_label(row_column, &row_levels[1]),
+                    category_label(col_column, &col_levels[0])
+                ),
+                "int",
+                0,
+            ),
+            super::table_column(
+                "row1_col1",
+                &format!(
+                    "{} × {}",
+                    category_label(row_column, &row_levels[1]),
+                    category_label(col_column, &col_levels[1])
+                ),
+                "int",
+                0,
+            ),
             super::table_column("total", "Total", "int", 0),
         ],
         rows: stratum_rows,
-        notes: vec!["Rows and columns use ascending typed category order; zero-count observed strata are retained.".to_owned()],
+        notes: vec![
+            "Rows and columns use ascending typed category order; zero-count observed strata are retained."
+                .to_owned(),
+        ],
     };
     let summary = TableBlock {
         id: "general.crosstabs.mantel_haenszel".to_owned(),
@@ -221,14 +260,21 @@ pub(super) fn run_mantel_haenszel(
             super::table_column("continuity", "Continuity correction", "text", 0),
         ],
         rows: vec![vec![
-            TableCell::Integer(count_as_usize(effective_n)?), TableCell::Integer(strata_levels.len()),
-            TableCell::Integer(informative_strata), TableCell::Number(Some(statistic)),
-            TableCell::Integer(1), TableCell::Number(Some(p_value)),
-            TableCell::Number(common_odds_ratio), TableCell::Text(if continuity { "Yes" } else { "No" }.to_owned()),
+            TableCell::Integer(count_as_usize(effective_n)?),
+            TableCell::Integer(strata_levels.len()),
+            TableCell::Integer(informative_strata),
+            TableCell::Number(Some(statistic)),
+            TableCell::Integer(1),
+            TableCell::Number(Some(p_value)),
+            TableCell::Number(common_odds_ratio),
+            TableCell::Text(if continuity { "Yes" } else { "No" }.to_owned()),
         ]],
         notes: vec![
-            "CMH statistic tests conditional independence across strata under a common-odds-ratio model; the estimate is the Mantel–Haenszel weighted common odds ratio. No homogeneity test or confidence interval is included.".to_owned(),
-            format!("Signed score = {score:.8}; positive values indicate excess row-category-0/column-category-0 concordance relative to independence. {dropped} incomplete rows omitted."),
+            "CMH statistic tests conditional independence across strata under a common-odds-ratio model; the estimate is the Mantel–Haenszel weighted common odds ratio. No homogeneity test or confidence interval is included."
+                .to_owned(),
+            format!(
+                "Signed score = {score:.8}; positive values indicate excess row-category-0/column-category-0 concordance relative to independence. {dropped} incomplete rows omitted."
+            ),
         ],
     };
     let mut warnings = Vec::new();
@@ -249,38 +295,68 @@ pub(super) fn run_mantel_haenszel(
         });
     }
     check_cancelled(cancelled)?;
-    Ok((vec![ResultBlock::Table(detail), ResultBlock::Table(summary)], warnings))
+    Ok((
+        vec![ResultBlock::Table(detail), ResultBlock::Table(summary)],
+        warnings,
+    ))
 }
 
 fn one_role<'a>(request: &'a MethodRequest, key: &str) -> Result<&'a str, EngineError> {
-    let values = request.roles.get(key).ok_or_else(|| EngineError::InvalidRequest(format!("required role {key} is missing")))?;
-    if values.len() != 1 { return Err(EngineError::InvalidRequest(format!("role {key} requires exactly one column"))); }
+    let values = request
+        .roles
+        .get(key)
+        .ok_or_else(|| EngineError::InvalidRequest(format!("required role {key} is missing")))?;
+    if values.len() != 1 {
+        return Err(EngineError::InvalidRequest(format!(
+            "role {key} requires exactly one column"
+        )));
+    }
     Ok(values[0].as_str())
 }
 
-fn get_categorical<'a>(dataset: &'a Dataset, name: &str, role: &str) -> Result<&'a Column, EngineError> {
-    let column = dataset.column(name).ok_or_else(|| EngineError::ColumnNotFound(name.to_owned()))?;
+fn get_categorical<'a>(
+    dataset: &'a Dataset,
+    name: &str,
+    role: &str,
+) -> Result<&'a Column, EngineError> {
+    let column = dataset
+        .column(name)
+        .ok_or_else(|| EngineError::ColumnNotFound(name.to_owned()))?;
     if !matches!(column.measure(), Measure::Nominal | Measure::Ordinal) {
-        return Err(EngineError::InvalidRequest(format!("Mantel–Haenszel {role} variable {name} must be nominal or ordinal")));
+        return Err(EngineError::InvalidRequest(format!(
+            "Mantel–Haenszel {role} variable {name} must be nominal or ordinal"
+        )));
     }
     Ok(column)
 }
 
 fn add_level(levels: &mut Vec<Value>, value: Value, max: usize) -> Result<(), EngineError> {
-    if levels.iter().any(|v| category_cmp(v, &value).is_eq()) { return Ok(()); }
-    if levels.len() >= max { return Err(EngineError::InvalidRequest(format!("category count exceeds the limit of {max}"))); }
-    levels.try_reserve(1).map_err(|_| EngineError::AllocationFailed)?;
+    if levels.iter().any(|v| category_cmp(v, &value).is_eq()) {
+        return Ok(());
+    }
+    if levels.len() >= max {
+        return Err(EngineError::InvalidRequest(format!(
+            "category count exceeds the limit of {max}"
+        )));
+    }
+    levels
+        .try_reserve(1)
+        .map_err(|_| EngineError::AllocationFailed)?;
     levels.push(value);
     Ok(())
 }
 
 fn level_index(levels: &[Value], value: &Value) -> Result<usize, EngineError> {
-    levels.iter().position(|v| category_cmp(v, value).is_eq())
+    levels
+        .iter()
+        .position(|v| category_cmp(v, value).is_eq())
         .ok_or_else(|| EngineError::InvalidRequest("category lookup failed".to_owned()))
 }
 
 fn count_as_usize(value: u64) -> Result<usize, EngineError> {
     usize::try_from(value).map_err(|_| {
-        EngineError::InvalidRequest("Mantel–Haenszel count exceeds this platform's integer range".to_owned())
+        EngineError::InvalidRequest(
+            "Mantel–Haenszel count exceeds this platform's integer range".to_owned(),
+        )
     })
 }
