@@ -55,25 +55,26 @@ dependencies {
 }
 
 // Surface the focused grid diagnostic in the hosted job summary/annotations, not only in
-// the downloadable Android test artifact. The instrumentation test writes this file only
-// after collecting a complete sample; the finalizer reads it from the debuggable test app.
+// the downloadable Android test artifact. The instrumentation test logs a structured line;
+// this finalizer reads logcat even if the test runner uninstalls the app afterward.
 val reportGridFrameMetrics = tasks.register("reportGridFrameMetrics") {
     doLast {
         val adbResult = providers.exec {
-            commandLine(
-                "adb", "shell", "run-as", "id.statforge.app", "cat",
-                "files/statforge-grid-frame-metrics.txt",
-            )
+            commandLine("adb", "logcat", "-d", "-s", "StatForgeGridMetrics:I")
             isIgnoreExitValue = true
         }
-        val metricsLine = adbResult.standardOutput.asText.get().trim()
-        if (adbResult.result.get().exitValue == 0 && metricsLine.startsWith("STATFORGE_GRID_FRAME_METRICS ")) {
+        val metricsLine = adbResult.standardOutput.asText.get().lineSequence()
+            .lastOrNull { "STATFORGE_GRID_FRAME_METRICS " in it }
+            ?.substringAfter("STATFORGE_GRID_FRAME_METRICS ")
+            ?.let { "STATFORGE_GRID_FRAME_METRICS $it" }
+            .orEmpty()
+        if (adbResult.result.get().exitValue == 0 && metricsLine.isNotEmpty()) {
             logger.lifecycle("::notice title=Data grid frame metrics::$metricsLine")
             System.getenv("GITHUB_STEP_SUMMARY")?.let { summaryPath ->
                 File(summaryPath).appendText("### Data grid frame metrics\n\n`$metricsLine`\n\n")
             }
         } else {
-            logger.lifecycle("Grid frame metrics sidecar unavailable (focused metrics test may not have run).")
+            logger.lifecycle("::warning title=Data grid frame metrics::No metrics line was found in emulator logcat.")
         }
     }
 }

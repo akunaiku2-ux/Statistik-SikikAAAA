@@ -4,6 +4,7 @@ import android.os.Build
 import android.os.Debug
 import android.os.Handler
 import android.os.HandlerThread
+import android.util.Log
 import android.view.FrameMetrics
 import android.view.Window
 import androidx.activity.ComponentActivity
@@ -25,7 +26,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 
@@ -40,7 +40,6 @@ class DataGridFrameMetricsTest {
         val droppedFrameReports = java.util.concurrent.atomic.AtomicInteger()
         val handlerThread = HandlerThread("statforge-grid-frame-metrics").apply { start() }
         val activity = compose.activity
-        val metricsFile = File(activity.filesDir, "statforge-grid-frame-metrics.txt").apply { delete() }
         val listener = Window.OnFrameMetricsAvailableListener { _, metrics, droppedReports ->
             metrics.getMetric(FrameMetrics.TOTAL_DURATION)
                 .takeIf { it > 0L }
@@ -136,7 +135,7 @@ class DataGridFrameMetricsTest {
                     "total_duration_max_ms=$durationMaxMillis dropped_frame_reports=${droppedFrameReports.get()} " +
                     "java_heap_delta_bytes=${javaHeapAfter - javaHeapBefore} " +
                     "native_heap_delta_bytes=${nativeHeapAfter - nativeHeapBefore}"
-            metricsFile.writeText("$metricsLine\n")
+            Log.i("StatForgeGridMetrics", metricsLine)
             println(metricsLine)
         } finally {
             if (listenerAttached) activity.window.removeOnFrameMetricsAvailableListener(listener)
