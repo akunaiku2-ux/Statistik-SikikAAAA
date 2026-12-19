@@ -37,6 +37,7 @@ impl Rng {
 }
 
 /// Returns values from a known normality DGP; `None` represents an injected NA.
+#[allow(dead_code)]
 pub fn anderson_darling_values(scenario: Scenario) -> Vec<Option<f64>> {
     let (seed, n) = match scenario {
         Scenario::Baseline => (0xAD_2026_0001, 1_000),
@@ -74,6 +75,7 @@ pub fn anderson_darling_values(scenario: Scenario) -> Vec<Option<f64>> {
 ///
 /// Each scenario has at least 500 stored rows. The edge scenario deliberately
 /// has only 18 observed values to exercise small-effective-sample behavior.
+#[allow(dead_code)]
 pub fn descriptive_values(scenario: Scenario) -> Vec<Option<f64>> {
     let (seed, rows) = match scenario {
         Scenario::Baseline => (0xD5_2026_0001, 1_000),
@@ -106,6 +108,7 @@ pub fn descriptive_values(scenario: Scenario) -> Vec<Option<f64>> {
 }
 
 /// Returns (group code, value) rows for location-robust variance testing.
+#[allow(dead_code)]
 pub fn brown_forsythe_rows(scenario: Scenario) -> Vec<(i64, Option<f64>)> {
     let mut rng = Rng::new(match scenario {
         Scenario::Baseline => 0xBF_2026_0001,

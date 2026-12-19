@@ -9070,8 +9070,8 @@ mod tests {
             }
             ResultBlock::Chart(_) => panic!("summary dispatch returns a table"),
         }
-        assert_eq!(result.references.len(), 1);
-        assert!(!result.references[0].verified);
+        assert_eq!(result.references.len(), 2);
+        assert!(result.references.iter().all(|reference| !reference.verified));
     }
 
     #[test]
