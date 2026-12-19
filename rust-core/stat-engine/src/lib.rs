@@ -14,6 +14,7 @@ use stat_data::{Column, ColumnData, DataError, Dataset, Value, MAX_FREQUENCY_WEI
 use stat_linalg::{LinalgError, Matrix};
 
 mod anderson_darling;
+mod anova;
 mod brown_forsythe;
 mod cochran_q;
 mod cohens_kappa;
@@ -26,6 +27,7 @@ mod mcnemar;
 mod registry;
 
 use anderson_darling::run_anderson_darling;
+use anova::{ancova::run as run_ancova, manova::run as run_manova};
 use brown_forsythe::run_brown_forsythe;
 use cochran_q::run_cochran_q;
 use cohens_kappa::run_cohens_kappa;
@@ -38,8 +40,8 @@ use mcnemar::run_mcnemar;
 pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodPriority,
-    MethodReferenceDescriptor, MethodSlot, MethodStatus, ANDERSON_DARLING_ID, ANOVA_ONEWAY_ID,
-    ANOVA_TWOWAY_ID, BARTLETT_ID, BROWN_FORSYTHE_ID, COCHRAN_Q_ID, COHENS_KAPPA_ID,
+    MethodReferenceDescriptor, MethodSlot, MethodStatus, ANDERSON_DARLING_ID, ANOVA_ANCOVA_ID,
+    ANOVA_MANOVA_ID, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID, BROWN_FORSYTHE_ID, COCHRAN_Q_ID, COHENS_KAPPA_ID,
     CRONBACH_ALPHA_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
     DESCRIPTIVES_FREQUENCIES_ID, DESCRIPTIVES_SUMMARY_ID, KENDALL_ID, LEVENE_ID, LILLIEFORS_ID,
     MANN_WHITNEY_ID, MANTEL_HAENSZEL_ID, MCNEMAR_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID,
@@ -2232,6 +2234,8 @@ fn run_method_inner(
         TTEST_PAIRED_ID => run_paired_ttest(dataset, request, &options_effective, cancelled)?,
         ANOVA_ONEWAY_ID => run_oneway_anova(dataset, request, &options_effective, cancelled)?,
         ANOVA_TWOWAY_ID => run_twoway_anova(dataset, request, &options_effective, cancelled)?,
+        ANOVA_ANCOVA_ID => run_ancova(dataset, request, &options_effective, cancelled)?,
+        ANOVA_MANOVA_ID => run_manova(dataset, request, &options_effective, cancelled)?,
         OLS_ID => run_ols(dataset, request, &options_effective, cancelled)?,
         _ => return Err(EngineError::MethodNotImplemented(request.method_id.clone())),
     };
@@ -2345,6 +2349,8 @@ fn validate_method_request(
                     | COCHRAN_Q_ID
                     | MANTEL_HAENSZEL_ID
                     | COHENS_KAPPA_ID
+                    | ANOVA_ANCOVA_ID
+                    | ANOVA_MANOVA_ID
             ) && option.key == "na_action"
             {
                 match value {

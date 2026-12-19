@@ -238,3 +238,118 @@ pub fn brown_forsythe_rows(scenario: Scenario) -> Vec<(i64, Option<f64>)> {
     }
     rows
 }
+
+#[derive(Clone, Debug)]
+pub struct AncovaRow {
+    pub group: i64,
+    pub x: f64,
+    pub duplicate_x: f64,
+    pub outcome: Option<f64>,
+}
+
+/// Deterministic three-arm ANCOVA DGPs with confounding, slope heterogeneity,
+/// heteroskedastic heavy tails, and a missing/collinear edge scenario.
+pub fn ancova_rows(scenario: Scenario) -> Vec<AncovaRow> {
+    let (seed, n) = match scenario {
+        Scenario::Baseline => (0xAC_2026_0001, 750),
+        Scenario::Heterogeneous => (0xAC_2026_0002, 750),
+        Scenario::HeavyTailed => (0xAC_2026_0003, 750),
+        Scenario::EdgeMissing => (0xAC_2026_0004, 600),
+    };
+    let mut rng = Rng::new(seed);
+    (0..n)
+        .map(|index| {
+            let group = (index % 3) as i64;
+            let x = rng.normal() + group as f64 * 0.35;
+            let error = match scenario {
+                Scenario::HeavyTailed => {
+                    let chi_square = (0..3).map(|_| rng.normal().powi(2)).sum::<f64>();
+                    0.9 * (1.0 + 0.2 * x.abs()) * rng.normal() / (chi_square / 3.0).sqrt()
+                }
+                _ => rng.normal() * 0.9,
+            };
+            let effect = match scenario {
+                Scenario::Baseline | Scenario::EdgeMissing => 1.25 * group as f64,
+                Scenario::Heterogeneous => 1.0 * group as f64,
+                Scenario::HeavyTailed => 0.9 * group as f64,
+            };
+            let slope = match scenario {
+                Scenario::Heterogeneous => 0.55 + 0.22 * group as f64,
+                _ => 0.72,
+            };
+            let outcome = 2.0 + effect + slope * x
+                + if matches!(scenario, Scenario::Heterogeneous) { 0.06 * x * x } else { 0.0 }
+                + error;
+            AncovaRow {
+                group,
+                x,
+                duplicate_x: 2.0 * x,
+                outcome: if matches!(scenario, Scenario::EdgeMissing) && index % 19 == 0 {
+                    None
+                } else {
+                    Some(outcome)
+                },
+            }
+        })
+        .collect()
+}
+
+#[derive(Clone, Debug)]
+pub struct ManovaRow {
+    pub group: i64,
+    pub first: Option<f64>,
+    pub second: Option<f64>,
+}
+
+/// Deterministic correlated two-response MANOVA DGPs with multivariate normal,
+/// heterogeneous-effect, heavy-tailed, and near-collinear/missing scenarios.
+pub fn manova_rows(scenario: Scenario) -> Vec<ManovaRow> {
+    let (seed, n) = match scenario {
+        Scenario::Baseline => (0xA1_2026_0001, 750),
+        Scenario::Heterogeneous => (0xA1_2026_0002, 750),
+        Scenario::HeavyTailed => (0xA1_2026_0003, 750),
+        Scenario::EdgeMissing => (0xA1_2026_0004, 600),
+    };
+    let mut rng = Rng::new(seed);
+    (0..n)
+        .map(|index| {
+            let group = (index % 3) as i64;
+            let e1 = match scenario {
+                Scenario::HeavyTailed => {
+                    let chi_square = (0..3).map(|_| rng.normal().powi(2)).sum::<f64>();
+                    rng.normal() / (chi_square / 3.0).sqrt()
+                }
+                _ => rng.normal(),
+            };
+            let e2 = match scenario {
+                Scenario::HeavyTailed => {
+                    let chi_square = (0..3).map(|_| rng.normal().powi(2)).sum::<f64>();
+                    rng.normal() / (chi_square / 3.0).sqrt()
+                }
+                _ => rng.normal(),
+            };
+            let (mean1, mean2) = match scenario {
+                Scenario::Baseline => (0.8 * group as f64, -0.45 * group as f64),
+                Scenario::Heterogeneous => (
+                    0.55 * group as f64 + 0.12 * (group as f64).powi(2),
+                    0.6 * group as f64,
+                ),
+                Scenario::HeavyTailed => (0.7 * group as f64, -0.35 * group as f64),
+                Scenario::EdgeMissing => (0.4 * group as f64, 0.4 * group as f64),
+            };
+            let first = mean1
+                + if matches!(scenario, Scenario::HeavyTailed) { 0.8 } else { 1.0 } * e1;
+            let second = if matches!(scenario, Scenario::EdgeMissing) {
+                mean2 + 0.999 * (first - mean1) + 0.015 * e2
+            } else {
+                mean2 + 0.55 * e1 + 0.84 * e2
+            };
+            let missing = matches!(scenario, Scenario::EdgeMissing) && index % 23 == 0;
+            ManovaRow {
+                group,
+                first: (!missing).then_some(first),
+                second: (!missing).then_some(second),
+            }
+        })
+        .collect()
+}

@@ -1,0 +1,70 @@
+{
+  "baseline": {
+    "n_rows": 750,
+    "group_mean_vectors": [
+      [
+        0,
+        0
+      ],
+      [
+        0.8,
+        -0.45
+      ],
+      [
+        1.6,
+        -0.9
+      ]
+    ],
+    "within_covariance": [
+      [
+        1,
+        0.55
+      ],
+      [
+        0.55,
+        1.0081
+      ]
+    ]
+  },
+  "heterogeneous": {
+    "n_rows": 750,
+    "group_mean_vectors": [
+      [
+        0,
+        0
+      ],
+      [
+        0.67,
+        0.6
+      ],
+      [
+        1.58,
+        1.2
+      ]
+    ],
+    "within_covariance": "correlated standard-normal innovations"
+  },
+  "heavy_tailed": {
+    "n_rows": 750,
+    "group_mean_vectors": [
+      [
+        0,
+        0
+      ],
+      [
+        0.7,
+        -0.35
+      ],
+      [
+        1.4,
+        -0.7
+      ]
+    ],
+    "error": "correlated independent Student-t(3) margins"
+  },
+  "edge_missing": {
+    "n_rows": 600,
+    "missing_rule": "row_index % 23 == 0",
+    "within_outcome_relation": "near-collinear second response, with independent noise sd 0.015"
+  }
+}

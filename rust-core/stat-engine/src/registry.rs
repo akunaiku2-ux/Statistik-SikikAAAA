@@ -22,6 +22,8 @@ pub const TTEST_INDEPENDENT_ID: &str = "general.ttest.independent";
 pub const TTEST_PAIRED_ID: &str = "general.ttest.paired";
 pub const ANOVA_ONEWAY_ID: &str = "general.anova.oneway";
 pub const ANOVA_TWOWAY_ID: &str = "general.anova.twoway";
+pub const ANOVA_ANCOVA_ID: &str = "general.anova.ancova";
+pub const ANOVA_MANOVA_ID: &str = "general.anova.manova";
 pub const OLS_ID: &str = "general.reg.ols";
 pub const PEARSON_ID: &str = "general.corr.pearson";
 pub const SPEARMAN_ID: &str = "general.corr.spearman";
@@ -672,6 +674,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let is_ttest_paired = method_id == TTEST_PAIRED_ID;
     let is_anova_oneway = method_id == ANOVA_ONEWAY_ID;
     let is_anova_twoway = method_id == ANOVA_TWOWAY_ID;
+    let is_ancova = method_id == ANOVA_ANCOVA_ID;
+    let is_manova = method_id == ANOVA_MANOVA_ID;
     let is_ols = method_id == OLS_ID;
     let is_pearson = method_id == PEARSON_ID;
     let is_spearman = method_id == SPEARMAN_ID;
@@ -699,6 +703,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         || is_ttest_paired
         || is_anova_oneway
         || is_anova_twoway
+        || is_ancova
+        || is_manova
         || is_ols
         || is_pearson
         || is_spearman
@@ -746,6 +752,10 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "ANOVA satu arah".to_owned()
     } else if is_anova_twoway {
         "ANOVA faktorial dua arah".to_owned()
+    } else if is_ancova {
+        "Analisis kovarians".to_owned()
+    } else if is_manova {
+        "Analisis varians multivariat".to_owned()
     } else if is_ols {
         "Regresi kuadrat terkecil biasa".to_owned()
     } else if is_pearson {
@@ -799,6 +809,10 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Menguji kesamaan rerata beberapa kelompok independen dengan ANOVA satu arah, tabel SS/df/MS, statistik F, p-value, dan eta kuadrat.".to_owned()
     } else if is_anova_twoway {
         "ANOVA faktorial dua arah dengan efek faktor A, faktor B, dan interaksi; versi ini mensyaratkan desain sel lengkap dan seimbang.".to_owned()
+    } else if is_ancova {
+        "Menguji efek faktor kategorikal setelah penyesuaian kovariat skala dengan model linear berslope bersama, uji F parsial, koefisien, dan rerata tersesuaikan.".to_owned()
+    } else if is_manova {
+        "Menguji kesamaan vektor rerata beberapa respons skala antar kelompok dengan statistik Pillai–Bartlett dan aproksimasi F Rao.".to_owned()
     } else if is_ols {
         "Estimasi koefisien OLS ber-rank penuh, statistik kecocokan, dan galat baku klasik koefisien; nilai-p, interval kepercayaan, dan kovarians robust belum tersedia.".to_owned()
     } else if is_pearson {
@@ -857,6 +871,10 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Tests equality of independent group means with one-way ANOVA, reporting sums of squares, degrees of freedom, mean squares, F, p-value, and eta squared.".to_owned()
     } else if is_anova_twoway {
         "Factorial two-way ANOVA for factors A and B plus their interaction; this implementation requires a complete balanced-cell design.".to_owned()
+    } else if is_ancova {
+        "Tests a categorical factor after scale-covariate adjustment using the common-slope linear model, a partial F test, coefficient tests, and adjusted means.".to_owned()
+    } else if is_manova {
+        "Tests equality of multivariate scale-outcome mean vectors across groups using Pillai-Bartlett trace and Rao's approximate F transformation.".to_owned()
     } else if is_ols {
         "Full-rank OLS coefficient estimates, fit statistics, and classical coefficient standard errors; p-values, confidence intervals, and robust covariance are not yet available.".to_owned()
     } else if is_pearson {
@@ -931,6 +949,17 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
             numeric_slot("dependent", "Variabel dependen", "Dependent variable", 1, 1),
             categorical_slot("factor_a", "Faktor A", "Factor A"),
             categorical_slot("factor_b", "Faktor B", "Factor B"),
+        ]
+    } else if is_ancova {
+        vec![
+            numeric_slot("dependent", "Variabel dependen", "Dependent variable", 1, 1),
+            categorical_slot("group", "Kelompok", "Group"),
+            numeric_slot("covariates", "Kovariat", "Covariates", 1, 64),
+        ]
+    } else if is_manova {
+        vec![
+            numeric_slot("dependents", "Variabel dependen", "Dependent variables", 2, 64),
+            categorical_slot("group", "Kelompok", "Group"),
         ]
     } else if is_levene || is_brown_forsythe {
         vec![
@@ -1162,7 +1191,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 label_en: "Missing-value action".to_owned(),
             },
         ]
-    } else if is_anova_twoway || is_anova_oneway {
+    } else if is_anova_twoway || is_anova_oneway || is_ancova || is_manova {
         vec![MethodOptionDescriptor {
             key: "na_action".to_owned(),
             kind: MethodOptionKind::String,
@@ -1663,6 +1692,57 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 why_en: "Reference for Welch's unequal-variance two-sample t-test.".to_owned(),
                 verified: false,
             }]
+        } else if is_ancova {
+            vec![
+                MethodReferenceDescriptor {
+                    id: "cochran-1957-ancova".to_owned(),
+                    citation_text: "Cochran, W. G. (1957). Analysis of covariance: Its nature and uses. Biometrics, 13(3), 261–281.".to_owned(),
+                    doi: Some("10.2307/2527916".to_owned()),
+                    url: Some("https://doi.org/10.2307/2527916".to_owned()),
+                    why_id: "Rujukan primer untuk model kovarians, penyesuaian rerata, dan syarat interpretasi kovariat.".to_owned(),
+                    why_en: "Primary reference for covariance adjustment, adjusted means, and the assumptions required for interpretation.".to_owned(),
+                    verified: true,
+                },
+                MethodReferenceDescriptor {
+                    id: "miller-chapman-2001-ancova".to_owned(),
+                    citation_text: "Miller, G. A., & Chapman, J. P. (2001). Misunderstanding analysis of covariance. Journal of Abnormal Psychology, 110(1), 40–48.".to_owned(),
+                    doi: Some("10.1037/0021-843X.110.1.40".to_owned()),
+                    url: Some("https://doi.org/10.1037/0021-843X.110.1.40".to_owned()),
+                    why_id: "Rujukan peringatan bahwa penyesuaian kovariat bukan pengganti randomisasi dan slope homogen harus diperiksa.".to_owned(),
+                    why_en: "Documents that covariate adjustment does not replace randomization and that homogeneous slopes must be assessed.".to_owned(),
+                    verified: true,
+                },
+            ]
+        } else if is_manova {
+            vec![
+                MethodReferenceDescriptor {
+                    id: "wilks-1932-manova".to_owned(),
+                    citation_text: "Wilks, S. S. (1932). Certain generalizations in the analysis of variance. Biometrika, 24(3–4), 471–494.".to_owned(),
+                    doi: Some("10.1093/biomet/24.3-4.471".to_owned()),
+                    url: Some("https://doi.org/10.1093/biomet/24.3-4.471".to_owned()),
+                    why_id: "Rujukan awal kerangka uji multivariat berbasis matriks hipotesis dan galat.".to_owned(),
+                    why_en: "Foundational reference for multivariate tests based on hypothesis and error SSCP matrices.".to_owned(),
+                    verified: true,
+                },
+                MethodReferenceDescriptor {
+                    id: "pillai-1955-manova".to_owned(),
+                    citation_text: "Pillai, K. C. S. (1955). Some new test criteria in multivariate analysis. The Annals of Mathematical Statistics, 26(1), 117–121.".to_owned(),
+                    doi: Some("10.1214/aoms/1177728599".to_owned()),
+                    url: Some("https://doi.org/10.1214/aoms/1177728599".to_owned()),
+                    why_id: "Mendefinisikan statistik jejak Pillai–Bartlett yang digunakan sebagai uji omnibus bawaan.".to_owned(),
+                    why_en: "Defines the Pillai-Bartlett trace used as the default omnibus test statistic.".to_owned(),
+                    verified: true,
+                },
+                MethodReferenceDescriptor {
+                    id: "olson-1974-manova-robustness".to_owned(),
+                    citation_text: "Olson, C. L. (1974). Comparative robustness of six tests in multivariate analysis of variance. Journal of the American Statistical Association, 69(348), 894–908.".to_owned(),
+                    doi: Some("10.1080/01621459.1974.10480224".to_owned()),
+                    url: Some("https://doi.org/10.1080/01621459.1974.10480224".to_owned()),
+                    why_id: "Perbandingan simulasi mendukung pemilihan Pillai sebagai pilihan robust untuk penyimpangan normalitas dan kesamaan kovarians.".to_owned(),
+                    why_en: "Simulation comparison supports Pillai as a robust choice under departures from normality and covariance homogeneity.".to_owned(),
+                    verified: true,
+                },
+            ]
         } else if is_anova_twoway {
             vec![MethodReferenceDescriptor {
                 id: "fisher-1935-design-experiments".to_owned(),
