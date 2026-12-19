@@ -19,6 +19,7 @@ json_string <- function(x) {
 }
 json_encode <- function(x) {
   if (is.null(x)) return('null')
+  if (inherits(x, 'json_object')) return('{}')
   if (is.list(x)) {
     if (!is.null(names(x)) && all(nzchar(names(x)))) {
       pairs <- vapply(seq_along(x), function(i) paste0(json_string(names(x)[i]), ':', json_encode(x[[i]])), character(1))
@@ -31,7 +32,11 @@ json_encode <- function(x) {
   }
   if (is.character(x)) return(json_string(x))
   if (is.logical(x) && !is.na(x)) return(if (x) 'true' else 'false')
-  if (is.numeric(x) && is.finite(x)) return(sprintf('%.17g', x))
+  if (is.numeric(x) && is.finite(x)) {
+    encoded <- sprintf('%.17g', x)
+    if (grepl('^[+-]?[0-9]+$', encoded)) encoded <- paste0(encoded, '.0')
+    return(encoded)
+  }
   stop('Unsupported or non-finite JSON value')
 }
 seed <- 1729L
@@ -73,7 +78,7 @@ for (i in seq_len(12L)) {
   summary_ci <- unname(t.test(present, conf.level = 0.95)$conf.int)
   summary_json <- lapply(summary_values, function(v) if (is.na(v)) NULL else v)
   write_case('general.descriptives.summary', sprintf('summary_%02d', i), list(z = summary_json),
-             list(variables = I('z')), structure(list(), names = character()),
+             list(variables = I('z')), structure(list(), class = 'json_object'),
              list(n = summary_n, missing = sum(is.na(summary_values)),
                   mean = summary_mean, sample_std_dev = summary_sd,
                   standard_error_mean = summary_sd / sqrt(summary_n),
@@ -108,7 +113,7 @@ for (i in seq_len(12L)) {
   explore_ci <- unname(t.test(explore_present, conf.level = 0.95)$conf.int)
   explore_json <- lapply(explore_values, function(v) if (is.na(v)) NULL else v)
   write_case('general.descriptives.explore', sprintf('explore_%02d', i), list(z = explore_json),
-             list(variables = I('z')), structure(list(), names = character()),
+             list(variables = I('z')), structure(list(), class = 'json_object'),
              list(n = explore_n, missing = sum(is.na(explore_values)),
                   mean = explore_mean, sample_std_dev = sd(explore_present),
                   standard_error_mean = sd(explore_present) / sqrt(explore_n),
@@ -268,7 +273,7 @@ for (i in seq_len(12L)) {
 frequency_x <- c('low', 'high', 'mid', 'low', 'mid', 'high', 'low', 'mid', 'high', 'high', 'low', 'mid')
 frequency_counts <- as.numeric(table(factor(frequency_x, levels = c('high', 'low', 'mid'))))
 write_case('general.descriptives.frequencies', 'frequency_01', list(x = frequency_x),
-           list(variables = I('x')), structure(list(), names = character()),
+           list(variables = I('x')), structure(list(), class = 'json_object'),
            list(frequency_1 = frequency_counts[1], frequency_2 = frequency_counts[2],
                 frequency_3 = frequency_counts[3]))
 
@@ -370,7 +375,7 @@ association_table <- table(row_factor, column_factor)
 association <- suppressWarnings(chisq.test(association_table, correct = FALSE))
 write_case('general.crosstabs.association', 'association_01',
            list(rows = row_factor, columns = column_factor),
-           list(rows = I('rows'), columns = I('columns')), structure(list(), names = character()),
+           list(rows = I('rows'), columns = I('columns')), structure(list(), class = 'json_object'),
            list(pearson_statistic = unname(association$statistic), pearson_df = unname(association$parameter),
                 pearson_p_value = association$p.value))
 
