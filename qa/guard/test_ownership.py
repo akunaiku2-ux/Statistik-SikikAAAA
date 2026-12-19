@@ -26,7 +26,7 @@ class OwnershipTest(unittest.TestCase):
             'agent-core/': ['docs/agents/core/MASTER_PROMPT.md', 'docs/progress/core/LEDGER.md'],
             'agent-app/': ['docs/agents/app/MASTER_PROMPT.md', 'docs/progress/app/JOURNAL.md'],
             'agent-platform/': [
-                '.editorconfig', '.gitignore', 'SECURITY.md',
+                '.editorconfig', '.gitignore', 'SECURITY.md', 'PROGRESS.md',
                 'docs/agents/platform/MASTER_PROMPT.md',
                 'docs/progress/platform/LEDGER.md',
             ],
