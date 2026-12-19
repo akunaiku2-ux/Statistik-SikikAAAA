@@ -19,8 +19,8 @@ pub use registry::{
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
     MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID, CRONBACH_ALPHA_ID,
     CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, KENDALL_ID,
-    LEVENE_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID,
-    TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
+    LEVENE_ID, MANN_WHITNEY_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID,
+    SPEARMAN_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -2184,6 +2184,7 @@ fn run_method_inner(
             run_partial_correlation(dataset, request, &options_effective, cancelled)?
         }
         CRONBACH_ALPHA_ID => run_cronbach_alpha(dataset, request, &options_effective, cancelled)?,
+        MANN_WHITNEY_ID => run_mann_whitney(dataset, request, &options_effective, cancelled)?,
         SHAPIRO_WILK_ID => run_shapiro_wilk(dataset, request, &options_effective, cancelled)?,
         LEVENE_ID => run_levene(dataset, request, &options_effective, cancelled)?,
         BARTLETT_ID => run_bartlett(dataset, request, &options_effective, cancelled)?,
@@ -2478,7 +2479,9 @@ fn validate_method_request(
                     }
                 }
             }
-            if request.method_id == SPEARMAN_ID && option.key == "alternative" {
+            if (request.method_id == SPEARMAN_ID || request.method_id == MANN_WHITNEY_ID)
+                && option.key == "alternative"
+            {
                 match value {
                     MethodOptionValue::String(alternative)
                         if alternative == "two.sided"
@@ -2491,23 +2494,27 @@ fn validate_method_request(
                     }
                 }
             }
-            if request.method_id == SPEARMAN_ID && option.key == "exact" {
+            if (request.method_id == SPEARMAN_ID || request.method_id == MANN_WHITNEY_ID)
+                && option.key == "exact"
+            {
                 match value {
                     MethodOptionValue::Boolean(false) => {}
                     _ => {
                         return Err(EngineError::InvalidRequest(
-                            "Spearman currently supports only the asymptotic exact=false option"
+                            "rank tests currently support only the asymptotic exact=false option"
                                 .to_owned(),
                         ));
                     }
                 }
             }
-            if request.method_id == SPEARMAN_ID && option.key == "continuity" {
+            if (request.method_id == SPEARMAN_ID || request.method_id == MANN_WHITNEY_ID)
+                && option.key == "continuity"
+            {
                 match value {
                     MethodOptionValue::Boolean(false) => {}
                     _ => {
                         return Err(EngineError::InvalidRequest(
-                            "Spearman currently supports continuity=false only".to_owned(),
+                            "rank tests currently support continuity=false only".to_owned(),
                         ));
                     }
                 }
@@ -2580,6 +2587,16 @@ fn validate_method_request(
                 }
             }
             if request.method_id == PARTIAL_CORR_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == MANN_WHITNEY_ID && option.key == "na_action" {
                 match value {
                     MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
                     _ => {
@@ -3382,6 +3399,202 @@ fn weighted_midranks(
         start = end;
     }
     Ok(ranks)
+}
+
+fn run_mann_whitney(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let group_a_name = request
+        .roles
+        .get("group_a")
+        .and_then(|values| values.first())
+        .ok_or_else(|| EngineError::InvalidRequest("group_a role is missing".to_owned()))?;
+    let group_b_name = request
+        .roles
+        .get("group_b")
+        .and_then(|values| values.first())
+        .ok_or_else(|| EngineError::InvalidRequest("group_b role is missing".to_owned()))?;
+    if group_a_name == group_b_name {
+        return Err(EngineError::InvalidRequest(
+            "group_a and group_b must refer to different columns".to_owned(),
+        ));
+    }
+    let group_a_column = dataset
+        .column(group_a_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(group_a_name.clone()))?;
+    let group_b_column = dataset
+        .column(group_b_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(group_b_name.clone()))?;
+    let alternative = match options_effective.get("alternative") {
+        Some(MethodOptionValue::String(value))
+            if value == "two.sided" || value == "less" || value == "greater" =>
+        {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "alternative must be two.sided, less, or greater".to_owned(),
+            ));
+        }
+    };
+    if !matches!(options_effective.get("exact"), Some(MethodOptionValue::Boolean(false))) {
+        return Err(EngineError::InvalidRequest(
+            "Mann–Whitney currently supports only the asymptotic exact=false option".to_owned(),
+        ));
+    }
+    if !matches!(
+        options_effective.get("continuity"),
+        Some(MethodOptionValue::Boolean(false))
+    ) {
+        return Err(EngineError::InvalidRequest(
+            "Mann–Whitney currently supports continuity=false only".to_owned(),
+        ));
+    }
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let (observations_a, missing_a) =
+        collect_ttest_sample(group_a_column, frequency_weights.as_deref(), cancelled)?;
+    let (observations_b, missing_b) =
+        collect_ttest_sample(group_b_column, frequency_weights.as_deref(), cancelled)?;
+    if na_action == "fail" && (missing_a > 0 || missing_b > 0) {
+        return Err(EngineError::InvalidRequest(format!(
+            "group_a {group_a_name} has {missing_a} missing cases and group_b {group_b_name} has {missing_b}; use na_action=omit to exclude missing values"
+        )));
+    }
+    let n_a = observations_a
+        .iter()
+        .try_fold(0_u64, |total, (_, weight)| total.checked_add(*weight))
+        .filter(|n| *n > 0 && *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+        .ok_or_else(|| EngineError::InvalidRequest("Mann–Whitney group_a must have positive effective size".to_owned()))?;
+    let n_b = observations_b
+        .iter()
+        .try_fold(0_u64, |total, (_, weight)| total.checked_add(*weight))
+        .filter(|n| *n > 0 && *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+        .ok_or_else(|| EngineError::InvalidRequest("Mann–Whitney group_b must have positive effective size".to_owned()))?;
+    let n = n_a
+        .checked_add(n_b)
+        .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+        .ok_or_else(|| EngineError::InvalidRequest("effective Mann–Whitney sample size exceeds supported count".to_owned()))?;
+
+    let mut pooled_values = Vec::new();
+    let mut pooled_weights = Vec::new();
+    let pooled_len = observations_a
+        .len()
+        .checked_add(observations_b.len())
+        .ok_or(EngineError::AllocationFailed)?;
+    pooled_values
+        .try_reserve_exact(pooled_len)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    pooled_weights
+        .try_reserve_exact(pooled_len)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    pooled_values.extend(observations_a.iter().map(|(value, _)| *value));
+    pooled_values.extend(observations_b.iter().map(|(value, _)| *value));
+    pooled_weights.extend(observations_a.iter().map(|(_, weight)| *weight));
+    pooled_weights.extend(observations_b.iter().map(|(_, weight)| *weight));
+    let ranks = weighted_midranks(&pooled_values, &pooled_weights, cancelled)?;
+    let rank_sum_a = observations_a
+        .iter()
+        .enumerate()
+        .map(|(index, (_, weight))| ranks[index] * *weight as f64)
+        .sum::<f64>();
+    let mut ordered = Vec::new();
+    ordered
+        .try_reserve_exact(pooled_len)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    ordered.extend(
+        pooled_values
+            .iter()
+            .copied()
+            .zip(pooled_weights.iter().copied()),
+    );
+    sort_frequency_values_cancellable(&mut ordered, cancelled)?;
+    let mut tie_correction = 0.0;
+    let mut start = 0;
+    while start < ordered.len() {
+        check_cancelled(cancelled)?;
+        let mut end = start + 1;
+        let mut tied_weight = ordered[start].1;
+        while end < ordered.len() && ordered[end].0 == ordered[start].0 {
+            tied_weight = tied_weight
+                .checked_add(ordered[end].1)
+                .ok_or_else(|| EngineError::InvalidRequest("Mann–Whitney tie frequency overflow".to_owned()))?;
+            end += 1;
+        }
+        let tied = tied_weight as f64;
+        tie_correction += tied * tied * tied - tied;
+        start = end;
+    }
+    let n_f = n as f64;
+    let variance = (n_a as f64 * n_b as f64 / 12.0)
+        * ((n_f + 1.0) - tie_correction / (n_f * (n_f - 1.0)));
+    if !rank_sum_a.is_finite() || !variance.is_finite() || variance <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "Mann–Whitney normal approximation is undefined for these samples".to_owned(),
+        ));
+    }
+    let statistic = rank_sum_a - n_a as f64 * (n_a as f64 + 1.0) * 0.5;
+    let z = (statistic - n_a as f64 * n_b as f64 * 0.5) / variance.sqrt();
+    let p_value = match alternative {
+        "two.sided" => (2.0 * standard_normal_survival(z.abs())?).clamp(0.0, 1.0),
+        "less" => standard_normal_survival(-z)?,
+        "greater" => standard_normal_survival(z)?,
+        _ => unreachable!(),
+    };
+    if !z.is_finite() || !p_value.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let n_a = usize::try_from(n_a).map_err(|_| {
+        EngineError::InvalidRequest("Mann–Whitney group size exceeds result-table range".to_owned())
+    })?;
+    let n_b = usize::try_from(n_b).map_err(|_| {
+        EngineError::InvalidRequest("Mann–Whitney group size exceeds result-table range".to_owned())
+    })?;
+    let missing_total = missing_a.saturating_add(missing_b);
+    let warnings = if missing_total > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!("{missing_total} nilai hilang dikeluarkan dari uji Mann–Whitney."),
+            message_en: format!("{missing_total} missing values were omitted from the Mann–Whitney test."),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "nonpar.mann_whitney".to_owned(),
+            title: "Mann–Whitney Rank Sum Test".to_owned(),
+            columns: vec![
+                table_column("statistic", "W", "num", 8),
+                table_column("p_value", "p-value", "p", 8),
+                table_column("n_a", "N A", "int", 0),
+                table_column("n_b", "N B", "int", 0),
+            ],
+            rows: vec![vec![
+                TableCell::Number(Some(statistic)),
+                TableCell::Number(Some(p_value)),
+                TableCell::Integer(n_a),
+                TableCell::Integer(n_b),
+            ]],
+            notes: vec![
+                "W is the group A rank sum minus n_A(n_A+1)/2. Inference uses the asymptotic normal approximation with tie correction (exact=false, continuity=false).".to_owned(),
+                format!("Alternative: {alternative}."),
+            ],
+        })],
+        warnings,
+    ))
 }
 
 fn run_spearman_correlation(
@@ -7807,6 +8020,59 @@ mod tests {
             assert_close(number_cell(&table.rows[0][0]), expected_rho, 1.0e-10);
             assert_close(number_cell(&table.rows[0][1]), expected_statistic, 1.0e-10);
             assert_close(number_cell(&table.rows[0][3]), expected_p, 1.0e-10);
+        }
+    }
+
+    #[test]
+    fn mann_whitney_matches_saved_oracle_fixtures() {
+        let base_a = [4.0, 5.0, 6.0, 8.0, 10.0, 11.0, 13.0, 14.0];
+        let base_b = [2.0, 3.0, 5.0, 6.0, 6.0, 7.0, 9.0, 11.0];
+        for case in 1..=12 {
+            let a = base_a
+                .iter()
+                .map(|value| Some(*value + case as f64 / 10.0))
+                .collect();
+            let b = base_b
+                .iter()
+                .map(|value| Some(*value + case as f64 / 20.0))
+                .collect();
+            let dataset_id = format!("mann-whitney-fixture-{case}");
+            let dataset = Dataset::new(
+                dataset_id.clone(),
+                "Mann–Whitney oracle fixture",
+                8,
+                vec![
+                    Column::new("a", ColumnData::F64(a)).unwrap(),
+                    Column::new("b", ColumnData::F64(b)).unwrap(),
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::MANN_WHITNEY_ID,
+                dataset_id,
+                CompatibilityProfile::Neutral,
+            );
+            request.roles.insert("group_a".into(), vec!["a".into()]);
+            request.roles.insert("group_b".into(), vec!["b".into()]);
+            request
+                .options
+                .insert("exact".into(), MethodOptionValue::Boolean(false));
+            request
+                .options
+                .insert("continuity".into(), MethodOptionValue::Boolean(false));
+            request.options.insert(
+                "alternative".into(),
+                MethodOptionValue::String("two.sided".to_owned()),
+            );
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("Mann–Whitney output should be a table");
+            };
+            assert_eq!(table.id, "nonpar.mann_whitney");
+            assert_close(number_cell(&table.rows[0][0]), 47.0, 1.0e-12);
+            assert_close(number_cell(&table.rows[0][1]), 0.11491644639641252, 1.0e-10);
+            assert_eq!(table.rows[0][2], super::TableCell::Integer(8));
+            assert_eq!(table.rows[0][3], super::TableCell::Integer(8));
         }
     }
 
