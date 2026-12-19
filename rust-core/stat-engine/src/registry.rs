@@ -1828,8 +1828,8 @@ mod tests {
         method_catalog, method_descriptor, method_ids, MethodPriority, MethodStatus,
         ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID, COCHRAN_Q_ID, COHENS_KAPPA_ID,
         CRONBACH_ALPHA_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
-        DESCRIPTIVES_FREQUENCIES_ID, KENDALL_ID, LEVENE_ID, LILLIEFORS_ID, MANTEL_HAENSZEL_ID,
-        MANN_WHITNEY_ID, MCNEMAR_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID,
+        DESCRIPTIVES_FREQUENCIES_ID, KENDALL_ID, LEVENE_ID, LILLIEFORS_ID, MANN_WHITNEY_ID,
+        MANTEL_HAENSZEL_ID, MCNEMAR_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID,
         SPEARMAN_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID, WILCOXON_ID,
     };
 
@@ -1914,11 +1914,18 @@ mod tests {
         assert_eq!(descriptor.slots[0].max, 64);
         assert_eq!(
             descriptor.slots[0].measures,
-            vec![super::Measure::Nominal, super::Measure::Ordinal, super::Measure::Scale]
+            vec![
+                super::Measure::Nominal,
+                super::Measure::Ordinal,
+                super::Measure::Scale
+            ]
         );
         assert!(descriptor.options.is_empty());
         assert_eq!(descriptor.references.len(), 2);
-        assert!(descriptor.references.iter().all(|reference| reference.verified));
+        assert!(descriptor
+            .references
+            .iter()
+            .all(|reference| reference.verified));
     }
 
     #[test]
@@ -1936,7 +1943,10 @@ mod tests {
             super::MethodOptionValue::String("omit".into())
         );
         assert_eq!(descriptor.references.len(), 3);
-        assert!(descriptor.references.iter().all(|reference| reference.verified));
+        assert!(descriptor
+            .references
+            .iter()
+            .all(|reference| reference.verified));
     }
 
     #[test]
@@ -1960,7 +1970,10 @@ mod tests {
         );
         assert_eq!(descriptor.options[2].key, "na_action");
         assert_eq!(descriptor.references.len(), 2);
-        assert!(descriptor.references.iter().all(|reference| reference.verified));
+        assert!(descriptor
+            .references
+            .iter()
+            .all(|reference| reference.verified));
     }
 
     #[test]
@@ -1968,7 +1981,14 @@ mod tests {
         let descriptor = method_descriptor(COHENS_KAPPA_ID).unwrap();
         assert_eq!(descriptor.status, MethodStatus::Implemented);
         assert_eq!(descriptor.priority, MethodPriority::P2);
-        assert_eq!(descriptor.slots.iter().map(|slot| slot.key.as_str()).collect::<Vec<_>>(), vec!["first", "second"]);
+        assert_eq!(
+            descriptor
+                .slots
+                .iter()
+                .map(|slot| slot.key.as_str())
+                .collect::<Vec<_>>(),
+            vec!["first", "second"]
+        );
         assert_eq!(descriptor.options.len(), 2);
         assert_eq!(descriptor.options[0].key, "weighting");
         assert_eq!(descriptor.options[1].key, "na_action");
@@ -1980,7 +2000,14 @@ mod tests {
         let descriptor = method_descriptor(MANTEL_HAENSZEL_ID).unwrap();
         assert_eq!(descriptor.status, MethodStatus::Implemented);
         assert_eq!(descriptor.priority, MethodPriority::P2);
-        assert_eq!(descriptor.slots.iter().map(|slot| slot.key.as_str()).collect::<Vec<_>>(), vec!["rows", "columns", "strata"]);
+        assert_eq!(
+            descriptor
+                .slots
+                .iter()
+                .map(|slot| slot.key.as_str())
+                .collect::<Vec<_>>(),
+            vec!["rows", "columns", "strata"]
+        );
         assert_eq!(descriptor.options.len(), 2);
         assert_eq!(descriptor.options[0].key, "continuity");
         assert_eq!(descriptor.options[1].key, "na_action");
@@ -2003,7 +2030,10 @@ mod tests {
             super::MethodOptionValue::String("omit".into())
         );
         assert_eq!(descriptor.references.len(), 3);
-        assert!(descriptor.references.iter().all(|reference| reference.verified));
+        assert!(descriptor
+            .references
+            .iter()
+            .all(|reference| reference.verified));
     }
 
     #[test]
