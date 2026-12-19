@@ -3,8 +3,8 @@ use std::sync::atomic::AtomicBool;
 use stat_data::{Dataset, Measure};
 
 use super::{
-    check_cancelled, numeric_value_at, sort_f64_cancellable, standard_normal_survival,
-    EngineError, MethodOptionValue, MethodRequest, ResultBlock, ResultWarning, TableBlock, TableCell,
+    check_cancelled, numeric_value_at, sort_f64_cancellable, standard_normal_survival, EngineError,
+    MethodOptionValue, MethodRequest, ResultBlock, ResultWarning, TableBlock, TableCell,
 };
 use crate::lilliefors_critical_values::{ASYMPTOTIC_COEFFICIENTS, CRITICAL_VALUES, PERCENTILES};
 
@@ -122,7 +122,10 @@ fn lilliefors_statistic(
     cancelled: Option<&AtomicBool>,
 ) -> Result<f64, EngineError> {
     sort_f64_cancellable(values, cancelled)?;
-    let scale = values.iter().map(|value| value.abs()).fold(0.0_f64, f64::max);
+    let scale = values
+        .iter()
+        .map(|value| value.abs())
+        .fold(0.0_f64, f64::max);
     if scale == 0.0 {
         return Err(EngineError::InvalidRequest(
             "Lilliefors is undefined for a constant sample".to_owned(),
@@ -208,7 +211,9 @@ fn lilliefors_p_value(statistic: f64, sample_size: usize) -> Result<f64, EngineE
             return Ok((p_left + fraction * (p_right - p_left)).clamp(lower_p, upper_p));
         }
     }
-    Err(EngineError::NonFiniteIntermediate { index: critical.len() })
+    Err(EngineError::NonFiniteIntermediate {
+        index: critical.len(),
+    })
 }
 
 fn critical_values_for_size(sample_size: u64) -> [f64; 14] {

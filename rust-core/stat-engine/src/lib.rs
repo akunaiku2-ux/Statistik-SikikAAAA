@@ -9891,9 +9891,10 @@ mod tests {
         assert_close(number_cell(&summary.rows[0][1]), 0.85, 1.0e-12);
         assert_close(number_cell(&summary.rows[0][2]), 0.50, 1.0e-12);
         assert_close(number_cell(&summary.rows[0][3]), 0.70, 1.0e-12);
-        request
-            .options
-            .insert("weighting".into(), MethodOptionValue::String("linear".into()));
+        request.options.insert(
+            "weighting".into(),
+            MethodOptionValue::String("linear".into()),
+        );
         assert!(matches!(
             run_method(&nominal_dataset, &request),
             Err(EngineError::InvalidRequest(_))
@@ -9924,15 +9925,19 @@ mod tests {
         ordinal_request
             .roles
             .insert("second".into(), vec!["rater_b".into()]);
-        ordinal_request
-            .options
-            .insert("weighting".into(), MethodOptionValue::String("quadratic".into()));
+        ordinal_request.options.insert(
+            "weighting".into(),
+            MethodOptionValue::String("quadratic".into()),
+        );
         let weighted = run_method(&ordinal_dataset, &ordinal_request).unwrap();
         let ResultBlock::Table(summary) = &weighted.blocks[1] else {
             panic!("weighted kappa summary expected")
         };
         assert_close(number_cell(&summary.rows[0][3]), 0.70, 1.0e-12);
-        assert_eq!(summary.rows[0][4], super::TableCell::Text("quadratic".into()));
+        assert_eq!(
+            summary.rows[0][4],
+            super::TableCell::Text("quadratic".into())
+        );
     }
 
     #[test]
@@ -11717,11 +11722,8 @@ mod tests {
             ResultBlock::Chart(_) => panic!("OLS coefficients are a table"),
         }
 
-        let mut lilliefors = MethodRequest::new(
-            LILLIEFORS_ID,
-            "regression",
-            CompatibilityProfile::Neutral,
-        );
+        let mut lilliefors =
+            MethodRequest::new(LILLIEFORS_ID, "regression", CompatibilityProfile::Neutral);
         lilliefors
             .roles
             .insert("variables".to_owned(), vec!["y".to_owned()]);
