@@ -65,7 +65,7 @@ fn request(data: &Dataset, covariates: &[&str], na_action: &str) -> MethodReques
     request
 }
 
-fn table(result: &stat_engine::MethodResult, id: &str) -> &TableBlock {
+fn table<'a>(result: &'a stat_engine::MethodResult, id: &str) -> &'a TableBlock {
     result
         .blocks
         .iter()
