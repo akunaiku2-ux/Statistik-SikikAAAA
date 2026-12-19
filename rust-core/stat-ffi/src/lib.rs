@@ -554,6 +554,22 @@ impl Session {
         options_json: &str,
     ) -> Result<String, BridgeError> {
         let normalized = format.to_ascii_lowercase();
+        if normalized == "parquet" {
+            parse_dataset_open_options(options_json)?;
+            let dataset_id = self.allocate_dataset_id()?;
+            let name = dataset_name_from_path(path);
+            let dataset =
+                Dataset::from_parquet_file(dataset_id, name, path).map_err(BridgeError::from)?;
+            return self.register_dataset(dataset);
+        }
+        if normalized == "xlsx" {
+            let has_header = parse_dataset_open_options(options_json)?;
+            let dataset_id = self.allocate_dataset_id()?;
+            let name = dataset_name_from_path(path);
+            let dataset = Dataset::from_xlsx_file(dataset_id, name, path, has_header)
+                .map_err(BridgeError::from)?;
+            return self.register_dataset(dataset);
+        }
         let delimiter = match normalized.as_str() {
             "csv" => ',',
             "tsv" => '\t',
@@ -738,6 +754,30 @@ impl Session {
     ) -> Result<String, BridgeError> {
         let dataset = self.dataset(dataset_id)?;
         let normalized = format.to_ascii_lowercase();
+        if normalized == "parquet" {
+            let contents = dataset.to_parquet_bytes().map_err(BridgeError::from)?;
+            sforge::write_bytes_atomically(path, &contents, "dataset export")?;
+            return Ok(object(vec![
+                ("dataset_id", JsonValue::string(dataset.dataset_id())),
+                ("format", JsonValue::string(normalized)),
+                ("path", JsonValue::string(path)),
+                ("bytes_written", JsonValue::number_usize(contents.len())),
+                ("revision", JsonValue::number_u64(dataset.revision())),
+            ])
+            .to_json());
+        }
+        if normalized == "xlsx" {
+            let contents = dataset.to_xlsx_bytes().map_err(BridgeError::from)?;
+            sforge::write_bytes_atomically(path, &contents, "dataset export")?;
+            return Ok(object(vec![
+                ("dataset_id", JsonValue::string(dataset.dataset_id())),
+                ("format", JsonValue::string(normalized)),
+                ("path", JsonValue::string(path)),
+                ("bytes_written", JsonValue::number_usize(contents.len())),
+                ("revision", JsonValue::number_u64(dataset.revision())),
+            ])
+            .to_json());
+        }
         let delimiter = match normalized.as_str() {
             "csv" => ',',
             "tsv" => '\t',
@@ -5415,7 +5455,7 @@ mod tests {
                 &session
                     .ffi_dataset_open(
                         input_path.to_string_lossy().into_owned(),
-                        "parquet".to_owned(),
+                        "sav".to_owned(),
                         "{}".to_owned(),
                     )
                     .unwrap_err()
@@ -5585,11 +5625,7 @@ mod tests {
             Some(false)
         );
         for error in [
-            session.ffi_dataset_save(
-                "d1".to_owned(),
-                "out.parquet".to_owned(),
-                "parquet".to_owned(),
-            ),
+            session.ffi_dataset_save("d1".to_owned(), "out.sav".to_owned(), "sav".to_owned()),
             session.ffi_model_import("model.wf1".to_owned(), "wf1".to_owned()),
         ] {
             assert_eq!(
@@ -11216,12 +11252,74 @@ mod tests {
     }
 
     #[test]
+    fn xlsx_facade_round_trip_preserves_dataset_shape_and_atomic_response() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let path = temp_file_path("xlsx");
+
+        let saved = parse_json(
+            &session
+                .dataset_save("d1", path.to_string_lossy().as_ref(), "xlsx")
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            saved.get("format").and_then(JsonValue::as_str),
+            Some("xlsx")
+        );
+        assert!(saved
+            .get("bytes_written")
+            .and_then(JsonValue::as_u64)
+            .is_some_and(|bytes| bytes > 0));
+
+        let opened = parse_json(
+            &session
+                .dataset_open(path.to_string_lossy().as_ref(), "xlsx", "{}")
+                .unwrap(),
+        )
+        .unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(opened.get("n_rows").and_then(JsonValue::as_u64), Some(4));
+        assert_eq!(opened.get("n_cols").and_then(JsonValue::as_u64), Some(3));
+    }
+
+    #[test]
+    fn parquet_facade_round_trip_preserves_dataset_shape_and_atomic_response() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let path = temp_file_path("parquet");
+
+        let saved = parse_json(
+            &session
+                .dataset_save("d1", path.to_string_lossy().as_ref(), "parquet")
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            saved.get("format").and_then(JsonValue::as_str),
+            Some("parquet")
+        );
+        assert!(saved
+            .get("bytes_written")
+            .and_then(JsonValue::as_u64)
+            .is_some_and(|bytes| bytes > 0));
+
+        let opened = parse_json(
+            &session
+                .dataset_open(path.to_string_lossy().as_ref(), "parquet", "{}")
+                .unwrap(),
+        )
+        .unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(opened.get("n_rows").and_then(JsonValue::as_u64), Some(4));
+        assert_eq!(opened.get("n_cols").and_then(JsonValue::as_u64), Some(3));
+    }
+
+    #[test]
     fn unfinished_codecs_transformations_and_samples_return_explicit_errors() {
         let session = new_session();
         session.register_dataset(demo_dataset()).unwrap();
-        let error = session
-            .dataset_open("data.parquet", "parquet", "{}")
-            .unwrap_err();
+        let error = session.dataset_open("data.sav", "sav", "{}").unwrap_err();
         assert_eq!(
             parse_json(&error.error_json)
                 .unwrap()

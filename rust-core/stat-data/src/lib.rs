@@ -15,6 +15,9 @@
 //! deterministic group snapshot at a time for analysis. Frequency weights are
 //! a reversible session setting and never expand or mutate stored cases.
 
+mod parquet;
+mod xlsx;
+
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::error::Error;
@@ -3159,6 +3162,13 @@ pub enum DataError {
         actual: usize,
     },
     NoDelimitedColumns,
+    NoTabularColumns {
+        format: &'static str,
+    },
+    TabularCodec {
+        format: &'static str,
+        reason: String,
+    },
     AllocationFailed,
 }
 
@@ -3321,6 +3331,15 @@ impl Display for DataError {
             ),
             Self::NoDelimitedColumns => {
                 f.write_str("delimited input or output must contain at least one column")
+            }
+            Self::NoTabularColumns { format } => {
+                write!(
+                    f,
+                    "{format} input or output must contain at least one column"
+                )
+            }
+            Self::TabularCodec { format, reason } => {
+                write!(f, "{format} codec failed: {reason}")
             }
             Self::AllocationFailed => f.write_str("unable to allocate dataset storage"),
         }
