@@ -141,3 +141,17 @@
 
 - Extended requirement-level schema tests for all six Charter DatasetInfo dtypes, invalid dtype/measure, and all 13 fixed A.7.6 error codes while retaining acceptance of additive error codes. Focused schema 12/12 and full contract suite 59/59 pass locally.
 - Hosted exact-head evidence on `2f3f4e248241778fe02094b72a14b9f4952a3bb4`: Guard/actionlint/ownership/repository-quality run `50469227960`, Rust `50469227964`, script-contract `50469227953` passed; schema self-test passed, but real engine catalog step failed with same 162 missing A.8 IDs (`50469227953`). Detailed peer follow-up in issue #246.
+
+
+## 2026-12-19 — P-008 peer-owned blocker; P-009 started serially
+
+- Completed five documented diagnostic/escalation paths for the repeated catalog failure; see `docs/blockers/platform-p008-catalog.md`. Exact latest head `2f3f4e248241778fe02094b72a14b9f4952a3bb4`: hosted schema check fails only at real catalog validation due 162/283 Charter A.8 IDs absent; schema self-tests, Guard, actionlint, ownership, repository quality, Rust and script-contract pass. Local contract suite 59/59 passes.
+- CORE ownership prohibits modifying `rust-core/**`; widening/narrowing Charter or weakening the fail-closed validator would violate contract. Opened focused CORE issue #246 and linked issue #197/PR #237. Marked P-008 `BLOCKED_EXTERNAL` and proceeded in order to P-009 as A.3.2 directs.
+- P-009 is now `IN_PROGRESS`; initial audit begins with current bridge artifacts and A.7.1 mapping. No P-009 implementation/acceptance claim yet.
+
+
+## 2026-12-19 — P-009 bridge audit and no-Rust fallback CI
+
+- Read P-009/B.7 and A.7.1; mapped bridge Gradle setup, API interface, NativeEngineGateway mappings, generated UniFFI generator pin, and current `ci-bridge.yml`. Existing native-enabled path is tested by hosted bridge workflow, but it did not compile Android fallback without `rust-core/` as B.7 requires. Gateway source is under `src/native`; Gradle only adds it when workspace+lock both exist; app depends on bridge conditionally.
+- Added an isolated no-Rust verification step to `ci-bridge.yml`: archive only `android-app/` into runner temp, assert `rust-core/` absent, run `:engine-bridge:testDebugUnitTest :app:assembleDebug` before Rust toolchain setup, and clearly state that native gateway/JNI were not built/tested in this fallback step. Added workflow regression test to require that ordering and tasks.
+- Local workflow tests 33/33, contract tests 59/59, workflow validation and `git diff --check` passed. Exact hosted `ci-bridge` / Android verification for this change is pending; no bridge acceptance claimed.

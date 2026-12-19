@@ -471,6 +471,20 @@ class WorkflowValidationTest(unittest.TestCase):
                          'scripts/summarize_build_error.py', 'qa/release/test_apk_abi.py'):
             self.assertIn(required, data['on']['pull_request']['paths'])
 
+    def test_bridge_builds_fallback_in_isolated_no_rust_checkout(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-bridge.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        steps = data['jobs']['native-prerequisites']['steps']
+        named = {step.get('name'): (index, step) for index, step in enumerate(steps)}
+        fallback_index, fallback = named['Build Android fallback without Rust workspace']
+        toolchain_index = next(index for index, step in enumerate(steps)
+                               if step.get('uses', '').startswith('dtolnay/rust-toolchain@'))
+        self.assertLess(fallback_index, toolchain_index)
+        self.assertIn('git archive --format=tar HEAD android-app', fallback['run'])
+        self.assertIn('if [[ -e "$fallback/rust-core" ]]', fallback['run'])
+        self.assertIn(':engine-bridge:testDebugUnitTest :app:assembleDebug', fallback['run'])
+        self.assertIn('no rust-core', fallback['run'])
+
     def test_native_build_toolchain_is_conditionally_installed(self):
         root = Path(__file__).resolve().parents[2] / '.github/workflows'
         checks = [('ci-android.yml', 'android', 'Test, lint and build debug', 'aarch64-linux-android,x86_64-linux-android'),

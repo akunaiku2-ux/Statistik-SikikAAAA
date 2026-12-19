@@ -36,6 +36,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Build Android fallback without Rust workspace
+        run: |
+          fallback="$RUNNER_TEMP/no-rust-workspace"
+          mkdir -p "$fallback"
+          git archive --format=tar HEAD android-app | tar -xf - -C "$fallback"
+          if [[ -e "$fallback/rust-core" ]]; then
+            echo '::error::Fallback staging unexpectedly contains rust-core.'
+            exit 1
+          fi
+          bash "$fallback/android-app/gradlew" -p "$fallback/android-app" --no-daemon --no-watch-fs --console=plain \
+            :engine-bridge:testDebugUnitTest :app:assembleDebug
+          echo 'Android fallback compiled from an isolated checkout containing no rust-core; native gateway was not built or tested.' >> "$GITHUB_STEP_SUMMARY"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android

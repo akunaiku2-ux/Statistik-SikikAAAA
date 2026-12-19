@@ -28,9 +28,9 @@ Entri terbaru: 2026-12-16 — A-013 closed; A-014 started
 
 Ringkasan terbaru dari entri bertanggal (up to 500 characters): Initial audit: eight Draft 2020-12 schemas cover catalog, dataset-info, errors, job-poll, request, result, rows-window, and validation response. Existing self-tests validate schema structure but only four broad payload behaviors; P-008 will map the Charter A.7.3–A.7.6 requirements to regression coverage before any schema edits.
 Rincian ledger agen:
-- Tugas: DONE: 6; IN_PROGRESS: 1; BLOCKED_EXTERNAL: 1; belum dimulai: 24; total: 32.
-- Aktif/terblokir: P-003 Pengaturan repo, label, templat, berkas akar [BLOCKED_EXTERNAL]; P-008 Skema kontrak [IN_PROGRESS]
-Entri terbaru: 2026-12-19 — P-008 dataset/error enum coverage
+- Tugas: DONE: 6; IN_PROGRESS: 1; BLOCKED_EXTERNAL: 2; belum dimulai: 23; total: 32.
+- Aktif/terblokir: P-003 Pengaturan repo, label, templat, berkas akar [BLOCKED_EXTERNAL]; P-008 Skema kontrak [BLOCKED_EXTERNAL]; P-009 Modul engine-bridge [IN_PROGRESS]
+Entri terbaru: 2026-12-19 — P-009 bridge audit and no-Rust fallback CI
 
 ## Katalog
 
