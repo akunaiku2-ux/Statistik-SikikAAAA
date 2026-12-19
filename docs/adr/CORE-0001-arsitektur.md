@@ -1,9 +1,11 @@
 # ADR CORE-0001 — Baseline arsitektur dan batas bootstrap
 
 - **Tanggal:** 2026-12-16 (UTC)
-- **Status:** diterima untuk bootstrap; UniFFI 0.33.0 dipin dan bridge ABI sudah ditambahkan. Exact-target host Rust validation (termasuk macro compilation dan adapter tests) lulus pada SHA `35a65971dcb0a08122dd50dcdc7f4c0e3b968206` di run `49831871853`. `Cargo.lock`, cargo-deny/dependency license audit, Kotlin generation, Android NDK/JNI, dan ELF alignment 16 KB masih tertunda.
+- **Status:** keputusan bootstrap diterima; verifikasi C-001 terkini dicatat di addendum 2026-12-18. Sejumlah status pada baseline awal di bawah (lockfile, Kotlin, NDK/16 KB) adalah snapshot historis per 2026-12-16 dan telah diperbarui oleh bukti exact-head yang ditautkan di addendum. Source-license/distribution review dan JNI/device execution tetap terbuka.
 - **Pemilik:** CORE
 - **Konteks:** Charter menetapkan workspace lima crate, API UniFFI, Pure Rust dan target utama Android `arm64-v8a`; versi/lisensi harus diverifikasi sebelum menambah dependency. Sandbox tidak menyediakan Rust/Cargo/NDK dan host crates.io tidak diizinkan, sehingga host compile dilakukan via exact-target CI. Root `LICENSE` menyatakan GPLv3 sementara Charter A.9 melarang pustaka GPL ditautkan ke APK.
+
+> **Snapshot historis:** keputusan dan konsekuensi pada bagian berikut merekam keadaan bootstrap per 2026-12-16 pada SHA yang dicantumkan masing-masing. Jangan membacanya sebagai status terkini; addendum C-001 di bawah mencatat pembaruan yang diverifikasi pada 2026-12-18.
 
 ## Keputusan
 
