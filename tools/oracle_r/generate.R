@@ -263,4 +263,126 @@ for (i in seq_len(12L)) {
                   proportion2 = unname(eigen[2] / sum(eigen)),
                   proportion3 = unname(eigen[3] / sum(eigen))))
 }
-cat('Generated 216 base-R fixtures in', out, '\n')
+# Coverage references for the remaining implemented catalog methods. These
+# deterministic cases are independent base-R calculations, not Rust outputs.
+frequency_x <- c('low', 'high', 'mid', 'low', 'mid', 'high', 'low', 'mid', 'high', 'high', 'low', 'mid')
+frequency_counts <- as.numeric(table(factor(frequency_x, levels = c('high', 'low', 'mid'))))
+write_case('general.descriptives.frequencies', 'frequency_01', list(x = frequency_x),
+           list(variables = I('x')), list(),
+           list(frequency_1 = frequency_counts[1], frequency_2 = frequency_counts[2],
+                frequency_3 = frequency_counts[3]))
+
+normal_x <- c(-2.4, -1.8, -1.5, -1.2, -0.9, -0.7, -0.5, -0.3, -0.1, 0.1, 0.3, 0.5,
+              0.7, 0.9, 1.1, 1.3, 1.6, 2.1, 2.7, 3.4)
+normality_statistics <- function(x) {
+  n <- length(x); x <- sort(x); s <- sd(x); z <- (x - mean(x)) / s
+  i <- seq_len(n); p <- pnorm(z)
+  raw <- -n - sum((2 * i - 1) * (log(p) + log1p(-rev(p))) / n)
+  a2 <- raw * (1 + 0.75 / n + 2.25 / n^2)
+  p_ad <- if (a2 < 0.2) 1 - exp(-13.436 + 101.14*a2 - 223.73*a2^2) else if (a2 < 0.34) 1 - exp(-8.318 + 42.796*a2 - 59.938*a2^2) else if (a2 < 0.6) exp(0.9177 - 4.279*a2 - 1.38*a2^2) else exp(1.2937 - 5.709*a2 + 0.0186*a2^2)
+  d <- max(seq_len(n)/n - pnorm(z), pnorm(z) - (seq_len(n)-1)/n)
+  list(ad_statistic = a2, ad_p_value = p_ad, lilliefors_statistic = d)
+}
+normality <- normality_statistics(normal_x)
+write_case('general.assumptions.anderson_darling', 'anderson_darling_01', list(x = normal_x),
+           list(variables = I('x')), list(na_action = 'fail'),
+           list(statistic = normality$ad_statistic, p_value = normality$ad_p_value,
+                n = length(normal_x), missing = 0))
+# Lilliefors p-value is interpolated from published finite-sample critical values
+# by CORE; the reference fixture checks the independent statistic and count.
+write_case('general.assumptions.ks_lilliefors', 'lilliefors_01', list(x = normal_x),
+           list(variables = I('x')), list(na_action = 'fail'),
+           list(statistic = normality$lilliefors_statistic, n = length(normal_x), missing = 0))
+
+group <- rep(c('A', 'B', 'C'), each = 8)
+variance_x <- c(2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5, 6, 7, 8, 9,
+                1, 2, 4, 5, 7, 8, 10, 12)
+variance_test <- function(x, g, center = c('mean', 'median')) {
+  center <- match.arg(center)
+  centers <- tapply(x, g, if (center == 'mean') mean else median)
+  deviations <- abs(x - centers[as.character(g)])
+  fit <- anova(lm(deviations ~ factor(g)))
+  c(statistic = fit$`F value`[1], df1 = fit$Df[1], df2 = fit$Df[2], p_value = fit$`Pr(>F)`[1])
+}
+bf <- variance_test(variance_x, group, 'median')
+write_case('general.assumptions.brown_forsythe', 'brown_forsythe_01',
+           list(group = group, x = variance_x), list(variables = I('x'), groups = I('group')),
+           list(na_action = 'fail'), c(as.list(bf), list(n = length(variance_x), missing = 0)))
+lev <- variance_test(variance_x, group, 'mean')
+write_case('general.assumptions.levene', 'levene_01',
+           list(group = group, x = variance_x), list(variables = I('x'), groups = I('group')),
+           list(center = 'mean', na_action = 'fail'), c(as.list(lev), list(n = length(variance_x), missing = 0)))
+
+first <- rep(c('no', 'yes'), each = 12)
+second <- c('no','no','no','yes','no','no','yes','yes','no','yes','yes','yes',
+            'no','no','yes','yes','no','yes','yes','yes','no','yes','yes','yes')
+mcn <- mcnemar.test(table(first, second), correct = TRUE)
+write_case('general.crosstabs.mcnemar', 'mcnemar_01', list(first = first, second = second),
+           list(first = I('first'), second = I('second')),
+           list(exact = FALSE, continuity = TRUE, na_action = 'omit'),
+           list(statistic = unname(mcn$statistic), df = unname(mcn$parameter), p_value = mcn$p.value,
+                n = length(first), discordant = sum(first != second)))
+
+cochran_x <- matrix(c(1,1,0, 1,0,0, 0,1,0, 1,1,1, 0,0,0, 1,0,1,
+                      0,1,1, 1,1,0, 0,0,1, 1,0,0, 0,1,0, 1,1,1), ncol = 3, byrow = TRUE)
+cochran_cols <- lapply(seq_len(3), function(j) factor(cochran_x[, j], levels = c(0,1), labels = c('no','yes')))
+cochran_q <- function(m) {
+  k <- ncol(m); n <- nrow(m); totals <- colSums(m); rows <- rowSums(m)
+  q <- (k-1) * (k*sum(totals^2) - sum(totals)^2) / (k*sum(rows) - sum(rows^2))
+  c(statistic = q, df = k-1, p_value = pchisq(q, k-1, lower.tail = FALSE))
+}
+q <- cochran_q(cochran_x)
+write_case('general.crosstabs.cochran_q', 'cochran_q_01',
+           list(c1 = as.character(cochran_cols[[1]]), c2 = as.character(cochran_cols[[2]]), c3 = as.character(cochran_cols[[3]])),
+           list(variables = c('c1', 'c2', 'c3')), list(na_action = 'omit'),
+           c(as.list(q), list(n = nrow(cochran_x), complete_rows = nrow(cochran_x), missing = 0,
+                              conditions = ncol(cochran_x))))
+
+strata <- rep(c('s1','s2','s3'), each = 8)
+row_case <- rep(c('case','control'), each = 4, times = 3)
+col_case <- c('yes','yes','no','no','yes','no','yes','no',
+              'yes','yes','no','no','yes','yes','no','no',
+              'yes','no','yes','no','yes','yes','no','no')
+mh <- mantelhaen.test(table(row_case, col_case, strata), correct = TRUE)
+write_case('general.crosstabs.mantel_haenszel', 'mantel_haenszel_01',
+           list(rows = row_case, columns = col_case, strata = strata),
+           list(rows = I('rows'), columns = I('columns'), strata = I('strata')),
+           list(continuity = TRUE, na_action = 'omit'),
+           list(statistic = unname(mh$statistic), df = unname(mh$parameter), p_value = mh$p.value,
+                common_odds_ratio = unname(mh$estimate), n = length(row_case), strata = 3))
+
+rating_a <- c('a','a','a','b','b','b','c','c','c','a','b','c','a','b','c','a','b','c')
+rating_b <- c('a','a','b','b','b','c','c','c','b','a','b','c','a','c','c','b','b','c')
+rating_table <- table(rating_a, rating_b)
+observed <- sum(diag(rating_table)) / sum(rating_table)
+expected_agreement <- sum(rowSums(rating_table) * colSums(rating_table)) / sum(rating_table)^2
+kappa <- (observed - expected_agreement) / (1 - expected_agreement)
+write_case('general.crosstabs.cohens_kappa', 'cohens_kappa_01',
+           list(first = rating_a, second = rating_b), list(first = I('first'), second = I('second')),
+           list(weighting = 'none', na_action = 'omit'),
+           list(n = length(rating_a), observed_agreement = observed,
+                chance_agreement = expected_agreement, kappa = kappa))
+
+row_factor <- c(rep('r1', 12), rep('r2', 12))
+column_factor <- c(rep(c('c1','c2','c3'), times = c(6,4,2)),
+                   rep(c('c1','c2','c3'), times = c(2,4,6)))
+association_table <- table(row_factor, column_factor)
+association <- suppressWarnings(chisq.test(association_table, correct = FALSE))
+write_case('general.crosstabs.association', 'association_01',
+           list(rows = row_factor, columns = column_factor),
+           list(rows = I('rows'), columns = I('columns')), list(),
+           list(pearson_statistic = unname(association$statistic), pearson_df = unname(association$parameter),
+                pearson_p_value = association$p.value))
+
+factor_a <- rep(c('a1','a2'), each = 12)
+factor_b <- rep(rep(c('b1','b2','b3'), each = 4), times = 2)
+y <- c(4,5,6,7, 5,6,7,8, 7,8,9,10, 6,7,8,9, 8,9,10,11, 10,11,12,13)
+two_way <- anova(lm(y ~ factor(factor_a) * factor(factor_b)))
+write_case('general.anova.twoway', 'anova_twoway_01',
+           list(a = factor_a, b = factor_b, y = y),
+           list(dependent = I('y'), factor_a = I('a'), factor_b = I('b')),
+           list(na_action = 'fail'),
+           list(factor_a_f = two_way$`F value`[1], factor_b_f = two_way$`F value`[2],
+                interaction_f = two_way$`F value`[3]))
+
+cat('Generated 227 base-R fixtures in', out, '\n')

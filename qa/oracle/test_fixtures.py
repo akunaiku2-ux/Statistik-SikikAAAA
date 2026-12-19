@@ -8,8 +8,8 @@ from pathlib import Path
 
 def validate(root):
     files = sorted(Path(root).glob('*/*.json'))
-    if len(files) != 216:
-        raise ValueError(f'expected 216 fixtures, got {len(files)}')
+    if len(files) != 227:
+        raise ValueError(f'expected 227 fixtures, got {len(files)}')
     counts = {}
     for path in files:
         fixture = json.loads(path.read_text(), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
@@ -225,10 +225,61 @@ def validate(root):
             assert all(v > 0 for v in eigen) and eigen == sorted(eigen, reverse=True)
             assert math.isclose(sum(eigen), 3, abs_tol=1e-10, rel_tol=0)
             assert all(math.isclose(p, e/sum(eigen), abs_tol=1e-10, rel_tol=0) for p,e in zip(proportions,eigen))
+        elif mid == 'general.descriptives.frequencies':
+            frequencies = [expected[f'frequency_{i}'] for i in range(1,4)]
+            assert frequencies == [4, 4, 4] and sum(frequencies) == len(columns['x'])
+        elif mid in ('general.assumptions.anderson_darling', 'general.assumptions.ks_lilliefors'):
+            assert expected['n'] == len(columns['x']) and expected['missing'] == 0
+            assert expected['statistic'] >= 0
+            if mid.endswith('ks_lilliefors'): assert expected['statistic'] <= 1
+            else: assert 0 <= expected['p_value'] <= 1
+        elif mid in ('general.assumptions.brown_forsythe', 'general.assumptions.levene'):
+            groups, values = columns['group'], columns['x']
+            assert len(groups) == len(values) == expected['n']
+            assert expected['missing'] == 0
+            assert expected['df1'] == len(set(groups))-1
+            assert expected['df2'] == len(values)-len(set(groups))
+            assert expected['statistic'] >= 0 and 0 <= expected['p_value'] <= 1
+        elif mid == 'general.crosstabs.mcnemar':
+            assert expected['n'] == len(columns['first'])
+            assert expected['discordant'] == sum(a != b for a,b in zip(columns['first'],columns['second']))
+            assert expected['df'] == 1 and expected['statistic'] >= 0 and 0 <= expected['p_value'] <= 1
+        elif mid == 'general.crosstabs.cochran_q':
+            assert expected['n'] == expected['complete_rows'] == len(columns['c1'])
+            assert expected['conditions'] == 3 and expected['missing'] == 0
+            assert expected['df'] == 2 and expected['statistic'] >= 0 and 0 <= expected['p_value'] <= 1
+        elif mid == 'general.crosstabs.mantel_haenszel':
+            assert expected['n'] == len(columns['rows']) and expected['strata'] == len(set(columns['strata']))
+            assert expected['df'] == 1 and expected['statistic'] >= 0 and 0 <= expected['p_value'] <= 1
+            assert expected['common_odds_ratio'] > 0
+        elif mid == 'general.crosstabs.cohens_kappa':
+            assert expected['n'] == len(columns['first'])
+            assert 0 <= expected['observed_agreement'] <= 1
+            assert 0 <= expected['chance_agreement'] < 1
+            assert -1 <= expected['kappa'] <= 1
+        elif mid == 'general.crosstabs.association':
+            assert expected['pearson_statistic'] >= 0
+            assert expected['pearson_df'] == 2 and 0 <= expected['pearson_p_value'] <= 1
+        elif mid == 'general.anova.twoway':
+            assert set(expected) == {'factor_a_f', 'factor_b_f', 'interaction_f'}
+            assert all(value >= 0 for value in expected.values())
         else:
             raise ValueError(f'unexpected method {mid}')
         counts[mid] = counts.get(mid, 0) + 1
-    assert set(counts.values()) == {12}
+    assert all(value == 12 for method,value in counts.items() if method not in {
+        'general.descriptives.frequencies', 'general.assumptions.anderson_darling',
+        'general.assumptions.brown_forsythe', 'general.assumptions.ks_lilliefors',
+        'general.assumptions.levene', 'general.crosstabs.association',
+        'general.crosstabs.cochran_q', 'general.crosstabs.cohens_kappa',
+        'general.crosstabs.mantel_haenszel', 'general.crosstabs.mcnemar',
+        'general.anova.twoway'})
+    assert all(counts.get(method) == 1 for method in {
+        'general.descriptives.frequencies', 'general.assumptions.anderson_darling',
+        'general.assumptions.brown_forsythe', 'general.assumptions.ks_lilliefors',
+        'general.assumptions.levene', 'general.crosstabs.association',
+        'general.crosstabs.cochran_q', 'general.crosstabs.cohens_kappa',
+        'general.crosstabs.mantel_haenszel', 'general.crosstabs.mcnemar',
+        'general.anova.twoway'})
     print(f'Validated {len(files)} fixtures: {counts}')
 
 

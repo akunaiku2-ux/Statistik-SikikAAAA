@@ -849,11 +849,19 @@ jobs:
             python3 control/scripts/annotate_failure.py "$RUNNER_TEMP/ols-edges.log" CORE-ols-boundary
             exit 1
           fi
-      - name: Require coverage for every implemented CORE method
+      - name: Require real-engine R oracle coverage for every implemented CORE method
         if: ${{ !cancelled() && steps.oracle-probe.outcome == 'success' }}
         run: |
+          rm -rf candidate/qa/oracle-harness
+          cp -R control/qa/oracle-harness candidate/qa/oracle-harness
+          cargo test --locked --manifest-path candidate/qa/oracle-harness/Cargo.toml
+          cargo run --locked --quiet --manifest-path candidate/qa/oracle-harness/Cargo.toml -- \
+            control/tools/oracle_r/fixtures "$RUNNER_TEMP/rust-oracle-report.json" "$RUNNER_TEMP/rust-oracle-report.md"
           "$CARGO_TARGET_DIR/debug/statforge-catalog-probe" > "$RUNNER_TEMP/oracle-catalog.json"
-          python3 control/qa/engine-probe/check_coverage.py "$RUNNER_TEMP/oracle-catalog.json" control/tools/oracle_r/fixtures "$RUNNER_TEMP" --output "$RUNNER_TEMP/coverage-report.json" --markdown "$RUNNER_TEMP/coverage-report.md"
+          python3 control/qa/oracle-harness/verify_rust_report.py \
+            control/tools/oracle_r/fixtures "$RUNNER_TEMP/oracle-catalog.json" "$RUNNER_TEMP/rust-oracle-report.json" \
+            --coverage-report "$RUNNER_TEMP/coverage-report.json" --markdown "$RUNNER_TEMP/coverage-report.md"
+          cat "$RUNNER_TEMP/rust-oracle-report.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload differential report
         if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@v6

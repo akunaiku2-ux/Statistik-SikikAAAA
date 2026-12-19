@@ -5,7 +5,7 @@
 - Katalog canonical: **283 ID** (disalin dari A.8 / `docs/progress/core/method-checklist.md`).
 - **0 / 283 selesai 100%** menurut kriteria batch ini: file mesin terpisah, multi-DGP dan dataset-ground-truth, referensi yang sudah diverifikasi, seluruh CI hijau, PR merged.
 - Audit sebelumnya menemukan 25 jalur engine bertanda `[x]` di checklist A.8; checklist itu sendiri mendefinisikan `[x]` hanya sebagai kode/entry engine ada, bukan SOP/statistical validation 100%. Karena itu tidak dihitung selesai 100% di sini.
-- Dua ID batch yang dipilih berurutan: `general.assumptions.anderson_darling`, `general.assumptions.brown_forsythe`. Implementasi dan fixture sedang disiapkan pada branch Arena aktif; belum boleh dihitung selesai sampai kompilasi/tes/gerbang CI dan merge lolos.
+- Dua ID batch yang dipilih berurutan: `general.assumptions.anderson_darling`, `general.assumptions.brown_forsythe`. Implementasi, tes multi-DGP, fixture deterministik dan ground truth sudah ada di branch Arena. CI Rust integration/core-contract terakhir lulus, tetapi coverage oracle gagal; QA R diperluas untuk seluruh katalog implemented dan menunggu validasi hosted baru. Belum boleh dihitung selesai sampai semua gerbang CI dan merge lolos.
 - Struktur repository aktual: crate mesin ada di `rust-core/stat-engine` (bukan crate `stat-methods`); tes integrasi dan data berada di `rust-core/stat-engine/tests/` agar tetap memakai public engine API.
 - Scopus indexing untuk sitasi baru **belum diverifikasi**; jangan menandainya verified.
 
