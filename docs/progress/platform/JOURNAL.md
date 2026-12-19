@@ -161,3 +161,8 @@
 
 - Exact PR head `e020349f4ec2f910727176e041878fb36e8b8176` Native bridge prerequisites run `50469673015` completed SUCCESS in 3m26s. The newly added `Build Android fallback without Rust workspace` step passed before Rust toolchain setup; later native steps built host cdylib/generator, generated Kotlin, passed host JNA gateway/API tests, installed cargo-ndk, built arm64 ELF with 16-KiB alignment, compiled bridge/JVM tests, and audited native APK/POM. This demonstrates both fallback and native-enabled build paths for P-009 on this exact PR head, not device JNI behavior.
 - P-009 remains `IN_PROGRESS` because PR #237 is unmerged: the P-008 separate CORE catalog check continues to fail. No merge bypass.
+
+## 2026-12-19 — P-003 boundary recheck; P-009 in progress
+
+- At the task boundary after P-008 was marked BLOCKED_EXTERNAL, re-read issue #220 (OPEN) and repository metadata: `allow_auto_merge=false`, merge commit/rebase/squash all true, `delete_branch_on_merge=false`, Issues enabled, license GPL-3.0. No repository-setting write was attempted; relicensing authority remains unavailable. P-003 remains BLOCKED_EXTERNAL.
+- P-009 current exact hosted bridge run `50469673015` on `e020349f4ec2f910727176e041878fb36e8b8176` passed native prerequisites including newly added isolated no-Rust build, generated bindings/host mapping, arm64 16-KiB build and APK/JVM checks. The task is not DONE because PR #237 remains open behind the P-008 CORE catalog failure.
