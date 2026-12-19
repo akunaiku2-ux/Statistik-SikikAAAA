@@ -18,26 +18,26 @@ mod cohens_kappa;
 mod frequencies;
 mod lilliefors;
 mod lilliefors_critical_values;
-mod mcnemar;
 mod mantel_haenszel;
+mod mcnemar;
 mod registry;
 
 use cochran_q::run_cochran_q;
 use cohens_kappa::run_cohens_kappa;
 use frequencies::run_frequencies;
 use lilliefors::run_lilliefors;
-use mcnemar::run_mcnemar;
 use mantel_haenszel::run_mantel_haenszel;
+use mcnemar::run_mcnemar;
 
 pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodPriority,
-    MethodReferenceDescriptor,
-    MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID, CRONBACH_ALPHA_ID,
-    COCHRAN_Q_ID, COHENS_KAPPA_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_FREQUENCIES_ID,
-    DESCRIPTIVES_SUMMARY_ID, KENDALL_ID, LILLIEFORS_ID, MANTEL_HAENSZEL_ID, MCNEMAR_ID,
-    LEVENE_ID, MANN_WHITNEY_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID,
-    TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID, WILCOXON_ID,
+    MethodReferenceDescriptor, MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID,
+    BARTLETT_ID, COCHRAN_Q_ID, COHENS_KAPPA_ID, CRONBACH_ALPHA_ID, CROSSTABS_ASSOCIATION_ID,
+    DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_FREQUENCIES_ID, DESCRIPTIVES_SUMMARY_ID, KENDALL_ID,
+    LEVENE_ID, LILLIEFORS_ID, MANN_WHITNEY_ID, MANTEL_HAENSZEL_ID, MCNEMAR_ID, OLS_ID,
+    PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID, TTEST_INDEPENDENT_ID,
+    TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID, WILCOXON_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -2328,7 +2328,12 @@ fn validate_method_request(
             }
             if matches!(
                 request.method_id.as_str(),
-                SHAPIRO_WILK_ID | LILLIEFORS_ID | MCNEMAR_ID | COCHRAN_Q_ID | MANTEL_HAENSZEL_ID | COHENS_KAPPA_ID
+                SHAPIRO_WILK_ID
+                    | LILLIEFORS_ID
+                    | MCNEMAR_ID
+                    | COCHRAN_Q_ID
+                    | MANTEL_HAENSZEL_ID
+                    | COHENS_KAPPA_ID
             ) && option.key == "na_action"
             {
                 match value {
@@ -2343,7 +2348,9 @@ fn validate_method_request(
             if request.method_id == COHENS_KAPPA_ID && option.key == "weighting" {
                 match value {
                     MethodOptionValue::String(weighting)
-                        if weighting == "none" || weighting == "linear" || weighting == "quadratic" => {}
+                        if weighting == "none"
+                            || weighting == "linear"
+                            || weighting == "quadratic" => {}
                     _ => {
                         return Err(EngineError::InvalidRequest(
                             "weighting must be none, linear, or quadratic".to_owned(),

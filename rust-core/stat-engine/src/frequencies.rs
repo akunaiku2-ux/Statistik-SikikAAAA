@@ -427,8 +427,12 @@ mod tests {
         .with_user_missing(vec![Value::Str("M".into())])
         .unwrap();
         let dataset = Dataset::new("freq.missing", "Missing reference", 4, vec![column]).unwrap();
-        let (blocks, warnings) =
-            run_frequencies(&dataset, &request(dataset.dataset_id(), &["response"]), None).unwrap();
+        let (blocks, warnings) = run_frequencies(
+            &dataset,
+            &request(dataset.dataset_id(), &["response"]),
+            None,
+        )
+        .unwrap();
         assert_eq!(warnings.len(), 1);
         let ResultBlock::Table(table) = &blocks[0] else {
             panic!("frequency method returned a non-table block");
