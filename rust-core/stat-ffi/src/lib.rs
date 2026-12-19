@@ -558,8 +558,8 @@ impl Session {
             parse_dataset_open_options(options_json)?;
             let dataset_id = self.allocate_dataset_id()?;
             let name = dataset_name_from_path(path);
-            let dataset = Dataset::from_parquet_file(dataset_id, name, path)
-                .map_err(BridgeError::from)?;
+            let dataset =
+                Dataset::from_parquet_file(dataset_id, name, path).map_err(BridgeError::from)?;
             return self.register_dataset(dataset);
         }
         let delimiter = match normalized.as_str() {

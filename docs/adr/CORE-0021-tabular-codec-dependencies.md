@@ -21,13 +21,12 @@ the exact graph.
 
 ## Decision
 
-1. Use Apache Arrow Rust `parquet` **60.2.0**, with default features disabled
-   and only the Arrow record-batch API plus pure-Rust Snappy support enabled.
-   Add matching `arrow-array` and `arrow-schema` 60.2.0 crates for typed arrays
-   and schemas. Upstream release `60.2.0` was published 2026-11-21; its
-   workspace and Parquet manifests declare Apache-2.0, Rust edition 2024, and
-   MSRV 1.88. Encryption, asynchronous object stores, CLI, JSON, Brotli, Zstd,
-   LZ4, and zlib-backed compression are outside this codec and stay disabled.
+1. Use `arrow2` **0.17.0** with default features disabled and only
+   `io_parquet` plus `io_parquet_snappy`. Its manifest declares Apache-2.0 and
+   uses Apache-2.0 `parquet2` 0.17.x for the file codec. The project is archived,
+   so its narrow, stable codec boundary is accepted only with StatForge
+   round-trip/malformed-input tests and an exact lockfile audit. Asynchronous
+   I/O, IPC/CSV/JSON, Brotli, Zstd, LZ4, gzip, and bloom filters stay disabled.
 2. Use `calamine` **0.40.0** for XLSX import with its `chrono` feature only.
    Upstream release `v0.40.0` was published 2026-12-07. Its manifest declares
    MIT, Pure Rust spreadsheet reading, edition 2021, and MSRV 1.89. Image
@@ -72,9 +71,14 @@ Passing host tests alone is not Android/JNI or distribution approval.
 - **Polars as the common codec layer:** rejected for C-004 because the selected
   narrow crates avoid linking an entire dataframe engine only to translate
   six StatForge storage types.
-- **Arrow/Parquet default features:** rejected because they enable codecs and
-  subsystems that this product path does not require, increasing binary size
-  and license/audit surface.
+- **Apache Arrow Rust 60.2.0:** initially selected with narrow features, then
+  rejected by the first hosted dependency audit. Its all-target lock graph
+  includes `const-random-macro → tiny-keccak` under Arrow's wasm `ahash` path;
+  `tiny-keccak` is CC0-1.0, which the repository allow-list does not authorize.
+  Run `50457972203` is the evidence; CORE did not relax `deny.toml`.
+- **Default codec features:** rejected because they enable codecs and subsystems
+  that this product path does not require, increasing binary size and
+  license/audit surface.
 - **A single XLSX crate for both directions:** no selected crate provides both
   the mature typed reader needed here and the bounded writer API under the
   same verified feature set. Using the focused reader and writer keeps each
@@ -82,8 +86,10 @@ Passing host tests alone is not Android/JNI or distribution approval.
 
 ## Sources checked
 
-- Apache Arrow Rust release `60.2.0`, root and `parquet/Cargo.toml`, and upstream
-  `LICENSE.txt`: <https://github.com/apache/arrow-rs/releases/tag/60.2.0>
+- arrow2 tag `v0.17.0`, `Cargo.toml`, Parquet examples, and Apache license:
+  <https://github.com/jorgecarleitao/arrow2/tree/v0.17.0>
+- parquet2 tag `v0.17.1`, `Cargo.toml`, and Apache license:
+  <https://github.com/jorgecarleitao/parquet2/tree/v0.17.1>
 - Calamine release `v0.40.0`, `Cargo.toml`, and `LICENSE-MIT.md`:
   <https://github.com/tafia/calamine/releases/tag/v0.40.0>
 - rust_xlsxwriter tag `v0.106.0`, `Cargo.toml`, `LICENSE_MIT.md`, and

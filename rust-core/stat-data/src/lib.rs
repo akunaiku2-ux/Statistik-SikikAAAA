@@ -3347,7 +3347,10 @@ impl Display for DataError {
                 f.write_str("delimited input or output must contain at least one column")
             }
             Self::NoTabularColumns { format } => {
-                write!(f, "{format} input or output must contain at least one column")
+                write!(
+                    f,
+                    "{format} input or output must contain at least one column"
+                )
             }
             Self::UnsupportedTabularType { format, data_type } => {
                 write!(f, "unsupported {format} column type: {data_type}")
