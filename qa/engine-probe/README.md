@@ -57,8 +57,9 @@ boundary juga menguji null/degenerate CI serta momen pada ukuran sampel kecil.
 CI pada SHA terkait harus diperiksa untuk bukti hasil nyata.
 
 Quick PR menggunakan opsi eksplisit `--cases ols_01.json`,
-`--cases summary_01.json`, dan `--cases explore_01.json` ketika catalog nyata
-menandai explore sebagai implemented; tanpa opsi, comparator tetap menjalankan
+`--cases summary_01.json`, serta `--cases explore_01.json`,
+`frequency_01.json`, dan `association_01.json` bila katalog nyata menandai
+metode terkait sebagai implemented. Tanpa opsi, comparator tetap menjalankan
 seluruh fixture. `check_coverage.py --pr-subset` hanya menerima laporan yang
 tepat untuk subset tersebut dan menolak metode `implemented` di luar subset.
 Full oracle, fixture lain, NIST, dan edge cases pada quick PR adalah **NOT RUN**.

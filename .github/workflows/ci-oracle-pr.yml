@@ -31,6 +31,7 @@ jobs:
           python3 -m unittest discover -s qa/engine-probe -p 'test_explore.py' -v
           python3 -m unittest discover -s qa/engine-probe -p 'test_explore_edges.py' -v
           python3 -m unittest discover -s qa/engine-probe -p 'test_coverage.py' -v
+          python3 -m unittest discover -s qa/engine-probe -p 'test_method_fixtures.py' -v
           python3 -m unittest discover -s qa/engine-probe -p 'test_pr_subset.py' -v
       - name: Build direct engine probe
         run: cargo build --manifest-path qa/engine-probe/Cargo.toml
@@ -43,6 +44,19 @@ jobs:
             --cases ols_01.json --output "$RUNNER_TEMP/ols-report.json"
           python3 qa/engine-probe/check_summary.py "$probe" "$fixtures/general.descriptives.summary" \
             --catalog "$RUNNER_TEMP/oracle-catalog.json" --cases summary_01.json --output "$RUNNER_TEMP/summary-report.json"
+      - name: Run frequency and crosstab association oracle fixtures
+        run: |
+          probe="$PWD/qa/engine-probe/target/debug/statforge-catalog-probe"
+          python3 qa/engine-probe/check_method_fixtures.py "$probe" \
+            "$PWD/tools/oracle_r/fixtures/general.descriptives.frequencies" \
+            --method general.descriptives.frequencies --cases frequency_01.json \
+            --catalog "$RUNNER_TEMP/oracle-catalog.json" \
+            --output "$RUNNER_TEMP/frequency-report.json"
+          python3 qa/engine-probe/check_method_fixtures.py "$probe" \
+            "$PWD/tools/oracle_r/fixtures/general.crosstabs.association" \
+            --method general.crosstabs.association --cases association_01.json \
+            --catalog "$RUNNER_TEMP/oracle-catalog.json" \
+            --output "$RUNNER_TEMP/association-report.json"
       - name: Run explore oracle when the real catalog implements it
         if: ${{ always() && !cancelled() }}
         run: |
@@ -60,7 +74,7 @@ jobs:
       - name: Record quick-subset evidence boundary
         if: ${{ always() && !cancelled() }}
         run: |
-          echo 'Quick PR subset only: ols_01.json, summary_01.json, and explore_01.json when explore is implemented. Full R/Rust differential harness, all remaining fixtures, NIST, edge cases, and scheduled/main oracle execution are NOT RUN in this workflow.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Quick PR subset only: ols_01.json, summary_01.json, explore_01.json when implemented, frequency_01.json when implemented, and association_01.json when implemented. Full R/Rust differential harness, all remaining fixtures, NIST, edge cases, and scheduled/main oracle execution are NOT RUN in this workflow.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v6
         if: ${{ always() && !cancelled() }}
         with:

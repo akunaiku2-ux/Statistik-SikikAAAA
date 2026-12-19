@@ -408,6 +408,8 @@ class WorkflowValidationTest(unittest.TestCase):
             self.assertIn(required, paths)
         commands = '\n'.join(step.get('run', '') for step in quick['jobs']['quick-pr-subset']['steps'])
         for required in ('--cases ols_01.json', '--cases summary_01.json', '--cases explore_01.json',
+                         '--cases frequency_01.json', '--cases association_01.json',
+                         'check_method_fixtures.py', 'test_method_fixtures.py',
                          'check_explore.py', 'test_explore.py', 'test_explore_edges.py',
                          '--pr-subset', 'check_coverage.py',
                          'python3 qa/oracle/test_fixtures.py tools/oracle_r/fixtures', 'NOT RUN'):
