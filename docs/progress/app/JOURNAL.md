@@ -1,0 +1,15 @@
+# APP Work Journal
+
+Append-only record for the APP charter v2.0.0 migration and current serial work.
+
+## 2026-12-19 — charter refresh and A-017 evidence
+
+- Read the user-supplied APP master prompt (CHARTER v2.0.0; 58,799 bytes, 487 lines). Persisted its exact bytes at `docs/agents/app/MASTER_PROMPT.md` and `/tmp/MASTER_PROMPT_APP.md`; verified the end marker, two `# BAGIAN` headings, 14 `## A.x` headings, 10 `## B.x` headings, and byte equality of both saved copies. Its SHA-256 is `6d3144434fb1b4b4e1bb2dcf187e356b6bb26259f2b52bfaf60d6d524d1d5a5f`.
+- Existing `docs/master-prompts/02-AGEN-2-APP-android-ui.md` and root `MASTER-PROMPT-APP.md` carry CHARTER v1.0.0. The v2.0.0 prompt is stored at its designated `docs/agents/app/MASTER_PROMPT.md` path; legacy files were not edited because they are outside the v2 APP write region. The current checkout is the already-open PR #99 branch; branch switching/bootstrap-PR merge was not performed because the session branch is fixed and PR #99 is the active workstream.
+- Audited PR #99 at head `f27642e` (OPEN), Issue #209 (OPEN), and current code candidate `813d1633e89c8d860a222f800fee61d0551e72c7`. New `NativeMeasureHistoryTest.realBridgeSetMeasureUndoRedoRestoresMetadataAndPreservesRows` passed via exact-target run `50435783055`, x86_64 hardware-KVM, 99 passed / 0 failure / 0 error / 0 skipped XML records. App integration, debug release-flow, and package audit passed. PR checks on the code/test SHA passed except `native-engine` skipped.
+- Added a 40-task ledger from B.9 and this journal/traceability. A-017 is the only `IN_PROGRESS` task; no full A2 or APP DoD completion is claimed. Supporting legacy evidence remains in `docs/progress/app.md` and `docs/progress/app-traceability.md`.
+
+## 2026-12-19 — serial ledger audit correction
+
+- Re-read B.9 in order against actual shell source. Although pill/rail navigation, predictive back, and the missing-engine screen exist, `rg` found no split-pane implementation. Consequently A-013 is the only `IN_PROGRESS` task; A-014 onward are TODO in the serial ledger, with their existing code and test evidence retained as notes rather than advanced statuses. The recent A-017 JNI measure-history pass remains valid evidence but does not make A-017 the active task until prerequisites close.
+- Current source: PR #99 head `f27642ec359c5eee0fc247c317c53940a83a6e37`; branch and PR status remain as supplied. No branch switch, new branch, or PR merge is attempted.
