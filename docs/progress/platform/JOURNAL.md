@@ -103,3 +103,66 @@
 - PR #234 exact tested head `1908955cbb1a38f254f47deb8e93102d9a2d744f`: hosted Guard/actionlint/ownership/repository-quality run `50451059192` and Rust `50451059206` all passed. The spelling diagnostics uncovered and fixed `Progres`/`progres`, `maks`, `lokal`, and `statis` Indonesian-string false positives; final spell-check is green. Earlier repository-quality failure on `TODO` display was also fixed and regression-tested.
 - README path/build guidance and product/JNI claims reviewed; relative links pass. Charter exact-byte equality verified across all three agent prompts. Status now summarizes three available agent ledgers and Journals, current issue labels, oracle evidence, and canonical catalog counts. Direct runtime catalog/coverage artifact remained unavailable via Actions artifact EOF; static count fallback is explicit and fail-closed against exact source logic, not represented as runtime evidence.
 - P-007 marked DONE on these acceptance results. PR #234 remains open for merge. At the task boundary, issue #220 was re-read and remains OPEN. Repository settings API re-read hit REST rate limit HTTP 403, so prior read-only settings values remain last-known rather than freshly confirmed; settings writes and GPL relicensing authority remain externally blocked. P-008 is now the sole active task per serial ledger.
+
+
+## 2026-12-19 — P-007 merged; P-008 started
+
+- PR #234 merged by squash at `f09b808345cf81a1dc21304f0f7ca769677a75fe` after final PR head `e3f33baeb27922bf9644ef187630eea63b85315d` passed Guard/actionlint/ownership/repository-quality run `50451196103` and Rust run `50451196135`. P-007 is DONE.
+- Revisited P-003: issue #220 still OPEN. Repository settings REST read is rate-limited (HTTP 403), so previous successful read remains last-known, not freshly confirmed; no write was attempted. GPL relicensing authority remains unavailable.
+- Began P-008 serially. Initial audit found eight existing Draft 2020-12 schemas and four broad self-validation test methods; next test-first step is requirement-level mapping to Charter A.7.3–A.7.6 and comprehensive valid/invalid regression cases.
+
+
+## 2026-12-19 — P-008 schema test-first audit
+
+- Read Charter A.7.3–A.7.6 and mapped the eight existing schema files to the data catalog, request/model/spatial, result blocks, validation issues, error envelope, and job poll. Existing self-validation had only four broad behavioral tests.
+- Added failing regressions before schema edits: unknown result block (Charter says ignore/fallback) incorrectly failed; arbitrary `request.spatial.weights.type` and wrong weights type incorrectly passed; chart `y` string incorrectly passed despite numeric-or-null contract. Updated schemas: typed four spatial weight kinds while retaining extension fields; unknown result block fallback branch; chart `y/lo/hi` restricted to number-or-null. Updated schema README and expanded self-validation to schema inventory/unique IDs, dataset/window nulls/ranges, SEM request shape, validation issue and fix, and additive error codes.
+- Verification: focused schema tests 10/10; full `qa/contract-tests` 57/57. These are local only; exact hosted PR checks remain required. No CORE/APP implementation files or fixtures changed.
+
+
+## 2026-12-19 — P-008 hosted contract catalog failure
+
+- PR #237 initial exact head `9bd71918c2d9842850ec07b1fb797da86c5f7c41`: Guard/actionlint/ownership/repository-quality (`50451490866`), Rust (`50451490931`), and script-contract (`50451490881`) passed; `schema` in `ci-contract` failed specifically at `Validate real engine catalog` (exit 1). The preceding schema self-test step completed, but no detailed output was surfaced. `gh api` hit rate limits and Actions logs were inaccessible; the GitHub job annotation was generic.
+- This may be an actual CORE catalog/schema mismatch independent of the new request/result schemas; do not speculate or edit CORE-owned files. Added bounded diagnostic annotation to the real catalog checker workflow step and a workflow test so the next exact-head run exposes checker details. P-008 remains IN_PROGRESS until resolved.
+
+
+## 2026-12-19 — P-008 deeper request boundaries and hosted blocker details
+
+- Expanded Charter A.7.3 request checks for all five profile enum values and unsigned-64-bit seed boundary (0 and 2^64−1 accepted; negative, float, and overflow rejected); validation issue coverage includes error/warning/info severities and nullable fix. Focused schema tests now 11/11 and all `qa/contract-tests` tests 58/58 pass locally.
+- The bounded diagnostic annotation on exact hosted head `ef4e01981354457cf76a88bee4b897ccd4e21285` exposed the separate failing `Validate real engine catalog` check: 162 of 283 Charter A.8 IDs are absent (catalog source count 121). This is a CORE-owned registry/catalog contract issue, not a defect in the A.7.3–A.7.6 self-validation step. No CORE paths were changed and the fail-closed check was not weakened. Recorded at CORE reconciliation issue #197 and PR #237. P-008 remains IN_PROGRESS until the ownership-correct A.8 scope is resolved and exact-head CI is green.
+
+
+## 2026-12-19 — P-008 result-shape coverage and CORE follow-up
+
+- Further mapped Charter A.7.3 result shapes to regression tests for all four defined block types (table, chart band, text, model_result), warning and reference metadata, nullable chart bounds, invalid table format/bound values/reference booleans. Focused schema suite 12/12 and full contract suite 59/59 pass locally.
+- Opened targeted CORE issue #246 (label `for:core`, `contract`) with hosted reproduction, exact SHA/run, no-false-implementation rule, and acceptance criteria; linked existing reconciliation evidence at #197. The real catalog check remains failing by 162 of 283 Charter IDs. No cross-owned code touched and no check weakened.
+
+
+## 2026-12-19 — P-008 dataset/error enum coverage
+
+- Extended requirement-level schema tests for all six Charter DatasetInfo dtypes, invalid dtype/measure, and all 13 fixed A.7.6 error codes while retaining acceptance of additive error codes. Focused schema 12/12 and full contract suite 59/59 pass locally.
+- Hosted exact-head evidence on `2f3f4e248241778fe02094b72a14b9f4952a3bb4`: Guard/actionlint/ownership/repository-quality run `50469227960`, Rust `50469227964`, script-contract `50469227953` passed; schema self-test passed, but real engine catalog step failed with same 162 missing A.8 IDs (`50469227953`). Detailed peer follow-up in issue #246.
+
+
+## 2026-12-19 — P-008 peer-owned blocker; P-009 started serially
+
+- Completed five documented diagnostic/escalation paths for the repeated catalog failure; see `docs/blockers/platform-p008-catalog.md`. Exact latest head `2f3f4e248241778fe02094b72a14b9f4952a3bb4`: hosted schema check fails only at real catalog validation due 162/283 Charter A.8 IDs absent; schema self-tests, Guard, actionlint, ownership, repository quality, Rust and script-contract pass. Local contract suite 59/59 passes.
+- CORE ownership prohibits modifying `rust-core/**`; widening/narrowing Charter or weakening the fail-closed validator would violate contract. Opened focused CORE issue #246 and linked issue #197/PR #237. Marked P-008 `BLOCKED_EXTERNAL` and proceeded in order to P-009 as A.3.2 directs.
+- P-009 is now `IN_PROGRESS`; initial audit begins with current bridge artifacts and A.7.1 mapping. No P-009 implementation/acceptance claim yet.
+
+
+## 2026-12-19 — P-009 bridge audit and no-Rust fallback CI
+
+- Read P-009/B.7 and A.7.1; mapped bridge Gradle setup, API interface, NativeEngineGateway mappings, generated UniFFI generator pin, and current `ci-bridge.yml`. Existing native-enabled path is tested by hosted bridge workflow, but it did not compile Android fallback without `rust-core/` as B.7 requires. Gateway source is under `src/native`; Gradle only adds it when workspace+lock both exist; app depends on bridge conditionally.
+- Added an isolated no-Rust verification step to `ci-bridge.yml`: archive only `android-app/` into runner temp, assert `rust-core/` absent, run `:engine-bridge:testDebugUnitTest :app:assembleDebug` before Rust toolchain setup, and clearly state that native gateway/JNI were not built/tested in this fallback step. Added workflow regression test to require that ordering and tasks.
+- Local workflow tests 33/33, contract tests 59/59, workflow validation and `git diff --check` passed. Exact hosted `ci-bridge` / Android verification for this change is pending; no bridge acceptance claimed.
+
+
+## 2026-12-19 — P-009 exact hosted bridge acceptance evidence
+
+- Exact PR head `e020349f4ec2f910727176e041878fb36e8b8176` Native bridge prerequisites run `50469673015` completed SUCCESS in 3m26s. The newly added `Build Android fallback without Rust workspace` step passed before Rust toolchain setup; later native steps built host cdylib/generator, generated Kotlin, passed host JNA gateway/API tests, installed cargo-ndk, built arm64 ELF with 16-KiB alignment, compiled bridge/JVM tests, and audited native APK/POM. This demonstrates both fallback and native-enabled build paths for P-009 on this exact PR head, not device JNI behavior.
+- P-009 remains `IN_PROGRESS` because PR #237 is unmerged: the P-008 separate CORE catalog check continues to fail. No merge bypass.
+
+## 2026-12-19 — P-003 boundary recheck; P-009 in progress
+
+- At the task boundary after P-008 was marked BLOCKED_EXTERNAL, re-read issue #220 (OPEN) and repository metadata: `allow_auto_merge=false`, merge commit/rebase/squash all true, `delete_branch_on_merge=false`, Issues enabled, license GPL-3.0. No repository-setting write was attempted; relicensing authority remains unavailable. P-003 remains BLOCKED_EXTERNAL.
+- P-009 current exact hosted bridge run `50469673015` on `e020349f4ec2f910727176e041878fb36e8b8176` passed native prerequisites including newly added isolated no-Rust build, generated bindings/host mapping, arm64 16-KiB build and APK/JVM checks. The task is not DONE because PR #237 remains open behind the P-008 CORE catalog failure.

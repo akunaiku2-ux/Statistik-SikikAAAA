@@ -47,7 +47,18 @@ jobs:
             exit 1
           fi
           cargo run --quiet --manifest-path qa/engine-probe/Cargo.toml > "$RUNNER_TEMP/core-catalog.json"
-          python3 qa/contract-tests/check_catalog.py "$RUNNER_TEMP/core-catalog.json"
+          if ! python3 qa/contract-tests/check_catalog.py "$RUNNER_TEMP/core-catalog.json" > "$RUNNER_TEMP/catalog-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/catalog-check.log"
+            python3 - <<'PY'
+          from pathlib import Path
+          import os
+          path = Path(os.environ['RUNNER_TEMP']) / 'catalog-check.log'
+          text = path.read_text(encoding='utf-8', errors='replace')[:50000]
+          text = text.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print(f'::error title=Real catalog contract validation::{text}')
+          PY
+            exit 1
+          fi
       - name: Validate real engine dataset, validation and job responses
         if: steps.engine.outputs.present == 'true'
         run: |

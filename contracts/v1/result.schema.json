@@ -202,15 +202,42 @@
                     },
                     "y": {
                       "type": "array",
-                      "items": {}
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
                     },
                     "lo": {
                       "type": "array",
-                      "items": {}
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
                     },
                     "hi": {
                       "type": "array",
-                      "items": {}
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -283,6 +310,25 @@
               "node_stats",
               "edge_stats",
               "flags"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "not": {
+                  "enum": [
+                    "table",
+                    "chart",
+                    "text",
+                    "model_result"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "type"
             ]
           }
         ]

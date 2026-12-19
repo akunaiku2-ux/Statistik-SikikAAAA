@@ -382,6 +382,15 @@ class WorkflowValidationTest(unittest.TestCase):
         self.assertIn('--baseline', steps['Measure and compare median on the same runner']['run'])
         self.assertIn("github.event_name == 'push'", data['jobs']['report-regression']['if'])
 
+    def test_contract_catalog_failure_exposes_actionable_schema_diagnostics(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-contract.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        step = next(step for step in data['jobs']['schema']['steps']
+                    if step.get('name') == 'Validate real engine catalog')
+        self.assertIn('qa/contract-tests/check_catalog.py', step['run'])
+        self.assertIn('::error title=Real catalog contract validation::', step['run'])
+        self.assertIn('catalog-check.log', step['run'])
+
     def test_oracle_full_mode_is_push_schedule_and_dispatch_only(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-oracle.yml'
         data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
@@ -461,6 +470,20 @@ class WorkflowValidationTest(unittest.TestCase):
         for required in ('scripts/check_apk_abi.py', 'scripts/verify_elf_alignment.*',
                          'scripts/summarize_build_error.py', 'qa/release/test_apk_abi.py'):
             self.assertIn(required, data['on']['pull_request']['paths'])
+
+    def test_bridge_builds_fallback_in_isolated_no_rust_checkout(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-bridge.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        steps = data['jobs']['native-prerequisites']['steps']
+        named = {step.get('name'): (index, step) for index, step in enumerate(steps)}
+        fallback_index, fallback = named['Build Android fallback without Rust workspace']
+        toolchain_index = next(index for index, step in enumerate(steps)
+                               if step.get('uses', '').startswith('dtolnay/rust-toolchain@'))
+        self.assertLess(fallback_index, toolchain_index)
+        self.assertIn('git archive --format=tar HEAD android-app', fallback['run'])
+        self.assertIn('if [[ -e "$fallback/rust-core" ]]', fallback['run'])
+        self.assertIn(':engine-bridge:testDebugUnitTest :app:assembleDebug', fallback['run'])
+        self.assertIn('no rust-core', fallback['run'])
 
     def test_native_build_toolchain_is_conditionally_installed(self):
         root = Path(__file__).resolve().parents[2] / '.github/workflows'
