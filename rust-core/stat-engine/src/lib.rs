@@ -20,8 +20,7 @@ pub use registry::{
     MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID,
     CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, KENDALL_ID,
     LEVENE_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID,
-    TTEST_INDEPENDENT_ID,
-    TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
+    TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -7636,10 +7635,8 @@ mod tests {
             "Weighted partial-correlation data",
             x.len(),
             vec![
-                Column::new("x", ColumnData::F64(x.iter().copied().map(Some).collect()))
-                    .unwrap(),
-                Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect()))
-                    .unwrap(),
+                    Column::new("x", ColumnData::F64(x.iter().copied().map(Some).collect())).unwrap(),
+                    Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect())).unwrap(),
                 Column::new(
                     "control",
                     ColumnData::F64(control.iter().copied().map(Some).collect()),
