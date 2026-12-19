@@ -140,10 +140,14 @@ pub(super) fn run_mantel_haenszel(
     let mut denominator = 0.0;
     let mut informative_strata = 0usize;
     for (i, cells) in tables.iter().enumerate() {
-        if i & 63 == 0 { check_cancelled(cancelled)?; }
+        if i & 63 == 0 {
+            check_cancelled(cancelled)?;
+        }
         let [a, b, c, d] = *cells;
         let n = a + b + c + d;
-        if n == 0 { continue; }
+        if n == 0 {
+            continue;
+        }
         let nf = n as f64;
         let r0 = (a + b) as f64;
         let r1 = (c + d) as f64;
@@ -155,13 +159,23 @@ pub(super) fn run_mantel_haenszel(
         }
         numerator += a as f64 * d as f64 / nf;
         denominator += b as f64 * c as f64 / nf;
-        if r0 > 0.0 && r1 > 0.0 && c0 > 0.0 && c1 > 0.0 { informative_strata += 1; }
+        if r0 > 0.0 && r1 > 0.0 && c0 > 0.0 && c1 > 0.0 {
+            informative_strata += 1;
+        }
     }
     if variance <= 0.0 && score.abs() > 1e-12 {
         return Err(EngineError::NonFiniteIntermediate { index: 0 });
     }
-    let adjusted_score = if continuity { (score.abs() - 0.5).max(0.0) } else { score.abs() };
-    let statistic = if variance > 0.0 { adjusted_score * adjusted_score / variance } else { 0.0 };
+    let adjusted_score = if continuity {
+        (score.abs() - 0.5).max(0.0)
+    } else {
+        score.abs()
+    };
+    let statistic = if variance > 0.0 {
+        adjusted_score * adjusted_score / variance
+    } else {
+        0.0
+    };
     let p_value = gamma_q(0.5, statistic * 0.5)
         .filter(|p| p.is_finite())
         .ok_or(EngineError::NonFiniteIntermediate { index: 1 })?;
@@ -172,8 +186,10 @@ pub(super) fn run_mantel_haenszel(
         let [a, b, c, d] = *cells;
         stratum_rows.push(vec![
             TableCell::Text(category_label(strata_column, &strata_levels[i])),
-            TableCell::Integer(count_as_usize(a)?), TableCell::Integer(count_as_usize(b)?),
-            TableCell::Integer(count_as_usize(c)?), TableCell::Integer(count_as_usize(d)?),
+            TableCell::Integer(count_as_usize(a)?),
+            TableCell::Integer(count_as_usize(b)?),
+            TableCell::Integer(count_as_usize(c)?),
+            TableCell::Integer(count_as_usize(d)?),
             TableCell::Integer(count_as_usize(a + b + c + d)?),
         ]);
     }
@@ -216,16 +232,22 @@ pub(super) fn run_mantel_haenszel(
         ],
     };
     let mut warnings = Vec::new();
-    if dropped > 0 { warnings.push(ResultWarning {
-        code: "W_LISTWISE_DELETION".to_owned(),
-        message_id: format!("{dropped} baris dengan nilai hilang dikeluarkan."),
-        message_en: format!("{dropped} rows with missing values were excluded listwise."),
-    }); }
-    if informative_strata < 2 { warnings.push(ResultWarning {
-        code: "W_FEW_INFORMATIVE_STRATA".to_owned(),
-        message_id: "Kurang dari dua strata memiliki margin nondegenerat; interpretasikan inferensi dengan hati-hati.".to_owned(),
-        message_en: "Fewer than two strata have non-degenerate margins; interpret inference cautiously.".to_owned(),
-    }); }
+    if dropped > 0 {
+        warnings.push(ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!("{dropped} baris dengan nilai hilang dikeluarkan."),
+            message_en: format!("{dropped} rows with missing values were excluded listwise."),
+        });
+    }
+    if informative_strata < 2 {
+        warnings.push(ResultWarning {
+            code: "W_FEW_INFORMATIVE_STRATA".to_owned(),
+            message_id: "Kurang dari dua strata memiliki margin nondegenerat; interpretasikan inferensi dengan hati-hati."
+                .to_owned(),
+            message_en: "Fewer than two strata have non-degenerate margins; interpret inference cautiously."
+                .to_owned(),
+        });
+    }
     check_cancelled(cancelled)?;
     Ok((vec![ResultBlock::Table(detail), ResultBlock::Table(summary)], warnings))
 }
