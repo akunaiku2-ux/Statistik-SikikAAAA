@@ -128,7 +128,16 @@ jobs:
         env:
           RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384'
         run: |
-          cargo ndk -t arm64-v8a -o "$RUNNER_TEMP/android-libs" build --locked -p stat-ffi
+          set +e
+          cargo ndk -t arm64-v8a -o "$RUNNER_TEMP/android-libs" build --locked -p stat-ffi > "$RUNNER_TEMP/android-native.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/android-native.log"
+          if [[ "$status" -ne 0 ]]; then
+            python3 ../scripts/summarize_build_error.py "$RUNNER_TEMP/android-native.log" ANDROID-NATIVE
+            grep -E '(^|: )(fatal )?error:|undefined reference|No such file' "$RUNNER_TEMP/android-native.log" | head -20 | while IFS= read -r line; do echo "::error title=ANDROID-COMPILER::$line"; done || true
+            exit "$status"
+          fi
           bash ../scripts/verify_elf_alignment.sh "$RUNNER_TEMP/android-libs/arm64-v8a/libstatforge.so"
           echo 'ARM64 ELF alignment checked; no APK, Kotlin compilation, or JNI execution claimed.' >> "$GITHUB_STEP_SUMMARY"
       - name: Compile bridge and run JVM tests with workspace lockfile

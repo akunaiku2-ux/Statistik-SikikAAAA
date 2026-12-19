@@ -1,3 +1,4 @@
 [workspace]
 members = ["stat-data", "stat-engine", "stat-ffi", "stat-lang", "stat-linalg"]
+exclude = ["vendor/readstat-rs"]
 resolver = "2"

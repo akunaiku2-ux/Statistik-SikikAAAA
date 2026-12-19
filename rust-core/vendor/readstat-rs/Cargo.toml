@@ -1,0 +1,14 @@
+[workspace]
+members = ["crates/readstat-sys", "crates/readstat-iconv-sys"]
+resolver = "2"
+
+[workspace.package]
+authors = ["Curtis Alexander <calex@calex.org>"]
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+repository = "https://github.com/curtisalexander/readstat-rs"
+
+[workspace.dependencies]
+bindgen = "=0.72.1"
+cc = "1.2"
