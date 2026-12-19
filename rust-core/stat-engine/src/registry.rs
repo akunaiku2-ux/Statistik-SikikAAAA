@@ -5,6 +5,12 @@ use stat_data::{DataType, Measure};
 
 pub const DESCRIPTIVES_SUMMARY_ID: &str = "general.descriptives.summary";
 pub const DESCRIPTIVES_EXPLORE_ID: &str = "general.descriptives.explore";
+pub const DESCRIPTIVES_FREQUENCIES_ID: &str = "general.descriptives.frequencies";
+pub const LILLIEFORS_ID: &str = "general.assumptions.ks_lilliefors";
+pub const MCNEMAR_ID: &str = "general.crosstabs.mcnemar";
+pub const COCHRAN_Q_ID: &str = "general.crosstabs.cochran_q";
+pub const MANTEL_HAENSZEL_ID: &str = "general.crosstabs.mantel_haenszel";
+pub const COHENS_KAPPA_ID: &str = "general.crosstabs.cohens_kappa";
 pub const CROSSTABS_ASSOCIATION_ID: &str = "general.crosstabs.association";
 pub const SHAPIRO_WILK_ID: &str = "general.assumptions.shapiro_wilk";
 pub const LEVENE_ID: &str = "general.assumptions.levene";
@@ -26,11 +32,22 @@ pub const WILCOXON_ID: &str = "general.nonpar.wilcoxon";
 const METHOD_IDS: &[&str] = &[
     "general.descriptives.summary",
     "general.descriptives.explore",
+    "general.descriptives.frequencies",
     "general.crosstabs.association",
+    "general.crosstabs.mcnemar",
+    "general.crosstabs.cochran_q",
+    "general.crosstabs.mantel_haenszel",
+    "general.crosstabs.cohens_kappa",
     "general.assumptions.shapiro_wilk",
     "general.assumptions.ks_lilliefors",
     "general.assumptions.levene",
     "general.assumptions.bartlett",
+    "general.assumptions.anderson_darling",
+    "general.assumptions.brown_forsythe",
+    "general.assumptions.mauchly_sphericity",
+    "general.assumptions.box_m",
+    "general.assumptions.mahalanobis_outliers",
+    "general.assumptions.little_mcar",
     "general.ttest.one_sample",
     "general.ttest.independent",
     "general.ttest.paired",
@@ -38,54 +55,140 @@ const METHOD_IDS: &[&str] = &[
     "general.anova.twoway",
     "general.anova.ancova",
     "general.anova.manova",
+    "general.anova.welch_oneway",
+    "general.anova.repeated_measures",
+    "general.anova.mixed_design",
     "general.posthoc.tukey",
     "general.posthoc.bonferroni",
     "general.posthoc.games_howell",
+    "general.posthoc.scheffe",
+    "general.posthoc.dunnett",
+    "general.posthoc.dunn",
+    "general.posthoc.holm",
+    "general.posthoc.benjamini_hochberg",
+    "general.effect_size.cohens_d",
+    "general.effect_size.hedges_g",
+    "general.effect_size.eta_squared",
+    "general.effect_size.omega_squared",
+    "general.power.sample_size",
+    "general.power.power_analysis",
     "general.nonpar.mann_whitney",
     "general.nonpar.wilcoxon",
     "general.nonpar.kruskal_wallis",
     "general.nonpar.friedman",
+    "general.nonpar.sign_test",
+    "general.nonpar.mood_median",
+    "general.nonpar.jonckheere_terpstra",
+    "general.nonpar.runs_test",
+    "general.nonpar.ks_two_sample",
     "general.corr.pearson",
     "general.corr.spearman",
     "general.corr.kendall_tau_b",
     "general.corr.partial",
+    "general.corr.semipartial",
+    "general.corr.polychoric",
+    "general.corr.tetrachoric",
+    "general.corr.point_biserial",
+    "general.corr.icc",
+    "general.corr.bland_altman",
     "general.reliability.cronbach_alpha",
     "general.reliability.mcdonald_omega",
+    "general.reliability.split_half",
+    "general.reliability.item_analysis",
     "general.dimred.efa",
     "general.dimred.pca",
+    "general.dimred.cca",
+    "general.dimred.correspondence",
+    "general.dimred.mds",
     "general.cluster.kmeans",
     "general.cluster.hierarchical",
+    "general.cluster.gmm",
+    "general.cluster.dbscan",
     "general.discriminant.lda",
+    "general.discriminant.qda",
+    "general.irt.rasch",
+    "general.irt.two_pl",
+    "general.irt.graded_response",
+    "general.lca.latent_class",
     "general.reg.ols",
     "general.reg.logit_binary",
     "general.reg.logit_multinomial",
     "general.reg.ordinal",
+    "general.reg.probit",
+    "general.reg.cloglog",
+    "general.reg.ridge",
+    "general.reg.lasso",
+    "general.reg.elastic_net",
+    "general.reg.robust_mm",
+    "general.reg.wls",
+    "general.reg.gls_ar1",
+    "general.reg.beta",
+    "general.reg.stepwise",
     "general.glm.poisson",
     "general.glm.negbin",
+    "general.glm.zip",
+    "general.glm.zinb",
+    "general.glm.hurdle",
+    "general.glm.gamma",
+    "general.glm.quasi",
     "general.mixed.lmm",
+    "general.mixed.glmm",
+    "general.mixed.gee",
     "general.survival.kaplan_meier",
     "general.survival.cox",
+    "general.survival.log_rank",
+    "general.survival.cox_time_varying",
+    "general.survival.aft_weibull",
+    "general.survival.fine_gray",
     "general.diag.roc_auc",
+    "general.diag.calibration",
+    "general.diag.hosmer_lemeshow",
+    "general.missing.mice",
+    "general.missing.em",
+    "general.meta.random_effects",
+    "general.meta.meta_regression",
+    "general.meta.publication_bias",
+    "general.resampling.bootstrap_ci",
+    "general.resampling.permutation_test",
+    "general.mediation.process_models",
     "econ.ts.unitroot_adf",
     "econ.ts.unitroot_pp",
     "econ.ts.unitroot_kpss",
     "econ.ts.unitroot_zivot_andrews",
+    "econ.ts.unitroot_dfgls",
+    "econ.ts.unitroot_lee_strazicich",
     "econ.ts.filter_hp",
     "econ.ts.stl",
+    "econ.ts.filter_hamilton",
+    "econ.ts.filter_baxter_king",
+    "econ.ts.filter_christiano_fitzgerald",
     "econ.ts.lag_selection",
     "econ.ts.arima",
     "econ.ts.sarimax",
+    "econ.ts.ets",
+    "econ.ts.holt_winters",
+    "econ.ts.structural_kalman",
     "econ.ts.ardl_bounds",
+    "econ.ts.nardl",
     "econ.ts.coint_engle_granger",
     "econ.ts.coint_johansen",
+    "econ.ts.coint_gregory_hansen",
     "econ.ts.var",
     "econ.ts.svar",
     "econ.ts.vecm",
+    "econ.ts.bvar_minnesota",
     "econ.ts.granger",
+    "econ.ts.toda_yamamoto",
+    "econ.ts.local_projections",
     "econ.ts.garch",
     "econ.ts.egarch",
     "econ.ts.gjr_garch",
+    "econ.ts.garch_m",
+    "econ.ts.dcc_garch",
+    "econ.ts.markov_switching",
+    "econ.ts.threshold_setar",
     "econ.ts.forecast_eval",
+    "econ.ts.diebold_mariano",
     "econ.diag.breusch_godfrey",
     "econ.diag.arch_lm",
     "econ.diag.jarque_bera",
@@ -94,34 +197,91 @@ const METHOD_IDS: &[&str] = &[
     "econ.diag.bai_perron",
     "econ.diag.cusum",
     "econ.diag.cusumsq",
+    "econ.diag.ramsey_reset",
+    "econ.diag.white_heteroskedasticity",
     "econ.panel.pooled_ols",
     "econ.panel.fixed_effects",
     "econ.panel.random_effects",
     "econ.panel.first_difference",
     "econ.panel.specification_tests",
+    "econ.panel.between",
     "econ.panel.hdfe",
     "econ.panel.iv_2sls",
     "econ.panel.gmm_ab_diff",
     "econ.panel.gmm_ab_sys",
+    "econ.panel.hausman_taylor",
+    "econ.panel.fgls_ar1",
+    "econ.panel.driscoll_kraay",
+    "econ.panel.ppml",
+    "econ.panel.unitroot_llc",
+    "econ.panel.unitroot_ips",
+    "econ.panel.unitroot_fisher",
+    "econ.panel.unitroot_cips",
+    "econ.panel.coint_pedroni",
+    "econ.panel.coint_kao",
+    "econ.panel.coint_westerlund",
+    "econ.panel.pmg_mg",
+    "econ.panel.ccemg",
+    "econ.panel.dumitrescu_hurlin",
     "econ.micro.margins",
     "econ.micro.tobit",
     "econ.micro.heckman_two_step",
     "econ.micro.quantile_regression",
+    "econ.micro.conditional_logit",
+    "econ.micro.ivprobit",
+    "econ.micro.oaxaca_blinder",
+    "econ.micro.sfa",
+    "econ.micro.dea",
     "econ.post.wald_test",
     "econ.post.lincom",
     "econ.post.nlcom",
+    "econ.spatial.weights_builder",
+    "econ.spatial.moran_i",
+    "econ.spatial.lisa",
+    "econ.spatial.sar",
+    "econ.spatial.sem_error",
+    "econ.spatial.sdm",
+    "econ.spatial.spatial_panel",
+    "econ.regional.location_quotient",
+    "econ.regional.klassen_typology",
+    "econ.regional.williamson_index",
+    "econ.regional.gini_theil_atkinson",
+    "econ.regional.shift_share",
+    "econ.regional.convergence_sigma_beta",
+    "econ.regional.inequality_decomposition",
     "causal.did.callaway_santanna",
     "causal.did.sun_abraham",
     "causal.did.imputation_borusyak",
     "causal.did.lp_did",
     "causal.did.honest_did",
     "causal.did.event_study",
+    "causal.did.continuous_cgs",
+    "causal.did.dechaisemartin_dhaultfoeuille",
+    "causal.did.etwfe_wooldridge",
+    "causal.did.gardner_did2s",
+    "causal.did.bacon_decomposition",
+    "causal.did.triple_diff",
     "causal.sdid.synthetic_did",
+    "causal.synth.synthetic_control",
+    "causal.synth.augmented_synth",
+    "causal.synth.conformal_synth",
     "causal.matching.psm",
     "causal.matching.aipw",
+    "causal.matching.ipw",
+    "causal.matching.cem",
+    "causal.matching.entropy_balancing",
+    "causal.matching.overlap_diagnostics",
     "causal.rdd.sharp",
     "causal.rdd.fuzzy",
+    "causal.rdd.density_test",
+    "causal.rdd.kink",
+    "causal.iv.late",
+    "causal.iv.anderson_rubin",
     "causal.dml.dml",
+    "causal.dml.causal_forest",
+    "causal.sensitivity.oster",
+    "causal.sensitivity.e_value",
+    "causal.sensitivity.cinelli_hazlett",
     "sem.pls.pls_sem",
     "sem.pls.plsc",
     "sem.pls.bootstrap",
@@ -137,14 +297,187 @@ const METHOD_IDS: &[&str] = &[
     "sem.pls.cvpat",
     "sem.pls.ipma",
     "sem.pls.nca",
+    "sem.pls.pls_pos",
+    "sem.pls.cta_pls",
+    "sem.pls.model_comparison_bic",
     "sem.eval.htmt",
     "sem.eval.fornell_larcker",
     "sem.eval.blindfolding_q2",
     "sem.cb.cbsem_ml",
     "sem.cb.cbsem_mlm",
+    "sem.cb.cfa",
+    "sem.cb.cbsem_wlsmv",
+    "sem.cb.mg_cfa_invariance",
+    "sem.cb.path_analysis",
+    "sem.cb.latent_growth",
     "script.run.stata",
     "script.run.spss",
     "script.run.eviews",
+];
+
+// P2 is declared by the source A.8 asterisk markers; all other IDs are P1.
+const P2_METHOD_IDS: &[&str] = &[
+    "general.crosstabs.mcnemar",
+    "general.crosstabs.cochran_q",
+    "general.crosstabs.mantel_haenszel",
+    "general.crosstabs.cohens_kappa",
+    "general.assumptions.anderson_darling",
+    "general.assumptions.brown_forsythe",
+    "general.assumptions.mauchly_sphericity",
+    "general.assumptions.box_m",
+    "general.assumptions.mahalanobis_outliers",
+    "general.assumptions.little_mcar",
+    "general.anova.welch_oneway",
+    "general.anova.repeated_measures",
+    "general.anova.mixed_design",
+    "general.posthoc.scheffe",
+    "general.posthoc.dunnett",
+    "general.posthoc.dunn",
+    "general.posthoc.holm",
+    "general.posthoc.benjamini_hochberg",
+    "general.effect_size.cohens_d",
+    "general.effect_size.hedges_g",
+    "general.effect_size.eta_squared",
+    "general.effect_size.omega_squared",
+    "general.power.sample_size",
+    "general.power.power_analysis",
+    "general.nonpar.sign_test",
+    "general.nonpar.mood_median",
+    "general.nonpar.jonckheere_terpstra",
+    "general.nonpar.runs_test",
+    "general.nonpar.ks_two_sample",
+    "general.corr.semipartial",
+    "general.corr.polychoric",
+    "general.corr.tetrachoric",
+    "general.corr.point_biserial",
+    "general.corr.icc",
+    "general.corr.bland_altman",
+    "general.reliability.split_half",
+    "general.reliability.item_analysis",
+    "general.dimred.cca",
+    "general.dimred.correspondence",
+    "general.dimred.mds",
+    "general.cluster.gmm",
+    "general.cluster.dbscan",
+    "general.discriminant.qda",
+    "general.irt.rasch",
+    "general.irt.two_pl",
+    "general.irt.graded_response",
+    "general.lca.latent_class",
+    "general.reg.probit",
+    "general.reg.cloglog",
+    "general.reg.ridge",
+    "general.reg.lasso",
+    "general.reg.elastic_net",
+    "general.reg.robust_mm",
+    "general.reg.wls",
+    "general.reg.gls_ar1",
+    "general.reg.beta",
+    "general.reg.stepwise",
+    "general.glm.zip",
+    "general.glm.zinb",
+    "general.glm.hurdle",
+    "general.glm.gamma",
+    "general.glm.quasi",
+    "general.mixed.glmm",
+    "general.mixed.gee",
+    "general.survival.log_rank",
+    "general.survival.cox_time_varying",
+    "general.survival.aft_weibull",
+    "general.survival.fine_gray",
+    "general.diag.calibration",
+    "general.diag.hosmer_lemeshow",
+    "general.missing.mice",
+    "general.missing.em",
+    "general.meta.random_effects",
+    "general.meta.meta_regression",
+    "general.meta.publication_bias",
+    "general.resampling.bootstrap_ci",
+    "general.resampling.permutation_test",
+    "general.mediation.process_models",
+    "econ.ts.unitroot_dfgls",
+    "econ.ts.unitroot_lee_strazicich",
+    "econ.ts.filter_hamilton",
+    "econ.ts.filter_baxter_king",
+    "econ.ts.filter_christiano_fitzgerald",
+    "econ.ts.ets",
+    "econ.ts.holt_winters",
+    "econ.ts.structural_kalman",
+    "econ.ts.nardl",
+    "econ.ts.coint_gregory_hansen",
+    "econ.ts.bvar_minnesota",
+    "econ.ts.toda_yamamoto",
+    "econ.ts.local_projections",
+    "econ.ts.garch_m",
+    "econ.ts.dcc_garch",
+    "econ.ts.markov_switching",
+    "econ.ts.threshold_setar",
+    "econ.ts.diebold_mariano",
+    "econ.diag.ramsey_reset",
+    "econ.diag.white_heteroskedasticity",
+    "econ.panel.between",
+    "econ.panel.hausman_taylor",
+    "econ.panel.fgls_ar1",
+    "econ.panel.driscoll_kraay",
+    "econ.panel.ppml",
+    "econ.panel.unitroot_llc",
+    "econ.panel.unitroot_ips",
+    "econ.panel.unitroot_fisher",
+    "econ.panel.unitroot_cips",
+    "econ.panel.coint_pedroni",
+    "econ.panel.coint_kao",
+    "econ.panel.coint_westerlund",
+    "econ.panel.pmg_mg",
+    "econ.panel.ccemg",
+    "econ.panel.dumitrescu_hurlin",
+    "econ.micro.conditional_logit",
+    "econ.micro.ivprobit",
+    "econ.micro.oaxaca_blinder",
+    "econ.micro.sfa",
+    "econ.micro.dea",
+    "econ.spatial.weights_builder",
+    "econ.spatial.moran_i",
+    "econ.spatial.lisa",
+    "econ.spatial.sar",
+    "econ.spatial.sem_error",
+    "econ.spatial.sdm",
+    "econ.spatial.spatial_panel",
+    "econ.regional.location_quotient",
+    "econ.regional.klassen_typology",
+    "econ.regional.williamson_index",
+    "econ.regional.gini_theil_atkinson",
+    "econ.regional.shift_share",
+    "econ.regional.convergence_sigma_beta",
+    "econ.regional.inequality_decomposition",
+    "causal.did.continuous_cgs",
+    "causal.did.dechaisemartin_dhaultfoeuille",
+    "causal.did.etwfe_wooldridge",
+    "causal.did.gardner_did2s",
+    "causal.did.bacon_decomposition",
+    "causal.did.triple_diff",
+    "causal.synth.synthetic_control",
+    "causal.synth.augmented_synth",
+    "causal.synth.conformal_synth",
+    "causal.matching.ipw",
+    "causal.matching.cem",
+    "causal.matching.entropy_balancing",
+    "causal.matching.overlap_diagnostics",
+    "causal.rdd.density_test",
+    "causal.rdd.kink",
+    "causal.iv.late",
+    "causal.iv.anderson_rubin",
+    "causal.dml.causal_forest",
+    "causal.sensitivity.oster",
+    "causal.sensitivity.e_value",
+    "causal.sensitivity.cinelli_hazlett",
+    "sem.pls.pls_pos",
+    "sem.pls.cta_pls",
+    "sem.pls.model_comparison_bic",
+    "sem.cb.cfa",
+    "sem.cb.cbsem_wlsmv",
+    "sem.cb.mg_cfa_invariance",
+    "sem.cb.path_analysis",
+    "sem.cb.latent_growth",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,6 +492,29 @@ impl MethodStatus {
             Self::Implemented => "implemented",
             Self::Planned => "planned",
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MethodPriority {
+    P1,
+    P2,
+}
+
+impl MethodPriority {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::P1 => "P1",
+            Self::P2 => "P2",
+        }
+    }
+}
+
+fn method_priority(method_id: &str) -> MethodPriority {
+    if P2_METHOD_IDS.contains(&method_id) {
+        MethodPriority::P2
+    } else {
+        MethodPriority::P1
     }
 }
 
@@ -259,6 +615,7 @@ pub struct MethodDescriptor {
     pub id: String,
     pub tier: String,
     pub family: String,
+    pub priority: MethodPriority,
     pub title_id: String,
     pub title_en: String,
     pub description_id: String,
@@ -276,7 +633,7 @@ pub fn method_ids() -> &'static [&'static str] {
     METHOD_IDS
 }
 
-/// Returns descriptors for all 121 canonical v1 registry entries.
+/// Returns descriptors for all 283 canonical v1 registry entries from A.8.
 /// Only methods with a working engine dispatch are marked `implemented`.
 pub fn method_catalog() -> Vec<MethodDescriptor> {
     METHOD_IDS.iter().map(|id| descriptor(id)).collect()
@@ -296,6 +653,12 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let method = parts.collect::<Vec<_>>().join(".");
     let is_descriptives = method_id == DESCRIPTIVES_SUMMARY_ID;
     let is_explore = method_id == DESCRIPTIVES_EXPLORE_ID;
+    let is_frequencies = method_id == DESCRIPTIVES_FREQUENCIES_ID;
+    let is_lilliefors = method_id == LILLIEFORS_ID;
+    let is_mcnemar = method_id == MCNEMAR_ID;
+    let is_cochran_q = method_id == COCHRAN_Q_ID;
+    let is_mantel_haenszel = method_id == MANTEL_HAENSZEL_ID;
+    let is_cohens_kappa = method_id == COHENS_KAPPA_ID;
     let is_crosstabs = method_id == CROSSTABS_ASSOCIATION_ID;
     let is_shapiro_wilk = method_id == SHAPIRO_WILK_ID;
     let is_levene = method_id == LEVENE_ID;
@@ -315,6 +678,12 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let is_wilcoxon = method_id == WILCOXON_ID;
     let implemented = is_descriptives
         || is_explore
+        || is_frequencies
+        || is_lilliefors
+        || is_mcnemar
+        || is_cochran_q
+        || is_mantel_haenszel
+        || is_cohens_kappa
         || is_crosstabs
         || is_shapiro_wilk
         || is_levene
@@ -337,6 +706,18 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Ringkasan deskriptif".to_owned()
     } else if is_explore {
         "Eksplorasi distribusi".to_owned()
+    } else if is_frequencies {
+        "Distribusi frekuensi".to_owned()
+    } else if is_lilliefors {
+        "Uji normalitas Kolmogorov–Smirnov–Lilliefors".to_owned()
+    } else if is_mcnemar {
+        "Uji McNemar pasangan biner".to_owned()
+    } else if is_mantel_haenszel {
+        "Uji Mantel–Haenszel berstrata".to_owned()
+    } else if is_cohens_kappa {
+        "Kappa Cohen kesepakatan penilai".to_owned()
+    } else if is_cochran_q {
+        "Uji Cochran Q pasangan biner".to_owned()
     } else if is_crosstabs {
         "Asosiasi tabulasi silang".to_owned()
     } else if is_shapiro_wilk {
@@ -378,6 +759,14 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Ringkasan numerik dengan simpangan baku sampel, momen bentuk terkoreksi, kuantil tipe 7, galat baku, dan interval kepercayaan t 95%.".to_owned()
     } else if is_explore {
         "Tabel ringkasan numerik dengan histogram berbasis jumlah bin yang dapat dikonfigurasi dan plot kuantil normal untuk setiap variabel numerik.".to_owned()
+    } else if is_frequencies {
+        "Tabel frekuensi satu-arah per variabel dengan frekuensi berbobot kasus, persen keseluruhan dan valid, label nilai, serta persen kumulatif untuk variabel berurutan.".to_owned()
+    } else if is_lilliefors {
+        "Uji Kolmogorov–Smirnov untuk normalitas dengan rerata dan simpangan baku sampel yang diestimasi; p-value dikalibrasi dengan kuantil Monte Carlo Lilliefors.".to_owned()
+    } else if is_mcnemar {
+        "Uji marginal-homogeneity dua pengukuran biner berpasangan, dengan opsi binomial eksak atau pendekatan chi-kuadrat ber-koreksi kontinuitas.".to_owned()
+    } else if is_cochran_q {
+        "Uji omnibus kesamaan proporsi pada tiga atau lebih kondisi biner berpasangan, memakai statistik Q dan pendekatan chi-kuadrat dengan k−1 derajat bebas.".to_owned()
     } else if is_crosstabs {
         "Tabulasi silang kategorikal dengan uji chi-kuadrat Pearson, Fisher eksak 2x2, V Cramér, koefisien kontingensi, Gamma Goodman-Kruskal, dan Somers' D ordinal.".to_owned()
     } else if is_shapiro_wilk {
@@ -420,6 +809,18 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Numeric summary with sample standard deviation, bias-adjusted shape moments, type-7 quantiles, standard errors, and a two-sided 95% Student-t mean interval.".to_owned()
     } else if is_explore {
         "Numeric summary table, configurable equal-width histogram, and normal quantile plot for each numeric variable.".to_owned()
+    } else if is_frequencies {
+        "One-way frequency tables per variable with case-weighted counts, overall and valid percentages, value labels, and cumulative percentages for ordered measurements.".to_owned()
+    } else if is_lilliefors {
+        "Kolmogorov–Smirnov normality test with the sample mean and standard deviation estimated from the data; p-values use Monte Carlo Lilliefors critical-value calibration.".to_owned()
+    } else if is_mcnemar {
+        "Tests marginal homogeneity between two paired binary measurements using an exact conditional binomial test or a one-degree-of-freedom chi-square approximation.".to_owned()
+    } else if is_mantel_haenszel {
+        "Cochran–Mantel–Haenszel test of conditional independence for two binary categorical variables across strata, with a Mantel–Haenszel common odds-ratio estimate.".to_owned()
+    } else if is_cohens_kappa {
+        "Chance-corrected agreement between two nominal raters, with optional linear or quadratic weighted kappa for ordinal ratings.".to_owned()
+    } else if is_cochran_q {
+        "Omnibus test of equal success proportions across three or more matched binary conditions, using Cochran's Q and its chi-square approximation with k−1 degrees of freedom.".to_owned()
     } else if is_crosstabs {
         "Categorical cross-tabulation with Pearson chi-square, two-sided 2x2 Fisher exact test, Cramer's V, contingency coefficient, Goodman-Kruskal gamma, and directional ordinal Somers' D.".to_owned()
     } else if is_shapiro_wilk {
@@ -458,7 +859,27 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else {
         "This method is registered but not yet implemented.".to_owned()
     };
-    let slots = if is_descriptives || is_explore || is_shapiro_wilk || is_ttest_one_sample {
+    let slots = if is_frequencies {
+        vec![frequency_slot("variables", "Variabel", "Variables", 1, 64)]
+    } else if is_mcnemar {
+        vec![
+            categorical_slot("first", "Pengukuran pertama", "First measurement"),
+            categorical_slot("second", "Pengukuran kedua", "Second measurement"),
+        ]
+    } else if is_cohens_kappa {
+        vec![
+            categorical_slot("first", "Penilai pertama", "First rater"),
+            categorical_slot("second", "Penilai kedua", "Second rater"),
+        ]
+    } else if is_mantel_haenszel {
+        vec![
+            categorical_slot("rows", "Baris (biner)", "Rows (binary)"),
+            categorical_slot("columns", "Kolom (biner)", "Columns (binary)"),
+            categorical_slot("strata", "Strata", "Strata"),
+        ]
+    } else if is_cochran_q {
+        vec![categorical_variables_slot("variables", "Kondisi", "Conditions", 3, 64)]
+    } else if is_descriptives || is_explore || is_shapiro_wilk || is_lilliefors || is_ttest_one_sample {
         vec![numeric_slot("variables", "Variabel", "Variables", 1, 64)]
     } else if is_ttest_independent {
         vec![
@@ -529,7 +950,75 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else {
         Vec::new()
     };
-    let options = if is_spearman || is_kendall || is_mann_whitney || is_wilcoxon {
+    let options = if is_mcnemar {
+        vec![
+            MethodOptionDescriptor {
+                key: "exact".to_owned(),
+                kind: MethodOptionKind::Boolean,
+                default: MethodOptionValue::Boolean(false),
+                advanced: false,
+                label_id: "Uji binomial eksak".to_owned(),
+                label_en: "Exact binomial test".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "continuity".to_owned(),
+                kind: MethodOptionKind::Boolean,
+                default: MethodOptionValue::Boolean(true),
+                advanced: false,
+                label_id: "Koreksi kontinuitas".to_owned(),
+                label_en: "Continuity correction".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "na_action".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("omit".to_owned()),
+                advanced: false,
+                label_id: "Penanganan nilai hilang".to_owned(),
+                label_en: "Missing-value action".to_owned(),
+            },
+        ]
+    } else if is_cohens_kappa {
+        vec![
+            MethodOptionDescriptor {
+                key: "weighting".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("none".to_owned()),
+                advanced: false,
+                label_id: "Pembobotan kappa".to_owned(),
+                label_en: "Kappa weighting".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "na_action".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("omit".to_owned()),
+                advanced: false,
+                label_id: "Penanganan nilai hilang".to_owned(),
+                label_en: "Missing-value action".to_owned(),
+            },
+        ]
+    } else if is_mantel_haenszel {
+        vec![
+            MethodOptionDescriptor {
+                key: "continuity".to_owned(), kind: MethodOptionKind::Boolean,
+                default: MethodOptionValue::Boolean(true), advanced: false,
+                label_id: "Koreksi kontinuitas".to_owned(), label_en: "Continuity correction".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "na_action".to_owned(), kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("omit".to_owned()), advanced: false,
+                label_id: "Penanganan nilai hilang".to_owned(), label_en: "Missing-value action".to_owned(),
+            },
+        ]
+    } else if is_cochran_q {
+        vec![MethodOptionDescriptor {
+            key: "na_action".to_owned(),
+            kind: MethodOptionKind::String,
+            default: MethodOptionValue::String("omit".to_owned()),
+            advanced: false,
+            label_id: "Penanganan nilai hilang".to_owned(),
+            label_en: "Missing-value action".to_owned(),
+        }]
+    } else if is_spearman || is_kendall || is_mann_whitney || is_wilcoxon {
         vec![
             MethodOptionDescriptor {
                 key: "exact".to_owned(),
@@ -771,6 +1260,15 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 label_en: "Missing-value action".to_owned(),
             },
         ]
+    } else if is_lilliefors {
+        vec![MethodOptionDescriptor {
+            key: "na_action".to_owned(),
+            kind: MethodOptionKind::String,
+            default: MethodOptionValue::String("omit".to_owned()),
+            advanced: false,
+            label_id: "Penanganan nilai hilang".to_owned(),
+            label_en: "Missing-value action".to_owned(),
+        }]
     } else if is_shapiro_wilk {
         vec![MethodOptionDescriptor {
             key: "na_action".to_owned(),
@@ -806,6 +1304,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         id: method_id.to_owned(),
         tier: tier.to_owned(),
         family: family.to_owned(),
+        priority: method_priority(method_id),
         title_id,
         title_en,
         description_id,
@@ -832,6 +1331,159 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 why_en: "Basis for the bias corrections used for sample skewness and kurtosis.".to_owned(),
                 verified: false,
             }]
+        } else if is_frequencies {
+            vec![
+                MethodReferenceDescriptor {
+                    id: "openstax-frequency-tables-2013".to_owned(),
+                    citation_text: "OpenStax. (2013). Introductory Statistics, §1.3: Frequency, Frequency Tables, and Levels of Measurement.".to_owned(),
+                    doi: None,
+                    url: Some("https://openstax.org/books/introductory-statistics/pages/1-3-frequency-frequency-tables-and-levels-of-measurement".to_owned()),
+                    why_id: "Dasar definisi frekuensi, frekuensi relatif, dan frekuensi kumulatif serta contoh angka jawaban-tersertifikasi.".to_owned(),
+                    why_en: "Defines frequency, relative frequency, and cumulative relative frequency and provides the numerical reference example.".to_owned(),
+                    verified: true,
+                },
+                MethodReferenceDescriptor {
+                    id: "ibm-spss-base-26-frequencies".to_owned(),
+                    citation_text: "IBM. IBM SPSS Statistics Base 26: Frequencies and Frequencies Statistics (pp. 4–6).".to_owned(),
+                    doi: None,
+                    url: Some("https://www.ibm.com/docs/en/SSLVMB_26.0.0/pdf/en/IBM_SPSS_Statistics_Base.pdf".to_owned()),
+                    why_id: "Dokumentasi resmi untuk konvensi nilai kategori, frekuensi, persen, persen kumulatif, serta cakupan variabel nominal, ordinal, dan kuantitatif.".to_owned(),
+                    why_en: "Official reference for category ordering, counts, percentages, cumulative percentages, and nominal, ordinal, and quantitative inputs.".to_owned(),
+                    verified: true,
+                },
+            ]
+        } else if is_lilliefors {
+            vec![
+                MethodReferenceDescriptor {
+                    id: "lilliefors-1967".to_owned(),
+                    citation_text: "Lilliefors, H. W. (1967). On the Kolmogorov-Smirnov test for normality with mean and variance unknown. Journal of the American Statistical Association, 62(318), 399–402.".to_owned(),
+                    doi: Some("10.1080/01621459.1967.10482916".to_owned()),
+                    url: Some("https://doi.org/10.1080/01621459.1967.10482916".to_owned()),
+                    why_id: "Rujukan asli atas kalibrasi Monte Carlo ketika rerata dan varians normal diestimasi dari sampel.".to_owned(),
+                    why_en: "Original reference for Monte Carlo calibration when the normal mean and variance are estimated from the sample.".to_owned(),
+                    verified: true,
+                },
+                MethodReferenceDescriptor {
+                    id: "dallal-wilkinson-1986".to_owned(),
+                    citation_text: "Dallal, G. E., & Wilkinson, L. (1986). An analytic approximation to the distribution of Lilliefors's test statistic for normality. The American Statistician, 40(4), 294–296.".to_owned(),
+                    doi: Some("10.1080/00031305.1986.10475419".to_owned()),
+                    url: Some("https://doi.org/10.1080/00031305.1986.10475419".to_owned()),
+                    why_id: "Koreksi tabel kritis dan pendekatan analitik ekor atas untuk probabilitas di bawah 0,10; tidak diekstrapolasi ke seluruh rentang.".to_owned(),
+                    why_en: "Corrected critical-value table and an upper-tail approximation below 0.10; the approximation is not extrapolated across the full range.".to_owned(),
+                    verified: true,
+                },
+                MethodReferenceDescriptor {
+                    id: "statsmodels-lilliefors-critical-values".to_owned(),
+                    citation_text: "statsmodels Developers. Lilliefors normal critical-value tables generated from 10,000,000 simulations; BSD 3-Clause.".to_owned(),
+                    doi: None,
+                    url: Some("https://github.com/statsmodels/statsmodels/blob/main/statsmodels/stats/_lilliefors_critical_values.py".to_owned()),
+                    why_id: "Sumber data kuantil Monte Carlo teratribusi untuk tabel p-value terbatas; implementasi dan interpolasi ditulis ulang secara independen.".to_owned(),
+                    why_en: "Attributed Monte Carlo quantiles for bounded p-value interpolation; the implementation and interpolation are independently written.".to_owned(),
+                    verified: true,
+                },
+            ]
+        } else if is_mcnemar {
+            vec![
+                MethodReferenceDescriptor {
+                    id: "mcnemar-1947".to_owned(),
+                    citation_text: "McNemar, Q. (1947). Note on the sampling error of the difference between correlated proportions or percentages. Psychometrika, 12(2), 153–157.".to_owned(),
+                    doi: Some("10.1007/BF02295996".to_owned()),
+                    url: Some("https://doi.org/10.1007/BF02295996".to_owned()),
+                    why_id: "Rujukan asli uji untuk membandingkan proporsi berkorelasi pada pasangan observasi.".to_owned(),
+                    why_en: "Original reference for testing differences between correlated proportions in paired observations.".to_owned(),
+                    verified: true,
+                },
+                MethodReferenceDescriptor {
+                    id: "r-stats-mcnemar-test".to_owned(),
+                    citation_text: "R Core Team. stats::mcnemar.test documentation, R stats 3.6.2.".to_owned(),
+                    doi: None,
+                    url: Some("https://www.rdocumentation.org/packages/stats/versions/3.6.2/topics/mcnemar.test".to_owned()),
+                    why_id: "Konvensi χ² 1 df, koreksi kontinuitas opsional, dan complete-case paired input.".to_owned(),
+                    why_en: "Software convention for the 1-df chi-square statistic, optional continuity correction, and complete paired cases.".to_owned(),
+                    verified: true,
+                },
+            ]
+        } else if is_cochran_q {
+            vec![
+                MethodReferenceDescriptor {
+                    id: "cochran-1950".to_owned(),
+                    citation_text: "Cochran, W. G. (1950). The comparison of percentages in matched samples. Biometrika, 37(3/4), 256–266.".to_owned(),
+                    doi: Some("10.1093/biomet/37.3-4.256".to_owned()),
+                    url: Some("https://doi.org/10.1093/biomet/37.3-4.256".to_owned()),
+                    why_id: "Makalah asli mendefinisikan perbandingan persentase pada sampel berpasangan dan statistik Cochran Q.".to_owned(),
+                    why_en: "Original paper defining matched-sample percentage comparison and Cochran's Q statistic.".to_owned(),
+                    verified: true,
+                },
+                MethodReferenceDescriptor {
+                    id: "ncss-cochran-q".to_owned(),
+                    citation_text: "NCSS. Chapter 521: Cochran's Q Test. NCSS Statistical Software documentation.".to_owned(),
+                    doi: None,
+                    url: Some("https://www.ncss.com/wp-content/themes/ncss/pdf/Procedures/NCSS/Cochrans_Q_Test.pdf".to_owned()),
+                    why_id: "Rujukan formula Q, asumsi respons biner berpasangan, batas pendekatan sampel, dan pilihan uji McNemar pasca-hoc.".to_owned(),
+                    why_en: "Documents the Q formula, matched binary assumptions, approximation guidance, and pairwise McNemar follow-up.".to_owned(),
+                    verified: true,
+                },
+                MethodReferenceDescriptor {
+                    id: "desctools-cochran-q".to_owned(),
+                    citation_text: "Signorell, A. DescTools: CochranQTest documentation.".to_owned(),
+                    doi: None,
+                    url: Some("https://andrisignorell.github.io/DescTools/reference/CochranQTest.html".to_owned()),
+                    why_id: "Contoh known-answer Cochran Q (Q=8.4706, df=2, p=0.01448) dan hubungan dengan Friedman test pada respons 0/1.".to_owned(),
+                    why_en: "Provides a known-answer Cochran Q example (Q=8.4706, df=2, p=0.01448) and notes the binary Friedman-test relationship.".to_owned(),
+                    verified: true,
+                },
+            ]
+        } else if is_cohens_kappa {
+            vec![
+                MethodReferenceDescriptor {
+                    id: "cohen-1960".to_owned(),
+                    citation_text: "Cohen, J. (1960). A coefficient of agreement for nominal scales. Educational and Psychological Measurement, 20(1), 37–46.".to_owned(),
+                    doi: Some("10.1177/001316446002000104".to_owned()),
+                    url: Some("https://doi.org/10.1177/001316446002000104".to_owned()),
+                    why_id: "Rujukan primer definisi kappa sebagai kesepakatan nominal terkoreksi peluang.".to_owned(),
+                    why_en: "Primary reference defining chance-corrected agreement kappa for nominal ratings.".to_owned(),
+                    verified: true,
+                },
+                MethodReferenceDescriptor {
+                    id: "cohen-weighted-kappa-1968".to_owned(),
+                    citation_text: "Cohen, J. (1968). Weighted kappa: Nominal scale agreement with provision for scaled disagreement or partial credit. Psychological Bulletin, 70(4), 213–220.".to_owned(),
+                    doi: Some("10.1037/h0026256".to_owned()),
+                    url: Some("https://doi.org/10.1037/h0026256".to_owned()),
+                    why_id: "Dasar kappa berbobot ketika rating ordinal memberi tingkat penalti berbeda untuk jarak ketidaksepakatan.".to_owned(),
+                    why_en: "Basis for weighted kappa when ordinal rating disagreements receive different penalties by distance.".to_owned(),
+                    verified: true,
+                },
+                MethodReferenceDescriptor {
+                    id: "fleiss-cohen-everitt-kappa-se-1969".to_owned(),
+                    citation_text: "Fleiss, J. L., Cohen, J., & Everitt, B. S. (1969). Large sample standard errors of kappa and weighted kappa. Psychological Bulletin, 72(5), 323–327.".to_owned(),
+                    doi: Some("10.1037/h0028106".to_owned()),
+                    url: Some("https://doi.org/10.1037/h0028106".to_owned()),
+                    why_id: "Rujukan metodologis untuk varians asimtotik; versi mesin saat ini melaporkan koefisien deskriptif tanpa inferensi SE/CI.".to_owned(),
+                    why_en: "Methodological reference for asymptotic variance; this engine version reports descriptive coefficients without SE/CI inference.".to_owned(),
+                    verified: true,
+                },
+            ]
+        } else if is_mantel_haenszel {
+            vec![
+                MethodReferenceDescriptor {
+                    id: "mantel-haenszel-1959".to_owned(),
+                    citation_text: "Mantel, N., & Haenszel, W. (1959). Statistical aspects of the analysis of data from retrospective studies of disease. Journal of the National Cancer Institute, 22(4), 719–748.".to_owned(),
+                    doi: Some("10.1093/jnci/22.4.719".to_owned()),
+                    url: Some("https://doi.org/10.1093/jnci/22.4.719".to_owned()),
+                    why_id: "Rujukan primer untuk analisis asosiasi terstratifikasi dan odds ratio gabungan Mantel–Haenszel.".to_owned(),
+                    why_en: "Primary reference for stratified association analysis and the Mantel–Haenszel common odds ratio.".to_owned(),
+                    verified: true,
+                },
+                MethodReferenceDescriptor {
+                    id: "r-stats-mantelhaen-test".to_owned(),
+                    citation_text: "R Core Team. stats::mantelhaen.test documentation, R stats 3.6.2.".to_owned(),
+                    doi: None,
+                    url: Some("https://www.rdocumentation.org/packages/stats/versions/3.6.2/topics/mantelhaen.test".to_owned()),
+                    why_id: "Konvensi tabel 2×2×K, statistik CMH, koreksi kontinuitas dan estimator odds ratio umum; tidak termasuk opsi exact atau CI dalam cakupan mesin ini.".to_owned(),
+                    why_en: "Documents 2×2×K input, CMH statistic, continuity correction, and common odds-ratio estimator; exact inference and CIs are outside this engine's current scope.".to_owned(),
+                    verified: true,
+                },
+            ]
         } else if is_crosstabs {
             vec![
                 MethodReferenceDescriptor {
@@ -1072,6 +1724,26 @@ fn numeric_slot(key: &str, label_id: &str, label_en: &str, min: usize, max: usiz
     }
 }
 
+fn frequency_slot(key: &str, label_id: &str, label_en: &str, min: usize, max: usize) -> MethodSlot {
+    MethodSlot {
+        key: key.to_owned(),
+        label_id: label_id.to_owned(),
+        label_en: label_en.to_owned(),
+        measures: vec![Measure::Nominal, Measure::Ordinal, Measure::Scale],
+        data_types: vec![
+            DataType::F64,
+            DataType::I64,
+            DataType::Str,
+            DataType::Bool,
+            DataType::Date,
+            DataType::DateTime,
+        ],
+        min,
+        max,
+        required: true,
+    }
+}
+
 fn categorical_slot(key: &str, label_id: &str, label_en: &str) -> MethodSlot {
     MethodSlot {
         key: key.to_owned(),
@@ -1088,6 +1760,32 @@ fn categorical_slot(key: &str, label_id: &str, label_en: &str) -> MethodSlot {
         ],
         min: 1,
         max: 1,
+        required: true,
+    }
+}
+
+fn categorical_variables_slot(
+    key: &str,
+    label_id: &str,
+    label_en: &str,
+    min: usize,
+    max: usize,
+) -> MethodSlot {
+    MethodSlot {
+        key: key.to_owned(),
+        label_id: label_id.to_owned(),
+        label_en: label_en.to_owned(),
+        measures: vec![Measure::Nominal, Measure::Ordinal],
+        data_types: vec![
+            DataType::F64,
+            DataType::I64,
+            DataType::Str,
+            DataType::Bool,
+            DataType::Date,
+            DataType::DateTime,
+        ],
+        min,
+        max,
         required: true,
     }
 }
@@ -1110,18 +1808,43 @@ fn humanize(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        method_catalog, method_descriptor, method_ids, MethodStatus, ANOVA_ONEWAY_ID,
-        ANOVA_TWOWAY_ID, BARTLETT_ID, CRONBACH_ALPHA_ID, CROSSTABS_ASSOCIATION_ID,
-        DESCRIPTIVES_EXPLORE_ID, KENDALL_ID, LEVENE_ID, MANN_WHITNEY_ID, OLS_ID, PARTIAL_CORR_ID,
+        method_catalog, method_descriptor, method_ids, MethodPriority, MethodStatus,
+        ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID, CRONBACH_ALPHA_ID, CROSSTABS_ASSOCIATION_ID,
+        DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_FREQUENCIES_ID, KENDALL_ID, LEVENE_ID,
+        COCHRAN_Q_ID, COHENS_KAPPA_ID, LILLIEFORS_ID, MANTEL_HAENSZEL_ID, MANN_WHITNEY_ID, MCNEMAR_ID, OLS_ID, PARTIAL_CORR_ID,
         PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID,
         TTEST_PAIRED_ID, WILCOXON_ID,
     };
 
     #[test]
-    fn catalog_contains_all_canonical_v1_ids_once() {
+    fn catalog_contains_all_canonical_v1_ids_once_with_prompt_priorities() {
         let catalog = method_catalog();
-        assert_eq!(catalog.len(), 121);
-        assert_eq!(method_ids().len(), 121);
+        assert_eq!(catalog.len(), 283);
+        assert_eq!(method_ids().len(), 283);
+        assert_eq!(
+            catalog
+                .iter()
+                .filter(|method| method.priority == MethodPriority::P1)
+                .count(),
+            122
+        );
+        assert_eq!(
+            catalog
+                .iter()
+                .filter(|method| method.priority == MethodPriority::P2)
+                .count(),
+            161
+        );
+        assert_eq!(
+            method_descriptor("general.mediation.process_models")
+                .unwrap()
+                .priority,
+            MethodPriority::P2
+        );
+        assert_eq!(
+            method_descriptor("general.reg.ols").unwrap().priority,
+            MethodPriority::P1
+        );
         for (descriptor, expected_id) in catalog.iter().zip(method_ids()) {
             assert_eq!(descriptor.id, *expected_id);
         }
@@ -1161,6 +1884,109 @@ mod tests {
             .references
             .iter()
             .all(|reference| !reference.verified));
+    }
+
+    #[test]
+    fn frequencies_catalog_descriptor_exposes_one_way_all_measure_roles() {
+        let descriptor = method_descriptor(DESCRIPTIVES_FREQUENCIES_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.priority, MethodPriority::P1);
+        assert_eq!(descriptor.slots.len(), 1);
+        assert_eq!(descriptor.slots[0].key, "variables");
+        assert_eq!(descriptor.slots[0].min, 1);
+        assert_eq!(descriptor.slots[0].max, 64);
+        assert_eq!(
+            descriptor.slots[0].measures,
+            vec![super::Measure::Nominal, super::Measure::Ordinal, super::Measure::Scale]
+        );
+        assert!(descriptor.options.is_empty());
+        assert_eq!(descriptor.references.len(), 2);
+        assert!(descriptor.references.iter().all(|reference| reference.verified));
+    }
+
+    #[test]
+    fn lilliefors_catalog_descriptor_exposes_numeric_role_and_omit_default() {
+        let descriptor = method_descriptor(LILLIEFORS_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.priority, MethodPriority::P1);
+        assert_eq!(descriptor.slots.len(), 1);
+        assert_eq!(descriptor.slots[0].key, "variables");
+        assert_eq!(descriptor.slots[0].measures, vec![super::Measure::Scale]);
+        assert_eq!(descriptor.options.len(), 1);
+        assert_eq!(descriptor.options[0].key, "na_action");
+        assert_eq!(
+            descriptor.options[0].default,
+            super::MethodOptionValue::String("omit".into())
+        );
+        assert_eq!(descriptor.references.len(), 3);
+        assert!(descriptor.references.iter().all(|reference| reference.verified));
+    }
+
+    #[test]
+    fn mcnemar_catalog_descriptor_exposes_paired_binary_roles_and_options() {
+        let descriptor = method_descriptor(MCNEMAR_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.priority, MethodPriority::P2);
+        assert_eq!(descriptor.slots.len(), 2);
+        assert_eq!(descriptor.slots[0].key, "first");
+        assert_eq!(descriptor.slots[1].key, "second");
+        assert_eq!(descriptor.options.len(), 3);
+        assert_eq!(descriptor.options[0].key, "exact");
+        assert_eq!(
+            descriptor.options[0].default,
+            super::MethodOptionValue::Boolean(false)
+        );
+        assert_eq!(descriptor.options[1].key, "continuity");
+        assert_eq!(
+            descriptor.options[1].default,
+            super::MethodOptionValue::Boolean(true)
+        );
+        assert_eq!(descriptor.options[2].key, "na_action");
+        assert_eq!(descriptor.references.len(), 2);
+        assert!(descriptor.references.iter().all(|reference| reference.verified));
+    }
+
+    #[test]
+    fn cohens_kappa_catalog_descriptor_exposes_two_raters_and_weighting() {
+        let descriptor = method_descriptor(COHENS_KAPPA_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.priority, MethodPriority::P2);
+        assert_eq!(descriptor.slots.iter().map(|slot| slot.key.as_str()).collect::<Vec<_>>(), vec!["first", "second"]);
+        assert_eq!(descriptor.options.len(), 2);
+        assert_eq!(descriptor.options[0].key, "weighting");
+        assert_eq!(descriptor.options[1].key, "na_action");
+        assert_eq!(descriptor.references.len(), 3);
+    }
+
+    #[test]
+    fn mantel_haenszel_catalog_descriptor_exposes_stratified_binary_roles() {
+        let descriptor = method_descriptor(MANTEL_HAENSZEL_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.priority, MethodPriority::P2);
+        assert_eq!(descriptor.slots.iter().map(|slot| slot.key.as_str()).collect::<Vec<_>>(), vec!["rows", "columns", "strata"]);
+        assert_eq!(descriptor.options.len(), 2);
+        assert_eq!(descriptor.options[0].key, "continuity");
+        assert_eq!(descriptor.options[1].key, "na_action");
+        assert_eq!(descriptor.references.len(), 2);
+    }
+
+    #[test]
+    fn cochran_q_catalog_descriptor_exposes_multiple_binary_conditions() {
+        let descriptor = method_descriptor(COCHRAN_Q_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.priority, MethodPriority::P2);
+        assert_eq!(descriptor.slots.len(), 1);
+        assert_eq!(descriptor.slots[0].key, "variables");
+        assert_eq!(descriptor.slots[0].min, 3);
+        assert_eq!(descriptor.slots[0].max, 64);
+        assert_eq!(descriptor.options.len(), 1);
+        assert_eq!(descriptor.options[0].key, "na_action");
+        assert_eq!(
+            descriptor.options[0].default,
+            super::MethodOptionValue::String("omit".into())
+        );
+        assert_eq!(descriptor.references.len(), 3);
+        assert!(descriptor.references.iter().all(|reference| reference.verified));
     }
 
     #[test]

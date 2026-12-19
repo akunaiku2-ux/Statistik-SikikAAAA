@@ -13,12 +13,29 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use stat_data::{Column, ColumnData, DataError, Dataset, Value, MAX_FREQUENCY_WEIGHT_TOTAL};
 use stat_linalg::{LinalgError, Matrix};
 
+mod cochran_q;
+mod cohens_kappa;
+mod frequencies;
+mod lilliefors;
+mod lilliefors_critical_values;
+mod mcnemar;
+mod mantel_haenszel;
 mod registry;
+
+use cochran_q::run_cochran_q;
+use cohens_kappa::run_cohens_kappa;
+use frequencies::run_frequencies;
+use lilliefors::run_lilliefors;
+use mcnemar::run_mcnemar;
+use mantel_haenszel::run_mantel_haenszel;
+
 pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
-    MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
+    MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodPriority,
+    MethodReferenceDescriptor,
     MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID, CRONBACH_ALPHA_ID,
-    CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, KENDALL_ID,
+    COCHRAN_Q_ID, COHENS_KAPPA_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_FREQUENCIES_ID,
+    DESCRIPTIVES_SUMMARY_ID, KENDALL_ID, LILLIEFORS_ID, MANTEL_HAENSZEL_ID, MCNEMAR_ID,
     LEVENE_ID, MANN_WHITNEY_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID,
     TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID, WILCOXON_ID,
 };
@@ -2176,6 +2193,12 @@ fn run_method_inner(
             run_explore(dataset, request, &options_effective, cancelled)?,
             Vec::new(),
         ),
+        DESCRIPTIVES_FREQUENCIES_ID => run_frequencies(dataset, request, cancelled)?,
+        LILLIEFORS_ID => run_lilliefors(dataset, request, &options_effective, cancelled)?,
+        MCNEMAR_ID => run_mcnemar(dataset, request, &options_effective, cancelled)?,
+        COCHRAN_Q_ID => run_cochran_q(dataset, request, &options_effective, cancelled)?,
+        MANTEL_HAENSZEL_ID => run_mantel_haenszel(dataset, request, &options_effective, cancelled)?,
+        COHENS_KAPPA_ID => run_cohens_kappa(dataset, request, &options_effective, cancelled)?,
         CROSSTABS_ASSOCIATION_ID => run_crosstabs(dataset, request, cancelled)?,
         PEARSON_ID => run_pearson_correlation(dataset, request, &options_effective, cancelled)?,
         SPEARMAN_ID => run_spearman_correlation(dataset, request, &options_effective, cancelled)?,
@@ -2303,12 +2326,27 @@ fn validate_method_request(
                     }
                 }
             }
-            if request.method_id == SHAPIRO_WILK_ID && option.key == "na_action" {
+            if matches!(
+                request.method_id.as_str(),
+                SHAPIRO_WILK_ID | LILLIEFORS_ID | MCNEMAR_ID | COCHRAN_Q_ID | MANTEL_HAENSZEL_ID | COHENS_KAPPA_ID
+            ) && option.key == "na_action"
+            {
                 match value {
                     MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
                     _ => {
                         return Err(EngineError::InvalidRequest(
                             "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == COHENS_KAPPA_ID && option.key == "weighting" {
+                match value {
+                    MethodOptionValue::String(weighting)
+                        if weighting == "none" || weighting == "linear" || weighting == "quadratic" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "weighting must be none, linear, or quadratic".to_owned(),
                         ));
                     }
                 }
@@ -7994,6 +8032,7 @@ mod tests {
         fit_ols_cancellable, run_method, summarize_column, summarize_column_frequency_weighted,
         summarize_numeric, summarize_numeric_cancellable, CompatibilityProfile, EngineError,
         MethodOptionValue, MethodRequest, ResultBlock, SemModelSpecification,
+        COCHRAN_Q_ID, COHENS_KAPPA_ID, DESCRIPTIVES_FREQUENCIES_ID, LILLIEFORS_ID, MANTEL_HAENSZEL_ID, MCNEMAR_ID,
     };
     use stat_data::{Column, ColumnData, Dataset, DatasetHistory, DatasetOperation, Value};
     use stat_linalg::{LinalgError, Matrix};
@@ -9338,14 +9377,17 @@ mod tests {
                 (actual, expected) => assert_eq!(actual, expected),
             }
         }
-        let unsupported = MethodRequest::new(
-            "general.assumptions.ks_lilliefors",
+        let mut unsupported_weighting = MethodRequest::new(
+            LILLIEFORS_ID,
             "weighted",
             CompatibilityProfile::Neutral,
         );
+        unsupported_weighting
+            .roles
+            .insert("variables".to_owned(), vec!["y".to_owned()]);
         assert!(matches!(
-            run_method(weighted_dataset, &unsupported),
-            Err(EngineError::MethodNotImplemented(_))
+            run_method(weighted_dataset, &unsupported_weighting),
+            Err(EngineError::InvalidRequest(_))
         ));
     }
 
@@ -9629,6 +9671,130 @@ mod tests {
             1.0,
             1.0e-12,
         );
+    }
+
+    #[test]
+    fn engine_dispatches_mcnemar_and_cochran_q_with_catalog_defaults() {
+        let dataset = Dataset::new(
+            "paired.binary.dispatch",
+            "Paired binary data",
+            8,
+            vec![
+                Column::new("before", ColumnData::Bool(vec![Some(false), Some(false), Some(false), Some(false), Some(true), Some(true), Some(true), Some(true)])).unwrap(),
+                Column::new("after", ColumnData::Bool(vec![Some(false), Some(true), Some(true), Some(false), Some(false), Some(false), Some(true), Some(true)])).unwrap(),
+                Column::new("followup", ColumnData::Bool(vec![Some(false), Some(false), Some(true), Some(true), Some(false), Some(true), Some(false), Some(true)])).unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut mcnemar = MethodRequest::new(MCNEMAR_ID, dataset.dataset_id(), CompatibilityProfile::Neutral);
+        mcnemar.roles.insert("first".to_owned(), vec!["before".to_owned()]);
+        mcnemar.roles.insert("second".to_owned(), vec!["after".to_owned()]);
+        let mcnemar_result = run_method(&dataset, &mcnemar).unwrap();
+        assert_eq!(mcnemar_result.blocks.len(), 2);
+        assert_eq!(mcnemar_result.method_id, MCNEMAR_ID);
+        assert_eq!(mcnemar_result.options_effective.get("continuity"), Some(&MethodOptionValue::Boolean(true)));
+
+        let mut cochran = MethodRequest::new(COCHRAN_Q_ID, dataset.dataset_id(), CompatibilityProfile::Neutral);
+        cochran.roles.insert("variables".to_owned(), vec!["before".to_owned(), "after".to_owned(), "followup".to_owned()]);
+        let cochran_result = run_method(&dataset, &cochran).unwrap();
+        assert_eq!(cochran_result.blocks.len(), 2);
+        assert_eq!(cochran_result.method_id, COCHRAN_Q_ID);
+    }
+
+    #[test]
+    fn mantel_haenszel_matches_published_r_reference_example() {
+        // Agresti's penicillin/rabbits table reproduced in R's stats::mantelhaen.test docs.
+        let strata = [(0, 6, 0, 5), (3, 3, 0, 6), (6, 0, 2, 4), (5, 1, 6, 0), (2, 0, 5, 0)];
+        let (mut rows, mut columns, mut groups) = (Vec::new(), Vec::new(), Vec::new());
+        for (group, (a, b, c, d)) in strata.into_iter().enumerate() {
+            for (r, col, count) in [(0, 0, a), (0, 1, b), (1, 0, c), (1, 1, d)] {
+                for _ in 0..count {
+                    rows.push(Some(r as i64));
+                    columns.push(Some(col as i64));
+                    groups.push(Some(group as i64));
+                }
+            }
+        }
+        let dataset = Dataset::new(
+            "mh.reference",
+            "Mantel-Haenszel reference",
+            rows.len(),
+            vec![
+                Column::new("exposure", ColumnData::I64(rows)).unwrap().with_measure(stat_data::Measure::Nominal),
+                Column::new("outcome", ColumnData::I64(columns)).unwrap().with_measure(stat_data::Measure::Nominal),
+                Column::new("site", ColumnData::I64(groups)).unwrap().with_measure(stat_data::Measure::Nominal),
+            ],
+        ).unwrap();
+        let mut request = MethodRequest::new(MANTEL_HAENSZEL_ID, dataset.dataset_id(), CompatibilityProfile::Neutral);
+        request.roles.insert("rows".into(), vec!["exposure".into()]);
+        request.roles.insert("columns".into(), vec!["outcome".into()]);
+        request.roles.insert("strata".into(), vec!["site".into()]);
+        let result = run_method(&dataset, &request).unwrap();
+        assert_eq!(result.blocks.len(), 2);
+        let ResultBlock::Table(summary) = &result.blocks[1] else { panic!("summary table expected") };
+        assert_eq!(summary.rows[0][0], super::TableCell::Integer(54));
+        assert_close(number_cell(&summary.rows[0][3]), 3.928571428571429, 1.0e-12);
+        assert_close(number_cell(&summary.rows[0][5]), 0.0474722551429182, 1.0e-10);
+        assert_close(number_cell(&summary.rows[0][6]), 7.0, 1.0e-12);
+
+        request.options.insert("continuity".into(), MethodOptionValue::Boolean(false));
+        let uncorrected = run_method(&dataset, &request).unwrap();
+        let ResultBlock::Table(summary) = &uncorrected.blocks[1] else { panic!("summary table expected") };
+        assert_close(number_cell(&summary.rows[0][3]), 5.6571428571428575, 1.0e-12);
+        assert_close(number_cell(&summary.rows[0][5]), 0.017384420352066183, 1.0e-10);
+    }
+
+    #[test]
+    fn cohens_kappa_matches_two_by_two_example_and_checks_weighted_inputs() {
+        // Construct the paired ratings explicitly so the 2×2 table is
+        // [[40, 10], [5, 45]].
+        let mut first = Vec::new();
+        let mut second = Vec::new();
+        for (a, b, count) in [(0_i64, 0_i64, 40), (0, 1, 10), (1, 0, 5), (1, 1, 45)] {
+            for _ in 0..count {
+                first.push(Some(a));
+                second.push(Some(b));
+            }
+        }
+        let nominal_dataset = Dataset::new(
+            "kappa.nominal",
+            "Nominal ratings",
+            first.len(),
+            vec![
+                Column::new("rater_a", ColumnData::I64(first.clone())).unwrap().with_measure(stat_data::Measure::Nominal),
+                Column::new("rater_b", ColumnData::I64(second.clone())).unwrap().with_measure(stat_data::Measure::Nominal),
+            ],
+        ).unwrap();
+        let mut request = MethodRequest::new(COHENS_KAPPA_ID, nominal_dataset.dataset_id(), CompatibilityProfile::Neutral);
+        request.roles.insert("first".into(), vec!["rater_a".into()]);
+        request.roles.insert("second".into(), vec!["rater_b".into()]);
+        let result = run_method(&nominal_dataset, &request).unwrap();
+        assert_eq!(result.blocks.len(), 2);
+        let ResultBlock::Table(summary) = &result.blocks[1] else { panic!("kappa summary expected") };
+        assert_eq!(summary.rows[0][0], super::TableCell::Integer(100));
+        assert_close(number_cell(&summary.rows[0][1]), 0.85, 1.0e-12);
+        assert_close(number_cell(&summary.rows[0][2]), 0.50, 1.0e-12);
+        assert_close(number_cell(&summary.rows[0][3]), 0.70, 1.0e-12);
+        request.options.insert("weighting".into(), MethodOptionValue::String("linear".into()));
+        assert!(matches!(run_method(&nominal_dataset, &request), Err(EngineError::InvalidRequest(_))));
+
+        let ordinal_dataset = Dataset::new(
+            "kappa.ordinal",
+            "Ordinal ratings",
+            first.len(),
+            vec![
+                Column::new("rater_a", ColumnData::I64(first)).unwrap().with_measure(stat_data::Measure::Ordinal),
+                Column::new("rater_b", ColumnData::I64(second)).unwrap().with_measure(stat_data::Measure::Ordinal),
+            ],
+        ).unwrap();
+        let mut ordinal_request = MethodRequest::new(COHENS_KAPPA_ID, ordinal_dataset.dataset_id(), CompatibilityProfile::Neutral);
+        ordinal_request.roles.insert("first".into(), vec!["rater_a".into()]);
+        ordinal_request.roles.insert("second".into(), vec!["rater_b".into()]);
+        ordinal_request.options.insert("weighting".into(), MethodOptionValue::String("quadratic".into()));
+        let weighted = run_method(&ordinal_dataset, &ordinal_request).unwrap();
+        let ResultBlock::Table(summary) = &weighted.blocks[1] else { panic!("weighted kappa summary expected") };
+        assert_close(number_cell(&summary.rows[0][3]), 0.70, 1.0e-12);
+        assert_eq!(summary.rows[0][4], super::TableCell::Text("quadratic".into()));
     }
 
     #[test]
@@ -11413,17 +11579,34 @@ mod tests {
             ResultBlock::Chart(_) => panic!("OLS coefficients are a table"),
         }
 
-        let mut planned = MethodRequest::new(
-            "general.assumptions.ks_lilliefors",
+        let mut lilliefors = MethodRequest::new(
+            LILLIEFORS_ID,
             "regression",
             CompatibilityProfile::Neutral,
         );
-        planned
+        lilliefors
             .roles
             .insert("variables".to_owned(), vec!["y".to_owned()]);
+        let lilliefors_result = run_method(&dataset, &lilliefors).unwrap();
+        assert_eq!(lilliefors_result.blocks.len(), 1);
         assert!(matches!(
-            run_method(&dataset, &planned),
-            Err(EngineError::MethodNotImplemented(_))
+            &lilliefors_result.blocks[0],
+            ResultBlock::Table(table) if table.id == LILLIEFORS_ID
+        ));
+
+        let mut frequencies = MethodRequest::new(
+            DESCRIPTIVES_FREQUENCIES_ID,
+            "regression",
+            CompatibilityProfile::Neutral,
+        );
+        frequencies
+            .roles
+            .insert("variables".to_owned(), vec!["x".to_owned()]);
+        let frequencies_result = run_method(&dataset, &frequencies).unwrap();
+        assert_eq!(frequencies_result.blocks.len(), 1);
+        assert!(matches!(
+            &frequencies_result.blocks[0],
+            ResultBlock::Table(table) if table.id == "descriptives.frequencies.1"
         ));
     }
 

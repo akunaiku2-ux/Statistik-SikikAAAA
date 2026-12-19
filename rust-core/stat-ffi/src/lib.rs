@@ -1828,6 +1828,7 @@ fn method_descriptor_value(method: &MethodDescriptor) -> JsonValue {
         ("id", JsonValue::string(method.id.clone())),
         ("tier", JsonValue::string(method.tier.clone())),
         ("family", JsonValue::string(method.family.clone())),
+        ("priority", JsonValue::string(method.priority.as_str())),
         ("title_id", JsonValue::string(method.title_id.clone())),
         ("title_en", JsonValue::string(method.title_en.clone())),
         (
@@ -4665,7 +4666,7 @@ mod tests {
                 .and_then(JsonValue::as_array)
                 .unwrap()
                 .len(),
-            19
+            25
         );
         let catalog = parse_json(&list_methods()).unwrap();
         assert_eq!(
@@ -4674,7 +4675,7 @@ mod tests {
                 .and_then(JsonValue::as_array)
                 .unwrap()
                 .len(),
-            121
+            283
         );
         let samples = parse_json(&list_sample_datasets()).unwrap();
         assert_eq!(samples.as_array().unwrap().len(), 4);
@@ -4894,7 +4895,7 @@ mod tests {
                 .and_then(JsonValue::as_array)
                 .unwrap()
                 .len(),
-            121
+            283
         );
         assert_eq!(
             parse_json(&ffi_list_sample_datasets()).unwrap(),
@@ -5418,11 +5419,14 @@ mod tests {
         let mut ids = HashSet::new();
         let mut implemented = 0usize;
         let mut planned = 0usize;
+        let mut p1 = 0usize;
+        let mut p2 = 0usize;
         for method in methods {
             for key in [
                 "id",
                 "tier",
                 "family",
+                "priority",
                 "title_id",
                 "title_en",
                 "description_id",
@@ -5438,6 +5442,11 @@ mod tests {
             }
             let id = method.get("id").and_then(JsonValue::as_str).unwrap();
             assert!(ids.insert(id), "duplicate catalog method ID: {id}");
+            match method.get("priority").and_then(JsonValue::as_str) {
+                Some("P1") => p1 += 1,
+                Some("P2") => p2 += 1,
+                other => panic!("invalid catalog priority: {other:?}"),
+            }
             match method.get("status").and_then(JsonValue::as_str) {
                 Some("implemented") => implemented += 1,
                 Some("planned") => planned += 1,
@@ -5454,10 +5463,12 @@ mod tests {
                 }
             }
         }
-        assert_eq!(methods.len(), 121);
-        assert_eq!(ids.len(), 121);
-        assert_eq!(implemented, 19);
-        assert_eq!(planned, 102);
+        assert_eq!(methods.len(), 283);
+        assert_eq!(ids.len(), 283);
+        assert_eq!(p1, 122);
+        assert_eq!(p2, 161);
+        assert_eq!(implemented, 25);
+        assert_eq!(planned, 260);
     }
 
     #[test]
@@ -6427,26 +6438,16 @@ mod tests {
         );
         assert_eq!(job.poll(), job.poll());
 
-        let planned = r#"{"contract":"1.0","method_id":"general.assumptions.ks_lilliefors","dataset_id":"d1","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
-        let failed = await_job(&session.run_method(planned).unwrap());
+        let lilliefors = r#"{"contract":"1.0","method_id":"general.assumptions.ks_lilliefors","dataset_id":"d1","profile":"neutral","roles":{"variables":["x"]},"options":{},"seed":10}"#;
+        let succeeded = await_job(&session.run_method(lilliefors).unwrap());
         assert_eq!(
-            failed.get("state").and_then(JsonValue::as_str),
-            Some("failed")
+            succeeded.get("state").and_then(JsonValue::as_str),
+            Some("succeeded")
         );
-        let error = failed.get("error").unwrap();
-        for key in [
-            "code",
-            "message_id",
-            "message_en",
-            "suggested_actions",
-            "details",
-            "technical",
-        ] {
-            assert!(error.get(key).is_some(), "error is missing {key}");
-        }
+        let result = succeeded.get("result").unwrap();
         assert_eq!(
-            error.get("code").and_then(JsonValue::as_str),
-            Some("E_METHOD_NOT_IMPLEMENTED")
+            result.get("method_id").and_then(JsonValue::as_str),
+            Some("general.assumptions.ks_lilliefors")
         );
     }
 
