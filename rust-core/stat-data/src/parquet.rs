@@ -326,7 +326,11 @@ fn boolean_page(
 ) -> ParquetResult<Page> {
     let mut validity = Cursor::new(vec![0; 4]);
     validity.set_position(4);
-    let observed = values.iter().flatten().map(|value| u8::from(*value)).collect::<Vec<_>>();
+    let observed = values
+        .iter()
+        .flatten()
+        .map(|value| u8::from(*value))
+        .collect::<Vec<_>>();
     encode_bool(&mut validity, values.iter().map(Option::is_some))?;
     let mut buffer = validity.into_inner();
     let length = u32::try_from(buffer.len() - 4)
@@ -433,13 +437,21 @@ fn decode_optional<T: Clone, I: Iterator<Item = ParquetResult<T>>>(
             validity.try_for_each(|run| match run? {
                 HybridEncoded::Bitmap(bitmap, length) => {
                     for valid in BitmapIter::new(bitmap, 0, length) {
-                        output.push(if valid { values.next().transpose()? } else { None });
+                        output.push(if valid {
+                            values.next().transpose()?
+                        } else {
+                            None
+                        });
                     }
                     Ok::<(), ParquetError>(())
                 }
                 HybridEncoded::Repeated(valid, length) => {
                     for _ in 0..length {
-                        output.push(if valid { values.next().transpose()? } else { None });
+                        output.push(if valid {
+                            values.next().transpose()?
+                        } else {
+                            None
+                        });
                     }
                     Ok(())
                 }

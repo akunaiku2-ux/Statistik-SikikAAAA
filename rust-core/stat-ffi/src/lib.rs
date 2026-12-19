@@ -558,8 +558,8 @@ impl Session {
             parse_dataset_open_options(options_json)?;
             let dataset_id = self.allocate_dataset_id()?;
             let name = dataset_name_from_path(path);
-            let dataset = Dataset::from_parquet_file(dataset_id, name, path)
-                .map_err(BridgeError::from)?;
+            let dataset =
+                Dataset::from_parquet_file(dataset_id, name, path).map_err(BridgeError::from)?;
             return self.register_dataset(dataset);
         }
         if normalized == "xlsx" {
@@ -5434,7 +5434,7 @@ mod tests {
                 &session
                     .ffi_dataset_open(
                         input_path.to_string_lossy().into_owned(),
-                        "parquet".to_owned(),
+                        "sav".to_owned(),
                         "{}".to_owned(),
                     )
                     .unwrap_err()
@@ -11271,7 +11271,7 @@ mod tests {
         let session = new_session();
         session.register_dataset(demo_dataset()).unwrap();
         let error = session
-            .dataset_open("data.parquet", "parquet", "{}")
+            .dataset_open("data.sav", "sav", "{}")
             .unwrap_err();
         assert_eq!(
             parse_json(&error.error_json)
