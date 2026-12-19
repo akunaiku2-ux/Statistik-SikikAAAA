@@ -251,7 +251,7 @@ fn table_rows(table: &J, index: &str) -> Res<BTreeMap<String, BTreeMap<String, J
     Ok(rows)
 }
 fn extract_all_numeric_tables(result: &J) -> Res<BTreeMap<String, f64>> {
-    let mut values = BTreeMap::new();
+    let mut values: BTreeMap<String, f64> = BTreeMap::new();
     let mut duplicate_keys = BTreeSet::new();
     for block in array(field(result, "blocks")?)? {
         if block.get("type").and_then(J::as_str) != Some("table") {
