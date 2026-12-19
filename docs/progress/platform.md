@@ -860,3 +860,8 @@ Rechecked exact current-main run SHA for Oracle, performance, and E2E; confirmed
 ### P-005 developer dispatch workflows — complete (2026-12-19)
 
 PR #226 exact head `b30e3e31d981d4d4d519e399e42b7f7b37e808fa` passed hosted Guard/actionlint/ownership (`50446697002`), quick PR oracle subset (`50446697018`), and Rust checks (`50446697023`). The initially failing actionlint run was traced locally to ShellCheck SC2016 from backticks in a single-quoted Markdown summary; correction removed the backticks. Current `gh pr checks 226` reports all five required checks PASS. PR remains OPEN, not merged.
+
+
+### P-006 quality guard accepted; P-007 started — 2026-12-19
+
+PR #226 merged as `3968ec85a75c912048dcfbf7437881395d0602b1`. Exact final tested head `879c3d49e5bc4370e1a98cd9f89613c36c951009` passed hosted Guard/actionlint/ownership + repository-quality run `50448827737`, quick subset `50448827731`, and Rust `50448827728`. P-006 marked DONE. At the boundary, issue #220 remains OPEN; read-only repo settings match prior observed values after the recorded HTTP 403 write denial; GPL relicensing still has no documented rights-holder authorization. P-007 is now the sole IN_PROGRESS task.

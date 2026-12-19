@@ -61,3 +61,10 @@
 
 - Exact head `8636f2cd5e4425aac16417a55066c5b5e90fb17a`: Guard/actionlint/ownership, quick oracle subset, and Rust passed; repository-quality progressed through static policy, EditorConfig, spelling, and Markdown lint, then failed Lychee. The surfaced hosted annotation in check run `50448713846` reported 12 successful unique links and 2 missing local files, both references in `docs/blockers/platform.md` resolving incorrectly to `docs/blockers/progress/platform-exact-source-audit.md`.
 - Corrected both links to `../progress/platform-exact-source-audit.md`; this is a PLATFORM-owned file. Re-run the exact-head hosted quality job before claiming P-006 acceptance.
+
+
+## 2026-12-19 — P-006 acceptance and P-007 start
+
+- PR #226 merged by squash at `3968ec85a75c912048dcfbf7437881395d0602b1`; exact tested head `879c3d49e5bc4370e1a98cd9f89613c36c951009`. Hosted Guard/actionlint/ownership and repository-quality passed in run `50448827737`, quick PR subset `50448827731`, Rust `50448827728`; all required checks passed.
+- Revisited P-003 blockers at task boundary: issue #220 remains OPEN. Repository settings read (`gh api repos/akunaiku2-ux/Statistik-SikikAAAA`) still reports public, auto-merge disabled, merge commit/rebase/squash enabled, delete-branch-on-merge disabled, issues enabled; previous write attempt was HTTP 403. No settings were changed and no license rights-holder authority was inferred.
+- Began P-007 serially: tests/audit first for exact Charter copy, README facts/build/status clarity, and status generator inputs/output. Scope remains PLATFORM-owned root files/docs/scripts only; peer ledgers and catalog are read-only sources.
