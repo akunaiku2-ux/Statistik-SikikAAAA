@@ -1,0 +1,19 @@
+{
+  "method_id": "general.assumptions.brown_forsythe",
+  "seeded_generator": "tests/common/realistic_dgp.rs",
+  "n_rows_by_scenario": {
+    "baseline": 1200,
+    "heterogeneous": 1200,
+    "heavy_tailed": 1200,
+    "edge_missing": 1200
+  },
+  "scenarios": {
+    "baseline": {"group_sizes": [400, 400, 400], "locations": [-2.5, 0.0, 2.5], "standard_deviations": [1.0, 1.0, 1.0], "equal_variance_null": true},
+    "heterogeneous": {"group_sizes": [400, 400, 400], "locations": [-2.5, 0.0, 2.5], "standard_deviations": [0.55, 1.0, 2.0], "equal_variance_null": false},
+    "heavy_tailed": {"group_sizes": [400, 400, 400], "distribution": "t(5)-style scale mixtures", "scales": [0.65, 1.0, 1.9], "equal_variance_null": false},
+    "edge_missing": {"group_sizes": [400, 400, 400], "equal_variance_null": true, "missing_rows": 3, "runtime_small_sample_sizes": [24, 27, 31]}
+  },
+  "alpha": 0.05,
+  "statistic": "ANOVA F on |x_ij - median(group_j)|; df1 = k - 1; df2 = N - k",
+  "scopus_indexing_verified": false
+}

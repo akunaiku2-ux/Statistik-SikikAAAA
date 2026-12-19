@@ -57,12 +57,40 @@ def validate(fixtures, catalog, report):
             'methods': len(counted)}
 
 
+def coverage_report(catalog, report):
+    methods = {}
+    for method in catalog['methods']:
+        identity, catalog_status = method['id'], method['status']
+        observed = report['methods'].get(identity, {})
+        if catalog_status == 'implemented':
+            status = 'pass' if observed.get('status') == 'pass' and observed.get('pass', 0) > 0 and observed.get('fail') == 0 else 'fail'
+            errors = [] if status == 'pass' else [f'{identity}: no complete real-engine oracle pass']
+        else:
+            status, errors = 'not_implemented', []
+        methods[identity] = {'status': status, 'catalog_status': catalog_status, 'errors': errors}
+    errors = [error for row in methods.values() for error in row['errors']]
+    return {'overall': 'fail' if errors else 'pass', 'errors': errors, 'methods': methods}
+
+
 def main():
     try:
+        if len(sys.argv) not in (4, 8) or (len(sys.argv) == 8 and sys.argv[4] != '--coverage-report'):
+            raise ValueError('usage: verify_rust_report.py FIXTURES CATALOG REPORT [--coverage-report JSON --markdown MD]')
         fixtures = Path(sys.argv[1])
         catalog = json.loads(Path(sys.argv[2]).read_text(encoding='utf-8'))
         report = json.loads(Path(sys.argv[3]).read_text(encoding='utf-8'))
         counts = validate(fixtures, catalog, report)
+        if len(sys.argv) == 8:
+            summary = coverage_report(catalog, report)
+            Path(sys.argv[5]).write_text(json.dumps(summary, indent=2, allow_nan=False) + '\n', encoding='utf-8')
+            lines = ['# Real-engine R oracle coverage', '',
+                     'Implemented means every fixture for that method passed against the engine.', '',
+                     '| Method | Catalog | Oracle coverage |', '|---|---|---|']
+            for identity, item in sorted(summary['methods'].items()):
+                lines.append(f"| {identity} | {item['catalog_status']} | {item['status']} |")
+            Path(sys.argv[7]).write_text('\n'.join(lines) + '\n', encoding='utf-8')
+            if summary['overall'] != 'pass':
+                raise ValueError('one or more implemented catalog methods lack a real-engine oracle pass')
     except (IndexError, OSError, ValueError, TypeError, KeyError) as exc:
         print(f'Rust oracle report verification failed: {exc}', file=sys.stderr)
         return 1

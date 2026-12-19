@@ -250,9 +250,47 @@ fn table_rows(table: &J, index: &str) -> Res<BTreeMap<String, BTreeMap<String, J
     }
     Ok(rows)
 }
+fn extract_all_numeric_tables(result: &J) -> Res<BTreeMap<String, f64>> {
+    let mut values: BTreeMap<String, f64> = BTreeMap::new();
+    let mut duplicate_keys = BTreeSet::new();
+    for block in array(field(result, "blocks")?)? {
+        if block.get("type").and_then(J::as_str) != Some("table") {
+            continue;
+        }
+        let columns = array(field(block, "columns")?)?;
+        let keys: Vec<String> = columns
+            .iter()
+            .map(|column| string(column, "key").map(str::to_owned))
+            .collect::<Res<_>>()?;
+        for row in array(field(block, "rows")?)? {
+            let cells = array(row)?;
+            if cells.len() != keys.len() {
+                return Err("invalid result table row width".into());
+            }
+            for (key, cell) in keys.iter().zip(cells) {
+                if let Ok(value) = number(cell) {
+                    if duplicate_keys.contains(key) {
+                        continue;
+                    }
+                    if let Some(previous) = values.get(key) {
+                        if (*previous - value).abs() > 1e-12 {
+                            values.remove(key);
+                            duplicate_keys.insert(key.clone());
+                        }
+                    } else {
+                        values.insert(key.clone(), value);
+                    }
+                }
+            }
+        }
+    }
+    Ok(values)
+}
+
 fn extract(method: &str, poll: &J, extended_summary: bool) -> Res<BTreeMap<String, f64>> {
     if string(poll, "state")? != "succeeded" {
-        return Err("job did not succeed".into());
+        let detail = poll.get("error").map(J::to_json).unwrap_or_default();
+        return Err(format!("job did not succeed: {detail}").into());
     }
     let result = field(poll, "result")?;
     if string(result, "method_id")? != method {
@@ -318,7 +356,58 @@ fn extract(method: &str, poll: &J, extended_summary: bool) -> Res<BTreeMap<Strin
             );
         }
     } else {
-        return Err("no independent extractor for implemented method".into());
+        values = extract_all_numeric_tables(result)?;
+        if method == "general.descriptives.frequencies" {
+            let frequency_table = table(result, "descriptives.frequencies.1")?;
+            let columns = array(field(frequency_table, "columns")?)?;
+            let frequency_column = columns
+                .iter()
+                .position(|column| column.get("key").and_then(J::as_str) == Some("frequency"))
+                .ok_or("frequency column missing")?;
+            for (index, row) in array(field(frequency_table, "rows")?)?.iter().enumerate() {
+                let cells = array(row)?;
+                values.insert(
+                    format!("frequency_{}", index + 1),
+                    number(
+                        cells
+                            .get(frequency_column)
+                            .ok_or("frequency row truncated")?,
+                    )?,
+                );
+            }
+        } else if method == "general.crosstabs.association" {
+            let stats = table_rows(table(result, "crosstabs.association")?, "statistic")?;
+            let pearson = stats
+                .get("Pearson chi-square")
+                .ok_or("Pearson chi-square row missing")?;
+            for (target, source) in [
+                ("pearson_statistic", "value"),
+                ("pearson_df", "df"),
+                ("pearson_p_value", "p_value"),
+            ] {
+                values.insert(
+                    target.to_owned(),
+                    number(pearson.get(source).ok_or("Pearson result cell missing")?)?,
+                );
+            }
+        } else if method == "general.anova.twoway" {
+            let effects = table_rows(table(result, "anova.twoway")?, "source")?;
+            for (label, target) in [
+                ("Factor A", "factor_a_f"),
+                ("Factor B", "factor_b_f"),
+                ("A × B", "interaction_f"),
+            ] {
+                values.insert(
+                    target.to_owned(),
+                    number(
+                        effects
+                            .get(label)
+                            .and_then(|row| row.get("f_statistic"))
+                            .ok_or("ANOVA effect F missing")?,
+                    )?,
+                );
+            }
+        }
     }
     Ok(values)
 }
@@ -339,10 +428,14 @@ fn compare(
         SUMMARY => SUMMARY_KEYS.to_vec(),
         EXPLORE => EXPLORE_KEYS.to_vec(),
         OLS => OLS_KEYS.to_vec(),
-        _ => return Err("no comparator".into()),
+        _ => expected.keys().map(String::as_str).collect(),
     };
     let expected_keys: BTreeSet<_> = expected.keys().map(String::as_str).collect();
-    if !keys.iter().all(|key| expected_keys.contains(key)) || values.len() != keys.len() {
+    if keys.is_empty()
+        || !keys
+            .iter()
+            .all(|key| expected_keys.contains(key) && values.contains_key(*key))
+    {
         return Err("expected/actual key set mismatch".into());
     }
     let tolerance = field(fixture, "tolerance")?;
@@ -490,6 +583,16 @@ fn execute(root: &Path, output: &Path, markdown: &Path) -> Res<bool> {
             Ok((state, diffs)) => (state, diffs, None),
             Err(err) => ("fail".to_owned(), Vec::new(), Some(err.to_string())),
         };
+        if state == "fail" {
+            if let Some(error) = &error {
+                eprintln!("{relative}: {error}");
+            } else {
+                eprintln!(
+                    "{relative}: numerical differences {}",
+                    J::array_from(differences.clone()).to_json()
+                );
+            }
+        }
         *per_method
             .entry(method.to_owned())
             .or_default()

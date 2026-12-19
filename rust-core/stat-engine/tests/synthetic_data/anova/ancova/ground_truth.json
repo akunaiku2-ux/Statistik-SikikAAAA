@@ -1,0 +1,46 @@
+{
+  "baseline": {
+    "n_rows": 750,
+    "group_effects_vs_group_0": [
+      0,
+      1.25,
+      2.5
+    ],
+    "common_slope": 0.72,
+    "error_distribution": "normal"
+  },
+  "heterogeneous": {
+    "n_rows": 750,
+    "group_effect_at_x_0": [
+      0,
+      1,
+      2
+    ],
+    "slopes_by_group": [
+      0.55,
+      0.77,
+      0.99
+    ],
+    "nonlinear_term_x_squared": 0.06
+  },
+  "heavy_tailed": {
+    "n_rows": 750,
+    "group_effects_vs_group_0": [
+      0,
+      0.9,
+      1.8
+    ],
+    "common_slope": 0.72,
+    "error": "heteroskedastic scaled Student-t(3)"
+  },
+  "edge_missing": {
+    "n_rows": 600,
+    "missing_outcome_rule": "row_index % 19 == 0",
+    "group_effects_vs_group_0": [
+      0,
+      1.25,
+      2.5
+    ],
+    "collinear_covariate": "duplicate_x equals 2*x exactly"
+  }
+}

@@ -1,0 +1,36 @@
+# Lilliefors normality test (`general.assumptions.ks_lilliefors`)
+
+## Scope for this implementation
+
+Test the null that a complete numeric sample is normally distributed when its mean and sample standard deviation are estimated from that sample. The observed two-sided Kolmogorov–Smirnov distance uses both ECDF left and right limits. The p-value is interpolated from the published Monte Carlo critical-value quantiles documented below; it is an approximation, not an exact finite-sample probability. This method is distinct from the ordinary one-sample KS test against a fully specified normal distribution, whose standard KS null distribution is invalid after fitting parameters from the tested sample.
+
+The current implementation accepts unweighted, independent numeric observations and omits system- and user-missing observations, reporting their count. Active frequency weights are rejected because replication changes the tie structure while the continuous-normal calibration table assumes unweighted continuous samples. It requires at least four valid observations and a nonconstant sample. The reference table covers n=4..1600 at a finite set of sample sizes and upper-tail probabilities 0.001..0.99; critical values are interpolated linearly in log(n) between tabulated sizes and linearly in tail probability between tabulated quantiles. For n>1600, the published log-critical-value asymptotic coefficients are used. Returned probabilities outside the table’s range are capped at the table endpoints and flagged in the result note.
+
+## Statistical definition
+
+Let `x_(1) <= ... <= x_(n)` be the ordered complete sample, `xbar` its arithmetic mean, `s` its sample standard deviation with denominator `n-1`, and `F0(x) = Phi((x-xbar)/s)`. The two-sided statistic is
+
+`D = max_i { i/n - F0(x_(i)), F0(x_(i)) - (i-1)/n }`.
+
+The null distribution is not the ordinary KS distribution because `xbar` and `s` are estimated from the same observations. Lilliefors’ Monte Carlo calibration, rather than ordinary KS critical values, is therefore used. The implementation evaluates the standard-normal CDF using the engine’s checked tail-probability routine. The table-based p-value is monotone in D and constrained to [0.001, 0.99].
+
+## Numerical handling and edge cases
+
+- The mean and sample variance are accumulated on values divided by their maximum absolute magnitude, using a weighted-free online update to reduce overflow/underflow. The transformed statistic is invariant to nonzero affine changes of scale; a sign reversal leaves D unchanged.
+- Constant samples, fewer than four valid cases, active case weights, missing columns, and cancellation produce explicit errors rather than fabricated p-values.
+- Missing values declared by the data dictionary and system-missing values are omitted consistently and counted in the output.
+- If p is at a calibration-grid endpoint, output identifies the result as bounded by the table rather than implying greater precision.
+- This test is a diagnostic, not proof of normality. Large samples can detect practically negligible departures; interpretation should also consider plots and substantive context.
+
+## Search log (2026-12-18 UTC)
+
+1. **Original test and invalidity of ordinary KS calibration** — Query: “Lilliefors 1967 Kolmogorov Smirnov normality test estimated mean variance original paper critical values DOI”. Opened the Taylor & Francis publisher page for Hubert W. Lilliefors, “On the Kolmogorov-Smirnov Test for Normality with Mean and Variance Unknown,” *Journal of the American Statistical Association* 62(318), 399–402 (1967), DOI [10.1080/01621459.1967.10482916](https://doi.org/10.1080/01621459.1967.10482916). Verified that standard KS tables are not valid when the distribution parameters are estimated from the tested sample and that Lilliefors’ table was obtained by Monte Carlo calculation.
+2. **Corrections and later approximation** — Query: “Lilliefors normality test recent 2024 2025 finite sample p value approximation correction review”. Opened Dallal & Wilkinson’s publisher page, “An Analytic Approximation to the Distribution of Lilliefors’s Test Statistic for Normality,” *The American Statistician* 40(4), 294–296 (1986), DOI [10.1080/00031305.1986.10475419](https://doi.org/10.1080/00031305.1986.10475419). The abstract says its corrected critical-value table supports a simple analytic upper-tail approximation for probabilities below .10 and is usually more accurate than the original table. A targeted follow-up search identified Terán-García & Pérez-Fernández (2024), “A robust alternative to the Lilliefors test of normality,” DOI [10.1080/00949655.2023.2291138](https://doi.org/10.1080/00949655.2023.2291138). The publisher abstract reports sensitivity to outliers in the classical mean/SD-fitted test and a trimming-based alternative whose robustness/power trade-off depends on tuning. This A.8 ID remains the classical Lilliefors procedure; the robust alternative is not silently substituted. The implementation therefore uses the later table calibration rather than extending the Dallal–Wilkinson formula beyond its published range.
+3. **Current software convention and numerical calibration** — Query: “NIST Lilliefors test normal distribution estimated parameters software documentation p value algorithm”. Opened statsmodels’ official `lilliefors` API documentation and its published critical-value data module at https://github.com/statsmodels/statsmodels/blob/main/statsmodels/stats/_lilliefors_critical_values.py. The documentation reports table-based inference from 10,000,000 simulations, 0.001–0.990 p-value bounds, interpolation, and the limited validity of the analytic approximation. The source repository’s `LICENSE.txt` was opened through GitHub API and identifies a BSD 3-Clause license. Only numeric Monte Carlo quantiles/asymptotic coefficients are carried into this implementation; no statsmodels source implementation is copied. Attribution is also in `lilliefors_critical_values.rs`.
+
+## References
+
+- Lilliefors, H. W. (1967). On the Kolmogorov-Smirnov test for normality with mean and variance unknown. *Journal of the American Statistical Association*, 62(318), 399–402. https://doi.org/10.1080/01621459.1967.10482916 (publisher page opened; DOI verified).
+- Dallal, G. E., & Wilkinson, L. (1986). An analytic approximation to the distribution of Lilliefors’s test statistic for normality. *The American Statistician*, 40(4), 294–296. https://doi.org/10.1080/00031305.1986.10475419 (publisher page opened; DOI verified).
+- statsmodels Developers. Lilliefors critical values, generated from 10,000,000 simulations per tabulated sample size. https://github.com/statsmodels/statsmodels/blob/main/statsmodels/stats/_lilliefors_critical_values.py (source data opened; BSD 3-Clause license checked via https://github.com/statsmodels/statsmodels/blob/main/LICENSE.txt). Used only as an explicitly attributed calibration reference; interpolation policy is documented above.
+- statsmodels Developers. `statsmodels.stats.diagnostic.lilliefors` API documentation. https://www.statsmodels.org/stable/generated/statsmodels.stats.diagnostic.lilliefors.html (opened 2026-12-18; used for conventions and calibration bounds, not copied code).

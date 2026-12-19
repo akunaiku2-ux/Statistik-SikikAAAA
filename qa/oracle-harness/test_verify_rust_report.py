@@ -25,6 +25,15 @@ class VerifyRustReportTest(unittest.TestCase):
     def test_real_shape(self):
         self.assertEqual(checker.validate(self.root, self.catalog, self.report), {'pass': 1, 'not_implemented': 1, 'methods': 2})
 
+    def test_coverage_report_preserves_catalog_states_without_planned_pass_claims(self):
+        report = checker.coverage_report(self.catalog, self.report)
+        self.assertEqual(report['overall'], 'pass')
+        self.assertEqual(report['methods']['implemented']['status'], 'pass')
+        self.assertEqual(report['methods']['implemented']['catalog_status'], 'implemented')
+        self.assertEqual(report['methods']['planned']['status'], 'not_implemented')
+        self.assertEqual(report['methods']['planned']['catalog_status'], 'planned')
+        self.assertEqual(report['methods']['planned']['errors'], [])
+
     def test_missing_duplicate_failed_and_bad_counts_rejected(self):
         for kind in ('missing', 'duplicate', 'planned_pass', 'error', 'counts', 'boolean_count', 'method_status', 'uncovered'):
             report, catalog = copy.deepcopy(self.report), copy.deepcopy(self.catalog)

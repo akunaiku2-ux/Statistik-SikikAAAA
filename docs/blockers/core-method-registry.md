@@ -1,14 +1,14 @@
 # CORE planned registry method blockers (A.8 / B.11)
 
-**Updated:** 2026-12-16 (UTC).
-**Status:** inventory, not method implementation. `stat-engine::registry` remains the source of truth for the 121 canonical A.8 IDs and their runtime `implemented`/`planned` status. This note does not amend contract v1, change registry status, or claim verified method references.
+**Updated:** 2026-12-18 (UTC).
+**Status:** blocker inventory, not method implementation. The Rust registry contains all 283 A.8 IDs (122 P1, 161 P2), with 25 engine paths marked `implemented` and 258 `planned`. The latest increment adds `general.crosstabs.cohens_kappa` after Mantel–Haenszel; GitHub Actions verification is pending. See the complete live per-ID inventory at `docs/progress/core/method-checklist.md`. The blocker mappings below retain their earlier assignment context and do not amend contract v1 or claim verified method references.
 
 ## Coverage
 
-- Implemented: `general.descriptives.summary` and `general.reg.ols` (2 IDs).
-- Planned: the remaining 119 IDs, each listed exactly once below and assigned to a blocker entry that names a missing technical capability and validation prerequisite.
+- Previously implemented: `general.descriptives.summary` and `general.reg.ols` (2 IDs); registry has since grown to 25 engine paths.
+- 260 methods remain planned, each requiring method-specific implementation and verification; see the checklist for current method-level status.
 - The blockers are grouped when IDs share a missing subsystem; this is not evidence that the algorithms are interchangeable. Each implementation still needs a method-specific request schema, numerical conventions, known-answer/oracle tests, and verified references where applicable.
-- A one-shot static check extracted the source `METHOD_IDS` constant, confirmed 121 unique IDs, and verified exact one-to-one coverage of the 119 non-implemented IDs. This check is not a Rust build or runtime catalog test.
+- Historical static coverage check on 2026-12-16 extracted 121 source `METHOD_IDS` and verified one-to-one coverage at that time. This check is not a Rust build or runtime catalog test.
 
 ## Blocker definitions
 
@@ -59,9 +59,10 @@
 | Canonical A.8 method ID | Runtime status | Blocker |
 |---|---|---|
 | `general.descriptives.explore` | `implemented` (hosted verification pending) | — |
+| `general.descriptives.frequencies` | `implemented` (new engine path; local verification pending) | — |
 | `general.crosstabs.association` | `planned` | `G-CROSSTABS` |
 | `general.assumptions.shapiro_wilk` | `planned` | `G-NORMALITY` |
-| `general.assumptions.ks_lilliefors` | `planned` | `G-NORMALITY` |
+| `general.assumptions.ks_lilliefors` | `implemented` (new engine path; local verification pending) | — |
 | `general.assumptions.levene` | `planned` | `G-HOMOGENEITY` |
 | `general.assumptions.bartlett` | `planned` | `G-HOMOGENEITY` |
 | `general.ttest.one_sample` | `planned` | `G-TTEST` |

@@ -1,8 +1,9 @@
 //! Typed statistical calculations for the StatForge core.
 //!
-//! This initial engine layer exposes numeric descriptives and ordinary least
-//! squares over the dependency-free `stat-linalg` and `stat-data` crates. It is
-//! not yet the v1 JSON/UniFFI catalogue implementation.
+//! The engine implements numeric descriptives, categorical cross-tabulation,
+//! categorical cross-tabulation, normality and variance-assumption tests, and
+//! ordinary least squares over dependency-free `stat-linalg` and `stat-data`;
+//! remaining catalogue methods are added incrementally.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -12,11 +13,40 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use stat_data::{Column, ColumnData, DataError, Dataset, Value, MAX_FREQUENCY_WEIGHT_TOTAL};
 use stat_linalg::{LinalgError, Matrix};
 
+mod anderson_darling;
+mod anova;
+mod brown_forsythe;
+mod cochran_q;
+mod cohens_kappa;
+mod crosstabs;
+mod descriptives;
+mod lilliefors;
+mod lilliefors_critical_values;
+mod mantel_haenszel;
+mod mcnemar;
 mod registry;
+
+use anderson_darling::run_anderson_darling;
+use anova::{ancova::run as run_ancova, manova::run as run_manova};
+use brown_forsythe::run_brown_forsythe;
+use cochran_q::run_cochran_q;
+use cohens_kappa::run_cohens_kappa;
+use crosstabs::run_crosstabs;
+use descriptives::{run_explore, run_frequencies, run_summary};
+use lilliefors::run_lilliefors;
+use mantel_haenszel::run_mantel_haenszel;
+use mcnemar::run_mcnemar;
+
 pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
-    MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
-    MethodSlot, MethodStatus, DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, OLS_ID,
+    MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodPriority,
+    MethodReferenceDescriptor, MethodSlot, MethodStatus, ANDERSON_DARLING_ID, ANOVA_ANCOVA_ID,
+    ANOVA_MANOVA_ID, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID, BROWN_FORSYTHE_ID,
+    COCHRAN_Q_ID, COHENS_KAPPA_ID, CRONBACH_ALPHA_ID, CROSSTABS_ASSOCIATION_ID,
+    DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_FREQUENCIES_ID, DESCRIPTIVES_SUMMARY_ID, KENDALL_ID,
+    LEVENE_ID, LILLIEFORS_ID, MANN_WHITNEY_ID, MANTEL_HAENSZEL_ID, MCNEMAR_ID, OLS_ID,
+    PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID, TTEST_INDEPENDENT_ID,
+    TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID, WILCOXON_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -2105,9 +2135,8 @@ pub enum TableCell {
     Text(String),
 }
 
-/// Runs one catalogued method against an in-memory dataset. In this walking
-/// skeleton only numeric descriptives and neutral-profile OLS are executable;
-/// all other registered methods return an explicit planned-method error.
+/// Runs one catalogued method against an in-memory dataset. Registered methods
+/// without engine dispatch return an explicit planned-method error.
 pub fn run_method(dataset: &Dataset, request: &MethodRequest) -> Result<MethodResult, EngineError> {
     run_method_inner(dataset, request, None)
 }
@@ -2173,6 +2202,40 @@ fn run_method_inner(
             run_explore(dataset, request, &options_effective, cancelled)?,
             Vec::new(),
         ),
+        DESCRIPTIVES_FREQUENCIES_ID => run_frequencies(dataset, request, cancelled)?,
+        LILLIEFORS_ID => run_lilliefors(dataset, request, &options_effective, cancelled)?,
+        ANDERSON_DARLING_ID => {
+            run_anderson_darling(dataset, request, &options_effective, cancelled)?
+        }
+        BROWN_FORSYTHE_ID => run_brown_forsythe(dataset, request, &options_effective, cancelled)?,
+        MCNEMAR_ID => run_mcnemar(dataset, request, &options_effective, cancelled)?,
+        COCHRAN_Q_ID => run_cochran_q(dataset, request, &options_effective, cancelled)?,
+        MANTEL_HAENSZEL_ID => run_mantel_haenszel(dataset, request, &options_effective, cancelled)?,
+        COHENS_KAPPA_ID => run_cohens_kappa(dataset, request, &options_effective, cancelled)?,
+        CROSSTABS_ASSOCIATION_ID => run_crosstabs(dataset, request, cancelled)?,
+        PEARSON_ID => run_pearson_correlation(dataset, request, &options_effective, cancelled)?,
+        SPEARMAN_ID => run_spearman_correlation(dataset, request, &options_effective, cancelled)?,
+        KENDALL_ID => run_kendall_correlation(dataset, request, &options_effective, cancelled)?,
+        PARTIAL_CORR_ID => {
+            run_partial_correlation(dataset, request, &options_effective, cancelled)?
+        }
+        CRONBACH_ALPHA_ID => run_cronbach_alpha(dataset, request, &options_effective, cancelled)?,
+        MANN_WHITNEY_ID => run_mann_whitney(dataset, request, &options_effective, cancelled)?,
+        WILCOXON_ID => run_wilcoxon_signed_rank(dataset, request, &options_effective, cancelled)?,
+        SHAPIRO_WILK_ID => run_shapiro_wilk(dataset, request, &options_effective, cancelled)?,
+        LEVENE_ID => run_levene(dataset, request, &options_effective, cancelled)?,
+        BARTLETT_ID => run_bartlett(dataset, request, &options_effective, cancelled)?,
+        TTEST_ONE_SAMPLE_ID => {
+            run_one_sample_ttest(dataset, request, &options_effective, cancelled)?
+        }
+        TTEST_INDEPENDENT_ID => {
+            run_independent_ttest(dataset, request, &options_effective, cancelled)?
+        }
+        TTEST_PAIRED_ID => run_paired_ttest(dataset, request, &options_effective, cancelled)?,
+        ANOVA_ONEWAY_ID => run_oneway_anova(dataset, request, &options_effective, cancelled)?,
+        ANOVA_TWOWAY_ID => run_twoway_anova(dataset, request, &options_effective, cancelled)?,
+        ANOVA_ANCOVA_ID => run_ancova(dataset, request, &options_effective, cancelled)?,
+        ANOVA_MANOVA_ID => run_manova(dataset, request, &options_effective, cancelled)?,
         OLS_ID => run_ols(dataset, request, &options_effective, cancelled)?,
         _ => return Err(EngineError::MethodNotImplemented(request.method_id.clone())),
     };
@@ -2278,6 +2341,390 @@ fn validate_method_request(
                     }
                 }
             }
+            if matches!(
+                request.method_id.as_str(),
+                SHAPIRO_WILK_ID
+                    | LILLIEFORS_ID
+                    | MCNEMAR_ID
+                    | COCHRAN_Q_ID
+                    | MANTEL_HAENSZEL_ID
+                    | COHENS_KAPPA_ID
+                    | ANOVA_ANCOVA_ID
+                    | ANOVA_MANOVA_ID
+            ) && option.key == "na_action"
+            {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == COHENS_KAPPA_ID && option.key == "weighting" {
+                match value {
+                    MethodOptionValue::String(weighting)
+                        if weighting == "none"
+                            || weighting == "linear"
+                            || weighting == "quadratic" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "weighting must be none, linear, or quadratic".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == LEVENE_ID && option.key == "center" {
+                match value {
+                    MethodOptionValue::String(center) if center == "median" || center == "mean" => {
+                    }
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "center must be either median or mean".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == LEVENE_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == BARTLETT_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == TTEST_ONE_SAMPLE_ID && option.key == "alternative" {
+                match value {
+                    MethodOptionValue::String(alternative)
+                        if alternative == "two.sided"
+                            || alternative == "less"
+                            || alternative == "greater" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "alternative must be two.sided, less, or greater".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == TTEST_ONE_SAMPLE_ID && option.key == "confidence" {
+                match value {
+                    MethodOptionValue::Number(confidence)
+                        if *confidence > 0.0 && *confidence < 1.0 => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "confidence must be greater than zero and less than one".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == TTEST_ONE_SAMPLE_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == TTEST_INDEPENDENT_ID && option.key == "alternative" {
+                match value {
+                    MethodOptionValue::String(alternative)
+                        if alternative == "two.sided"
+                            || alternative == "less"
+                            || alternative == "greater" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "alternative must be two.sided, less, or greater".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == TTEST_INDEPENDENT_ID && option.key == "confidence" {
+                match value {
+                    MethodOptionValue::Number(confidence)
+                        if *confidence > 0.0 && *confidence < 1.0 => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "confidence must be greater than zero and less than one".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == TTEST_INDEPENDENT_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == TTEST_PAIRED_ID && option.key == "alternative" {
+                match value {
+                    MethodOptionValue::String(alternative)
+                        if alternative == "two.sided"
+                            || alternative == "less"
+                            || alternative == "greater" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "alternative must be two.sided, less, or greater".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == TTEST_PAIRED_ID && option.key == "confidence" {
+                match value {
+                    MethodOptionValue::Number(confidence)
+                        if *confidence > 0.0 && *confidence < 1.0 => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "confidence must be greater than zero and less than one".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == TTEST_PAIRED_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == PEARSON_ID && option.key == "alternative" {
+                match value {
+                    MethodOptionValue::String(alternative)
+                        if alternative == "two.sided"
+                            || alternative == "less"
+                            || alternative == "greater" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "alternative must be two.sided, less, or greater".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == PEARSON_ID && option.key == "confidence" {
+                match value {
+                    MethodOptionValue::Number(confidence)
+                        if *confidence > 0.0 && *confidence < 1.0 => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "confidence must be greater than zero and less than one".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == PEARSON_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if (request.method_id == SPEARMAN_ID
+                || request.method_id == MANN_WHITNEY_ID
+                || request.method_id == WILCOXON_ID)
+                && option.key == "alternative"
+            {
+                match value {
+                    MethodOptionValue::String(alternative)
+                        if alternative == "two.sided"
+                            || alternative == "less"
+                            || alternative == "greater" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "alternative must be two.sided, less, or greater".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if (request.method_id == SPEARMAN_ID
+                || request.method_id == MANN_WHITNEY_ID
+                || request.method_id == WILCOXON_ID)
+                && option.key == "exact"
+            {
+                match value {
+                    MethodOptionValue::Boolean(false) => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "rank tests currently support only the asymptotic exact=false option"
+                                .to_owned(),
+                        ));
+                    }
+                }
+            }
+            if (request.method_id == SPEARMAN_ID
+                || request.method_id == MANN_WHITNEY_ID
+                || request.method_id == WILCOXON_ID)
+                && option.key == "continuity"
+            {
+                match value {
+                    MethodOptionValue::Boolean(false) => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "rank tests currently support continuity=false only".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == KENDALL_ID && option.key == "alternative" {
+                match value {
+                    MethodOptionValue::String(alternative)
+                        if alternative == "two.sided"
+                            || alternative == "less"
+                            || alternative == "greater" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "alternative must be two.sided, less, or greater".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == KENDALL_ID && option.key == "exact" {
+                match value {
+                    MethodOptionValue::Boolean(false) => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "Kendall currently supports only the asymptotic exact=false option"
+                                .to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == KENDALL_ID && option.key == "continuity" {
+                match value {
+                    MethodOptionValue::Boolean(false) => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "Kendall currently supports continuity=false only".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == CRONBACH_ALPHA_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == PARTIAL_CORR_ID && option.key == "method" {
+                match value {
+                    MethodOptionValue::String(method) if method == "pearson" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "partial correlation currently supports method=pearson only".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == PARTIAL_CORR_ID && option.key == "alternative" {
+                match value {
+                    MethodOptionValue::String(alternative)
+                        if alternative == "two.sided"
+                            || alternative == "less"
+                            || alternative == "greater" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "alternative must be two.sided, less, or greater".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == PARTIAL_CORR_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == WILCOXON_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == MANN_WHITNEY_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == KENDALL_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == SPEARMAN_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == ANOVA_ONEWAY_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == ANOVA_TWOWAY_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
         }
     }
     Ok(())
@@ -2291,380 +2738,6 @@ fn option_value_matches(kind: MethodOptionKind, value: &MethodOptionValue) -> bo
             | (MethodOptionKind::Float, MethodOptionValue::Number(_))
             | (MethodOptionKind::String, MethodOptionValue::String(_))
     )
-}
-
-fn run_summary(
-    dataset: &Dataset,
-    request: &MethodRequest,
-    cancelled: Option<&AtomicBool>,
-) -> Result<Vec<ResultBlock>, EngineError> {
-    let variables = request.roles.get("variables").ok_or_else(|| {
-        EngineError::InvalidRequest("required role variables is missing".to_owned())
-    })?;
-    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
-    let mut rows = Vec::new();
-    rows.try_reserve_exact(variables.len())
-        .map_err(|_| EngineError::AllocationFailed)?;
-    for name in variables {
-        check_cancelled(cancelled)?;
-        let column = dataset
-            .column(name)
-            .ok_or_else(|| EngineError::ColumnNotFound(name.clone()))?;
-        let summary = match frequency_weights.as_deref() {
-            Some(weights) => summarize_column_frequency_weighted_inner(column, weights, cancelled)?,
-            None => summarize_column_inner(column, cancelled)?,
-        };
-        rows.push(vec![
-            TableCell::Text(name.clone()),
-            TableCell::Integer(summary.n),
-            TableCell::Integer(summary.missing),
-            TableCell::Number(Some(summary.mean)),
-            TableCell::Number(summary.sample_std_dev),
-            TableCell::Number(summary.standard_error_mean),
-            TableCell::Number(Some(summary.min)),
-            TableCell::Number(Some(summary.q1)),
-            TableCell::Number(Some(summary.median)),
-            TableCell::Number(Some(summary.q3)),
-            TableCell::Number(Some(summary.max)),
-            TableCell::Number(Some(summary.iqr)),
-            TableCell::Number(summary.skewness),
-            TableCell::Number(summary.excess_kurtosis),
-            TableCell::Number(summary.standard_error_skewness),
-            TableCell::Number(summary.standard_error_excess_kurtosis),
-            TableCell::Number(summary.mean_ci_95.map(|interval| interval.0)),
-            TableCell::Number(summary.mean_ci_95.map(|interval| interval.1)),
-        ]);
-    }
-    Ok(vec![ResultBlock::Table(TableBlock {
-        id: "descriptives.summary".to_owned(),
-        title: "Descriptive Statistics".to_owned(),
-        columns: vec![
-            table_column("variable", "Variable", "text", 0),
-            table_column("n", "N", "int", 0),
-            table_column("missing", "Missing", "int", 0),
-            table_column("mean", "Mean", "num", 6),
-            table_column("sample_std_dev", "Std. deviation", "num", 6),
-            table_column("standard_error_mean", "Std. error mean", "num", 6),
-            table_column("min", "Minimum", "num", 6),
-            table_column("q1", "Q1", "num", 6),
-            table_column("median", "Median", "num", 6),
-            table_column("q3", "Q3", "num", 6),
-            table_column("max", "Maximum", "num", 6),
-            table_column("iqr", "IQR", "num", 6),
-            table_column("skewness", "Skewness (adjusted)", "num", 6),
-            table_column("excess_kurtosis", "Excess kurtosis (adjusted)", "num", 6),
-            table_column(
-                "standard_error_skewness",
-                "SE skewness (normal theory)",
-                "num",
-                6,
-            ),
-            table_column(
-                "standard_error_excess_kurtosis",
-                "SE excess kurtosis (normal theory)",
-                "num",
-                6,
-            ),
-            table_column("mean_ci_95_lower", "Mean 95% CI lower", "num", 6),
-            table_column("mean_ci_95_upper", "Mean 95% CI upper", "num", 6),
-        ],
-        rows,
-        notes: {
-            let mut notes = vec![
-                "Standard deviation uses denominator n-1; quartiles use Hyndman-Fan type 7. Skewness is adjusted Fisher-Pearson G1; kurtosis is bias-corrected excess (normal = 0). Their standard errors are normal-theory null standard errors. Mean interval is two-sided 95% Student-t; shape moments are undefined for constant samples or insufficient n.".to_owned(),
-            ];
-            if frequency_weights.is_some() {
-                notes.push("Frequency weights treat each positive integer weight as replicated cases; N is the contributing weight sum, sample variance uses N-1, and quartiles use Hyndman-Fan type 7 without expanding rows. Missing counts are raw excluded rows; zero weights are excluded but not missing.".to_owned());
-            }
-            notes
-        },
-    })])
-}
-
-const MAX_EXPLORE_CHART_POINTS: usize = 512;
-
-fn run_explore(
-    dataset: &Dataset,
-    request: &MethodRequest,
-    options_effective: &BTreeMap<String, MethodOptionValue>,
-    cancelled: Option<&AtomicBool>,
-) -> Result<Vec<ResultBlock>, EngineError> {
-    let variables = request.roles.get("variables").ok_or_else(|| {
-        EngineError::InvalidRequest("required role variables is missing".to_owned())
-    })?;
-    let mut blocks = run_summary(dataset, request, cancelled)?;
-    if let Some(ResultBlock::Table(summary_table)) = blocks.first_mut() {
-        summary_table.id = "descriptives.explore".to_owned();
-        summary_table.title = "Exploratory Descriptive Statistics".to_owned();
-        for column in &mut summary_table.columns {
-            column.key = match column.key.as_str() {
-                "excess_kurtosis" => "kurtosis".to_owned(),
-                "standard_error_skewness" => "skewness_standard_error".to_owned(),
-                "standard_error_excess_kurtosis" => "kurtosis_standard_error".to_owned(),
-                "mean_ci_95_lower" => "mean_ci95_low".to_owned(),
-                "mean_ci_95_upper" => "mean_ci95_high".to_owned(),
-                key => key.to_owned(),
-            };
-        }
-        summary_table.notes.push(
-            "Distribution graphics accompany this table: equal-width histogram and normal Q-Q plot for each selected variable."
-                .to_owned(),
-        );
-    }
-    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
-    let bins = match options_effective.get("histogram_bins") {
-        Some(MethodOptionValue::Integer(bins)) => usize::try_from(*bins)
-            .map_err(|_| EngineError::InvalidRequest("invalid histogram_bins".to_owned()))?,
-        _ => {
-            return Err(EngineError::InvalidRequest(
-                "invalid histogram_bins".to_owned(),
-            ));
-        }
-    };
-    blocks
-        .try_reserve_exact(variables.len().saturating_mul(2))
-        .map_err(|_| EngineError::AllocationFailed)?;
-
-    for (index, name) in variables.iter().enumerate() {
-        check_cancelled(cancelled)?;
-        let column = dataset
-            .column(name)
-            .ok_or_else(|| EngineError::ColumnNotFound(name.clone()))?;
-        let mut values = Vec::new();
-        values
-            .try_reserve_exact(column.data().len())
-            .map_err(|_| EngineError::AllocationFailed)?;
-        let mut effective_n = 0_u64;
-        for row in 0..column.data().len() {
-            if row & 1023 == 0 {
-                check_cancelled(cancelled)?;
-            }
-            let weight = match frequency_weights.as_deref() {
-                Some(weights) => {
-                    let Some(weight) = weights[row] else {
-                        continue;
-                    };
-                    weight
-                }
-                None => 1,
-            };
-            if weight == 0 {
-                continue;
-            }
-            let Some(value) = numeric_value_at(column, row)? else {
-                continue;
-            };
-            effective_n = effective_n
-                .checked_add(weight)
-                .filter(|total| *total <= MAX_FREQUENCY_WEIGHT_TOTAL)
-                .ok_or_else(|| {
-                    EngineError::InvalidRequest("frequency-weight total exceeds 2^53".to_owned())
-                })?;
-            values.push((value, weight));
-        }
-        if effective_n == 0 {
-            return Err(EngineError::EmptySample);
-        }
-        sort_frequency_values_cancellable(&mut values, cancelled)?;
-        let minimum = values[0].0;
-        let maximum = values[values.len() - 1].0;
-        let q1 = frequency_quantile_type7(&values, effective_n, 0.25)
-            .ok_or_else(|| EngineError::InvalidRequest("invalid histogram quartile".to_owned()))?;
-        let median = frequency_quantile_type7(&values, effective_n, 0.5)
-            .ok_or_else(|| EngineError::InvalidRequest("invalid exploratory median".to_owned()))?;
-        let q3 = frequency_quantile_type7(&values, effective_n, 0.75)
-            .ok_or_else(|| EngineError::InvalidRequest("invalid histogram quartile".to_owned()))?;
-        let range = maximum - minimum;
-        if !range.is_finite() {
-            return Err(EngineError::NonFiniteIntermediate { index });
-        }
-        let sample = ExploreVariable {
-            name,
-            index,
-            values: &values,
-            effective_n,
-            minimum,
-            maximum,
-            q1,
-            median,
-            q3,
-        };
-        let histogram = build_histogram_chart(&sample, bins, cancelled)?;
-        let qq = build_normal_qq_chart(&sample, cancelled)?;
-        blocks.push(ResultBlock::Chart(histogram));
-        blocks.push(ResultBlock::Chart(qq));
-    }
-    check_cancelled(cancelled)?;
-    Ok(blocks)
-}
-
-struct ExploreVariable<'a> {
-    name: &'a str,
-    index: usize,
-    values: &'a [(f64, u64)],
-    effective_n: u64,
-    minimum: f64,
-    maximum: f64,
-    q1: f64,
-    median: f64,
-    q3: f64,
-}
-
-fn build_histogram_chart(
-    sample: &ExploreVariable<'_>,
-    bins: usize,
-    cancelled: Option<&AtomicBool>,
-) -> Result<ChartBlock, EngineError> {
-    let mut counts = Vec::new();
-    counts
-        .try_reserve_exact(bins)
-        .map_err(|_| EngineError::AllocationFailed)?;
-    counts.resize(bins, 0.0);
-    let range = sample.maximum - sample.minimum;
-    for (row, (value, weight)) in sample.values.iter().enumerate() {
-        if row & 1023 == 0 {
-            check_cancelled(cancelled)?;
-        }
-        let bin = if range == 0.0 {
-            0
-        } else if *value == sample.maximum {
-            bins - 1
-        } else {
-            (((*value - sample.minimum) / range * bins as f64).floor() as usize).min(bins - 1)
-        };
-        counts[bin] += *weight as f64;
-        if !counts[bin].is_finite() {
-            return Err(EngineError::NonFiniteIntermediate { index: row });
-        }
-    }
-
-    let mut centers = Vec::new();
-    centers
-        .try_reserve_exact(bins)
-        .map_err(|_| EngineError::AllocationFailed)?;
-    for bin in 0..bins {
-        let center = if range == 0.0 {
-            sample.minimum
-        } else {
-            sample.minimum + range * ((bin as f64 + 0.5) / bins as f64)
-        };
-        if !center.is_finite() {
-            return Err(EngineError::NonFiniteIntermediate { index: bin });
-        }
-        centers.push(center);
-    }
-
-    Ok(ChartBlock {
-        id: format!("descriptives.explore.histogram.{}", sample.index),
-        chart_kind: "generic".to_owned(),
-        title: format!("Histogram — {}", sample.name),
-        x_axis: ChartAxis {
-            label: sample.name.to_owned(),
-        },
-        y_axis: ChartAxis {
-            label: "Frequency".to_owned(),
-        },
-        series: vec![ChartSeries {
-            name: sample.name.to_owned(),
-            kind: "bars".to_owned(),
-            x: centers,
-            y: counts,
-            lo: Vec::new(),
-            hi: Vec::new(),
-        }],
-        annotations: vec![format!(
-            "Equal-width histogram with {bins} bins; final bin includes the maximum. Frequency uses effective replicated-case N={}.",
-            sample.effective_n
-        )],
-    })
-}
-
-fn build_normal_qq_chart(
-    sample: &ExploreVariable<'_>,
-    cancelled: Option<&AtomicBool>,
-) -> Result<ChartBlock, EngineError> {
-    let point_count = usize::try_from(sample.effective_n.min(MAX_EXPLORE_CHART_POINTS as u64))
-        .map_err(|_| EngineError::AllocationFailed)?;
-    let mut theoretical = Vec::new();
-    theoretical
-        .try_reserve_exact(point_count)
-        .map_err(|_| EngineError::AllocationFailed)?;
-    let mut observed = Vec::new();
-    observed
-        .try_reserve_exact(point_count)
-        .map_err(|_| EngineError::AllocationFailed)?;
-    for point in 0..point_count {
-        if point & 127 == 0 {
-            check_cancelled(cancelled)?;
-        }
-        let rank = if point_count == 1 {
-            0
-        } else {
-            ((point as f64 * (sample.effective_n - 1) as f64) / (point_count - 1) as f64).round()
-                as u64
-        };
-        let probability = ((rank as f64 + 0.5) / sample.effective_n as f64)
-            .clamp(f64::EPSILON, 1.0 - f64::EPSILON);
-        let expected = inverse_standard_normal(probability);
-        let actual = frequency_order_statistic(sample.values, rank)
-            .ok_or_else(|| EngineError::InvalidRequest("invalid Q-Q order statistic".to_owned()))?;
-        if !expected.is_finite() || !actual.is_finite() {
-            return Err(EngineError::NonFiniteIntermediate { index: point });
-        }
-        theoretical.push(expected);
-        observed.push(actual);
-    }
-
-    let slope = (sample.q3 - sample.q1) / 1.348_979_500_392_163_4;
-    if !slope.is_finite() {
-        return Err(EngineError::NonFiniteIntermediate {
-            index: sample.index,
-        });
-    }
-    let line_start = theoretical.first().copied().unwrap_or(0.0);
-    let line_end = theoretical.last().copied().unwrap_or(0.0);
-    let line_y = [
-        sample.median + slope * line_start,
-        sample.median + slope * line_end,
-    ];
-    if line_y.iter().any(|value| !value.is_finite()) {
-        return Err(EngineError::NonFiniteIntermediate {
-            index: sample.index,
-        });
-    }
-
-    Ok(ChartBlock {
-        id: format!("descriptives.qq.{}", sample.index),
-        chart_kind: "qq".to_owned(),
-        title: format!("Normal Q-Q plot — {}", sample.name),
-        x_axis: ChartAxis {
-            label: "Theoretical standard-normal quantile".to_owned(),
-        },
-        y_axis: ChartAxis {
-            label: format!("Observed quantile — {}", sample.name),
-        },
-        series: vec![
-            ChartSeries {
-                name: "Observed quantiles".to_owned(),
-                kind: "points".to_owned(),
-                x: theoretical.clone(),
-                y: observed,
-                lo: Vec::new(),
-                hi: Vec::new(),
-            },
-            ChartSeries {
-                name: "Quartile reference line".to_owned(),
-                kind: "line".to_owned(),
-                x: vec![line_start, line_end],
-                y: line_y.to_vec(),
-                lo: Vec::new(),
-                hi: Vec::new(),
-            },
-        ],
-        annotations: vec![format!(
-            "Deterministic normal Q-Q points; at most {MAX_EXPLORE_CHART_POINTS} plotted. Plotting positions are (rank+0.5)/N; line passes through the observed median and quartiles."
-        )],
-    })
 }
 
 fn inverse_standard_normal(probability: f64) -> f64 {
@@ -2714,6 +2787,4229 @@ fn inverse_standard_normal(probability: f64) -> f64 {
         -(((((C[0] * q + C[1]) * q + C[2]) * q + C[3]) * q + C[4]) * q + C[5])
             / ((((D[0] * q + D[1]) * q + D[2]) * q + D[3]) * q + 1.0)
     }
+}
+
+fn inverse_standard_normal_refined(probability: f64) -> Result<f64, EngineError> {
+    if !probability.is_finite() || probability <= 0.0 || probability >= 1.0 {
+        return Err(EngineError::InvalidRequest(
+            "normal quantile probability must be strictly between zero and one".to_owned(),
+        ));
+    }
+    let tail_probability = probability.min(1.0 - probability);
+    let mut magnitude = inverse_standard_normal(1.0 - tail_probability);
+    for _ in 0..2 {
+        let tail = standard_normal_survival(magnitude)?;
+        let density = (-0.5 * magnitude.powi(2)).exp() / (2.0 * std::f64::consts::PI).sqrt();
+        if !density.is_finite() || density <= 0.0 {
+            return Err(EngineError::NonFiniteIntermediate { index: 0 });
+        }
+        magnitude += (tail - tail_probability) / density;
+    }
+    let quantile = if probability < 0.5 {
+        -magnitude
+    } else {
+        magnitude
+    };
+    if quantile.is_finite() {
+        Ok(quantile)
+    } else {
+        Err(EngineError::NonFiniteIntermediate { index: 0 })
+    }
+}
+
+fn run_pearson_correlation(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let variables = request.roles.get("variables").ok_or_else(|| {
+        EngineError::InvalidRequest("required role variables is missing".to_owned())
+    })?;
+    if variables.len() != 2 || variables[0] == variables[1] {
+        return Err(EngineError::InvalidRequest(
+            "Pearson correlation requires two different numeric variables".to_owned(),
+        ));
+    }
+    let first = dataset
+        .column(&variables[0])
+        .ok_or_else(|| EngineError::ColumnNotFound(variables[0].clone()))?;
+    let second = dataset
+        .column(&variables[1])
+        .ok_or_else(|| EngineError::ColumnNotFound(variables[1].clone()))?;
+    if first.data().len() != second.data().len() {
+        return Err(EngineError::InvalidRequest(
+            "Pearson variables must have the same number of rows".to_owned(),
+        ));
+    }
+    let alternative = match options_effective.get("alternative") {
+        Some(MethodOptionValue::String(value))
+            if value == "two.sided" || value == "less" || value == "greater" =>
+        {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "alternative must be two.sided, less, or greater".to_owned(),
+            ));
+        }
+    };
+    let confidence = match options_effective.get("confidence") {
+        Some(MethodOptionValue::Number(value))
+            if value.is_finite() && *value > 0.0 && *value < 1.0 =>
+        {
+            *value
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "confidence must be greater than zero and less than one".to_owned(),
+            ));
+        }
+    };
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut count = 0_u64;
+    let mut mean_x = 0.0;
+    let mut mean_y = 0.0;
+    let mut sum_xx = 0.0;
+    let mut sum_yy = 0.0;
+    let mut sum_xy = 0.0;
+    let mut missing_rows = 0_usize;
+    for row in 0..first.data().len() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(weights) => match weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing_rows = missing_rows.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        let (Some(x), Some(y)) = (
+            numeric_value_at(first, row)?,
+            numeric_value_at(second, row)?,
+        ) else {
+            missing_rows = missing_rows.saturating_add(1);
+            continue;
+        };
+        let next_count = count
+            .checked_add(weight)
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective Pearson sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        let weight_f = weight as f64;
+        let next_count_f = next_count as f64;
+        let delta_x = x - mean_x;
+        let delta_y = y - mean_y;
+        let next_mean_x = mean_x + delta_x * weight_f / next_count_f;
+        let next_mean_y = mean_y + delta_y * weight_f / next_count_f;
+        sum_xx += weight_f * delta_x * (x - next_mean_x);
+        sum_yy += weight_f * delta_y * (y - next_mean_y);
+        sum_xy += weight_f * delta_x * (y - next_mean_y);
+        mean_x = next_mean_x;
+        mean_y = next_mean_y;
+        count = next_count;
+    }
+    if na_action == "fail" && missing_rows > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "Pearson variables {} and {} have {missing_rows} incomplete cases; use na_action=omit to exclude them",
+            variables[0], variables[1]
+        )));
+    }
+    if count < 3 {
+        return Err(EngineError::InvalidRequest(format!(
+            "Pearson correlation test requires at least 3 complete observations; found {count}"
+        )));
+    }
+    if !sum_xx.is_finite() || !sum_yy.is_finite() || !sum_xy.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    if sum_xx <= 0.0 || sum_yy <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "Pearson correlation is undefined when either variable is constant or numerically degenerate"
+                .to_owned(),
+        ));
+    }
+    let denominator = sum_xx.sqrt() * sum_yy.sqrt();
+    if !denominator.is_finite() || denominator <= 0.0 {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let correlation = (sum_xy / denominator).clamp(-1.0, 1.0);
+    let degrees_freedom = count - 2;
+    let df = usize::try_from(degrees_freedom).map_err(|_| {
+        EngineError::InvalidRequest(
+            "Pearson degrees of freedom exceed the result-table range".to_owned(),
+        )
+    })?;
+    let n = usize::try_from(count).map_err(|_| {
+        EngineError::InvalidRequest(
+            "Pearson sample size exceeds the result-table integer range".to_owned(),
+        )
+    })?;
+    let (statistic, p_value) = if correlation.abs() == 1.0 {
+        let p = match alternative {
+            "two.sided" => 0.0,
+            "greater" if correlation > 0.0 => 0.0,
+            "less" if correlation < 0.0 => 0.0,
+            _ => 1.0,
+        };
+        (None, p)
+    } else {
+        let statistic = correlation * (degrees_freedom as f64 / (1.0 - correlation.powi(2))).sqrt();
+        let cdf = student_t_cdf(statistic, degrees_freedom as f64);
+        let p = match alternative {
+            "two.sided" => 2.0 * cdf.min(1.0 - cdf),
+            "less" => cdf,
+            "greater" => 1.0 - cdf,
+            _ => unreachable!("alternative is validated"),
+        }
+        .clamp(0.0, 1.0);
+        (Some(statistic), p)
+    };
+    let (ci_lower, ci_upper) = if count > 3 {
+        if correlation.abs() == 1.0 {
+            (Some(correlation), Some(correlation))
+        } else {
+            let z = correlation.atanh();
+            let critical = inverse_standard_normal_refined(0.5 + confidence * 0.5)?;
+            let margin = critical / (count as f64 - 3.0).sqrt();
+            (Some((z - margin).tanh()), Some((z + margin).tanh()))
+        }
+    } else {
+        (None, None)
+    };
+    if !correlation.is_finite()
+        || !p_value.is_finite()
+        || ci_lower.is_some_and(|value| !value.is_finite())
+        || ci_upper.is_some_and(|value| !value.is_finite())
+        || statistic.is_some_and(|value| !value.is_finite())
+    {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let warnings = if missing_rows > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!("{missing_rows} baris tidak lengkap dikeluarkan dari korelasi."),
+            message_en: format!(
+                "{missing_rows} incomplete rows were omitted from the correlation."
+            ),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "correlation.pearson".to_owned(),
+            title: "Pearson Correlation".to_owned(),
+            columns: vec![
+                table_column("correlation", "Pearson r", "num", 8),
+                table_column("statistic", "t", "num", 8),
+                table_column("df", "df", "int", 0),
+                table_column("p_value", "p-value", "p", 8),
+                table_column(
+                    "ci_lower",
+                    &format!("{:.0}% CI lower", confidence * 100.0),
+                    "num",
+                    8,
+                ),
+                table_column(
+                    "ci_upper",
+                    &format!("{:.0}% CI upper", confidence * 100.0),
+                    "num",
+                    8,
+                ),
+                table_column("n", "N", "int", 0),
+            ],
+            rows: vec![vec![
+                TableCell::Number(Some(correlation)),
+                TableCell::Number(statistic),
+                TableCell::Integer(df),
+                TableCell::Number(Some(p_value)),
+                TableCell::Number(ci_lower),
+                TableCell::Number(ci_upper),
+                TableCell::Integer(n),
+            ]],
+            notes: vec![
+                "Pearson product-moment correlation; the zero-correlation test uses a t distribution and confidence limits use Fisher's z transform."
+                    .to_owned(),
+                format!("Alternative: {alternative}; confidence level: {confidence:.3}."),
+            ],
+        })],
+        warnings,
+    ))
+}
+
+fn weighted_midranks(
+    values: &[f64],
+    weights: &[u64],
+    cancelled: Option<&AtomicBool>,
+) -> Result<Vec<f64>, EngineError> {
+    if values.len() != weights.len() {
+        return Err(EngineError::InvalidRequest(
+            "rank values and weights must have the same length".to_owned(),
+        ));
+    }
+    let mut order = Vec::new();
+    order
+        .try_reserve_exact(values.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    order.extend(0..values.len());
+    check_cancelled(cancelled)?;
+    order.sort_by(|left, right| values[*left].total_cmp(&values[*right]));
+    check_cancelled(cancelled)?;
+    let mut ranks = Vec::new();
+    ranks
+        .try_reserve_exact(values.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    ranks.resize(values.len(), 0.0);
+    let mut cumulative = 0_u64;
+    let mut start = 0_usize;
+    while start < order.len() {
+        check_cancelled(cancelled)?;
+        let value = values[order[start]];
+        let mut end = start + 1;
+        let mut tied_weight = weights[order[start]];
+        while end < order.len() && values[order[end]] == value {
+            tied_weight = tied_weight
+                .checked_add(weights[order[end]])
+                .ok_or_else(|| EngineError::InvalidRequest("rank frequency overflow".to_owned()))?;
+            end += 1;
+        }
+        let rank = cumulative as f64 + (tied_weight as f64 + 1.0) * 0.5;
+        for index in start..end {
+            ranks[order[index]] = rank;
+        }
+        cumulative = cumulative
+            .checked_add(tied_weight)
+            .ok_or_else(|| EngineError::InvalidRequest("rank frequency overflow".to_owned()))?;
+        start = end;
+    }
+    Ok(ranks)
+}
+
+fn run_mann_whitney(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let group_a_name = request
+        .roles
+        .get("group_a")
+        .and_then(|values| values.first())
+        .ok_or_else(|| EngineError::InvalidRequest("group_a role is missing".to_owned()))?;
+    let group_b_name = request
+        .roles
+        .get("group_b")
+        .and_then(|values| values.first())
+        .ok_or_else(|| EngineError::InvalidRequest("group_b role is missing".to_owned()))?;
+    if group_a_name == group_b_name {
+        return Err(EngineError::InvalidRequest(
+            "group_a and group_b must refer to different columns".to_owned(),
+        ));
+    }
+    let group_a_column = dataset
+        .column(group_a_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(group_a_name.clone()))?;
+    let group_b_column = dataset
+        .column(group_b_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(group_b_name.clone()))?;
+    let alternative = match options_effective.get("alternative") {
+        Some(MethodOptionValue::String(value))
+            if value == "two.sided" || value == "less" || value == "greater" =>
+        {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "alternative must be two.sided, less, or greater".to_owned(),
+            ));
+        }
+    };
+    if !matches!(
+        options_effective.get("exact"),
+        Some(MethodOptionValue::Boolean(false))
+    ) {
+        return Err(EngineError::InvalidRequest(
+            "Mann–Whitney currently supports only the asymptotic exact=false option".to_owned(),
+        ));
+    }
+    if !matches!(
+        options_effective.get("continuity"),
+        Some(MethodOptionValue::Boolean(false))
+    ) {
+        return Err(EngineError::InvalidRequest(
+            "Mann–Whitney currently supports continuity=false only".to_owned(),
+        ));
+    }
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let (observations_a, missing_a) =
+        collect_ttest_sample(group_a_column, frequency_weights.as_deref(), cancelled)?;
+    let (observations_b, missing_b) =
+        collect_ttest_sample(group_b_column, frequency_weights.as_deref(), cancelled)?;
+    if na_action == "fail" && (missing_a > 0 || missing_b > 0) {
+        return Err(EngineError::InvalidRequest(format!(
+            "group_a {group_a_name} has {missing_a} missing cases and group_b {group_b_name} has {missing_b}; use na_action=omit to exclude missing values"
+        )));
+    }
+    let n_a = observations_a
+        .iter()
+        .try_fold(0_u64, |total, (_, weight)| total.checked_add(*weight))
+        .filter(|n| *n > 0 && *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+        .ok_or_else(|| {
+            EngineError::InvalidRequest(
+                "Mann–Whitney group_a must have positive effective size".to_owned(),
+            )
+        })?;
+    let n_b = observations_b
+        .iter()
+        .try_fold(0_u64, |total, (_, weight)| total.checked_add(*weight))
+        .filter(|n| *n > 0 && *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+        .ok_or_else(|| {
+            EngineError::InvalidRequest(
+                "Mann–Whitney group_b must have positive effective size".to_owned(),
+            )
+        })?;
+    let n = n_a
+        .checked_add(n_b)
+        .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+        .ok_or_else(|| {
+            EngineError::InvalidRequest(
+                "effective Mann–Whitney sample size exceeds supported count".to_owned(),
+            )
+        })?;
+
+    let mut pooled_values = Vec::new();
+    let mut pooled_weights = Vec::new();
+    let pooled_len = observations_a
+        .len()
+        .checked_add(observations_b.len())
+        .ok_or(EngineError::AllocationFailed)?;
+    pooled_values
+        .try_reserve_exact(pooled_len)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    pooled_weights
+        .try_reserve_exact(pooled_len)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    pooled_values.extend(observations_a.iter().map(|(value, _)| *value));
+    pooled_values.extend(observations_b.iter().map(|(value, _)| *value));
+    pooled_weights.extend(observations_a.iter().map(|(_, weight)| *weight));
+    pooled_weights.extend(observations_b.iter().map(|(_, weight)| *weight));
+    let ranks = weighted_midranks(&pooled_values, &pooled_weights, cancelled)?;
+    let rank_sum_a = observations_a
+        .iter()
+        .enumerate()
+        .map(|(index, (_, weight))| ranks[index] * *weight as f64)
+        .sum::<f64>();
+    let mut ordered = Vec::new();
+    ordered
+        .try_reserve_exact(pooled_len)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    ordered.extend(
+        pooled_values
+            .iter()
+            .copied()
+            .zip(pooled_weights.iter().copied()),
+    );
+    sort_frequency_values_cancellable(&mut ordered, cancelled)?;
+    let mut tie_correction = 0.0;
+    let mut start = 0;
+    while start < ordered.len() {
+        check_cancelled(cancelled)?;
+        let mut end = start + 1;
+        let mut tied_weight = ordered[start].1;
+        while end < ordered.len() && ordered[end].0 == ordered[start].0 {
+            tied_weight = tied_weight.checked_add(ordered[end].1).ok_or_else(|| {
+                EngineError::InvalidRequest("Mann–Whitney tie frequency overflow".to_owned())
+            })?;
+            end += 1;
+        }
+        let tied = tied_weight as f64;
+        tie_correction += tied * tied * tied - tied;
+        start = end;
+    }
+    let n_f = n as f64;
+    let variance =
+        n_a as f64 * n_b as f64 / 12.0 * ((n_f + 1.0) - tie_correction / (n_f * (n_f - 1.0)));
+    if !rank_sum_a.is_finite() || !variance.is_finite() || variance <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "Mann–Whitney normal approximation is undefined for these samples".to_owned(),
+        ));
+    }
+    let statistic = rank_sum_a - n_a as f64 * (n_a as f64 + 1.0) * 0.5;
+    let z = (statistic - n_a as f64 * n_b as f64 * 0.5) / variance.sqrt();
+    let p_value = match alternative {
+        "two.sided" => (2.0 * standard_normal_survival(z.abs())?).clamp(0.0, 1.0),
+        "less" => standard_normal_survival(-z)?,
+        "greater" => standard_normal_survival(z)?,
+        _ => unreachable!(),
+    };
+    if !z.is_finite() || !p_value.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let n_a = usize::try_from(n_a).map_err(|_| {
+        EngineError::InvalidRequest("Mann–Whitney group size exceeds result-table range".to_owned())
+    })?;
+    let n_b = usize::try_from(n_b).map_err(|_| {
+        EngineError::InvalidRequest("Mann–Whitney group size exceeds result-table range".to_owned())
+    })?;
+    let missing_total = missing_a.saturating_add(missing_b);
+    let warnings = if missing_total > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!("{missing_total} nilai hilang dikeluarkan dari uji Mann–Whitney."),
+            message_en: format!(
+                "{missing_total} missing values were omitted from the Mann–Whitney test."
+            ),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "nonpar.mann_whitney".to_owned(),
+            title: "Mann–Whitney Rank Sum Test".to_owned(),
+            columns: vec![
+                table_column("statistic", "W", "num", 8),
+                table_column("p_value", "p-value", "p", 8),
+                table_column("n_a", "N A", "int", 0),
+                table_column("n_b", "N B", "int", 0),
+            ],
+            rows: vec![vec![
+                TableCell::Number(Some(statistic)),
+                TableCell::Number(Some(p_value)),
+                TableCell::Integer(n_a),
+                TableCell::Integer(n_b),
+            ]],
+            notes: vec![
+                "W is the group A rank sum minus n_A(n_A+1)/2. Inference uses the asymptotic normal approximation with tie correction (exact=false, continuity=false).".to_owned(),
+                format!("Alternative: {alternative}."),
+            ],
+        })],
+        warnings,
+    ))
+}
+
+fn run_wilcoxon_signed_rank(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let first_name = request
+        .roles
+        .get("first")
+        .and_then(|values| values.first())
+        .ok_or_else(|| EngineError::InvalidRequest("first role is missing".to_owned()))?;
+    let second_name = request
+        .roles
+        .get("second")
+        .and_then(|values| values.first())
+        .ok_or_else(|| EngineError::InvalidRequest("second role is missing".to_owned()))?;
+    if first_name == second_name {
+        return Err(EngineError::InvalidRequest(
+            "first and second must refer to different columns".to_owned(),
+        ));
+    }
+    let first = dataset
+        .column(first_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(first_name.clone()))?;
+    let second = dataset
+        .column(second_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(second_name.clone()))?;
+    if first.data().len() != second.data().len() {
+        return Err(EngineError::InvalidRequest(
+            "Wilcoxon paired variables must have the same number of rows".to_owned(),
+        ));
+    }
+    let alternative = match options_effective.get("alternative") {
+        Some(MethodOptionValue::String(value))
+            if value == "two.sided" || value == "less" || value == "greater" =>
+        {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "alternative must be two.sided, less, or greater".to_owned(),
+            ));
+        }
+    };
+    if !matches!(
+        options_effective.get("exact"),
+        Some(MethodOptionValue::Boolean(false))
+    ) {
+        return Err(EngineError::InvalidRequest(
+            "Wilcoxon signed-rank currently supports only asymptotic exact=false".to_owned(),
+        ));
+    }
+    if !matches!(
+        options_effective.get("continuity"),
+        Some(MethodOptionValue::Boolean(false))
+    ) {
+        return Err(EngineError::InvalidRequest(
+            "Wilcoxon signed-rank currently supports continuity=false only".to_owned(),
+        ));
+    }
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let row_count = first.data().len();
+    let mut signed_differences = Vec::new();
+    let mut weights = Vec::new();
+    signed_differences
+        .try_reserve_exact(row_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    weights
+        .try_reserve_exact(row_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut missing_pairs = 0_usize;
+    let mut zero_weight = 0_u64;
+    for row in 0..row_count {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(row_weights) => match row_weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing_pairs = missing_pairs.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        let (Some(first_value), Some(second_value)) = (
+            numeric_value_at(first, row)?,
+            numeric_value_at(second, row)?,
+        ) else {
+            missing_pairs = missing_pairs.saturating_add(1);
+            continue;
+        };
+        let difference = first_value - second_value;
+        if !difference.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: row });
+        }
+        if difference == 0.0 {
+            zero_weight = zero_weight.checked_add(weight).ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "Wilcoxon zero-difference frequency overflow".to_owned(),
+                )
+            })?;
+            continue;
+        }
+        signed_differences.push(difference);
+        weights.push(weight);
+    }
+    if na_action == "fail" && missing_pairs > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "paired variables have {missing_pairs} incomplete cases; use na_action=omit to exclude them"
+        )));
+    }
+    let n = weights
+        .iter()
+        .try_fold(0_u64, |total, weight| total.checked_add(*weight))
+        .filter(|n| *n > 0 && *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+        .ok_or_else(|| {
+            EngineError::InvalidRequest(
+                "Wilcoxon signed-rank requires positive effective nonzero differences".to_owned(),
+            )
+        })?;
+    let absolute_differences = signed_differences
+        .iter()
+        .map(|difference| difference.abs())
+        .collect::<Vec<_>>();
+    let ranks = weighted_midranks(&absolute_differences, &weights, cancelled)?;
+    let mut positive_rank_sum = 0.0;
+    for (index, rank) in ranks.iter().enumerate() {
+        if signed_differences[index] > 0.0 {
+            positive_rank_sum += rank * weights[index] as f64;
+        }
+    }
+    let mut ordered = Vec::new();
+    ordered
+        .try_reserve_exact(absolute_differences.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    ordered.extend(
+        absolute_differences
+            .iter()
+            .copied()
+            .zip(weights.iter().copied()),
+    );
+    sort_frequency_values_cancellable(&mut ordered, cancelled)?;
+    let mut tie_correction = 0.0;
+    let mut start = 0;
+    while start < ordered.len() {
+        check_cancelled(cancelled)?;
+        let mut end = start + 1;
+        let mut tied_weight = ordered[start].1;
+        while end < ordered.len() && ordered[end].0 == ordered[start].0 {
+            tied_weight = tied_weight.checked_add(ordered[end].1).ok_or_else(|| {
+                EngineError::InvalidRequest("Wilcoxon tie frequency overflow".to_owned())
+            })?;
+            end += 1;
+        }
+        let tied = tied_weight as f64;
+        tie_correction += tied * tied * tied - tied;
+        start = end;
+    }
+    let n_f = n as f64;
+    let variance = n_f * (n_f + 1.0) * (2.0 * n_f + 1.0) / 24.0 - tie_correction / 48.0;
+    if !variance.is_finite() || variance <= 0.0 || !positive_rank_sum.is_finite() {
+        return Err(EngineError::InvalidRequest(
+            "Wilcoxon signed-rank normal approximation is undefined for these pairs".to_owned(),
+        ));
+    }
+    let statistic = positive_rank_sum;
+    let z = (statistic - n_f * (n_f + 1.0) * 0.25) / variance.sqrt();
+    let p_value = match alternative {
+        "two.sided" => (2.0 * standard_normal_survival(z.abs())?).clamp(0.0, 1.0),
+        "less" => standard_normal_survival(-z)?,
+        "greater" => standard_normal_survival(z)?,
+        _ => unreachable!(),
+    };
+    if !z.is_finite() || !p_value.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let n = usize::try_from(n).map_err(|_| {
+        EngineError::InvalidRequest("Wilcoxon sample size exceeds result-table range".to_owned())
+    })?;
+    let zero_differences = usize::try_from(zero_weight).map_err(|_| {
+        EngineError::InvalidRequest(
+            "Wilcoxon zero-difference count exceeds result-table range".to_owned(),
+        )
+    })?;
+    let missing_total = missing_pairs;
+    let warnings = if missing_total > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!(
+                "{missing_total} pasangan tidak lengkap dikeluarkan dari uji Wilcoxon."
+            ),
+            message_en: format!(
+                "{missing_total} incomplete pairs were omitted from the Wilcoxon test."
+            ),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "nonpar.wilcoxon".to_owned(),
+            title: "Wilcoxon Signed-Rank Test".to_owned(),
+            columns: vec![
+                table_column("statistic", "V", "num", 8),
+                table_column("p_value", "p-value", "p", 8),
+                table_column("n", "N", "int", 0),
+                table_column("zero_differences", "Zero differences", "int", 0),
+            ],
+            rows: vec![vec![
+                TableCell::Number(Some(statistic)),
+                TableCell::Number(Some(p_value)),
+                TableCell::Integer(n),
+                TableCell::Integer(zero_differences),
+            ]],
+            notes: vec![
+                "V is the sum of positive signed ranks. Zero differences are discarded; inference uses the tie-corrected asymptotic normal approximation (exact=false, continuity=false).".to_owned(),
+                format!("Alternative: {alternative}."),
+            ],
+        })],
+        warnings,
+    ))
+}
+
+fn run_spearman_correlation(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let variables = request.roles.get("variables").ok_or_else(|| {
+        EngineError::InvalidRequest("required role variables is missing".to_owned())
+    })?;
+    if variables.len() != 2 || variables[0] == variables[1] {
+        return Err(EngineError::InvalidRequest(
+            "Spearman correlation requires two different numeric variables".to_owned(),
+        ));
+    }
+    let first = dataset
+        .column(&variables[0])
+        .ok_or_else(|| EngineError::ColumnNotFound(variables[0].clone()))?;
+    let second = dataset
+        .column(&variables[1])
+        .ok_or_else(|| EngineError::ColumnNotFound(variables[1].clone()))?;
+    if first.data().len() != second.data().len() {
+        return Err(EngineError::InvalidRequest(
+            "Spearman variables must have the same number of rows".to_owned(),
+        ));
+    }
+    let alternative = match options_effective.get("alternative") {
+        Some(MethodOptionValue::String(value))
+            if value == "two.sided" || value == "less" || value == "greater" =>
+        {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "alternative must be two.sided, less, or greater".to_owned(),
+            ));
+        }
+    };
+    if !matches!(
+        options_effective.get("exact"),
+        Some(MethodOptionValue::Boolean(false))
+    ) {
+        return Err(EngineError::InvalidRequest(
+            "Spearman currently supports only the asymptotic exact=false option".to_owned(),
+        ));
+    }
+    if !matches!(
+        options_effective.get("continuity"),
+        Some(MethodOptionValue::Boolean(false))
+    ) {
+        return Err(EngineError::InvalidRequest(
+            "Spearman currently supports continuity=false only".to_owned(),
+        ));
+    }
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut values_x = Vec::new();
+    let mut values_y = Vec::new();
+    let mut weights = Vec::new();
+    values_x
+        .try_reserve_exact(first.data().len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    values_y
+        .try_reserve_exact(first.data().len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    weights
+        .try_reserve_exact(first.data().len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut effective_n = 0_u64;
+    let mut missing_rows = 0_usize;
+    for row in 0..first.data().len() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(row_weights) => match row_weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing_rows = missing_rows.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        let (Some(x), Some(y)) = (
+            numeric_value_at(first, row)?,
+            numeric_value_at(second, row)?,
+        ) else {
+            missing_rows = missing_rows.saturating_add(1);
+            continue;
+        };
+        effective_n = effective_n
+            .checked_add(weight)
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective Spearman sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        values_x.push(x);
+        values_y.push(y);
+        weights.push(weight);
+    }
+    if na_action == "fail" && missing_rows > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "Spearman variables {} and {} have {missing_rows} incomplete cases; use na_action=omit to exclude them",
+            variables[0], variables[1]
+        )));
+    }
+    if effective_n < 3 {
+        return Err(EngineError::InvalidRequest(format!(
+            "Spearman correlation test requires at least 3 complete observations; found {effective_n}"
+        )));
+    }
+    let ranks_x = weighted_midranks(&values_x, &weights, cancelled)?;
+    let ranks_y = weighted_midranks(&values_y, &weights, cancelled)?;
+    let mut count = 0_u64;
+    let mut mean_x = 0.0;
+    let mut mean_y = 0.0;
+    let mut sum_xx = 0.0;
+    let mut sum_yy = 0.0;
+    let mut sum_xy = 0.0;
+    for index in 0..weights.len() {
+        if index & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = weights[index];
+        let next_count = count + weight;
+        let weight_f = weight as f64;
+        let next_count_f = next_count as f64;
+        let delta_x = ranks_x[index] - mean_x;
+        let delta_y = ranks_y[index] - mean_y;
+        let next_mean_x = mean_x + delta_x * weight_f / next_count_f;
+        let next_mean_y = mean_y + delta_y * weight_f / next_count_f;
+        sum_xx += weight_f * delta_x * (ranks_x[index] - next_mean_x);
+        sum_yy += weight_f * delta_y * (ranks_y[index] - next_mean_y);
+        sum_xy += weight_f * delta_x * (ranks_y[index] - next_mean_y);
+        mean_x = next_mean_x;
+        mean_y = next_mean_y;
+        count = next_count;
+    }
+    if !sum_xx.is_finite() || !sum_yy.is_finite() || !sum_xy.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    if sum_xx <= 0.0 || sum_yy <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "Spearman correlation is undefined when either variable is constant".to_owned(),
+        ));
+    }
+    let correlation = (sum_xy / (sum_xx.sqrt() * sum_yy.sqrt())).clamp(-1.0, 1.0);
+    let count_f = effective_n as f64;
+    let denominator = (count_f.powi(3) - count_f) / 6.0;
+    let statistic = denominator * (1.0 - correlation);
+    let test_correlation = 1.0 - statistic / denominator;
+    let degrees_freedom = effective_n - 2;
+    let df = usize::try_from(degrees_freedom).map_err(|_| {
+        EngineError::InvalidRequest(
+            "Spearman degrees of freedom exceed the result-table range".to_owned(),
+        )
+    })?;
+    let n = usize::try_from(effective_n).map_err(|_| {
+        EngineError::InvalidRequest(
+            "Spearman sample size exceeds the result-table integer range".to_owned(),
+        )
+    })?;
+    let p_value = if test_correlation.abs() >= 1.0 {
+        match alternative {
+            "two.sided" => 0.0,
+            "greater" if test_correlation > 0.0 => 0.0,
+            "less" if test_correlation < 0.0 => 0.0,
+            _ => 1.0,
+        }
+    } else {
+        let t_statistic =
+            test_correlation / ((1.0 - test_correlation.powi(2)) / degrees_freedom as f64).sqrt();
+        let cdf = student_t_cdf(t_statistic, degrees_freedom as f64);
+        match alternative {
+            "two.sided" => 2.0 * cdf.min(1.0 - cdf),
+            "less" => cdf,
+            "greater" => 1.0 - cdf,
+            _ => unreachable!("alternative is validated"),
+        }
+        .clamp(0.0, 1.0)
+    };
+    if !correlation.is_finite() || !statistic.is_finite() || !p_value.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let warnings = if missing_rows > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!("{missing_rows} baris tidak lengkap dikeluarkan dari korelasi."),
+            message_en: format!(
+                "{missing_rows} incomplete rows were omitted from the correlation."
+            ),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "correlation.spearman".to_owned(),
+            title: "Spearman Rank Correlation".to_owned(),
+            columns: vec![
+                table_column("correlation", "Spearman rho", "num", 8),
+                table_column("statistic", "S", "num", 8),
+                table_column("df", "df", "int", 0),
+                table_column("p_value", "p-value", "p", 8),
+                table_column("n", "N", "int", 0),
+            ],
+            rows: vec![vec![
+                TableCell::Number(Some(correlation)),
+                TableCell::Number(Some(statistic)),
+                TableCell::Integer(df),
+                TableCell::Number(Some(p_value)),
+                TableCell::Integer(n),
+            ]],
+            notes: vec![
+                "Spearman's rho uses average ranks for tied values; S is the rank-difference statistic and inference uses R's asymptotic t approximation (exact=false, continuity=false)."
+                    .to_owned(),
+                format!("Alternative: {alternative}.")
+            ],
+        })],
+        warnings,
+    ))
+}
+
+#[derive(Debug, Default)]
+struct KendallTieSummary {
+    tied_pairs: f64,
+    variance_term: f64,
+    second_order_term: f64,
+    third_order_term: f64,
+}
+
+fn kendall_tie_summary(
+    values: &[f64],
+    weights: &[u64],
+    cancelled: Option<&AtomicBool>,
+) -> Result<KendallTieSummary, EngineError> {
+    let mut order = Vec::new();
+    order
+        .try_reserve_exact(values.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    order.extend(0..values.len());
+    check_cancelled(cancelled)?;
+    order.sort_by(|left, right| values[*left].total_cmp(&values[*right]));
+    check_cancelled(cancelled)?;
+
+    let mut result = KendallTieSummary::default();
+    let mut start = 0;
+    while start < order.len() {
+        check_cancelled(cancelled)?;
+        let value = values[order[start]];
+        let mut end = start + 1;
+        let mut tied_weight = weights[order[start]];
+        while end < order.len() && values[order[end]] == value {
+            tied_weight = tied_weight
+                .checked_add(weights[order[end]])
+                .ok_or_else(|| EngineError::InvalidRequest("tie frequency overflow".to_owned()))?;
+            end += 1;
+        }
+        if tied_weight > 1 {
+            let size = tied_weight as f64;
+            let pair_factor = size * (size - 1.0);
+            result.tied_pairs += pair_factor * 0.5;
+            result.variance_term += pair_factor * (2.0 * size + 5.0);
+            result.second_order_term += pair_factor;
+            result.third_order_term += pair_factor * (size - 2.0);
+        }
+        start = end;
+    }
+    Ok(result)
+}
+
+struct FenwickCounts {
+    tree: Vec<u64>,
+}
+
+impl FenwickCounts {
+    fn new(size: usize) -> Result<Self, EngineError> {
+        let mut tree = Vec::new();
+        tree.try_reserve_exact(size.saturating_add(1))
+            .map_err(|_| EngineError::AllocationFailed)?;
+        tree.resize(size.saturating_add(1), 0);
+        Ok(Self { tree })
+    }
+
+    fn prefix_sum(&self, mut end: usize) -> u64 {
+        let mut total = 0_u64;
+        while end > 0 {
+            total += self.tree[end];
+            end &= end - 1;
+        }
+        total
+    }
+
+    fn add(&mut self, index: usize, weight: u64) -> Result<(), EngineError> {
+        let mut position = index + 1;
+        while position < self.tree.len() {
+            self.tree[position] = self.tree[position]
+                .checked_add(weight)
+                .ok_or_else(|| EngineError::InvalidRequest("rank frequency overflow".to_owned()))?;
+            position += 1_usize << position.trailing_zeros();
+        }
+        Ok(())
+    }
+}
+
+fn kendall_pair_difference(
+    values_x: &[f64],
+    values_y: &[f64],
+    weights: &[u64],
+    cancelled: Option<&AtomicBool>,
+) -> Result<f64, EngineError> {
+    let mut order_y = Vec::new();
+    order_y
+        .try_reserve_exact(values_y.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    order_y.extend(0..values_y.len());
+    order_y.sort_by(|left, right| values_y[*left].total_cmp(&values_y[*right]));
+    let mut y_ranks = Vec::new();
+    y_ranks
+        .try_reserve_exact(values_y.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    y_ranks.resize(values_y.len(), 0_usize);
+    let mut unique_y = 0_usize;
+    let mut previous_y: Option<f64> = None;
+    for index in order_y {
+        if index & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        if previous_y.is_some_and(|value| values_y[index] != value) {
+            unique_y += 1;
+        }
+        y_ranks[index] = unique_y;
+        previous_y = Some(values_y[index]);
+    }
+    let mut order_x = Vec::new();
+    order_x
+        .try_reserve_exact(values_x.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    order_x.extend(0..values_x.len());
+    check_cancelled(cancelled)?;
+    order_x.sort_by(|left, right| values_x[*left].total_cmp(&values_x[*right]));
+    check_cancelled(cancelled)?;
+
+    let mut counts = FenwickCounts::new(unique_y.saturating_add(1))?;
+    let mut cumulative_weight = 0_u64;
+    let mut pair_difference = 0.0;
+    let mut start = 0_usize;
+    while start < order_x.len() {
+        check_cancelled(cancelled)?;
+        let value = values_x[order_x[start]];
+        let mut end = start + 1;
+        while end < order_x.len() && values_x[order_x[end]] == value {
+            end += 1;
+        }
+        for &row in &order_x[start..end] {
+            let rank = y_ranks[row];
+            let less = counts.prefix_sum(rank);
+            let at_most = counts.prefix_sum(rank + 1);
+            let greater = cumulative_weight - at_most;
+            pair_difference += weights[row] as f64 * (less as f64 - greater as f64);
+        }
+        for &row in &order_x[start..end] {
+            counts.add(y_ranks[row], weights[row])?;
+            cumulative_weight = cumulative_weight
+                .checked_add(weights[row])
+                .ok_or_else(|| EngineError::InvalidRequest("rank frequency overflow".to_owned()))?;
+        }
+        start = end;
+    }
+    Ok(pair_difference)
+}
+
+fn run_kendall_correlation(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let variables = request.roles.get("variables").ok_or_else(|| {
+        EngineError::InvalidRequest("required role variables is missing".to_owned())
+    })?;
+    if variables.len() != 2 || variables[0] == variables[1] {
+        return Err(EngineError::InvalidRequest(
+            "Kendall correlation requires two different numeric variables".to_owned(),
+        ));
+    }
+    let first = dataset
+        .column(&variables[0])
+        .ok_or_else(|| EngineError::ColumnNotFound(variables[0].clone()))?;
+    let second = dataset
+        .column(&variables[1])
+        .ok_or_else(|| EngineError::ColumnNotFound(variables[1].clone()))?;
+    if first.data().len() != second.data().len() {
+        return Err(EngineError::InvalidRequest(
+            "Kendall variables must have the same number of rows".to_owned(),
+        ));
+    }
+    let alternative = match options_effective.get("alternative") {
+        Some(MethodOptionValue::String(value))
+            if value == "two.sided" || value == "less" || value == "greater" =>
+        {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "alternative must be two.sided, less, or greater".to_owned(),
+            ));
+        }
+    };
+    if !matches!(
+        options_effective.get("exact"),
+        Some(MethodOptionValue::Boolean(false))
+    ) {
+        return Err(EngineError::InvalidRequest(
+            "Kendall currently supports only the asymptotic exact=false option".to_owned(),
+        ));
+    }
+    if !matches!(
+        options_effective.get("continuity"),
+        Some(MethodOptionValue::Boolean(false))
+    ) {
+        return Err(EngineError::InvalidRequest(
+            "Kendall currently supports continuity=false only".to_owned(),
+        ));
+    }
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut values_x = Vec::new();
+    let mut values_y = Vec::new();
+    let mut weights = Vec::new();
+    values_x
+        .try_reserve_exact(first.data().len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    values_y
+        .try_reserve_exact(first.data().len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    weights
+        .try_reserve_exact(first.data().len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut effective_n = 0_u64;
+    let mut missing_rows = 0_usize;
+    for row in 0..first.data().len() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(row_weights) => match row_weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing_rows = missing_rows.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        let (Some(x), Some(y)) = (
+            numeric_value_at(first, row)?,
+            numeric_value_at(second, row)?,
+        ) else {
+            missing_rows = missing_rows.saturating_add(1);
+            continue;
+        };
+        effective_n = effective_n
+            .checked_add(weight)
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective Kendall sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        values_x.push(x);
+        values_y.push(y);
+        weights.push(weight);
+    }
+    if na_action == "fail" && missing_rows > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "Kendall variables {} and {} have {missing_rows} incomplete cases; use na_action=omit to exclude them",
+            variables[0], variables[1]
+        )));
+    }
+    if effective_n < 3 {
+        return Err(EngineError::InvalidRequest(format!(
+            "Kendall correlation test requires at least 3 complete observations; found {effective_n}"
+        )));
+    }
+    let x_ties = kendall_tie_summary(&values_x, &weights, cancelled)?;
+    let y_ties = kendall_tie_summary(&values_y, &weights, cancelled)?;
+    let pair_count = effective_n as f64 * (effective_n as f64 - 1.0) * 0.5;
+    let denominator_x = pair_count - x_ties.tied_pairs;
+    let denominator_y = pair_count - y_ties.tied_pairs;
+    let denominator = (denominator_x * denominator_y).sqrt();
+    if denominator <= 0.0 || !denominator.is_finite() {
+        return Err(EngineError::InvalidRequest(
+            "Kendall tau-b is undefined when either variable is constant".to_owned(),
+        ));
+    }
+    let pair_difference = kendall_pair_difference(&values_x, &values_y, &weights, cancelled)?;
+    let correlation = (pair_difference / denominator).clamp(-1.0, 1.0);
+    let n = effective_n as f64;
+    let variance = (n * (n - 1.0) * (2.0 * n + 5.0) - x_ties.variance_term - y_ties.variance_term)
+        / 18.0
+        + x_ties.second_order_term * y_ties.second_order_term / (2.0 * n * (n - 1.0))
+        + x_ties.third_order_term * y_ties.third_order_term / (9.0 * n * (n - 1.0) * (n - 2.0));
+    if !variance.is_finite() || variance <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "Kendall asymptotic variance is not positive for these observations".to_owned(),
+        ));
+    }
+    let statistic = pair_difference / variance.sqrt();
+    let p_value = match alternative {
+        "two.sided" => (2.0 * standard_normal_survival(statistic.abs())?).clamp(0.0, 1.0),
+        "less" => standard_normal_survival(-statistic)?,
+        "greater" => standard_normal_survival(statistic)?,
+        _ => unreachable!("alternative is validated"),
+    };
+    if !correlation.is_finite() || !statistic.is_finite() || !p_value.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let n = usize::try_from(effective_n).map_err(|_| {
+        EngineError::InvalidRequest(
+            "Kendall sample size exceeds the result-table integer range".to_owned(),
+        )
+    })?;
+    let warnings = if missing_rows > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!("{missing_rows} baris tidak lengkap dikeluarkan dari korelasi."),
+            message_en: format!(
+                "{missing_rows} incomplete rows were omitted from the correlation."
+            ),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "correlation.kendall_tau_b".to_owned(),
+            title: "Kendall Tau-b Correlation".to_owned(),
+            columns: vec![
+                table_column("correlation", "Kendall tau-b", "num", 8),
+                table_column("statistic", "z", "num", 8),
+                table_column("p_value", "p-value", "p", 8),
+                table_column("n", "N", "int", 0),
+            ],
+            rows: vec![vec![
+                TableCell::Number(Some(correlation)),
+                TableCell::Number(Some(statistic)),
+                TableCell::Number(Some(p_value)),
+                TableCell::Integer(n),
+            ]],
+            notes: vec![
+                "Kendall tau-b corrects for ties; z uses the tie-adjusted asymptotic variance (exact=false, continuity=false).".to_owned(),
+                format!("Alternative: {alternative}."),
+            ],
+        })],
+        warnings,
+    ))
+}
+
+fn run_cronbach_alpha(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let item_names = request
+        .roles
+        .get("items")
+        .ok_or_else(|| EngineError::InvalidRequest("required role items is missing".to_owned()))?;
+    if !(2..=64).contains(&item_names.len()) {
+        return Err(EngineError::InvalidRequest(
+            "Cronbach's alpha requires between 2 and 64 items".to_owned(),
+        ));
+    }
+    for index in 0..item_names.len() {
+        if item_names[..index].contains(&item_names[index]) {
+            return Err(EngineError::InvalidRequest(
+                "Cronbach's alpha item names must be distinct".to_owned(),
+            ));
+        }
+    }
+    let standardized = match options_effective.get("standardized") {
+        Some(MethodOptionValue::Boolean(value)) => *value,
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "standardized must be a Boolean".to_owned(),
+            ));
+        }
+    };
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+    let item_columns = item_names
+        .iter()
+        .map(|name| {
+            dataset
+                .column(name)
+                .ok_or_else(|| EngineError::ColumnNotFound(name.clone()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let row_count = item_columns[0].data().len();
+    if item_columns
+        .iter()
+        .any(|column| column.data().len() != row_count)
+    {
+        return Err(EngineError::InvalidRequest(
+            "Cronbach's alpha items must have matching row counts".to_owned(),
+        ));
+    }
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let item_count = item_columns.len();
+    let mut means = Vec::new();
+    let mut sums_of_squares = Vec::new();
+    let mut row_values = Vec::new();
+    means
+        .try_reserve_exact(item_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    sums_of_squares
+        .try_reserve_exact(item_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    row_values
+        .try_reserve_exact(item_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    means.resize(item_count, 0.0);
+    sums_of_squares.resize(item_count, 0.0);
+    let mut next_means = Vec::new();
+    next_means
+        .try_reserve_exact(item_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    next_means.resize(item_count, 0.0);
+    let mut covariance = Vec::new();
+    if standardized {
+        let covariance_size = item_count
+            .checked_mul(item_count)
+            .ok_or(EngineError::AllocationFailed)?;
+        covariance
+            .try_reserve_exact(covariance_size)
+            .map_err(|_| EngineError::AllocationFailed)?;
+        covariance.resize(covariance_size, 0.0);
+    }
+    let mut effective_n = 0_u64;
+    let mut missing_rows = 0_usize;
+    let mut mean_total = 0.0;
+    let mut sum_squares_total = 0.0;
+    for row in 0..row_count {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(weights) => match weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing_rows = missing_rows.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        row_values.clear();
+        let mut complete = true;
+        for column in &item_columns {
+            match numeric_value_at(column, row)? {
+                Some(value) => row_values.push(value),
+                None => {
+                    complete = false;
+                    break;
+                }
+            }
+        }
+        if !complete {
+            missing_rows = missing_rows.saturating_add(1);
+            continue;
+        }
+        let next_n = effective_n
+            .checked_add(weight)
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective Cronbach sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        let weight_f = weight as f64;
+        let next_n_f = next_n as f64;
+        let mut total_score = 0.0;
+        for (index, value) in row_values.iter().copied().enumerate() {
+            total_score += value;
+            let delta = value - means[index];
+            next_means[index] = means[index] + delta * weight_f / next_n_f;
+            sums_of_squares[index] += weight_f * delta * (value - next_means[index]);
+        }
+        if !total_score.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: row });
+        }
+        if standardized {
+            for left in 0..item_count {
+                let delta_left = row_values[left] - means[left];
+                for right in left..item_count {
+                    covariance[left * item_count + right] +=
+                        weight_f * delta_left * (row_values[right] - next_means[right]);
+                }
+            }
+        }
+        let delta_total = total_score - mean_total;
+        let next_mean_total = mean_total + delta_total * weight_f / next_n_f;
+        sum_squares_total += weight_f * delta_total * (total_score - next_mean_total);
+        means.copy_from_slice(&next_means);
+        mean_total = next_mean_total;
+        effective_n = next_n;
+    }
+    if na_action == "fail" && missing_rows > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "Cronbach's alpha items have {missing_rows} incomplete cases; use na_action=omit to exclude them"
+        )));
+    }
+    if effective_n < 2 {
+        return Err(EngineError::InvalidRequest(format!(
+            "Cronbach's alpha requires at least 2 complete observations; found {effective_n}"
+        )));
+    }
+    let item_variances = sums_of_squares
+        .iter()
+        .map(|sum| *sum / (effective_n - 1) as f64)
+        .collect::<Vec<_>>();
+    let total_variance = sum_squares_total / (effective_n - 1) as f64;
+    if !total_variance.is_finite() || total_variance <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "Cronbach's alpha is undefined when the total score has zero variance".to_owned(),
+        ));
+    }
+    let alpha = if standardized {
+        if item_variances
+            .iter()
+            .any(|variance| !variance.is_finite() || *variance <= 0.0)
+        {
+            return Err(EngineError::InvalidRequest(
+                "standardized Cronbach's alpha is undefined for a constant item".to_owned(),
+            ));
+        }
+        let mut correlation_sum = 0.0;
+        for left in 0..item_count {
+            for right in left + 1..item_count {
+                correlation_sum += covariance[left * item_count + right]
+                    / (sums_of_squares[left] * sums_of_squares[right]).sqrt();
+            }
+        }
+        let pair_count = (item_count * (item_count - 1) / 2) as f64;
+        let mean_correlation = correlation_sum / pair_count;
+        item_count as f64 * mean_correlation / (1.0 + (item_count - 1) as f64 * mean_correlation)
+    } else {
+        let item_variance_sum = item_variances.iter().sum::<f64>();
+        item_count as f64 / (item_count - 1) as f64 * (1.0 - item_variance_sum / total_variance)
+    };
+    if !alpha.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let n = usize::try_from(effective_n).map_err(|_| {
+        EngineError::InvalidRequest(
+            "Cronbach sample size exceeds the result-table integer range".to_owned(),
+        )
+    })?;
+    let warnings = if missing_rows > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!(
+                "{missing_rows} baris tidak lengkap dikeluarkan dari alfa Cronbach."
+            ),
+            message_en: format!(
+                "{missing_rows} incomplete rows were omitted from Cronbach's alpha."
+            ),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "reliability.cronbach_alpha".to_owned(),
+            title: "Cronbach's Alpha".to_owned(),
+            columns: vec![
+                table_column("alpha", "Cronbach's alpha", "num", 8),
+                table_column("n", "N", "int", 0),
+                table_column("n_items", "Items", "int", 0),
+            ],
+            rows: vec![vec![
+                TableCell::Number(Some(alpha)),
+                TableCell::Integer(n),
+                TableCell::Integer(item_count),
+            ]],
+            notes: vec![
+                format!(
+                    "Alpha type: {}.",
+                    if standardized { "standardized" } else { "raw" }
+                ),
+                "Cronbach's alpha is computed on the common complete-case sample.".to_owned(),
+            ],
+        })],
+        warnings,
+    ))
+}
+
+fn correlation_from_weighted_residuals(
+    left: &[f64],
+    right: &[f64],
+    weights: &[u64],
+    cancelled: Option<&AtomicBool>,
+) -> Result<f64, EngineError> {
+    if left.len() != right.len() || left.len() != weights.len() {
+        return Err(EngineError::InvalidRequest(
+            "residuals and weights must have matching lengths".to_owned(),
+        ));
+    }
+    let mut count = 0_u64;
+    let mut mean_left = 0.0;
+    let mut mean_right = 0.0;
+    let mut sum_left = 0.0;
+    let mut sum_right = 0.0;
+    let mut sum_product = 0.0;
+    for index in 0..left.len() {
+        if index & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = weights[index];
+        let next_count = count.checked_add(weight).ok_or_else(|| {
+            EngineError::InvalidRequest(
+                "effective partial-correlation sample size overflow".to_owned(),
+            )
+        })?;
+        let weight_f = weight as f64;
+        let next_count_f = next_count as f64;
+        let delta_left = left[index] - mean_left;
+        let delta_right = right[index] - mean_right;
+        let next_mean_left = mean_left + delta_left * weight_f / next_count_f;
+        let next_mean_right = mean_right + delta_right * weight_f / next_count_f;
+        sum_left += weight_f * delta_left * (left[index] - next_mean_left);
+        sum_right += weight_f * delta_right * (right[index] - next_mean_right);
+        sum_product += weight_f * delta_left * (right[index] - next_mean_right);
+        mean_left = next_mean_left;
+        mean_right = next_mean_right;
+        count = next_count;
+    }
+    if sum_left <= 0.0 || sum_right <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "partial correlation is undefined when either residual series is constant".to_owned(),
+        ));
+    }
+    let correlation = (sum_product / (sum_left.sqrt() * sum_right.sqrt())).clamp(-1.0, 1.0);
+    if !correlation.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    Ok(correlation)
+}
+
+fn run_partial_correlation(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let variables = request.roles.get("variables").ok_or_else(|| {
+        EngineError::InvalidRequest("required role variables is missing".to_owned())
+    })?;
+    let controls = request.roles.get("controls").ok_or_else(|| {
+        EngineError::InvalidRequest("required role controls is missing".to_owned())
+    })?;
+    if variables.len() != 2 || variables[0] == variables[1] {
+        return Err(EngineError::InvalidRequest(
+            "partial correlation requires two different outcome variables".to_owned(),
+        ));
+    }
+    if controls.is_empty() || controls.len() > 64 {
+        return Err(EngineError::InvalidRequest(
+            "partial correlation requires between 1 and 64 control variables".to_owned(),
+        ));
+    }
+    for control in controls {
+        if variables.contains(control)
+            || controls.iter().filter(|name| *name == control).count() > 1
+        {
+            return Err(EngineError::InvalidRequest(
+                "variables and controls must contain distinct column names".to_owned(),
+            ));
+        }
+    }
+    if !matches!(
+        options_effective.get("method"),
+        Some(MethodOptionValue::String(method)) if method == "pearson"
+    ) {
+        return Err(EngineError::InvalidRequest(
+            "partial correlation currently supports method=pearson only".to_owned(),
+        ));
+    }
+    let alternative = match options_effective.get("alternative") {
+        Some(MethodOptionValue::String(value))
+            if value == "two.sided" || value == "less" || value == "greater" =>
+        {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "alternative must be two.sided, less, or greater".to_owned(),
+            ));
+        }
+    };
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+    let x_column = dataset
+        .column(&variables[0])
+        .ok_or_else(|| EngineError::ColumnNotFound(variables[0].clone()))?;
+    let y_column = dataset
+        .column(&variables[1])
+        .ok_or_else(|| EngineError::ColumnNotFound(variables[1].clone()))?;
+    let control_columns = controls
+        .iter()
+        .map(|name| {
+            dataset
+                .column(name)
+                .ok_or_else(|| EngineError::ColumnNotFound(name.clone()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let row_count = x_column.data().len();
+    if y_column.data().len() != row_count
+        || control_columns
+            .iter()
+            .any(|column| column.data().len() != row_count)
+    {
+        return Err(EngineError::InvalidRequest(
+            "partial-correlation variables must have matching row counts".to_owned(),
+        ));
+    }
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut response_x = Vec::new();
+    let mut response_y = Vec::new();
+    let mut design_values = Vec::new();
+    let mut complete_weights = Vec::new();
+    response_x
+        .try_reserve_exact(row_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    response_y
+        .try_reserve_exact(row_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    design_values
+        .try_reserve_exact(
+            row_count
+                .checked_mul(controls.len())
+                .ok_or(EngineError::AllocationFailed)?,
+        )
+        .map_err(|_| EngineError::AllocationFailed)?;
+    complete_weights
+        .try_reserve_exact(row_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut effective_n = 0_u64;
+    let mut missing_rows = 0_usize;
+    let mut row_controls = Vec::new();
+    row_controls
+        .try_reserve_exact(control_columns.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for row in 0..row_count {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(weights) => match weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing_rows = missing_rows.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        let (Some(x), Some(y)) = (
+            numeric_value_at(x_column, row)?,
+            numeric_value_at(y_column, row)?,
+        ) else {
+            missing_rows = missing_rows.saturating_add(1);
+            continue;
+        };
+        row_controls.clear();
+        let mut complete = true;
+        for column in &control_columns {
+            match numeric_value_at(column, row)? {
+                Some(value) => row_controls.push(value),
+                None => {
+                    complete = false;
+                    break;
+                }
+            }
+        }
+        if !complete {
+            missing_rows = missing_rows.saturating_add(1);
+            continue;
+        }
+        effective_n = effective_n
+            .checked_add(weight)
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective partial-correlation sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        response_x.push(x);
+        response_y.push(y);
+        design_values.extend_from_slice(&row_controls);
+        complete_weights.push(weight);
+    }
+    if na_action == "fail" && missing_rows > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "partial-correlation variables and controls have {missing_rows} incomplete cases; use na_action=omit to exclude them"
+        )));
+    }
+    let control_count = controls.len();
+    let residual_df = effective_n
+        .checked_sub(control_count as u64)
+        .and_then(|df| df.checked_sub(2))
+        .filter(|df| *df > 0)
+        .ok_or_else(|| {
+            EngineError::InvalidRequest(format!(
+                "partial correlation requires more complete observations than controls plus 2; found N={effective_n}, controls={control_count}"
+            ))
+        })?;
+    let predictors = Matrix::new(response_x.len(), control_count, design_values)?;
+    let weighted_fit = frequency_weights.is_some();
+    let fit_x = if weighted_fit {
+        let weights = complete_weights
+            .iter()
+            .copied()
+            .map(Some)
+            .collect::<Vec<_>>();
+        match cancelled {
+            Some(flag) => fit_frequency_weighted_ols_cancellable(
+                &predictors,
+                &response_x,
+                &weights,
+                true,
+                flag,
+            )?,
+            None => fit_frequency_weighted_ols(&predictors, &response_x, &weights, true)?,
+        }
+    } else {
+        match cancelled {
+            Some(flag) => fit_ols_cancellable(&predictors, &response_x, true, flag)?,
+            None => fit_ols(&predictors, &response_x, true)?,
+        }
+    };
+    let fit_y = if weighted_fit {
+        let weights = complete_weights
+            .iter()
+            .copied()
+            .map(Some)
+            .collect::<Vec<_>>();
+        match cancelled {
+            Some(flag) => fit_frequency_weighted_ols_cancellable(
+                &predictors,
+                &response_y,
+                &weights,
+                true,
+                flag,
+            )?,
+            None => fit_frequency_weighted_ols(&predictors, &response_y, &weights, true)?,
+        }
+    } else {
+        match cancelled {
+            Some(flag) => fit_ols_cancellable(&predictors, &response_y, true, flag)?,
+            None => fit_ols(&predictors, &response_y, true)?,
+        }
+    };
+    let correlation = correlation_from_weighted_residuals(
+        &fit_x.residuals,
+        &fit_y.residuals,
+        &complete_weights,
+        cancelled,
+    )?;
+    let df = usize::try_from(residual_df).map_err(|_| {
+        EngineError::InvalidRequest(
+            "partial-correlation degrees of freedom exceed the result-table range".to_owned(),
+        )
+    })?;
+    let n = usize::try_from(effective_n).map_err(|_| {
+        EngineError::InvalidRequest(
+            "partial-correlation sample size exceeds the result-table integer range".to_owned(),
+        )
+    })?;
+    let statistic = if correlation.abs() >= 1.0 {
+        return Err(EngineError::InvalidRequest(
+            "partial-correlation t statistic is undefined for a perfect residual correlation"
+                .to_owned(),
+        ));
+    } else {
+        correlation * (residual_df as f64 / (1.0 - correlation * correlation)).sqrt()
+    };
+    let cdf = student_t_cdf(statistic, residual_df as f64);
+    let p_value = match alternative {
+        "two.sided" => 2.0 * cdf.min(1.0 - cdf),
+        "less" => cdf,
+        "greater" => 1.0 - cdf,
+        _ => unreachable!("alternative is validated"),
+    }
+    .clamp(0.0, 1.0);
+    if !correlation.is_finite() || !statistic.is_finite() || !p_value.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let warnings = if missing_rows > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!(
+                "{missing_rows} baris tidak lengkap dikeluarkan dari korelasi parsial."
+            ),
+            message_en: format!(
+                "{missing_rows} incomplete rows were omitted from the partial correlation."
+            ),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "correlation.partial".to_owned(),
+            title: "Pearson Partial Correlation".to_owned(),
+            columns: vec![
+                table_column("correlation", "Partial correlation", "num", 8),
+                table_column("statistic", "t", "num", 8),
+                table_column("df", "df", "int", 0),
+                table_column("p_value", "p-value", "p", 8),
+                table_column("n", "N", "int", 0),
+            ],
+            rows: vec![vec![
+                TableCell::Number(Some(correlation)),
+                TableCell::Number(Some(statistic)),
+                TableCell::Integer(df),
+                TableCell::Number(Some(p_value)),
+                TableCell::Integer(n),
+            ]],
+            notes: vec![
+                "Pearson partial correlation is computed as the correlation between residuals from linear regression on all control variables.".to_owned(),
+                format!("Controls: {}; alternative: {alternative}.", controls.join(", ")),
+            ],
+        })],
+        warnings,
+    ))
+}
+
+fn category_at(column: &Column, row: usize) -> Option<Value> {
+    let value = match column.data() {
+        ColumnData::F64(v) => v.get(row).copied().flatten().map(Value::F64),
+        ColumnData::I64(v) => v.get(row).copied().flatten().map(Value::I64),
+        ColumnData::Str(v) => v.get(row).cloned().flatten().map(Value::Str),
+        ColumnData::Bool(v) => v.get(row).copied().flatten().map(Value::Bool),
+        ColumnData::Date(v) => v.get(row).copied().flatten().map(Value::Date),
+        ColumnData::DateTime(v) => v.get(row).copied().flatten().map(Value::DateTime),
+    }?;
+    (!column.user_missing().contains(&value)).then_some(value)
+}
+fn category_cmp(a: &Value, b: &Value) -> std::cmp::Ordering {
+    use std::cmp::Ordering::*;
+    match (a, b) {
+        (Value::F64(a), Value::F64(b)) if a == b => Equal,
+        (Value::F64(a), Value::F64(b)) => a.total_cmp(b),
+        (Value::I64(a), Value::I64(b)) => a.cmp(b),
+        (Value::Str(a), Value::Str(b)) => a.cmp(b),
+        (Value::Bool(a), Value::Bool(b)) => a.cmp(b),
+        (Value::Date(a), Value::Date(b)) => a.cmp(b),
+        (Value::DateTime(a), Value::DateTime(b)) => a.cmp(b),
+        _ => match a.data_type().to_string().cmp(&b.data_type().to_string()) {
+            Equal => Equal,
+            x => x,
+        },
+    }
+}
+fn category_label(column: &Column, value: &Value) -> String {
+    let key = match value {
+        Value::F64(v) => {
+            if *v == 0.0 {
+                "f64:0".to_owned()
+            } else {
+                format!("f64:{:016x}", v.to_bits())
+            }
+        }
+        Value::I64(v) => format!("i64:{v}"),
+        Value::Str(v) => format!("str:{v}"),
+        Value::Bool(v) => format!("bool:{v}"),
+        Value::Date(v) => format!("date:{v}"),
+        Value::DateTime(v) => format!("datetime:{v}"),
+    };
+    column
+        .value_labels()
+        .get(&key)
+        .cloned()
+        .unwrap_or_else(|| match value {
+            Value::F64(v) => v.to_string(),
+            Value::I64(v) => v.to_string(),
+            Value::Str(v) => v.clone(),
+            Value::Bool(v) => v.to_string(),
+            Value::Date(v) => v.to_string(),
+            Value::DateTime(v) => v.to_string(),
+        })
+}
+fn gamma_q(a: f64, x: f64) -> Option<f64> {
+    if !(a > 0.0 && x >= 0.0 && a.is_finite() && x.is_finite()) {
+        return None;
+    }
+    if x == 0.0 {
+        return Some(1.0);
+    }
+    let scale = (-x + a * x.ln() - log_gamma(a)).exp();
+    if x < a + 1.0 {
+        let mut term = 1.0 / a;
+        let mut sum = term;
+        let mut ap = a;
+        for _ in 0..100000 {
+            ap += 1.0;
+            term *= x / ap;
+            sum += term;
+            if term.abs() < sum.abs() * 1e-14 {
+                break;
+            }
+        }
+        Some((1.0 - sum * scale).clamp(0.0, 1.0))
+    } else {
+        let mut b = x + 1.0 - a;
+        let mut c = 1e300;
+        let mut d = 1.0 / b;
+        let mut h = d;
+        for i in 1..100000 {
+            let an = -(i as f64) * (i as f64 - a);
+            b += 2.0;
+            d = an * d + b;
+            if d.abs() < 1e-300 {
+                d = 1e-300;
+            }
+            c = b + an / c;
+            if c.abs() < 1e-300 {
+                c = 1e-300;
+            }
+            d = 1.0 / d;
+            let delta = d * c;
+            h *= delta;
+            if (delta - 1.0).abs() < 1e-14 {
+                break;
+            }
+        }
+        Some((scale * h).clamp(0.0, 1.0))
+    }
+}
+fn collect_ttest_sample(
+    column: &Column,
+    frequency_weights: Option<&[Option<u64>]>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<(f64, u64)>, usize), EngineError> {
+    let mut observations = Vec::new();
+    observations
+        .try_reserve_exact(column.data().len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut missing = 0usize;
+    for row in 0..column.data().len() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights {
+            Some(weights) => match weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing = missing.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        match numeric_value_at(column, row)? {
+            Some(value) => observations.push((value, weight)),
+            None => missing = missing.saturating_add(1),
+        }
+    }
+    Ok((observations, missing))
+}
+
+fn ttest_sample_moments(
+    observations: &[(f64, u64)],
+    name: &str,
+) -> Result<(u64, f64, f64), EngineError> {
+    let n = observations
+        .iter()
+        .try_fold(0_u64, |sum, (_, weight)| sum.checked_add(*weight))
+        .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+        .ok_or_else(|| {
+            EngineError::InvalidRequest(
+                "effective t-test sample size exceeds supported count".to_owned(),
+            )
+        })?;
+    if n < 2 {
+        return Err(EngineError::InvalidRequest(format!(
+            "independent t-test requires at least 2 effective observations in each group; {name} has {n}"
+        )));
+    }
+    let mean = observations
+        .iter()
+        .map(|(value, weight)| value * *weight as f64)
+        .sum::<f64>()
+        / n as f64;
+    if !mean.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let variance = observations
+        .iter()
+        .map(|(value, weight)| *weight as f64 * (*value - mean).powi(2))
+        .sum::<f64>()
+        / (n - 1) as f64;
+    if !variance.is_finite() || variance < 0.0 {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    Ok((n, mean, variance))
+}
+
+fn run_paired_ttest(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let first_name = request
+        .roles
+        .get("first")
+        .and_then(|values| values.first())
+        .ok_or_else(|| EngineError::InvalidRequest("required role first is missing".to_owned()))?;
+    let second_name = request
+        .roles
+        .get("second")
+        .and_then(|values| values.first())
+        .ok_or_else(|| EngineError::InvalidRequest("required role second is missing".to_owned()))?;
+    if first_name == second_name {
+        return Err(EngineError::InvalidRequest(
+            "first and second must refer to different columns".to_owned(),
+        ));
+    }
+    let first_column = dataset
+        .column(first_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(first_name.clone()))?;
+    let second_column = dataset
+        .column(second_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(second_name.clone()))?;
+    if first_column.data().len() != second_column.data().len() {
+        return Err(EngineError::InvalidRequest(
+            "paired measurements must have the same number of rows".to_owned(),
+        ));
+    }
+
+    let alternative = match options_effective.get("alternative") {
+        Some(MethodOptionValue::String(value))
+            if value == "two.sided" || value == "less" || value == "greater" =>
+        {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "alternative must be two.sided, less, or greater".to_owned(),
+            ));
+        }
+    };
+    let confidence = match options_effective.get("confidence") {
+        Some(MethodOptionValue::Number(value))
+            if value.is_finite() && *value > 0.0 && *value < 1.0 =>
+        {
+            *value
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "confidence must be greater than zero and less than one".to_owned(),
+            ));
+        }
+    };
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut differences = Vec::new();
+    differences
+        .try_reserve_exact(first_column.data().len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut sum_first = 0.0;
+    let mut sum_second = 0.0;
+    let mut effective_n = 0_u64;
+    let mut missing = 0_usize;
+    for row in 0..first_column.data().len() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(weights) => match weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing = missing.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        let first = numeric_value_at(first_column, row)?;
+        let second = numeric_value_at(second_column, row)?;
+        match (first, second) {
+            (Some(first), Some(second)) => {
+                effective_n = effective_n
+                    .checked_add(weight)
+                    .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+                    .ok_or_else(|| {
+                        EngineError::InvalidRequest(
+                            "effective paired t-test sample size exceeds supported count"
+                                .to_owned(),
+                        )
+                    })?;
+                sum_first += first * weight as f64;
+                sum_second += second * weight as f64;
+                differences.push((first - second, weight));
+            }
+            _ => missing = missing.saturating_add(1),
+        }
+    }
+    if na_action == "fail" && missing > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "paired measurements {first_name} and {second_name} have {missing} incomplete cases; use na_action=omit to exclude them"
+        )));
+    }
+    if effective_n < 2 {
+        return Err(EngineError::InvalidRequest(format!(
+            "paired t-test requires at least 2 complete pairs; found {effective_n}"
+        )));
+    }
+
+    let mean_difference = differences
+        .iter()
+        .map(|(difference, weight)| difference * *weight as f64)
+        .sum::<f64>()
+        / effective_n as f64;
+    let variance = differences
+        .iter()
+        .map(|(difference, weight)| *weight as f64 * (*difference - mean_difference).powi(2))
+        .sum::<f64>()
+        / (effective_n - 1) as f64;
+    if !mean_difference.is_finite() || !variance.is_finite() || variance <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "paired t-test is undefined for constant or numerically degenerate differences"
+                .to_owned(),
+        ));
+    }
+    let df = (effective_n - 1) as f64;
+    let standard_error = (variance / effective_n as f64).sqrt();
+    let statistic = mean_difference / standard_error;
+    let cdf = student_t_cdf(statistic, df);
+    let p_value = match alternative {
+        "two.sided" => (2.0 * cdf.min(1.0 - cdf)).clamp(0.0, 1.0),
+        "less" => cdf.clamp(0.0, 1.0),
+        "greater" => (1.0 - cdf).clamp(0.0, 1.0),
+        _ => unreachable!("alternative is validated"),
+    };
+    let critical_probability = if alternative == "two.sided" {
+        0.5 + confidence * 0.5
+    } else {
+        confidence
+    };
+    let critical = student_t_quantile(critical_probability, df);
+    if !statistic.is_finite() || !p_value.is_finite() || !critical.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let (ci_lower, ci_upper) = match alternative {
+        "two.sided" => {
+            let margin = critical * standard_error;
+            (
+                Some(mean_difference - margin),
+                Some(mean_difference + margin),
+            )
+        }
+        "less" => (None, Some(mean_difference + critical * standard_error)),
+        "greater" => (Some(mean_difference - critical * standard_error), None),
+        _ => unreachable!("alternative is validated"),
+    };
+    let warnings = if missing > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!(
+                "Pasangan dengan nilai hilang dikeluarkan dari {first_name} atau {second_name}."
+            ),
+            message_en: format!(
+                "Pairs with missing values were omitted from {first_name} or {second_name}."
+            ),
+        }]
+    } else {
+        Vec::new()
+    };
+    let n_pairs = usize::try_from(effective_n).map_err(|_| {
+        EngineError::InvalidRequest(
+            "paired t-test sample size exceeds the result-table integer range".to_owned(),
+        )
+    })?;
+    let mean_first = sum_first / effective_n as f64;
+    let mean_second = sum_second / effective_n as f64;
+    if !mean_first.is_finite() || !mean_second.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "ttest.paired".to_owned(),
+            title: "Paired Student t-Test".to_owned(),
+            columns: vec![
+                table_column("first", "First measurement", "text", 0),
+                table_column("second", "Second measurement", "text", 0),
+                table_column("n_pairs", "Complete pairs", "int", 0),
+                table_column("missing", "Incomplete pairs", "int", 0),
+                table_column("mean_first", "Mean first", "num", 8),
+                table_column("mean_second", "Mean second", "num", 8),
+                table_column("mean_difference", "Mean difference (first - second)", "num", 8),
+                table_column("statistic", "t", "num", 8),
+                table_column("df", "df", "num", 8),
+                table_column("p_value", "p-value", "p", 8),
+                table_column("ci_lower", "CI lower", "num", 8),
+                table_column("ci_upper", "CI upper", "num", 8),
+            ],
+            rows: vec![vec![
+                TableCell::Text(first_name.clone()),
+                TableCell::Text(second_name.clone()),
+                TableCell::Integer(n_pairs),
+                TableCell::Integer(missing),
+                TableCell::Number(Some(mean_first)),
+                TableCell::Number(Some(mean_second)),
+                TableCell::Number(Some(mean_difference)),
+                TableCell::Number(Some(statistic)),
+                TableCell::Number(Some(df)),
+                TableCell::Number(Some(p_value)),
+                TableCell::Number(ci_lower),
+                TableCell::Number(ci_upper),
+            ]],
+            notes: vec![
+                "The statistic is computed on within-pair differences (first minus second)."
+                    .to_owned(),
+                "Integer frequency weights are handled as replicated pairs without expanding stored rows."
+                    .to_owned(),
+            ],
+        })],
+        warnings,
+    ))
+}
+
+fn run_independent_ttest(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let group_a_name = request
+        .roles
+        .get("group_a")
+        .and_then(|values| values.first())
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("required role group_a is missing".to_owned())
+        })?;
+    let group_b_name = request
+        .roles
+        .get("group_b")
+        .and_then(|values| values.first())
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("required role group_b is missing".to_owned())
+        })?;
+    if group_a_name == group_b_name {
+        return Err(EngineError::InvalidRequest(
+            "group_a and group_b must refer to different columns".to_owned(),
+        ));
+    }
+    let group_a_column = dataset
+        .column(group_a_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(group_a_name.clone()))?;
+    let group_b_column = dataset
+        .column(group_b_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(group_b_name.clone()))?;
+    let var_equal = match options_effective.get("var_equal") {
+        Some(MethodOptionValue::Boolean(value)) => *value,
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "var_equal must be boolean".to_owned(),
+            ))
+        }
+    };
+    let alternative = match options_effective.get("alternative") {
+        Some(MethodOptionValue::String(value))
+            if value == "two.sided" || value == "less" || value == "greater" =>
+        {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "alternative must be two.sided, less, or greater".to_owned(),
+            ))
+        }
+    };
+    let confidence = match options_effective.get("confidence") {
+        Some(MethodOptionValue::Number(value))
+            if value.is_finite() && *value > 0.0 && *value < 1.0 =>
+        {
+            *value
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "confidence must be greater than zero and less than one".to_owned(),
+            ))
+        }
+    };
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ))
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let (observations_a, missing_a) =
+        collect_ttest_sample(group_a_column, frequency_weights.as_deref(), cancelled)?;
+    let (observations_b, missing_b) =
+        collect_ttest_sample(group_b_column, frequency_weights.as_deref(), cancelled)?;
+    if na_action == "fail" && (missing_a > 0 || missing_b > 0) {
+        return Err(EngineError::InvalidRequest(format!(
+            "group_a {group_a_name} has {missing_a} missing cases and group_b {group_b_name} has {missing_b}; use na_action=omit to exclude missing values"
+        )));
+    }
+    let (n_a, mean_a, variance_a) = ttest_sample_moments(&observations_a, group_a_name)?;
+    let (n_b, mean_b, variance_b) = ttest_sample_moments(&observations_b, group_b_name)?;
+    let (standard_error, df) = if var_equal {
+        let residual_df = n_a + n_b - 2;
+        let pooled_variance =
+            ((n_a - 1) as f64 * variance_a + (n_b - 1) as f64 * variance_b) / residual_df as f64;
+        (
+            (pooled_variance * (1.0 / n_a as f64 + 1.0 / n_b as f64)).sqrt(),
+            residual_df as f64,
+        )
+    } else {
+        let component_a = variance_a / n_a as f64;
+        let component_b = variance_b / n_b as f64;
+        let standard_error_squared = component_a + component_b;
+        let denominator =
+            component_a.powi(2) / (n_a - 1) as f64 + component_b.powi(2) / (n_b - 1) as f64;
+        if denominator <= 0.0 || !denominator.is_finite() {
+            return Err(EngineError::InvalidRequest(
+                "Welch degrees of freedom are undefined for these samples".to_owned(),
+            ));
+        }
+        (
+            standard_error_squared.sqrt(),
+            standard_error_squared.powi(2) / denominator,
+        )
+    };
+    if !standard_error.is_finite() || standard_error <= 0.0 || !df.is_finite() || df <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "independent t-test is undefined for constant or numerically degenerate samples"
+                .to_owned(),
+        ));
+    }
+    let mean_difference = mean_a - mean_b;
+    let statistic = mean_difference / standard_error;
+    let cdf = student_t_cdf(statistic, df);
+    let p_value = match alternative {
+        "two.sided" => (2.0 * cdf.min(1.0 - cdf)).clamp(0.0, 1.0),
+        "less" => cdf.clamp(0.0, 1.0),
+        "greater" => (1.0 - cdf).clamp(0.0, 1.0),
+        _ => unreachable!("alternative is validated"),
+    };
+    let critical_probability = if alternative == "two.sided" {
+        0.5 + confidence * 0.5
+    } else {
+        confidence
+    };
+    let critical = student_t_quantile(critical_probability, df);
+    if !critical.is_finite() || !statistic.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let (ci_lower, ci_upper) = match alternative {
+        "two.sided" => {
+            let margin = critical * standard_error;
+            (
+                Some(mean_difference - margin),
+                Some(mean_difference + margin),
+            )
+        }
+        "less" => (None, Some(mean_difference + critical * standard_error)),
+        "greater" => (Some(mean_difference - critical * standard_error), None),
+        _ => unreachable!("alternative is validated"),
+    };
+    let warnings = if missing_a + missing_b > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!(
+                "Nilai hilang dikeluarkan dari {group_a_name} atau {group_b_name}."
+            ),
+            message_en: format!(
+                "Missing values were omitted from {group_a_name} or {group_b_name}."
+            ),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((vec![ResultBlock::Table(TableBlock {
+        id: "ttest.independent".to_owned(),
+        title: "Independent Samples Student t-Test".to_owned(),
+        columns: vec![
+            table_column("group_a", "Group A", "text", 0),
+            table_column("group_b", "Group B", "text", 0),
+            table_column("n_a", "N A", "num", 0),
+            table_column("n_b", "N B", "num", 0),
+            table_column("missing_a", "Missing A", "int", 0),
+            table_column("missing_b", "Missing B", "int", 0),
+            table_column("mean_a", "Mean A", "num", 8),
+            table_column("mean_b", "Mean B", "num", 8),
+            table_column("mean_difference", "Mean difference", "num", 8),
+            table_column("statistic", "t", "num", 8),
+            table_column("df", "df", "num", 8),
+            table_column("p_value", "p-value", "p", 8),
+            table_column("ci_lower", "CI lower", "num", 8),
+            table_column("ci_upper", "CI upper", "num", 8),
+        ],
+        rows: vec![vec![
+            TableCell::Text(group_a_name.clone()),
+            TableCell::Text(group_b_name.clone()),
+            TableCell::Number(Some(n_a as f64)),
+            TableCell::Number(Some(n_b as f64)),
+            TableCell::Integer(missing_a),
+            TableCell::Integer(missing_b),
+            TableCell::Number(Some(mean_a)),
+            TableCell::Number(Some(mean_b)),
+            TableCell::Number(Some(mean_difference)),
+            TableCell::Number(Some(statistic)),
+            TableCell::Number(Some(df)),
+            TableCell::Number(Some(p_value)),
+            TableCell::Number(ci_lower),
+            TableCell::Number(ci_upper),
+        ]],
+        notes: vec![
+            if var_equal { "Pooled-variance Student t-test used.".to_owned() } else { "Welch-Satterthwaite t-test used; equal population variances are not assumed.".to_owned() },
+            "Integer frequency weights are handled as replicated observations without expanding stored rows.".to_owned(),
+        ],
+    })], warnings))
+}
+
+fn run_one_sample_ttest(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let variables = request.roles.get("variables").ok_or_else(|| {
+        EngineError::InvalidRequest("required role variables is missing".to_owned())
+    })?;
+    let mu = match options_effective.get("mu") {
+        Some(MethodOptionValue::Number(value)) if value.is_finite() => *value,
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "mu must be a finite number".to_owned(),
+            ))
+        }
+    };
+    let alternative = match options_effective.get("alternative") {
+        Some(MethodOptionValue::String(value))
+            if value == "two.sided" || value == "less" || value == "greater" =>
+        {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "alternative must be two.sided, less, or greater".to_owned(),
+            ))
+        }
+    };
+    let confidence = match options_effective.get("confidence") {
+        Some(MethodOptionValue::Number(value))
+            if value.is_finite() && *value > 0.0 && *value < 1.0 =>
+        {
+            *value
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "confidence must be greater than zero and less than one".to_owned(),
+            ))
+        }
+    };
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ))
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut rows = Vec::new();
+    rows.try_reserve_exact(variables.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut warnings = Vec::new();
+    for name in variables {
+        check_cancelled(cancelled)?;
+        let column = dataset
+            .column(name)
+            .ok_or_else(|| EngineError::ColumnNotFound(name.clone()))?;
+        let mut values: Vec<(f64, u64)> = Vec::new();
+        values
+            .try_reserve_exact(column.data().len())
+            .map_err(|_| EngineError::AllocationFailed)?;
+        let mut missing = 0usize;
+        let mut effective_n = 0u64;
+        let mut weighted_sum = 0.0;
+        for row in 0..column.data().len() {
+            if row & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            let weight = match frequency_weights.as_deref() {
+                Some(weights) => match weights[row] {
+                    Some(weight) => weight,
+                    None => {
+                        missing = missing.saturating_add(1);
+                        continue;
+                    }
+                },
+                None => 1,
+            };
+            if weight == 0 {
+                continue;
+            }
+            let Some(value) = numeric_value_at(column, row)? else {
+                missing = missing.saturating_add(1);
+                continue;
+            };
+            effective_n = effective_n
+                .checked_add(weight)
+                .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+                .ok_or_else(|| {
+                    EngineError::InvalidRequest(
+                        "effective one-sample t-test N exceeds supported count".to_owned(),
+                    )
+                })?;
+            weighted_sum += value * weight as f64;
+            values.push((value, weight));
+        }
+        if na_action == "fail" && missing > 0 {
+            return Err(EngineError::InvalidRequest(format!(
+                "column {name} contains {missing} missing cases; use na_action=omit to exclude them"
+            )));
+        }
+        if effective_n < 2 {
+            return Err(EngineError::InvalidRequest(format!(
+                "one-sample t-test requires at least 2 effective observations for {name}"
+            )));
+        }
+        let mean = weighted_sum / effective_n as f64;
+        if !mean.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: 0 });
+        }
+        let sum_squares = values
+            .iter()
+            .map(|(value, weight)| *weight as f64 * (*value - mean).powi(2))
+            .sum::<f64>();
+        let variance = sum_squares / (effective_n - 1) as f64;
+        let standard_error = (variance / effective_n as f64).sqrt();
+        if !variance.is_finite()
+            || variance <= 0.0
+            || !standard_error.is_finite()
+            || standard_error <= 0.0
+        {
+            return Err(EngineError::InvalidRequest(format!(
+                "one-sample t-test is undefined for a constant or numerically degenerate column {name}"
+            )));
+        }
+        let statistic = (mean - mu) / standard_error;
+        if !statistic.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: 0 });
+        }
+        let df = effective_n - 1;
+        let cdf = student_t_cdf(statistic, df as f64);
+        let p_value = match alternative {
+            "two.sided" => (2.0 * cdf.min(1.0 - cdf)).clamp(0.0, 1.0),
+            "less" => cdf.clamp(0.0, 1.0),
+            "greater" => (1.0 - cdf).clamp(0.0, 1.0),
+            _ => unreachable!("alternative is validated"),
+        };
+        let critical_probability = if alternative == "two.sided" {
+            0.5 + confidence * 0.5
+        } else {
+            confidence
+        };
+        let critical = student_t_quantile(critical_probability, df as f64);
+        if !critical.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: 0 });
+        }
+        let (ci_lower, ci_upper) = match alternative {
+            "two.sided" => {
+                let margin = critical * standard_error;
+                (Some(mean - margin), Some(mean + margin))
+            }
+            "less" => (None, Some(mean + critical * standard_error)),
+            "greater" => (Some(mean - critical * standard_error), None),
+            _ => unreachable!("alternative is validated"),
+        };
+        rows.push(vec![
+            TableCell::Text(name.clone()),
+            TableCell::Number(Some(effective_n as f64)),
+            TableCell::Integer(missing),
+            TableCell::Number(Some(mean)),
+            TableCell::Number(Some(mean - mu)),
+            TableCell::Number(Some(statistic)),
+            TableCell::Number(Some(df as f64)),
+            TableCell::Number(Some(p_value)),
+            TableCell::Number(ci_lower),
+            TableCell::Number(ci_upper),
+        ]);
+        if missing > 0 {
+            warnings.push(ResultWarning {
+                code: "W_LISTWISE_DELETION".to_owned(),
+                message_id: format!("{missing} baris dengan nilai hilang pada {name} dikeluarkan."),
+                message_en: format!("{missing} rows with missing values in {name} were omitted."),
+            });
+        }
+    }
+    Ok((vec![ResultBlock::Table(TableBlock {
+        id: "ttest.one_sample".to_owned(),
+        title: "One-Sample Student t-Test".to_owned(),
+        columns: vec![
+            table_column("variable", "Variable", "text", 0),
+            table_column("n", "N", "int", 0),
+            table_column("missing", "Missing", "int", 0),
+            table_column("mean", "Mean", "num", 8),
+            table_column("mean_difference", "Mean difference", "num", 8),
+            table_column("statistic", "t", "num", 8),
+            table_column("df", "df", "num", 0),
+            table_column("p_value", "p-value", "p", 8),
+            table_column("ci_lower", "CI lower", "num", 8),
+            table_column("ci_upper", "CI upper", "num", 8),
+        ],
+        rows,
+        notes: vec![
+            format!("The null mean is {mu}; alternative: {alternative}; confidence level: {confidence}."),
+            "Integer frequency weights are handled as replicated observations without expanding stored rows.".to_owned(),
+        ],
+    })], warnings))
+}
+
+const MAX_ANOVA_FACTOR_LEVELS: usize = 64;
+
+fn run_twoway_anova(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let dependent_name = request
+        .roles
+        .get("dependent")
+        .and_then(|values| values.first())
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("required role dependent is missing".to_owned())
+        })?;
+    let factor_a_name = request
+        .roles
+        .get("factor_a")
+        .and_then(|values| values.first())
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("required role factor_a is missing".to_owned())
+        })?;
+    let factor_b_name = request
+        .roles
+        .get("factor_b")
+        .and_then(|values| values.first())
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("required role factor_b is missing".to_owned())
+        })?;
+    if dependent_name == factor_a_name
+        || dependent_name == factor_b_name
+        || factor_a_name == factor_b_name
+    {
+        return Err(EngineError::InvalidRequest(
+            "dependent, factor_a, and factor_b must refer to different columns".to_owned(),
+        ));
+    }
+    let dependent = dataset
+        .column(dependent_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(dependent_name.clone()))?;
+    let factor_a = dataset
+        .column(factor_a_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(factor_a_name.clone()))?;
+    let factor_b = dataset
+        .column(factor_b_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(factor_b_name.clone()))?;
+    for factor in [factor_a, factor_b] {
+        if factor.measure() == stat_data::Measure::Scale {
+            return Err(EngineError::InvalidRequest(format!(
+                "column {} must be nominal or ordinal",
+                factor.name()
+            )));
+        }
+    }
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(action)) if action == "fail" || action == "omit" => {
+            action.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut levels_a: Vec<Value> = Vec::new();
+    let mut levels_b: Vec<Value> = Vec::new();
+    let mut observations: Vec<(usize, usize, f64, u64)> = Vec::new();
+    observations
+        .try_reserve_exact(dataset.row_count())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut missing_rows = 0usize;
+    for row in 0..dataset.row_count() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(weights) => match weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing_rows = missing_rows.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        let (Some(value), Some(a_value), Some(b_value)) = (
+            numeric_value_at(dependent, row)?,
+            category_at(factor_a, row),
+            category_at(factor_b, row),
+        ) else {
+            missing_rows = missing_rows.saturating_add(1);
+            continue;
+        };
+        let a_index = match levels_a
+            .iter()
+            .position(|level| category_cmp(level, &a_value).is_eq())
+        {
+            Some(index) => index,
+            None => {
+                if levels_a.len() >= MAX_ANOVA_FACTOR_LEVELS {
+                    return Err(EngineError::InvalidRequest(format!(
+                        "two-way ANOVA supports at most {MAX_ANOVA_FACTOR_LEVELS} levels for factor_a"
+                    )));
+                }
+                levels_a
+                    .try_reserve(1)
+                    .map_err(|_| EngineError::AllocationFailed)?;
+                levels_a.push(a_value);
+                levels_a.len() - 1
+            }
+        };
+        let b_index = match levels_b
+            .iter()
+            .position(|level| category_cmp(level, &b_value).is_eq())
+        {
+            Some(index) => index,
+            None => {
+                if levels_b.len() >= MAX_ANOVA_FACTOR_LEVELS {
+                    return Err(EngineError::InvalidRequest(format!(
+                        "two-way ANOVA supports at most {MAX_ANOVA_FACTOR_LEVELS} levels for factor_b"
+                    )));
+                }
+                levels_b
+                    .try_reserve(1)
+                    .map_err(|_| EngineError::AllocationFailed)?;
+                levels_b.push(b_value);
+                levels_b.len() - 1
+            }
+        };
+        observations.push((a_index, b_index, value, weight));
+    }
+    if na_action == "fail" && missing_rows > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "column {dependent_name}, {factor_a_name}, or {factor_b_name} contains missing cases; use na_action=omit to exclude them"
+        )));
+    }
+    if levels_a.len() < 2 || levels_b.len() < 2 {
+        return Err(EngineError::InvalidRequest(
+            "two-way ANOVA requires at least two observed levels for each factor".to_owned(),
+        ));
+    }
+    let cell_count = levels_a
+        .len()
+        .checked_mul(levels_b.len())
+        .ok_or(EngineError::AllocationFailed)?;
+    let mut cells: Vec<Vec<(f64, u64)>> = Vec::new();
+    cells
+        .try_reserve_exact(cell_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    cells.resize_with(cell_count, Vec::new);
+    for (a_index, b_index, value, weight) in observations {
+        let cell = &mut cells[a_index * levels_b.len() + b_index];
+        cell.try_reserve(1)
+            .map_err(|_| EngineError::AllocationFailed)?;
+        cell.push((value, weight));
+    }
+    let mut effective_n = 0_u64;
+    let mut cell_n = None;
+    let mut cell_means = Vec::new();
+    cell_means
+        .try_reserve_exact(cell_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for (cell_index, cell) in cells.iter().enumerate() {
+        check_cancelled(cancelled)?;
+        let n = cell
+            .iter()
+            .try_fold(0_u64, |sum, (_, weight)| sum.checked_add(*weight))
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective two-way ANOVA sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        if n == 0 {
+            return Err(EngineError::InvalidRequest(
+                "two-way ANOVA requires every factor combination to contain observations"
+                    .to_owned(),
+            ));
+        }
+        if let Some(expected_n) = cell_n {
+            if n != expected_n {
+                return Err(EngineError::InvalidRequest(
+                    "two-way ANOVA currently requires a balanced design with equal effective counts in every cell"
+                        .to_owned(),
+                ));
+            }
+        } else {
+            cell_n = Some(n);
+        }
+        effective_n = effective_n
+            .checked_add(n)
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective two-way ANOVA sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        let sum = cell
+            .iter()
+            .map(|(value, weight)| value * *weight as f64)
+            .sum::<f64>();
+        let mean = sum / n as f64;
+        if !sum.is_finite() || !mean.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: cell_index });
+        }
+        cell_means.push(mean);
+    }
+    let replicates_per_cell = cell_n.unwrap_or(0);
+    if replicates_per_cell < 2 {
+        return Err(EngineError::InvalidRequest(
+            "two-way ANOVA requires at least two effective observations in every cell".to_owned(),
+        ));
+    }
+    let factor_a_count = levels_a.len();
+    let factor_b_count = levels_b.len();
+    let mut means_a = vec![0.0; factor_a_count];
+    let mut means_b = vec![0.0; factor_b_count];
+    let mut grand_total = 0.0;
+    for (a_index, mean_a) in means_a.iter_mut().enumerate() {
+        for (b_index, mean_b) in means_b.iter_mut().enumerate() {
+            let cell_index = a_index * factor_b_count + b_index;
+            let cell_total = cell_means[cell_index] * replicates_per_cell as f64;
+            *mean_a += cell_total;
+            *mean_b += cell_total;
+            grand_total += cell_total;
+        }
+    }
+    for mean in &mut means_a {
+        *mean /= (factor_b_count as u64 * replicates_per_cell) as f64;
+    }
+    for mean in &mut means_b {
+        *mean /= (factor_a_count as u64 * replicates_per_cell) as f64;
+    }
+    let grand_mean = grand_total / effective_n as f64;
+    if !grand_mean.is_finite()
+        || means_a.iter().any(|mean| !mean.is_finite())
+        || means_b.iter().any(|mean| !mean.is_finite())
+    {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let mut ss_a = 0.0;
+    let mut ss_b = 0.0;
+    let mut ss_interaction = 0.0;
+    let mut ss_error = 0.0;
+    for mean_a in &means_a {
+        ss_a += factor_b_count as f64 * replicates_per_cell as f64 * (*mean_a - grand_mean).powi(2);
+    }
+    for mean_b in &means_b {
+        ss_b += factor_a_count as f64 * replicates_per_cell as f64 * (*mean_b - grand_mean).powi(2);
+    }
+    for (a_index, mean_a) in means_a.iter().enumerate() {
+        for (b_index, mean_b) in means_b.iter().enumerate() {
+            check_cancelled(cancelled)?;
+            let cell_index = a_index * factor_b_count + b_index;
+            let interaction = cell_means[cell_index] - *mean_a - *mean_b + grand_mean;
+            ss_interaction += replicates_per_cell as f64 * interaction.powi(2);
+            for (value, weight) in &cells[cell_index] {
+                ss_error += *weight as f64 * (*value - cell_means[cell_index]).powi(2);
+            }
+        }
+    }
+    if !ss_a.is_finite()
+        || !ss_b.is_finite()
+        || !ss_interaction.is_finite()
+        || !ss_error.is_finite()
+    {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let ss_total = ss_a + ss_b + ss_interaction + ss_error;
+    if !ss_total.is_finite() || ss_total <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "two-way ANOVA is undefined when all response values are identical".to_owned(),
+        ));
+    }
+    let df_a = factor_a_count - 1;
+    let df_b = factor_b_count - 1;
+    let df_interaction = df_a
+        .checked_mul(df_b)
+        .ok_or(EngineError::AllocationFailed)?;
+    let df_error_u64 = effective_n - cell_count as u64;
+    let df_error = usize::try_from(df_error_u64).map_err(|_| {
+        EngineError::InvalidRequest(
+            "two-way ANOVA residual degrees of freedom exceed the result-table range".to_owned(),
+        )
+    })?;
+    let df_total = usize::try_from(effective_n - 1).map_err(|_| {
+        EngineError::InvalidRequest(
+            "two-way ANOVA degrees of freedom exceed the result-table range".to_owned(),
+        )
+    })?;
+    let mse = ss_error / df_error_u64 as f64;
+    let terms = [
+        ("Factor A", df_a, ss_a),
+        ("Factor B", df_b, ss_b),
+        ("A × B", df_interaction, ss_interaction),
+    ];
+    let mut rows = Vec::new();
+    rows.try_reserve_exact(5)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for (label, df, sum_squares) in terms {
+        let mean_square = sum_squares / df as f64;
+        let (f_statistic, p_value) = if mse > 0.0 {
+            let statistic = mean_square / mse;
+            if statistic.is_finite() {
+                let x = df_error_u64 as f64 / (df_error_u64 as f64 + df as f64 * statistic);
+                (
+                    Some(statistic),
+                    Some(
+                        regularized_incomplete_beta(x, df_error_u64 as f64 * 0.5, df as f64 * 0.5)
+                            .clamp(0.0, 1.0),
+                    ),
+                )
+            } else {
+                (None, Some(0.0))
+            }
+        } else if mean_square > 0.0 {
+            (None, Some(0.0))
+        } else {
+            (None, None)
+        };
+        if !mean_square.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: 0 });
+        }
+        rows.push(vec![
+            TableCell::Text(label.to_owned()),
+            TableCell::Integer(df),
+            TableCell::Number(Some(sum_squares)),
+            TableCell::Number(Some(mean_square)),
+            TableCell::Number(f_statistic),
+            TableCell::Number(p_value),
+            TableCell::Number(Some(sum_squares / ss_total)),
+        ]);
+    }
+    rows.push(vec![
+        TableCell::Text("Error".to_owned()),
+        TableCell::Integer(df_error),
+        TableCell::Number(Some(ss_error)),
+        TableCell::Number(Some(mse)),
+        TableCell::Number(None),
+        TableCell::Number(None),
+        TableCell::Number(Some(ss_error / ss_total)),
+    ]);
+    rows.push(vec![
+        TableCell::Text("Total".to_owned()),
+        TableCell::Integer(df_total),
+        TableCell::Number(Some(ss_total)),
+        TableCell::Number(None),
+        TableCell::Number(None),
+        TableCell::Number(None),
+        TableCell::Number(Some(1.0)),
+    ]);
+    let warnings = if missing_rows > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!(
+                "{missing_rows} baris dengan nilai hilang pada {dependent_name}, {factor_a_name}, atau {factor_b_name} dikeluarkan."
+            ),
+            message_en: format!(
+                "{missing_rows} rows with missing values in {dependent_name}, {factor_a_name}, or {factor_b_name} were omitted."
+            ),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "anova.twoway".to_owned(),
+            title: "Two-Way Factorial Analysis of Variance".to_owned(),
+            columns: vec![
+                table_column("source", "Source", "text", 0),
+                table_column("df", "df", "int", 0),
+                table_column("sum_squares", "Sum of squares", "num", 8),
+                table_column("mean_square", "Mean square", "num", 8),
+                table_column("f_statistic", "F", "num", 8),
+                table_column("p_value", "p-value", "p", 8),
+                table_column("eta_squared", "Eta squared", "num", 8),
+            ],
+            rows,
+            notes: vec![
+                "Balanced complete factorial design; Type I, II, and III sums of squares coincide. Frequency weights are treated as replicated cases."
+                    .to_owned(),
+            ],
+        })],
+        warnings,
+    ))
+}
+
+const MAX_ANOVA_GROUPS: usize = 64;
+
+fn run_oneway_anova(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let dependent_name = request
+        .roles
+        .get("dependent")
+        .and_then(|values| values.first())
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("required role dependent is missing".to_owned())
+        })?;
+    let group_name = request
+        .roles
+        .get("group")
+        .and_then(|values| values.first())
+        .ok_or_else(|| EngineError::InvalidRequest("required role group is missing".to_owned()))?;
+    if dependent_name == group_name {
+        return Err(EngineError::InvalidRequest(
+            "dependent and grouping variables must be different".to_owned(),
+        ));
+    }
+    let dependent = dataset
+        .column(dependent_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(dependent_name.clone()))?;
+    let group_column = dataset
+        .column(group_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(group_name.clone()))?;
+    if group_column.measure() == stat_data::Measure::Scale {
+        return Err(EngineError::InvalidRequest(format!(
+            "column {} must be nominal or ordinal",
+            group_column.name()
+        )));
+    }
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(action)) if action == "fail" || action == "omit" => {
+            action.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut levels: Vec<Value> = Vec::new();
+    let mut groups: Vec<Vec<(f64, u64)>> = Vec::new();
+    let mut missing_rows = 0_usize;
+    for row in 0..dataset.row_count() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(weights) => match weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing_rows = missing_rows.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        let (Some(value), Some(group_value)) = (
+            numeric_value_at(dependent, row)?,
+            category_at(group_column, row),
+        ) else {
+            missing_rows = missing_rows.saturating_add(1);
+            continue;
+        };
+        let group_index = match levels
+            .iter()
+            .position(|level| category_cmp(level, &group_value).is_eq())
+        {
+            Some(index) => index,
+            None => {
+                if levels.len() >= MAX_ANOVA_GROUPS {
+                    return Err(EngineError::InvalidRequest(format!(
+                        "one-way ANOVA supports at most {MAX_ANOVA_GROUPS} observed groups"
+                    )));
+                }
+                levels
+                    .try_reserve(1)
+                    .map_err(|_| EngineError::AllocationFailed)?;
+                groups
+                    .try_reserve(1)
+                    .map_err(|_| EngineError::AllocationFailed)?;
+                levels.push(group_value);
+                groups.push(Vec::new());
+                levels.len() - 1
+            }
+        };
+        groups[group_index]
+            .try_reserve(1)
+            .map_err(|_| EngineError::AllocationFailed)?;
+        groups[group_index].push((value, weight));
+    }
+    if na_action == "fail" && missing_rows > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "column {dependent_name} or grouping column {group_name} contains missing cases; use na_action=omit to exclude them"
+        )));
+    }
+    if groups.len() < 2 {
+        return Err(EngineError::InvalidRequest(
+            "one-way ANOVA requires at least two observed groups".to_owned(),
+        ));
+    }
+
+    let mut group_sizes = Vec::new();
+    let mut group_means = Vec::new();
+    group_sizes
+        .try_reserve_exact(groups.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    group_means
+        .try_reserve_exact(groups.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut effective_n = 0_u64;
+    let mut weighted_total = 0.0;
+    for (group_index, group) in groups.iter().enumerate() {
+        check_cancelled(cancelled)?;
+        let n = group
+            .iter()
+            .try_fold(0_u64, |sum, (_, weight)| sum.checked_add(*weight))
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective ANOVA sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        let sum = group
+            .iter()
+            .map(|(value, weight)| value * *weight as f64)
+            .sum::<f64>();
+        let mean = sum / n as f64;
+        if n == 0 || !sum.is_finite() || !mean.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: group_index });
+        }
+        effective_n = effective_n
+            .checked_add(n)
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective ANOVA sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        weighted_total += sum;
+        group_sizes.push(n);
+        group_means.push(mean);
+    }
+    if effective_n <= groups.len() as u64 {
+        return Err(EngineError::InvalidRequest(
+            "one-way ANOVA requires positive within-group degrees of freedom".to_owned(),
+        ));
+    }
+    let grand_mean = weighted_total / effective_n as f64;
+    if !grand_mean.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let mut ss_between = 0.0;
+    let mut ss_within = 0.0;
+    for (group_index, group) in groups.iter().enumerate() {
+        check_cancelled(cancelled)?;
+        ss_between +=
+            group_sizes[group_index] as f64 * (group_means[group_index] - grand_mean).powi(2);
+        for (value, weight) in group {
+            ss_within += *weight as f64 * (*value - group_means[group_index]).powi(2);
+        }
+    }
+    if !ss_between.is_finite() || !ss_within.is_finite() || ss_between < 0.0 || ss_within < 0.0 {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let ss_total = ss_between + ss_within;
+    if !ss_total.is_finite() || ss_total <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "one-way ANOVA is undefined when all response values are identical".to_owned(),
+        ));
+    }
+    let df_between = (groups.len() - 1) as f64;
+    let df_within = (effective_n - groups.len() as u64) as f64;
+    let ms_between = ss_between / df_between;
+    let ms_within = ss_within / df_within;
+    let (f_statistic, p_value) = if ms_within == 0.0 {
+        (None, (ms_between > 0.0).then_some(0.0))
+    } else {
+        let statistic = ms_between / ms_within;
+        if statistic.is_finite() {
+            let x = df_within / (df_within + df_between * statistic);
+            (
+                Some(statistic),
+                Some(
+                    regularized_incomplete_beta(x, df_within * 0.5, df_between * 0.5)
+                        .clamp(0.0, 1.0),
+                ),
+            )
+        } else {
+            (None, Some(0.0))
+        }
+    };
+    let eta_squared = ss_between / ss_total;
+    let n_rows = usize::try_from(effective_n).map_err(|_| {
+        EngineError::InvalidRequest(
+            "effective ANOVA sample size exceeds the result-table integer range".to_owned(),
+        )
+    })?;
+    if !ms_between.is_finite() || !ms_within.is_finite() || !eta_squared.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let warnings = if missing_rows > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!(
+                "{missing_rows} baris dengan nilai hilang pada {dependent_name} atau {group_name} dikeluarkan."
+            ),
+            message_en: format!(
+                "{missing_rows} rows with missing values in {dependent_name} or {group_name} were omitted."
+            ),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "anova.oneway".to_owned(),
+            title: "One-Way Analysis of Variance".to_owned(),
+            columns: vec![
+                table_column("groups", "Groups", "int", 0),
+                table_column("n", "N", "int", 0),
+                table_column("missing", "Missing", "int", 0),
+                table_column("df_between", "Between df", "num", 0),
+                table_column("df_within", "Within df", "num", 0),
+                table_column("ss_between", "Between SS", "num", 8),
+                table_column("ss_within", "Within SS", "num", 8),
+                table_column("ss_total", "Total SS", "num", 8),
+                table_column("ms_between", "Between MS", "num", 8),
+                table_column("ms_within", "Within MS", "num", 8),
+                table_column("f_statistic", "F", "num", 8),
+                table_column("p_value", "p-value", "p", 8),
+                table_column("eta_squared", "Eta squared", "num", 8),
+            ],
+            rows: vec![vec![
+                TableCell::Integer(groups.len()),
+                TableCell::Integer(n_rows),
+                TableCell::Integer(missing_rows),
+                TableCell::Number(Some(df_between)),
+                TableCell::Number(Some(df_within)),
+                TableCell::Number(Some(ss_between)),
+                TableCell::Number(Some(ss_within)),
+                TableCell::Number(Some(ss_total)),
+                TableCell::Number(Some(ms_between)),
+                TableCell::Number(Some(ms_within)),
+                TableCell::Number(f_statistic),
+                TableCell::Number(p_value),
+                TableCell::Number(Some(eta_squared)),
+            ]],
+            notes: vec![
+                "Classical fixed-effects one-way ANOVA; integer frequency weights are treated as replicated cases without row expansion."
+                    .to_owned(),
+            ],
+        })],
+        warnings,
+    ))
+}
+
+fn run_bartlett(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let dependent_name = request
+        .roles
+        .get("dependent")
+        .and_then(|values| values.first())
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("required role dependent is missing".to_owned())
+        })?;
+    let group_name = request
+        .roles
+        .get("group")
+        .and_then(|values| values.first())
+        .ok_or_else(|| EngineError::InvalidRequest("required role group is missing".to_owned()))?;
+    let dependent = dataset
+        .column(dependent_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(dependent_name.clone()))?;
+    let group_column = dataset
+        .column(group_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(group_name.clone()))?;
+    if dependent_name == group_name {
+        return Err(EngineError::InvalidRequest(
+            "dependent and grouping variables must be different".to_owned(),
+        ));
+    }
+    if group_column.measure() == stat_data::Measure::Scale {
+        return Err(EngineError::InvalidRequest(format!(
+            "column {} must be nominal or ordinal",
+            group_column.name()
+        )));
+    }
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(action)) if action == "fail" || action == "omit" => {
+            action.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ))
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut levels: Vec<Value> = Vec::new();
+    let mut groups: Vec<Vec<(f64, u64)>> = Vec::new();
+    let mut missing_rows = 0usize;
+    for row in 0..dataset.row_count() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(weights) => match weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing_rows = missing_rows.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        let (Some(value), Some(group_value)) = (
+            numeric_value_at(dependent, row)?,
+            category_at(group_column, row),
+        ) else {
+            missing_rows = missing_rows.saturating_add(1);
+            continue;
+        };
+        let group_index = match levels
+            .iter()
+            .position(|level| category_cmp(level, &group_value).is_eq())
+        {
+            Some(index) => index,
+            None => {
+                if levels.len() >= MAX_LEVENE_GROUPS {
+                    return Err(EngineError::InvalidRequest(format!(
+                        "Bartlett supports at most {MAX_LEVENE_GROUPS} observed groups"
+                    )));
+                }
+                levels
+                    .try_reserve(1)
+                    .map_err(|_| EngineError::AllocationFailed)?;
+                groups
+                    .try_reserve(1)
+                    .map_err(|_| EngineError::AllocationFailed)?;
+                levels.push(group_value);
+                groups.push(Vec::new());
+                levels.len() - 1
+            }
+        };
+        groups[group_index]
+            .try_reserve(1)
+            .map_err(|_| EngineError::AllocationFailed)?;
+        groups[group_index].push((value, weight));
+    }
+    if na_action == "fail" && missing_rows > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "column {dependent_name} or grouping column {group_name} contains missing cases; use na_action=omit to exclude them"
+        )));
+    }
+    if groups.len() < 2 {
+        return Err(EngineError::InvalidRequest(format!(
+            "Bartlett requires at least two observed groups for {dependent_name}"
+        )));
+    }
+
+    let mut effective_n = 0u64;
+    let mut group_sizes = Vec::new();
+    let mut group_variances = Vec::new();
+    group_sizes
+        .try_reserve_exact(groups.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    group_variances
+        .try_reserve_exact(groups.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for (index, group) in groups.iter().enumerate() {
+        let n = group
+            .iter()
+            .try_fold(0_u64, |sum, (_, weight)| sum.checked_add(*weight))
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective Bartlett sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        if n < 2 {
+            return Err(EngineError::InvalidRequest(format!(
+                "Bartlett requires at least two effective observations in every group; group {} has {n}",
+                index + 1
+            )));
+        }
+        effective_n = effective_n
+            .checked_add(n)
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective Bartlett sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        let mean = group
+            .iter()
+            .map(|(value, weight)| value * *weight as f64)
+            .sum::<f64>()
+            / n as f64;
+        if !mean.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index });
+        }
+        let sum_squares = group
+            .iter()
+            .map(|(value, weight)| *weight as f64 * (*value - mean).powi(2))
+            .sum::<f64>();
+        let variance = sum_squares / (n - 1) as f64;
+        if !variance.is_finite() || variance <= 0.0 {
+            return Err(EngineError::InvalidRequest(format!(
+                "Bartlett requires a positive finite sample variance in every group; group {} is constant or numerically degenerate",
+                index + 1
+            )));
+        }
+        group_sizes.push(n);
+        group_variances.push(variance);
+    }
+    if effective_n <= groups.len() as u64 {
+        return Err(EngineError::InvalidRequest(
+            "Bartlett requires positive residual degrees of freedom".to_owned(),
+        ));
+    }
+    let residual_df = effective_n - groups.len() as u64;
+    let pooled_variance = group_sizes
+        .iter()
+        .zip(&group_variances)
+        .map(|(n, variance)| (*n - 1) as f64 * variance)
+        .sum::<f64>()
+        / residual_df as f64;
+    if !pooled_variance.is_finite() || pooled_variance <= 0.0 {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let sum_inverse_df = group_sizes
+        .iter()
+        .map(|n| 1.0 / (*n - 1) as f64)
+        .sum::<f64>();
+    let k = groups.len() as f64;
+    let correction = 1.0 + (sum_inverse_df - 1.0 / residual_df as f64) / (3.0 * (k - 1.0));
+    let raw_statistic = (residual_df as f64 * pooled_variance.ln()
+        - group_sizes
+            .iter()
+            .zip(&group_variances)
+            .map(|(n, variance)| (*n - 1) as f64 * variance.ln())
+            .sum::<f64>())
+        / correction;
+    if !raw_statistic.is_finite() || !correction.is_finite() || correction <= 0.0 {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let statistic = raw_statistic.max(0.0);
+    let df = groups.len() - 1;
+    let p_value = gamma_q(df as f64 * 0.5, statistic * 0.5)
+        .ok_or(EngineError::NonFiniteIntermediate { index: 0 })?
+        .clamp(0.0, 1.0);
+    let mut warnings = Vec::new();
+    if missing_rows > 0 {
+        warnings.push(ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!("{missing_rows} baris dengan nilai hilang pada {dependent_name} atau {group_name} dikeluarkan."),
+            message_en: format!("{missing_rows} rows with missing values in {dependent_name} or {group_name} were omitted."),
+        });
+    }
+    Ok((vec![ResultBlock::Table(TableBlock {
+        id: "assumptions.bartlett".to_owned(),
+        title: "Bartlett's test of equality of variances".to_owned(),
+        columns: vec![
+            table_column("variable", "Variable", "text", 0),
+            table_column("groups", "Groups", "int", 0),
+            table_column("n", "N", "int", 0),
+            table_column("missing", "Missing", "int", 0),
+            table_column("statistic", "Chi-square", "num", 8),
+            table_column("df", "df", "int", 0),
+            table_column("p_value", "p-value", "p", 8),
+        ],
+        rows: vec![vec![
+            TableCell::Text(dependent_name.clone()),
+            TableCell::Integer(groups.len()),
+            TableCell::Number(Some(effective_n as f64)),
+            TableCell::Integer(missing_rows),
+            TableCell::Number(Some(statistic)),
+            TableCell::Integer(df),
+            TableCell::Number(Some(p_value)),
+        ]],
+        notes: vec![
+            "The small-sample corrected Bartlett statistic is compared with a chi-square distribution under normality.".to_owned(),
+            "Bartlett's test is sensitive to departures from within-group normality; consider the median-centered Levene test for greater robustness.".to_owned(),
+            "Integer frequency weights are handled as replicated observations without expanding stored rows.".to_owned(),
+        ],
+    })], warnings))
+}
+
+const MAX_LEVENE_GROUPS: usize = 64;
+
+fn run_levene(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let variables = request.roles.get("variables").ok_or_else(|| {
+        EngineError::InvalidRequest("required role variables is missing".to_owned())
+    })?;
+    let group_name = request
+        .roles
+        .get("groups")
+        .and_then(|values| values.first())
+        .ok_or_else(|| EngineError::InvalidRequest("required role groups is missing".to_owned()))?;
+    let group_column = dataset
+        .column(group_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(group_name.clone()))?;
+    if group_column.measure() == stat_data::Measure::Scale {
+        return Err(EngineError::InvalidRequest(format!(
+            "column {} must be nominal or ordinal",
+            group_column.name()
+        )));
+    }
+    let center = match options_effective.get("center") {
+        Some(MethodOptionValue::String(center)) if center == "mean" || center == "median" => {
+            center.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "center must be either median or mean".into(),
+            ))
+        }
+    };
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(action)) if action == "fail" || action == "omit" => {
+            action.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".into(),
+            ))
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut output_rows = Vec::new();
+    output_rows
+        .try_reserve_exact(variables.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut warnings = Vec::new();
+
+    for variable_name in variables {
+        check_cancelled(cancelled)?;
+        if variable_name == group_name {
+            return Err(EngineError::InvalidRequest(
+                "the measured variable and grouping variable must be different".to_owned(),
+            ));
+        }
+        let column = dataset
+            .column(variable_name)
+            .ok_or_else(|| EngineError::ColumnNotFound(variable_name.clone()))?;
+        let mut levels: Vec<Value> = Vec::new();
+        let mut groups: Vec<Vec<(f64, u64)>> = Vec::new();
+        let mut missing_rows = 0usize;
+        for row in 0..dataset.row_count() {
+            if row & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            let weight = match frequency_weights.as_deref() {
+                Some(weights) => match weights[row] {
+                    Some(weight) => weight,
+                    None => {
+                        missing_rows = missing_rows.saturating_add(1);
+                        continue;
+                    }
+                },
+                None => 1,
+            };
+            if weight == 0 {
+                continue;
+            }
+            let (Some(value), Some(group_value)) = (
+                numeric_value_at(column, row)?,
+                category_at(group_column, row),
+            ) else {
+                missing_rows = missing_rows.saturating_add(1);
+                continue;
+            };
+            let group_index = match levels
+                .iter()
+                .position(|level| category_cmp(level, &group_value).is_eq())
+            {
+                Some(index) => index,
+                None => {
+                    if levels.len() >= MAX_LEVENE_GROUPS {
+                        return Err(EngineError::InvalidRequest(format!(
+                            "Levene supports at most {MAX_LEVENE_GROUPS} observed groups"
+                        )));
+                    }
+                    levels
+                        .try_reserve(1)
+                        .map_err(|_| EngineError::AllocationFailed)?;
+                    groups
+                        .try_reserve(1)
+                        .map_err(|_| EngineError::AllocationFailed)?;
+                    levels.push(group_value);
+                    groups.push(Vec::new());
+                    levels.len() - 1
+                }
+            };
+            groups[group_index]
+                .try_reserve(1)
+                .map_err(|_| EngineError::AllocationFailed)?;
+            groups[group_index].push((value, weight));
+        }
+        if na_action == "fail" && missing_rows > 0 {
+            return Err(EngineError::InvalidRequest(format!(
+                "column {variable_name} or grouping column {group_name} contains missing cases; use na_action=omit to exclude them"
+            )));
+        }
+        if levels.len() < 2 {
+            return Err(EngineError::InvalidRequest(format!(
+                "Levene requires at least two observed groups for {variable_name}"
+            )));
+        }
+
+        let mut group_sizes = Vec::new();
+        let mut group_centers = Vec::new();
+        group_sizes
+            .try_reserve_exact(groups.len())
+            .map_err(|_| EngineError::AllocationFailed)?;
+        group_centers
+            .try_reserve_exact(groups.len())
+            .map_err(|_| EngineError::AllocationFailed)?;
+        let mut effective_n = 0u64;
+        for group in &mut groups {
+            if group.is_empty() {
+                return Err(EngineError::InvalidRequest(
+                    "observed group has no usable data".into(),
+                ));
+            }
+            let n = group
+                .iter()
+                .try_fold(0_u64, |sum, (_, weight)| sum.checked_add(*weight))
+                .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+                .ok_or_else(|| {
+                    EngineError::InvalidRequest(
+                        "effective Levene sample size exceeds supported count".into(),
+                    )
+                })?;
+            effective_n = effective_n
+                .checked_add(n)
+                .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+                .ok_or_else(|| {
+                    EngineError::InvalidRequest(
+                        "effective Levene sample size exceeds supported count".into(),
+                    )
+                })?;
+            let center_value = if center == "mean" {
+                group
+                    .iter()
+                    .map(|(value, weight)| value * *weight as f64)
+                    .sum::<f64>()
+                    / n as f64
+            } else {
+                weighted_median(group)?
+            };
+            if !center_value.is_finite() {
+                return Err(EngineError::NonFiniteIntermediate { index: 0 });
+            }
+            group_sizes.push(n);
+            group_centers.push(center_value);
+        }
+        if effective_n <= groups.len() as u64 || group_sizes.contains(&0) {
+            return Err(EngineError::InvalidRequest(
+                "Levene requires positive residual degrees of freedom".to_owned(),
+            ));
+        }
+
+        let mut group_deviation_means = Vec::new();
+        let mut group_deviations = Vec::new();
+        group_deviation_means
+            .try_reserve_exact(groups.len())
+            .map_err(|_| EngineError::AllocationFailed)?;
+        group_deviations
+            .try_reserve_exact(groups.len())
+            .map_err(|_| EngineError::AllocationFailed)?;
+        let mut weighted_deviation_total = 0.0;
+        for (group_index, group) in groups.iter().enumerate() {
+            let mut deviations = Vec::new();
+            deviations
+                .try_reserve_exact(group.len())
+                .map_err(|_| EngineError::AllocationFailed)?;
+            let mut sum = 0.0;
+            for (value, weight) in group {
+                let deviation = (value - group_centers[group_index]).abs();
+                sum += deviation * *weight as f64;
+                deviations.push((deviation, *weight));
+            }
+            let mean = sum / group_sizes[group_index] as f64;
+            if !mean.is_finite() {
+                return Err(EngineError::NonFiniteIntermediate { index: group_index });
+            }
+            weighted_deviation_total += sum;
+            group_deviation_means.push(mean);
+            group_deviations.push(deviations);
+        }
+        let grand_mean = weighted_deviation_total / effective_n as f64;
+        let mut between = 0.0;
+        let mut within = 0.0;
+        for group_index in 0..groups.len() {
+            let n = group_sizes[group_index] as f64;
+            between += n * (group_deviation_means[group_index] - grand_mean).powi(2);
+            for (deviation, weight) in &group_deviations[group_index] {
+                within += *weight as f64 * (deviation - group_deviation_means[group_index]).powi(2);
+            }
+        }
+        let df1 = (groups.len() - 1) as f64;
+        let df2 = (effective_n - groups.len() as u64) as f64;
+        let numerator = between / df1;
+        let denominator = within / df2;
+        let (statistic, p_value) = if denominator == 0.0 {
+            (None, (numerator > 0.0).then_some(0.0))
+        } else {
+            let value = numerator / denominator;
+            if value.is_finite() {
+                let statistic = value.max(0.0);
+                let x = df2 / (df2 + df1 * statistic);
+                (
+                    Some(statistic),
+                    Some(regularized_incomplete_beta(x, df2 * 0.5, df1 * 0.5).clamp(0.0, 1.0)),
+                )
+            } else {
+                (None, Some(0.0))
+            }
+        };
+        output_rows.push(vec![
+            TableCell::Text(variable_name.clone()),
+            TableCell::Integer(groups.len()),
+            TableCell::Number(Some(effective_n as f64)),
+            TableCell::Integer(missing_rows),
+            TableCell::Number(statistic),
+            TableCell::Number(Some(df1)),
+            TableCell::Number(Some(df2)),
+            TableCell::Number(p_value),
+        ]);
+        if missing_rows > 0 {
+            warnings.push(ResultWarning {
+                code: "W_LISTWISE_DELETION".to_owned(),
+                message_id: format!("{missing_rows} baris dengan nilai hilang pada {variable_name} atau {group_name} dikeluarkan."),
+                message_en: format!("{missing_rows} rows with missing values in {variable_name} or {group_name} were omitted."),
+            });
+        }
+    }
+
+    Ok((vec![ResultBlock::Table(TableBlock {
+        id: "assumptions.levene".to_owned(),
+        title: "Levene's test of equality of variances".to_owned(),
+        columns: vec![
+            table_column("variable", "Variable", "text", 0),
+            table_column("groups", "Groups", "int", 0),
+            table_column("n", "N", "int", 0),
+            table_column("missing", "Missing", "int", 0),
+            table_column("statistic", "F", "num", 8),
+            table_column("df1", "df1", "num", 0),
+            table_column("df2", "df2", "num", 0),
+            table_column("p_value", "p-value", "p", 8),
+        ],
+        rows: output_rows,
+        notes: vec![
+            format!("Absolute deviations are centered on each group {center}; the test uses a one-way ANOVA of those deviations."),
+            "When the within-group deviation sum of squares is zero, F is undefined; p is zero only when between-group deviation means differ, and otherwise is undefined.".to_owned(),
+            "Integer frequency weights are handled as replicated cases without expanding the input rows.".to_owned(),
+        ],
+    })], warnings))
+}
+
+fn weighted_median(values: &mut [(f64, u64)]) -> Result<f64, EngineError> {
+    values.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let total = values
+        .iter()
+        .try_fold(0_u64, |sum, (_, weight)| sum.checked_add(*weight))
+        .ok_or_else(|| EngineError::InvalidRequest("weighted median count overflow".to_owned()))?;
+    if total == 0 {
+        return Err(EngineError::EmptySample);
+    }
+    let lower = weighted_order_statistic(values, (total - 1) / 2)?;
+    let upper = weighted_order_statistic(values, total / 2)?;
+    Ok(lower * 0.5 + upper * 0.5)
+}
+
+fn weighted_order_statistic(values: &[(f64, u64)], index: u64) -> Result<f64, EngineError> {
+    let mut cumulative = 0_u64;
+    for (value, weight) in values {
+        cumulative = cumulative.checked_add(*weight).ok_or_else(|| {
+            EngineError::InvalidRequest("weighted median count overflow".to_owned())
+        })?;
+        if index < cumulative {
+            return Ok(*value);
+        }
+    }
+    Err(EngineError::InvalidRequest(
+        "weighted median order statistic is out of range".to_owned(),
+    ))
+}
+
+const MAX_SHAPIRO_OBSERVATIONS: usize = 5_000;
+
+fn run_shapiro_wilk(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let variables = request.roles.get("variables").ok_or_else(|| {
+        EngineError::InvalidRequest("required role variables is missing".to_owned())
+    })?;
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(action)) if action == "fail" || action == "omit" => {
+            action.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ))
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut rows = Vec::new();
+    rows.try_reserve_exact(variables.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut warnings = Vec::new();
+    for name in variables {
+        check_cancelled(cancelled)?;
+        let column = dataset
+            .column(name)
+            .ok_or_else(|| EngineError::ColumnNotFound(name.clone()))?;
+        let mut values = Vec::new();
+        values
+            .try_reserve_exact(MAX_SHAPIRO_OBSERVATIONS)
+            .map_err(|_| EngineError::AllocationFailed)?;
+        let mut missing = 0usize;
+        for row in 0..column.data().len() {
+            if row & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            let weight = match frequency_weights.as_deref() {
+                Some(weights) => match weights[row] {
+                    Some(weight) => weight,
+                    None => {
+                        missing = missing.saturating_add(1);
+                        continue;
+                    }
+                },
+                None => 1,
+            };
+            if weight == 0 {
+                continue;
+            }
+            let Some(value) = numeric_value_at(column, row)? else {
+                missing = missing.saturating_add(1);
+                continue;
+            };
+            if weight > (MAX_SHAPIRO_OBSERVATIONS - values.len()) as u64 {
+                return Err(EngineError::InvalidRequest(format!(
+                    "Shapiro-Wilk supports at most {MAX_SHAPIRO_OBSERVATIONS} effective observations per variable"
+                )));
+            }
+            values.extend(std::iter::repeat_n(value, weight as usize));
+        }
+        if na_action == "fail" && missing > 0 {
+            return Err(EngineError::InvalidRequest(format!(
+                "column {name} contains {missing} missing cases; use na_action=omit to exclude them"
+            )));
+        }
+        if values.len() < 3 {
+            return Err(EngineError::InvalidRequest(format!(
+                "Shapiro-Wilk requires at least 3 effective observations for {name}"
+            )));
+        }
+        sort_f64_cancellable(&mut values, cancelled)?;
+        let (statistic, p_value) = shapiro_wilk_statistic(&values, cancelled)?;
+        rows.push(vec![
+            TableCell::Text(name.clone()),
+            TableCell::Integer(values.len()),
+            TableCell::Integer(missing),
+            TableCell::Number(Some(statistic)),
+            TableCell::Number(Some(p_value)),
+        ]);
+        if missing > 0 {
+            warnings.push(ResultWarning {
+                code: "W_LISTWISE_DELETION".to_owned(),
+                message_id: format!("{missing} baris dengan nilai hilang pada {name} dikeluarkan."),
+                message_en: format!("{missing} rows with missing values in {name} were omitted."),
+            });
+        }
+    }
+    check_cancelled(cancelled)?;
+    Ok((vec![ResultBlock::Table(TableBlock {
+        id: "assumptions.shapiro_wilk".to_owned(),
+        title: "Shapiro-Wilk normality test".to_owned(),
+        columns: vec![
+            table_column("variable", "Variable", "text", 0),
+            table_column("n", "N", "int", 0),
+            table_column("missing", "Missing", "int", 0),
+            table_column("statistic", "W", "num", 10),
+            table_column("p_value", "p-value", "p", 10),
+        ],
+        rows,
+        notes: vec![
+            "W coefficients and finite-sample p-values use Royston's AS R94 approximation; p-values are approximate, not exact.".to_owned(),
+            "Effective sample size must be between 3 and 5,000. Integer frequency weights are treated as replicated cases within that bound.".to_owned(),
+        ],
+    })], warnings))
+}
+
+fn shapiro_wilk_statistic(
+    sorted: &[f64],
+    cancelled: Option<&AtomicBool>,
+) -> Result<(f64, f64), EngineError> {
+    let n = sorted.len();
+    if !(3..=MAX_SHAPIRO_OBSERVATIONS).contains(&n) {
+        return Err(EngineError::InvalidRequest(format!(
+            "Shapiro-Wilk requires 3 through {MAX_SHAPIRO_OBSERVATIONS} observations"
+        )));
+    }
+    let scale = sorted
+        .iter()
+        .map(|value| value.abs())
+        .fold(0.0_f64, f64::max);
+    if scale == 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "Shapiro-Wilk is undefined for a constant sample".to_owned(),
+        ));
+    }
+    let scaled = sorted
+        .iter()
+        .map(|value| *value / scale)
+        .collect::<Vec<_>>();
+    let mut mean = 0.0;
+    for (index, value) in scaled.iter().enumerate() {
+        if index & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        mean += (*value - mean) / (index + 1) as f64;
+    }
+    let sum_squares = scaled
+        .iter()
+        .map(|value| (value - mean).powi(2))
+        .sum::<f64>();
+    if !sum_squares.is_finite() || sum_squares <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "Shapiro-Wilk is undefined for a constant sample".to_owned(),
+        ));
+    }
+    let half = n / 2;
+    let mut coefficients = Vec::new();
+    coefficients
+        .try_reserve_exact(half)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    if n == 3 {
+        coefficients.push(std::f64::consts::FRAC_1_SQRT_2);
+    } else {
+        let mut expected = Vec::new();
+        expected
+            .try_reserve_exact(half)
+            .map_err(|_| EngineError::AllocationFailed)?;
+        let mut expected_squares = 0.0;
+        for i in 1..=half {
+            let probability = (i as f64 - 0.375) / (n as f64 + 0.25);
+            let value = inverse_standard_normal(probability);
+            expected_squares += 2.0 * value * value;
+            expected.push(value);
+        }
+        let expected_norm = expected_squares.sqrt();
+        let reciprocal_sqrt_n = 1.0 / (n as f64).sqrt();
+        let a1 = polynomial(
+            &[0.0, 0.221157, -0.147981, -2.071190, 4.434685, -2.706056],
+            reciprocal_sqrt_n,
+        ) - expected[0] / expected_norm;
+        coefficients.push(a1);
+        if n > 5 {
+            let a2 = polynomial(
+                &[0.0, 0.042981, -0.293762, -1.752461, 5.682633, -3.582633],
+                reciprocal_sqrt_n,
+            ) - expected[1] / expected_norm;
+            let factor = ((1.0 - 2.0 * (a1.powi(2) + a2.powi(2)))
+                / (expected_squares - 2.0 * (expected[0].powi(2) + expected[1].powi(2))))
+            .sqrt();
+            coefficients.push(a2);
+            coefficients.extend(expected[2..].iter().map(|value| -value * factor));
+        } else {
+            let factor =
+                ((1.0 - 2.0 * a1.powi(2)) / (expected_squares - 2.0 * expected[0].powi(2))).sqrt();
+            coefficients.extend(expected[1..].iter().map(|value| -value * factor));
+        }
+    }
+    let mut numerator = 0.0;
+    for (i, coefficient) in coefficients.iter().enumerate() {
+        numerator += coefficient * (scaled[n - 1 - i] - scaled[i]);
+    }
+    let w = (numerator * numerator / sum_squares).clamp(0.0, 1.0);
+    let p = shapiro_wilk_p_value(w, n)?;
+    if !w.is_finite() || !p.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    Ok((w, p.clamp(0.0, 1.0)))
+}
+
+fn polynomial(coefficients: &[f64], x: f64) -> f64 {
+    coefficients
+        .iter()
+        .rev()
+        .fold(0.0, |value, coefficient| value * x + coefficient)
+}
+
+fn shapiro_wilk_p_value(w: f64, n: usize) -> Result<f64, EngineError> {
+    if n == 3 {
+        let p = (6.0 / std::f64::consts::PI) * (w.sqrt().asin() - (0.75_f64).sqrt().asin());
+        return Ok(p.clamp(0.0, 1.0));
+    }
+    let mut y = (1.0 - w).ln();
+    let (mean, standard_deviation) = if n <= 11 {
+        let gamma = -2.273 + 0.459 * n as f64;
+        if y >= gamma {
+            return Ok(0.0);
+        }
+        y = -(gamma - y).ln();
+        let n = n as f64;
+        let mean = polynomial(&[0.5440, -0.39978, 0.025054, -0.0006714], n);
+        let log_sd = polynomial(&[1.3822, -0.77857, 0.062767, -0.0020322], n);
+        (mean, log_sd.exp())
+    } else {
+        let log_n = (n as f64).ln();
+        let mean = polynomial(&[-1.5861, -0.31082, -0.083751, 0.0038915], log_n);
+        let log_sd = polynomial(&[-0.4803, -0.082676, 0.0030302], log_n);
+        (mean, log_sd.exp())
+    };
+    let z = (y - mean) / standard_deviation;
+    standard_normal_survival(z)
+}
+
+fn standard_normal_survival(z: f64) -> Result<f64, EngineError> {
+    if z.abs() >= 38.0 {
+        return Ok(if z > 0.0 { 0.0 } else { 1.0 });
+    }
+    let tail = gamma_q(0.5, z * z / 2.0)
+        .filter(|value| value.is_finite())
+        .ok_or(EngineError::NonFiniteIntermediate { index: 0 })?
+        * 0.5;
+    Ok(if z >= 0.0 { tail } else { 1.0 - tail })
 }
 
 fn run_ols(
@@ -2959,16 +7255,904 @@ mod tests {
         fit_frequency_weighted_ols, fit_frequency_weighted_ols_cancellable, fit_ols,
         fit_ols_cancellable, run_method, summarize_column, summarize_column_frequency_weighted,
         summarize_numeric, summarize_numeric_cancellable, CompatibilityProfile, EngineError,
-        MethodOptionValue, MethodRequest, ResultBlock, SemModelSpecification,
+        MethodOptionValue, MethodRequest, ResultBlock, SemModelSpecification, COCHRAN_Q_ID,
+        COHENS_KAPPA_ID, DESCRIPTIVES_FREQUENCIES_ID, LILLIEFORS_ID, MANTEL_HAENSZEL_ID,
+        MCNEMAR_ID,
     };
     use stat_data::{Column, ColumnData, Dataset, DatasetHistory, DatasetOperation, Value};
     use stat_linalg::{LinalgError, Matrix};
+
+    fn number_cell(cell: &super::TableCell) -> f64 {
+        match cell {
+            super::TableCell::Number(Some(value)) => *value,
+            other => panic!("expected numeric cell, found {other:?}"),
+        }
+    }
 
     fn assert_close(actual: f64, expected: f64, tolerance: f64) {
         assert!(
             (actual - expected).abs() <= tolerance,
             "actual {actual}, expected {expected}, tolerance {tolerance}"
         );
+    }
+
+    #[test]
+    fn pearson_correlation_matches_saved_fixture_and_alternative_tests() {
+        let x = [
+            -5.5, -4.5, -3.5, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 3.5, 4.5, 5.5,
+        ];
+        let y = [
+            -5.8, -2.1, -0.4, -2.7, -3.0, 0.7, 2.4, 0.1, -0.2, 3.5, 5.2, 2.9,
+        ];
+        let dataset = Dataset::new(
+            "pearson-fixture",
+            "Pearson fixture",
+            x.len(),
+            vec![
+                Column::new("u", ColumnData::F64(x.iter().copied().map(Some).collect())).unwrap(),
+                Column::new("v", ColumnData::F64(y.iter().copied().map(Some).collect())).unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut request = MethodRequest::new(
+            super::PEARSON_ID,
+            "pearson-fixture",
+            CompatibilityProfile::Neutral,
+        );
+        request
+            .roles
+            .insert("variables".into(), vec!["u".into(), "v".into()]);
+        let result = run_method(&dataset, &request).unwrap();
+        let ResultBlock::Table(table) = &result.blocks[0] else {
+            panic!("Pearson correlation output should be a table");
+        };
+        assert_eq!(table.id, "correlation.pearson");
+        assert_eq!(table.rows[0][2], super::TableCell::Integer(10));
+        assert_eq!(table.rows[0][6], super::TableCell::Integer(12));
+        assert_close(number_cell(&table.rows[0][0]), 0.8519077028271024, 1.0e-12);
+        assert_close(number_cell(&table.rows[0][1]), 5.14418573931243, 1.0e-12);
+        assert_close(
+            number_cell(&table.rows[0][3]),
+            0.00043510592988375146,
+            1.0e-10,
+        );
+        assert_close(number_cell(&table.rows[0][4]), 0.5439487037761002, 1.0e-10);
+        assert_close(number_cell(&table.rows[0][5]), 0.957618770003836, 1.0e-10);
+
+        for case in 1..12 {
+            let shift = case as f64 * 0.05;
+            let shifted_dataset = Dataset::new(
+                format!("pearson-fixture-{case}"),
+                "Shifted Pearson fixture",
+                x.len(),
+                vec![
+                    Column::new("u", ColumnData::F64(x.iter().copied().map(Some).collect()))
+                        .unwrap(),
+                    Column::new(
+                        "v",
+                        ColumnData::F64(y.iter().map(|value| Some(value + shift)).collect()),
+                    )
+                    .unwrap(),
+                ],
+            )
+            .unwrap();
+            let mut shifted_request = request.clone();
+            shifted_request.dataset_id = format!("pearson-fixture-{case}");
+            let shifted = run_method(&shifted_dataset, &shifted_request).unwrap();
+            let ResultBlock::Table(shifted_table) = &shifted.blocks[0] else {
+                panic!("Pearson correlation output should be a table");
+            };
+            for (actual, expected) in [
+                (number_cell(&shifted_table.rows[0][0]), 0.8519077028271024),
+                (number_cell(&shifted_table.rows[0][1]), 5.14418573931243),
+                (
+                    number_cell(&shifted_table.rows[0][3]),
+                    0.00043510592988375146,
+                ),
+                (number_cell(&shifted_table.rows[0][4]), 0.5439487037761002),
+                (number_cell(&shifted_table.rows[0][5]), 0.957618770003836),
+            ] {
+                assert_close(actual, expected, 1.0e-10);
+            }
+        }
+
+        let mut greater_request = request.clone();
+        greater_request.options.insert(
+            "alternative".into(),
+            MethodOptionValue::String("greater".into()),
+        );
+        let greater = run_method(&dataset, &greater_request).unwrap();
+        let ResultBlock::Table(greater_table) = &greater.blocks[0] else {
+            panic!("Pearson correlation output should be a table");
+        };
+        assert_close(
+            number_cell(&greater_table.rows[0][3]),
+            number_cell(&table.rows[0][3]) / 2.0,
+            1.0e-12,
+        );
+        let mut less_request = request;
+        less_request.options.insert(
+            "alternative".into(),
+            MethodOptionValue::String("less".into()),
+        );
+        let less = run_method(&dataset, &less_request).unwrap();
+        let ResultBlock::Table(less_table) = &less.blocks[0] else {
+            panic!("Pearson correlation output should be a table");
+        };
+        assert_close(
+            number_cell(&less_table.rows[0][3]),
+            1.0 - number_cell(&table.rows[0][3]) / 2.0,
+            1.0e-12,
+        );
+    }
+
+    #[test]
+    fn pearson_correlation_frequency_weights_match_replication_and_missing_policy() {
+        let x = [1.0, 2.0, 4.0, 5.0, 6.0];
+        let y = [2.0, 1.0, 3.0, 7.0, 5.0];
+        let weights = [1_i64, 2, 1, 3, 2];
+        let raw = Dataset::new(
+            "pearson-weighted",
+            "Weighted Pearson data",
+            x.len(),
+            vec![
+                Column::new("x", ColumnData::F64(x.iter().copied().map(Some).collect())).unwrap(),
+                Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect())).unwrap(),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(weights.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".into()),
+            })
+            .unwrap();
+        let weighted_dataset = history.current_dataset();
+        let mut request = MethodRequest::new(
+            super::PEARSON_ID,
+            "pearson-weighted",
+            CompatibilityProfile::Neutral,
+        );
+        request
+            .roles
+            .insert("variables".into(), vec!["x".into(), "y".into()]);
+        let weighted = run_method(weighted_dataset, &request).unwrap();
+        let ResultBlock::Table(weighted_table) = &weighted.blocks[0] else {
+            panic!("Pearson correlation output should be a table");
+        };
+        assert_eq!(weighted_table.rows[0][6], super::TableCell::Integer(9));
+
+        let mut repeated_x = Vec::new();
+        let mut repeated_y = Vec::new();
+        for row in 0..x.len() {
+            for _ in 0..weights[row] {
+                repeated_x.push(Some(x[row]));
+                repeated_y.push(Some(y[row]));
+            }
+        }
+        let repeated = Dataset::new(
+            "pearson-replicated",
+            "Replicated Pearson data",
+            repeated_x.len(),
+            vec![
+                Column::new("x", ColumnData::F64(repeated_x)).unwrap(),
+                Column::new("y", ColumnData::F64(repeated_y)).unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut repeated_request = request.clone();
+        repeated_request.dataset_id = "pearson-replicated".into();
+        let repeated_result = run_method(&repeated, &repeated_request).unwrap();
+        let ResultBlock::Table(repeated_table) = &repeated_result.blocks[0] else {
+            panic!("Pearson correlation output should be a table");
+        };
+        for column in [0_usize, 1, 3, 4, 5] {
+            assert_close(
+                number_cell(&weighted_table.rows[0][column]),
+                number_cell(&repeated_table.rows[0][column]),
+                1.0e-12,
+            );
+        }
+
+        let missing_dataset = Dataset::new(
+            "pearson-missing",
+            "Pearson data with missing case",
+            4,
+            vec![
+                Column::new(
+                    "x",
+                    ColumnData::F64(vec![Some(1.0), Some(2.0), None, Some(4.0)]),
+                )
+                .unwrap(),
+                Column::new(
+                    "y",
+                    ColumnData::F64(vec![Some(4.0), Some(3.0), Some(2.0), Some(1.0)]),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut missing_request = MethodRequest::new(
+            super::PEARSON_ID,
+            "pearson-missing",
+            CompatibilityProfile::Neutral,
+        );
+        missing_request
+            .roles
+            .insert("variables".into(), vec!["x".into(), "y".into()]);
+        assert!(matches!(
+            run_method(&missing_dataset, &missing_request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+        missing_request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("omit".into()));
+        let omitted = run_method(&missing_dataset, &missing_request).unwrap();
+        assert_eq!(omitted.warnings.len(), 1);
+        let ResultBlock::Table(omitted_table) = &omitted.blocks[0] else {
+            panic!("Pearson correlation output should be a table");
+        };
+        assert_eq!(omitted_table.rows[0][6], super::TableCell::Integer(3));
+    }
+
+    #[test]
+    fn spearman_correlation_matches_saved_tied_rank_fixture_variants() {
+        let x = [1_i64, 2, 2, 4, 5, 6, 7, 7, 9, 10, 11, 12];
+        let base_y = [
+            2.0, 1.0, 3.0, 5.0, 4.0, 7.0, 6.0, 8.0, 10.0, 9.0, 12.0, 11.0,
+        ];
+        for case in 1..=12 {
+            let last_value = [11.4, 11.8, 12.2, 11.0][(case - 1) % 4];
+            let mut y = base_y;
+            y[11] = last_value;
+            let dataset_id = format!("spearman-fixture-{case}");
+            let dataset = Dataset::new(
+                dataset_id.clone(),
+                "Spearman tied-rank fixture",
+                x.len(),
+                vec![
+                    Column::new("x", ColumnData::I64(x.iter().copied().map(Some).collect()))
+                        .unwrap(),
+                    Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect()))
+                        .unwrap(),
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::SPEARMAN_ID,
+                dataset_id,
+                CompatibilityProfile::Neutral,
+            );
+            request
+                .roles
+                .insert("variables".into(), vec!["x".into(), "y".into()]);
+            request
+                .options
+                .insert("exact".into(), MethodOptionValue::Boolean(false));
+            request
+                .options
+                .insert("continuity".into(), MethodOptionValue::Boolean(false));
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("Spearman output should be a table");
+            };
+            assert_eq!(table.id, "correlation.spearman");
+            assert_eq!(table.rows[0][2], super::TableCell::Integer(10));
+            assert_eq!(table.rows[0][4], super::TableCell::Integer(12));
+            let (expected_rho, expected_statistic, expected_p) = if last_value > 12.0 {
+                (0.9614094269768305, 11.036903884626474, 6.317086580575409e-7)
+            } else {
+                (
+                    0.9543918399186054,
+                    13.043933783278845,
+                    1.4393331974339716e-6,
+                )
+            };
+            assert_close(number_cell(&table.rows[0][0]), expected_rho, 1.0e-10);
+            assert_close(number_cell(&table.rows[0][1]), expected_statistic, 1.0e-10);
+            assert_close(number_cell(&table.rows[0][3]), expected_p, 1.0e-10);
+        }
+    }
+
+    #[test]
+    fn wilcoxon_signed_rank_matches_saved_oracle_fixtures() {
+        let base_first = [4.0, 5.0, 6.0, 8.0, 10.0, 11.0, 13.0, 14.0];
+        let base_second = [2.0, 3.0, 5.0, 6.0, 6.0, 7.0, 9.0, 11.0];
+        for case in 1..=12 {
+            let first = base_first
+                .iter()
+                .map(|value| Some(*value + case as f64 / 10.0))
+                .collect();
+            let second = base_second
+                .iter()
+                .map(|value| Some(*value + case as f64 / 20.0))
+                .collect();
+            let dataset_id = format!("wilcoxon-fixture-{case}");
+            let dataset = Dataset::new(
+                dataset_id.clone(),
+                "Wilcoxon signed-rank oracle fixture",
+                8,
+                vec![
+                    Column::new("a", ColumnData::F64(first)).unwrap(),
+                    Column::new("b", ColumnData::F64(second)).unwrap(),
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::WILCOXON_ID,
+                dataset_id,
+                CompatibilityProfile::Neutral,
+            );
+            request.roles.insert("first".into(), vec!["a".into()]);
+            request.roles.insert("second".into(), vec!["b".into()]);
+            request
+                .options
+                .insert("exact".into(), MethodOptionValue::Boolean(false));
+            request
+                .options
+                .insert("continuity".into(), MethodOptionValue::Boolean(false));
+            request.options.insert(
+                "alternative".into(),
+                MethodOptionValue::String("two.sided".to_owned()),
+            );
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("Wilcoxon signed-rank output should be a table");
+            };
+            assert_eq!(table.id, "nonpar.wilcoxon");
+            assert_close(number_cell(&table.rows[0][0]), 36.0, 1.0e-12);
+            let expected_p = if case == 5 || case == 10 {
+                0.010909498364269243
+            } else {
+                0.011209733383895193
+            };
+            assert_close(number_cell(&table.rows[0][1]), expected_p, 1.0e-10);
+            assert_eq!(table.rows[0][2], super::TableCell::Integer(8));
+        }
+    }
+
+    #[test]
+    fn mann_whitney_matches_saved_oracle_fixtures() {
+        let base_a = [4.0, 5.0, 6.0, 8.0, 10.0, 11.0, 13.0, 14.0];
+        let base_b = [2.0, 3.0, 5.0, 6.0, 6.0, 7.0, 9.0, 11.0];
+        for case in 1..=12 {
+            let a = base_a
+                .iter()
+                .map(|value| Some(*value + case as f64 / 10.0))
+                .collect();
+            let b = base_b
+                .iter()
+                .map(|value| Some(*value + case as f64 / 20.0))
+                .collect();
+            let dataset_id = format!("mann-whitney-fixture-{case}");
+            let dataset = Dataset::new(
+                dataset_id.clone(),
+                "Mann–Whitney oracle fixture",
+                8,
+                vec![
+                    Column::new("a", ColumnData::F64(a)).unwrap(),
+                    Column::new("b", ColumnData::F64(b)).unwrap(),
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::MANN_WHITNEY_ID,
+                dataset_id,
+                CompatibilityProfile::Neutral,
+            );
+            request.roles.insert("group_a".into(), vec!["a".into()]);
+            request.roles.insert("group_b".into(), vec!["b".into()]);
+            request
+                .options
+                .insert("exact".into(), MethodOptionValue::Boolean(false));
+            request
+                .options
+                .insert("continuity".into(), MethodOptionValue::Boolean(false));
+            request.options.insert(
+                "alternative".into(),
+                MethodOptionValue::String("two.sided".to_owned()),
+            );
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("Mann–Whitney output should be a table");
+            };
+            assert_eq!(table.id, "nonpar.mann_whitney");
+            assert_close(number_cell(&table.rows[0][0]), 47.0, 1.0e-12);
+            assert_close(number_cell(&table.rows[0][1]), 0.11491644639641252, 1.0e-10);
+            assert_eq!(table.rows[0][2], super::TableCell::Integer(8));
+            assert_eq!(table.rows[0][3], super::TableCell::Integer(8));
+        }
+    }
+
+    #[test]
+    fn cronbach_alpha_matches_saved_oracle_fixtures() {
+        let base_items = [
+            [1.0, 2.0, 3.0, 2.0, 4.0, 3.0, 5.0, 4.0, 2.0, 5.0, 3.0, 4.0],
+            [2.0, 1.0, 3.0, 3.0, 5.0, 4.0, 4.0, 5.0, 2.0, 4.0, 3.0, 5.0],
+            [1.0, 3.0, 2.0, 4.0, 3.0, 5.0, 4.0, 5.0, 1.0, 4.0, 2.0, 3.0],
+        ];
+        let item2_noise = [
+            0.0, 1.0, -1.0, 0.0, 2.0, -2.0, 1.0, 0.0, -1.0, 2.0, -2.0, 1.0,
+        ];
+        let item3_noise = [
+            1.0, 0.0, 1.0, -1.0, 0.0, -1.0, 2.0, -2.0, 1.0, 0.0, -1.0, 1.0,
+        ];
+        let expected = [
+            0.8158703705562862,
+            0.821386101439934,
+            0.826554163796268,
+            0.8313690123933001,
+            0.8358264186773703,
+            0.839923469387755,
+            0.8436585538284505,
+            0.8470313403046231,
+            0.8500427423847955,
+            0.8526948757830695,
+            0.8549910067663377,
+            0.8569354930779622,
+        ];
+        for case in 1..=12 {
+            let mut item_columns = Vec::new();
+            for (item, base_item) in base_items.iter().enumerate() {
+                let mut values = Vec::new();
+                for row in 0..12 {
+                    let value = match item {
+                        0 => base_item[row] + case as f64 / 100.0,
+                        1 => base_item[row] + (case as f64 - 6.0) / 30.0 * item2_noise[row],
+                        _ => base_item[row] + (case as f64 - 6.0) / 45.0 * item3_noise[row],
+                    };
+                    values.push(Some(value));
+                }
+                item_columns.push(
+                    Column::new(format!("item{}", item + 1), ColumnData::F64(values)).unwrap(),
+                );
+            }
+            let dataset_id = format!("cronbach-fixture-{case}");
+            let dataset = Dataset::new(
+                dataset_id.clone(),
+                "Cronbach alpha oracle fixture",
+                12,
+                item_columns,
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::CRONBACH_ALPHA_ID,
+                dataset_id,
+                CompatibilityProfile::Neutral,
+            );
+            request.roles.insert(
+                "items".into(),
+                vec!["item1".into(), "item2".into(), "item3".into()],
+            );
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("Cronbach alpha output should be a table");
+            };
+            assert_eq!(table.id, "reliability.cronbach_alpha");
+            assert_close(number_cell(&table.rows[0][0]), expected[case - 1], 1.0e-10);
+            assert_eq!(table.rows[0][1], super::TableCell::Integer(12));
+            assert_eq!(table.rows[0][2], super::TableCell::Integer(3));
+        }
+    }
+
+    #[test]
+    fn cronbach_alpha_frequency_weights_match_replication_and_standardized_mode() {
+        let items = [
+            [1.0, 2.0, 3.0, 2.0, 4.0, 5.0],
+            [2.0, 1.0, 3.0, 4.0, 3.0, 5.0],
+            [1.0, 3.0, 2.0, 4.0, 5.0, 4.0],
+        ];
+        let frequency = [1_i64, 2, 1, 2, 1, 1];
+        let mut columns = Vec::new();
+        for (index, values) in items.iter().enumerate() {
+            columns.push(
+                Column::new(
+                    format!("item{}", index + 1),
+                    ColumnData::F64(values.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+            );
+        }
+        columns.push(
+            Column::new(
+                "frequency",
+                ColumnData::I64(frequency.iter().copied().map(Some).collect()),
+            )
+            .unwrap(),
+        );
+        let raw = Dataset::new(
+            "alpha-weighted",
+            "Weighted Cronbach alpha data",
+            frequency.len(),
+            columns,
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("frequency".into()),
+            })
+            .unwrap();
+        let mut weighted_request = MethodRequest::new(
+            super::CRONBACH_ALPHA_ID,
+            "alpha-weighted",
+            CompatibilityProfile::Neutral,
+        );
+        weighted_request.roles.insert(
+            "items".into(),
+            vec!["item1".into(), "item2".into(), "item3".into()],
+        );
+        weighted_request
+            .options
+            .insert("standardized".into(), MethodOptionValue::Boolean(true));
+        let weighted = run_method(history.current_dataset(), &weighted_request).unwrap();
+        let ResultBlock::Table(weighted_table) = &weighted.blocks[0] else {
+            panic!("Cronbach alpha output should be a table");
+        };
+        assert_eq!(weighted_table.rows[0][1], super::TableCell::Integer(8));
+
+        let mut expanded_columns = Vec::new();
+        for (index, values) in items.iter().enumerate() {
+            let mut expanded = Vec::new();
+            for (row, value) in values.iter().copied().enumerate() {
+                for _ in 0..frequency[row] {
+                    expanded.push(Some(value));
+                }
+            }
+            expanded_columns.push(
+                Column::new(format!("item{}", index + 1), ColumnData::F64(expanded)).unwrap(),
+            );
+        }
+        let expanded_id = "alpha-expanded";
+        let expanded_rows = frequency.iter().map(|value| *value as usize).sum();
+        let expanded_dataset = Dataset::new(
+            expanded_id,
+            "Replicated Cronbach alpha data",
+            expanded_rows,
+            expanded_columns,
+        )
+        .unwrap();
+        let mut expanded_request = weighted_request.clone();
+        expanded_request.dataset_id = expanded_id.to_owned();
+        let replicated = run_method(&expanded_dataset, &expanded_request).unwrap();
+        let ResultBlock::Table(replicated_table) = &replicated.blocks[0] else {
+            panic!("Cronbach alpha output should be a table");
+        };
+        assert_close(
+            number_cell(&weighted_table.rows[0][0]),
+            number_cell(&replicated_table.rows[0][0]),
+            1.0e-12,
+        );
+    }
+
+    #[test]
+    fn partial_correlation_matches_saved_oracle_fixtures() {
+        let controls = [1.0, 3.0, 2.0, 5.0, 4.0, 6.0, 5.0, 8.0, 7.0, 10.0, 9.0, 11.0];
+        let x_noise = [-1.0, 0.5, 0.0, 0.5];
+        let y_noise = [1.0, -1.0, 0.25, -0.25];
+        let trend = [
+            0.0, 1.0, -1.0, 0.0, 2.0, -2.0, 1.0, 0.0, -1.0, 2.0, -2.0, 1.0,
+        ];
+        let expected = [
+            (0.5954415304248786, 2.223459799103052, 0.05326242662658053),
+            (0.5899996401690042, 2.1922110854686183, 0.056047867151928096),
+            (0.5835389629479085, 2.155706091832768, 0.05948175006881336),
+            (0.5760234768020133, 2.1140204934337037, 0.06365283516501401),
+            (0.5674300684193035, 2.0673373429821695, 0.06865952010234723),
+            (0.5577504500067537, 2.0159443605650034, 0.0746088848334379),
+            (0.5469926354914193, 1.9602252522348926, 0.0816148517437877),
+            (0.5351818303987537, 1.9006456516022834, 0.08979533667079036),
+            (0.5223606233433964, 1.8377348604303936, 0.0992683510980227),
+            (0.5085884174934293, 1.7720649731944822, 0.11014713724164947),
+            (0.4939401023383835, 1.7042291434993215, 0.12253456288480116),
+            (0.47850403169303946, 1.6348206765837245, 0.13651714887400707),
+        ];
+        for case in 1..=12 {
+            let mut x = Vec::new();
+            let mut y = Vec::new();
+            for row in 0..12 {
+                let x_value = (row + 1) as f64 + x_noise[row % 4] + case as f64 / 20.0;
+                let y_value = 0.3 * x_value
+                    + 0.8 * controls[row]
+                    + y_noise[row % 4]
+                    + (case as f64 - 6.0) / 40.0 * trend[row];
+                x.push(Some(x_value));
+                y.push(Some(y_value));
+            }
+            let dataset_id = format!("partial-correlation-fixture-{case}");
+            let dataset = Dataset::new(
+                dataset_id.clone(),
+                "Partial-correlation oracle fixture",
+                x.len(),
+                vec![
+                    Column::new("x", ColumnData::F64(x)).unwrap(),
+                    Column::new("y", ColumnData::F64(y)).unwrap(),
+                    Column::new(
+                        "control",
+                        ColumnData::F64(controls.iter().copied().map(Some).collect()),
+                    )
+                    .unwrap(),
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::PARTIAL_CORR_ID,
+                dataset_id,
+                CompatibilityProfile::Neutral,
+            );
+            request
+                .roles
+                .insert("variables".into(), vec!["x".into(), "y".into()]);
+            request
+                .roles
+                .insert("controls".into(), vec!["control".into()]);
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("partial-correlation output should be a table");
+            };
+            assert_eq!(table.id, "correlation.partial");
+            assert_eq!(table.rows[0][2], super::TableCell::Integer(9));
+            assert_eq!(table.rows[0][4], super::TableCell::Integer(12));
+            let (expected_r, expected_t, expected_p) = expected[case - 1];
+            assert_close(number_cell(&table.rows[0][0]), expected_r, 1.0e-10);
+            assert_close(number_cell(&table.rows[0][1]), expected_t, 1.0e-10);
+            assert_close(number_cell(&table.rows[0][3]), expected_p, 1.0e-10);
+        }
+    }
+
+    #[test]
+    fn partial_correlation_frequency_weights_match_replication() {
+        let x = [1.0, 2.2, 3.4, 4.1, 5.8, 6.2, 7.6, 8.3];
+        let y = [2.0, 1.5, 3.8, 5.2, 4.5, 6.9, 7.1, 8.8];
+        let control = [1.0, 2.0, 1.5, 3.0, 2.5, 4.0, 3.5, 5.0];
+        let frequency = [1_i64, 2, 1, 2, 1, 2, 1, 1];
+        let raw = Dataset::new(
+            "partial-weighted",
+            "Weighted partial-correlation data",
+            x.len(),
+            vec![
+                Column::new("x", ColumnData::F64(x.iter().copied().map(Some).collect())).unwrap(),
+                Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect())).unwrap(),
+                Column::new(
+                    "control",
+                    ColumnData::F64(control.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "frequency",
+                    ColumnData::I64(frequency.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("frequency".into()),
+            })
+            .unwrap();
+        let mut weighted_request = MethodRequest::new(
+            super::PARTIAL_CORR_ID,
+            "partial-weighted",
+            CompatibilityProfile::Neutral,
+        );
+        weighted_request
+            .roles
+            .insert("variables".into(), vec!["x".into(), "y".into()]);
+        weighted_request
+            .roles
+            .insert("controls".into(), vec!["control".into()]);
+        let weighted = run_method(history.current_dataset(), &weighted_request).unwrap();
+        let ResultBlock::Table(weighted_table) = &weighted.blocks[0] else {
+            panic!("partial-correlation output should be a table");
+        };
+        assert_eq!(weighted_table.rows[0][4], super::TableCell::Integer(11));
+
+        let mut expanded_x = Vec::new();
+        let mut expanded_y = Vec::new();
+        let mut expanded_control = Vec::new();
+        for row in 0..x.len() {
+            for _ in 0..frequency[row] {
+                expanded_x.push(Some(x[row]));
+                expanded_y.push(Some(y[row]));
+                expanded_control.push(Some(control[row]));
+            }
+        }
+        let expanded_id = "partial-expanded";
+        let expanded = Dataset::new(
+            expanded_id,
+            "Replicated partial-correlation data",
+            expanded_x.len(),
+            vec![
+                Column::new("x", ColumnData::F64(expanded_x)).unwrap(),
+                Column::new("y", ColumnData::F64(expanded_y)).unwrap(),
+                Column::new("control", ColumnData::F64(expanded_control)).unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut expanded_request = weighted_request.clone();
+        expanded_request.dataset_id = expanded_id.to_owned();
+        let repeated = run_method(&expanded, &expanded_request).unwrap();
+        let ResultBlock::Table(repeated_table) = &repeated.blocks[0] else {
+            panic!("partial-correlation output should be a table");
+        };
+        for column in [0_usize, 1, 3] {
+            assert_close(
+                number_cell(&weighted_table.rows[0][column]),
+                number_cell(&repeated_table.rows[0][column]),
+                1.0e-10,
+            );
+        }
+    }
+
+    #[test]
+    fn kendall_tau_b_matches_saved_tied_rank_fixtures() {
+        let x = [1_i64, 2, 2, 4, 5, 6, 7, 7, 9, 10, 11, 12];
+        let base_y = [
+            2.0, 1.0, 3.0, 5.0, 4.0, 7.0, 6.0, 8.0, 10.0, 9.0, 12.0, 11.0,
+        ];
+        for case in 1..=12 {
+            let last_value = [11.4, 11.8, 12.2, 11.0][(case - 1) % 4];
+            let mut y = base_y;
+            y[11] = last_value;
+            let dataset_id = format!("kendall-fixture-{case}");
+            let dataset = Dataset::new(
+                dataset_id.clone(),
+                "Kendall tied-rank fixture",
+                x.len(),
+                vec![
+                    Column::new("x", ColumnData::I64(x.iter().copied().map(Some).collect()))
+                        .unwrap(),
+                    Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect()))
+                        .unwrap(),
+                ],
+            )
+            .unwrap();
+            let mut request =
+                MethodRequest::new(super::KENDALL_ID, dataset_id, CompatibilityProfile::Neutral);
+            request
+                .roles
+                .insert("variables".into(), vec!["x".into(), "y".into()]);
+            request
+                .options
+                .insert("exact".into(), MethodOptionValue::Boolean(false));
+            request
+                .options
+                .insert("continuity".into(), MethodOptionValue::Boolean(false));
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("Kendall output should be a table");
+            };
+            assert_eq!(table.id, "correlation.kendall_tau_b");
+            assert_eq!(table.rows[0][3], super::TableCell::Integer(12));
+            let (expected_tau, expected_z, expected_p) = if last_value > 12.0 {
+                (0.8616404368553291, 3.8582477822668526, 0.000114202837643237)
+            } else {
+                (0.8308675641104959, 3.720453218614465, 0.0001988655780316171)
+            };
+            assert_close(number_cell(&table.rows[0][0]), expected_tau, 1.0e-10);
+            assert_close(number_cell(&table.rows[0][1]), expected_z, 1.0e-10);
+            assert_close(number_cell(&table.rows[0][2]), expected_p, 1.0e-10);
+        }
+    }
+
+    #[test]
+    fn spearman_frequency_weights_match_replication_and_missing_policy() {
+        let x = [1.0, 2.0, 2.0, 4.0, 5.0];
+        let y = [3.0, 1.0, 2.0, 5.0, 4.0];
+        let frequencies = [1_i64, 2, 1, 2, 1];
+        let raw = Dataset::new(
+            "spearman-weighted",
+            "Weighted Spearman data",
+            x.len(),
+            vec![
+                Column::new("x", ColumnData::F64(x.iter().copied().map(Some).collect())).unwrap(),
+                Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect())).unwrap(),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(frequencies.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".into()),
+            })
+            .unwrap();
+        let mut weighted_request = MethodRequest::new(
+            super::SPEARMAN_ID,
+            "spearman-weighted",
+            CompatibilityProfile::Neutral,
+        );
+        weighted_request
+            .roles
+            .insert("variables".into(), vec!["x".into(), "y".into()]);
+        let weighted = run_method(history.current_dataset(), &weighted_request).unwrap();
+        let ResultBlock::Table(weighted_table) = &weighted.blocks[0] else {
+            panic!("Spearman output should be a table");
+        };
+        assert_eq!(weighted_table.rows[0][4], super::TableCell::Integer(7));
+
+        let mut expanded_x = Vec::new();
+        let mut expanded_y = Vec::new();
+        for row in 0..x.len() {
+            for _ in 0..frequencies[row] {
+                expanded_x.push(Some(x[row]));
+                expanded_y.push(Some(y[row]));
+            }
+        }
+        let expanded = Dataset::new(
+            "spearman-expanded",
+            "Expanded Spearman data",
+            expanded_x.len(),
+            vec![
+                Column::new("x", ColumnData::F64(expanded_x)).unwrap(),
+                Column::new("y", ColumnData::F64(expanded_y)).unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut expanded_request = weighted_request.clone();
+        expanded_request.dataset_id = "spearman-expanded".into();
+        let expanded_result = run_method(&expanded, &expanded_request).unwrap();
+        let ResultBlock::Table(expanded_table) = &expanded_result.blocks[0] else {
+            panic!("Spearman output should be a table");
+        };
+        for column in [0_usize, 1, 3] {
+            assert_close(
+                number_cell(&weighted_table.rows[0][column]),
+                number_cell(&expanded_table.rows[0][column]),
+                1.0e-12,
+            );
+        }
+
+        let missing = Dataset::new(
+            "spearman-missing",
+            "Spearman missing case",
+            4,
+            vec![
+                Column::new(
+                    "x",
+                    ColumnData::F64(vec![Some(1.0), Some(2.0), None, Some(4.0)]),
+                )
+                .unwrap(),
+                Column::new(
+                    "y",
+                    ColumnData::F64(vec![Some(2.0), Some(4.0), Some(3.0), Some(1.0)]),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut missing_request = MethodRequest::new(
+            super::SPEARMAN_ID,
+            "spearman-missing",
+            CompatibilityProfile::Neutral,
+        );
+        missing_request
+            .roles
+            .insert("variables".into(), vec!["x".into(), "y".into()]);
+        assert!(matches!(
+            run_method(&missing, &missing_request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+        missing_request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("omit".into()));
+        let omitted = run_method(&missing, &missing_request).unwrap();
+        assert_eq!(omitted.warnings.len(), 1);
+        let ResultBlock::Table(omitted_table) = &omitted.blocks[0] else {
+            panic!("Spearman output should be a table");
+        };
+        assert_eq!(omitted_table.rows[0][4], super::TableCell::Integer(3));
     }
 
     #[test]
@@ -3418,14 +8602,14 @@ mod tests {
                 (actual, expected) => assert_eq!(actual, expected),
             }
         }
-        let unsupported = MethodRequest::new(
-            "general.ttest.one_sample",
-            "weighted",
-            CompatibilityProfile::Neutral,
-        );
+        let mut unsupported_weighting =
+            MethodRequest::new(LILLIEFORS_ID, "weighted", CompatibilityProfile::Neutral);
+        unsupported_weighting
+            .roles
+            .insert("variables".to_owned(), vec!["y".to_owned()]);
         assert!(matches!(
-            run_method(weighted_dataset, &unsupported),
-            Err(EngineError::MethodNotImplemented(_))
+            run_method(weighted_dataset, &unsupported_weighting),
+            Err(EngineError::InvalidRequest(_))
         ));
     }
 
@@ -3466,8 +8650,11 @@ mod tests {
             }
             ResultBlock::Chart(_) => panic!("summary dispatch returns a table"),
         }
-        assert_eq!(result.references.len(), 1);
-        assert!(!result.references[0].verified);
+        assert_eq!(result.references.len(), 2);
+        assert!(result
+            .references
+            .iter()
+            .all(|reference| !reference.verified));
     }
 
     #[test]
@@ -3635,6 +8822,2076 @@ mod tests {
     }
 
     #[test]
+    fn crosstabs_dispatch_returns_counts_expected_cells_and_association() {
+        let rows = Column::new(
+            "group",
+            ColumnData::Str(vec![
+                Some("A".into()),
+                Some("A".into()),
+                Some("B".into()),
+                Some("B".into()),
+            ]),
+        )
+        .unwrap();
+        let columns = Column::new(
+            "outcome",
+            ColumnData::Str(vec![
+                Some("yes".into()),
+                Some("yes".into()),
+                Some("no".into()),
+                Some("no".into()),
+            ]),
+        )
+        .unwrap();
+        let dataset = Dataset::new("crosstab", "Crosstab", 4, vec![rows, columns]).unwrap();
+        let mut request = MethodRequest::new(
+            super::CROSSTABS_ASSOCIATION_ID,
+            "crosstab",
+            CompatibilityProfile::Neutral,
+        );
+        request.roles.insert("rows".into(), vec!["group".into()]);
+        request
+            .roles
+            .insert("columns".into(), vec!["outcome".into()]);
+        let result = run_method(&dataset, &request).unwrap();
+        assert_eq!(result.blocks.len(), 3);
+        let ResultBlock::Table(counts) = &result.blocks[0] else {
+            panic!("counts table expected")
+        };
+        assert_eq!(counts.id, "crosstabs.counts");
+        assert_eq!(counts.rows[0][2], super::TableCell::Number(Some(2.0)));
+        assert_eq!(counts.rows[1][1], super::TableCell::Number(Some(2.0)));
+        let ResultBlock::Table(details) = &result.blocks[1] else {
+            panic!("detail table expected")
+        };
+        assert_eq!(details.rows.len(), 4);
+        assert_eq!(details.rows[0][3], super::TableCell::Number(Some(1.0)));
+        let ResultBlock::Table(stats) = &result.blocks[2] else {
+            panic!("statistics table expected")
+        };
+        assert_eq!(stats.id, "crosstabs.association");
+        assert_eq!(stats.rows[0][1], super::TableCell::Number(Some(4.0)));
+        assert_eq!(stats.rows[0][2], super::TableCell::Integer(1));
+        assert_close(
+            match stats.rows[0][3] {
+                super::TableCell::Number(Some(v)) => v,
+                _ => panic!("chi-square p-value expected"),
+            },
+            0.04550026389635844,
+            1.0e-12,
+        );
+        assert_close(
+            match stats.rows[1][3] {
+                super::TableCell::Number(Some(v)) => v,
+                _ => panic!("Fisher p-value expected"),
+            },
+            1.0 / 3.0,
+            1.0e-10,
+        );
+        assert_close(
+            match stats.rows[2][1] {
+                super::TableCell::Number(Some(v)) => v,
+                _ => panic!("Cramer's V expected"),
+            },
+            1.0,
+            1.0e-12,
+        );
+    }
+
+    #[test]
+    fn engine_dispatches_mcnemar_and_cochran_q_with_catalog_defaults() {
+        let dataset = Dataset::new(
+            "paired.binary.dispatch",
+            "Paired binary data",
+            8,
+            vec![
+                Column::new(
+                    "before",
+                    ColumnData::Bool(vec![
+                        Some(false),
+                        Some(false),
+                        Some(false),
+                        Some(false),
+                        Some(true),
+                        Some(true),
+                        Some(true),
+                        Some(true),
+                    ]),
+                )
+                .unwrap(),
+                Column::new(
+                    "after",
+                    ColumnData::Bool(vec![
+                        Some(false),
+                        Some(true),
+                        Some(true),
+                        Some(false),
+                        Some(false),
+                        Some(false),
+                        Some(true),
+                        Some(true),
+                    ]),
+                )
+                .unwrap(),
+                Column::new(
+                    "followup",
+                    ColumnData::Bool(vec![
+                        Some(false),
+                        Some(false),
+                        Some(true),
+                        Some(true),
+                        Some(false),
+                        Some(true),
+                        Some(false),
+                        Some(true),
+                    ]),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut mcnemar = MethodRequest::new(
+            MCNEMAR_ID,
+            dataset.dataset_id(),
+            CompatibilityProfile::Neutral,
+        );
+        mcnemar
+            .roles
+            .insert("first".to_owned(), vec!["before".to_owned()]);
+        mcnemar
+            .roles
+            .insert("second".to_owned(), vec!["after".to_owned()]);
+        let mcnemar_result = run_method(&dataset, &mcnemar).unwrap();
+        assert_eq!(mcnemar_result.blocks.len(), 2);
+        assert_eq!(mcnemar_result.method_id, MCNEMAR_ID);
+        assert_eq!(
+            mcnemar_result.options_effective.get("continuity"),
+            Some(&MethodOptionValue::Boolean(true))
+        );
+
+        let mut cochran = MethodRequest::new(
+            COCHRAN_Q_ID,
+            dataset.dataset_id(),
+            CompatibilityProfile::Neutral,
+        );
+        cochran.roles.insert(
+            "variables".to_owned(),
+            vec![
+                "before".to_owned(),
+                "after".to_owned(),
+                "followup".to_owned(),
+            ],
+        );
+        let cochran_result = run_method(&dataset, &cochran).unwrap();
+        assert_eq!(cochran_result.blocks.len(), 2);
+        assert_eq!(cochran_result.method_id, COCHRAN_Q_ID);
+    }
+
+    #[test]
+    fn mantel_haenszel_matches_published_r_reference_example() {
+        // Agresti's penicillin/rabbits table reproduced in R's stats::mantelhaen.test docs.
+        let strata = [
+            (0, 6, 0, 5),
+            (3, 3, 0, 6),
+            (6, 0, 2, 4),
+            (5, 1, 6, 0),
+            (2, 0, 5, 0),
+        ];
+        let (mut rows, mut columns, mut groups) = (Vec::new(), Vec::new(), Vec::new());
+        for (group, (a, b, c, d)) in strata.into_iter().enumerate() {
+            for (r, col, count) in [(0, 0, a), (0, 1, b), (1, 0, c), (1, 1, d)] {
+                for _ in 0..count {
+                    rows.push(Some(r as i64));
+                    columns.push(Some(col as i64));
+                    groups.push(Some(group as i64));
+                }
+            }
+        }
+        let dataset = Dataset::new(
+            "mh.reference",
+            "Mantel-Haenszel reference",
+            rows.len(),
+            vec![
+                Column::new("exposure", ColumnData::I64(rows))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Nominal),
+                Column::new("outcome", ColumnData::I64(columns))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Nominal),
+                Column::new("site", ColumnData::I64(groups))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Nominal),
+            ],
+        )
+        .unwrap();
+        let mut request = MethodRequest::new(
+            MANTEL_HAENSZEL_ID,
+            dataset.dataset_id(),
+            CompatibilityProfile::Neutral,
+        );
+        request.roles.insert("rows".into(), vec!["exposure".into()]);
+        request
+            .roles
+            .insert("columns".into(), vec!["outcome".into()]);
+        request.roles.insert("strata".into(), vec!["site".into()]);
+        let result = run_method(&dataset, &request).unwrap();
+        assert_eq!(result.blocks.len(), 2);
+        let ResultBlock::Table(summary) = &result.blocks[1] else {
+            panic!("summary table expected")
+        };
+        assert_eq!(summary.rows[0][0], super::TableCell::Integer(54));
+        assert_close(number_cell(&summary.rows[0][3]), 3.928571428571429, 1.0e-12);
+        assert_close(
+            number_cell(&summary.rows[0][5]),
+            0.0474722551429182,
+            1.0e-10,
+        );
+        assert_close(number_cell(&summary.rows[0][6]), 7.0, 1.0e-12);
+
+        request
+            .options
+            .insert("continuity".into(), MethodOptionValue::Boolean(false));
+        let uncorrected = run_method(&dataset, &request).unwrap();
+        let ResultBlock::Table(summary) = &uncorrected.blocks[1] else {
+            panic!("summary table expected")
+        };
+        assert_close(
+            number_cell(&summary.rows[0][3]),
+            5.6571428571428575,
+            1.0e-12,
+        );
+        assert_close(
+            number_cell(&summary.rows[0][5]),
+            0.017384420352066183,
+            1.0e-10,
+        );
+    }
+
+    #[test]
+    fn cohens_kappa_matches_two_by_two_example_and_checks_weighted_inputs() {
+        // Construct the paired ratings explicitly so the 2×2 table is
+        // [[40, 10], [5, 45]].
+        let mut first = Vec::new();
+        let mut second = Vec::new();
+        for (a, b, count) in [(0_i64, 0_i64, 40), (0, 1, 10), (1, 0, 5), (1, 1, 45)] {
+            for _ in 0..count {
+                first.push(Some(a));
+                second.push(Some(b));
+            }
+        }
+        let nominal_dataset = Dataset::new(
+            "kappa.nominal",
+            "Nominal ratings",
+            first.len(),
+            vec![
+                Column::new("rater_a", ColumnData::I64(first.clone()))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Nominal),
+                Column::new("rater_b", ColumnData::I64(second.clone()))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Nominal),
+            ],
+        )
+        .unwrap();
+        let mut request = MethodRequest::new(
+            COHENS_KAPPA_ID,
+            nominal_dataset.dataset_id(),
+            CompatibilityProfile::Neutral,
+        );
+        request.roles.insert("first".into(), vec!["rater_a".into()]);
+        request
+            .roles
+            .insert("second".into(), vec!["rater_b".into()]);
+        let result = run_method(&nominal_dataset, &request).unwrap();
+        assert_eq!(result.blocks.len(), 2);
+        let ResultBlock::Table(summary) = &result.blocks[1] else {
+            panic!("kappa summary expected")
+        };
+        assert_eq!(summary.rows[0][0], super::TableCell::Integer(100));
+        assert_close(number_cell(&summary.rows[0][1]), 0.85, 1.0e-12);
+        assert_close(number_cell(&summary.rows[0][2]), 0.50, 1.0e-12);
+        assert_close(number_cell(&summary.rows[0][3]), 0.70, 1.0e-12);
+        request.options.insert(
+            "weighting".into(),
+            MethodOptionValue::String("linear".into()),
+        );
+        assert!(matches!(
+            run_method(&nominal_dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+
+        let ordinal_dataset = Dataset::new(
+            "kappa.ordinal",
+            "Ordinal ratings",
+            first.len(),
+            vec![
+                Column::new("rater_a", ColumnData::I64(first))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Ordinal),
+                Column::new("rater_b", ColumnData::I64(second))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Ordinal),
+            ],
+        )
+        .unwrap();
+        let mut ordinal_request = MethodRequest::new(
+            COHENS_KAPPA_ID,
+            ordinal_dataset.dataset_id(),
+            CompatibilityProfile::Neutral,
+        );
+        ordinal_request
+            .roles
+            .insert("first".into(), vec!["rater_a".into()]);
+        ordinal_request
+            .roles
+            .insert("second".into(), vec!["rater_b".into()]);
+        ordinal_request.options.insert(
+            "weighting".into(),
+            MethodOptionValue::String("quadratic".into()),
+        );
+        let weighted = run_method(&ordinal_dataset, &ordinal_request).unwrap();
+        let ResultBlock::Table(summary) = &weighted.blocks[1] else {
+            panic!("weighted kappa summary expected")
+        };
+        assert_close(number_cell(&summary.rows[0][3]), 0.70, 1.0e-12);
+        assert_eq!(
+            summary.rows[0][4],
+            super::TableCell::Text("quadratic".into())
+        );
+    }
+
+    #[test]
+    fn crosstabs_excludes_missing_cases_and_rejects_scale_measures() {
+        let rows = Column::new(
+            "group",
+            ColumnData::I64(vec![Some(1), Some(1), Some(2), Some(2), None]),
+        )
+        .unwrap()
+        .with_measure(stat_data::Measure::Nominal);
+        let columns = Column::new(
+            "outcome",
+            ColumnData::Bool(vec![
+                Some(true),
+                Some(false),
+                Some(true),
+                Some(false),
+                Some(true),
+            ]),
+        )
+        .unwrap();
+        let dataset = Dataset::new("crosstab-missing", "Crosstab", 5, vec![rows, columns]).unwrap();
+        let mut request = MethodRequest::new(
+            super::CROSSTABS_ASSOCIATION_ID,
+            "crosstab-missing",
+            CompatibilityProfile::Neutral,
+        );
+        request.roles.insert("rows".into(), vec!["group".into()]);
+        request
+            .roles
+            .insert("columns".into(), vec!["outcome".into()]);
+        let result = run_method(&dataset, &request).unwrap();
+        assert!(result
+            .warnings
+            .iter()
+            .any(|warning| warning.code == "W_LISTWISE_DELETION"));
+        let scale_rows = Column::new(
+            "group",
+            ColumnData::I64(vec![Some(1), Some(1), Some(2), Some(2)]),
+        )
+        .unwrap();
+        let scale_dataset = Dataset::new(
+            "crosstab-scale",
+            "Crosstab",
+            4,
+            vec![
+                scale_rows,
+                Column::new(
+                    "outcome",
+                    ColumnData::Bool(vec![Some(true), Some(false), Some(true), Some(false)]),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut invalid = MethodRequest::new(
+            super::CROSSTABS_ASSOCIATION_ID,
+            "crosstab-scale",
+            CompatibilityProfile::Neutral,
+        );
+        invalid.roles.insert("rows".into(), vec!["group".into()]);
+        invalid
+            .roles
+            .insert("columns".into(), vec!["outcome".into()]);
+        assert!(matches!(
+            run_method(&scale_dataset, &invalid),
+            Err(EngineError::InvalidRequest(_))
+        ));
+    }
+
+    #[test]
+    fn levene_runs_median_and_mean_centered_tests_and_omits_missing_rows() {
+        let values = Column::new(
+            "score",
+            ColumnData::F64(vec![
+                Some(1.0),
+                Some(2.0),
+                Some(3.0),
+                Some(4.0),
+                Some(1.0),
+                Some(2.0),
+                Some(5.0),
+                Some(8.0),
+                None,
+            ]),
+        )
+        .unwrap();
+        let groups = Column::new(
+            "group",
+            ColumnData::Str(vec![
+                Some("a".into()),
+                Some("a".into()),
+                Some("a".into()),
+                Some("a".into()),
+                Some("b".into()),
+                Some("b".into()),
+                Some("b".into()),
+                Some("b".into()),
+                Some("b".into()),
+            ]),
+        )
+        .unwrap()
+        .with_measure(stat_data::Measure::Nominal);
+        let dataset = Dataset::new("levene", "Levene fixture", 9, vec![values, groups]).unwrap();
+        let mut request =
+            MethodRequest::new(super::LEVENE_ID, "levene", CompatibilityProfile::Neutral);
+        request
+            .roles
+            .insert("variables".into(), vec!["score".into()]);
+        request.roles.insert("groups".into(), vec!["group".into()]);
+        let median = run_method(&dataset, &request).unwrap();
+        assert_eq!(median.references.len(), 2);
+        assert_eq!(median.warnings.len(), 1);
+        let ResultBlock::Table(median_table) = &median.blocks[0] else {
+            panic!("Levene output should be a table");
+        };
+        assert_eq!(median_table.id, "assumptions.levene");
+        assert_eq!(median_table.rows[0][1], super::TableCell::Integer(2));
+        assert_eq!(median_table.rows[0][2], super::TableCell::Number(Some(8.0)));
+        assert_eq!(median_table.rows[0][3], super::TableCell::Integer(1));
+        let median_f = number_cell(&median_table.rows[0][4]);
+        let median_p = number_cell(&median_table.rows[0][7]);
+        assert!(median_f > 0.0 && median_f.is_finite());
+        assert!(median_p > 0.0 && median_p < 1.0);
+        assert_eq!(median_table.rows[0][5], super::TableCell::Number(Some(1.0)));
+        assert_eq!(median_table.rows[0][6], super::TableCell::Number(Some(6.0)));
+
+        request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("fail".into()));
+        assert!(matches!(
+            run_method(&dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+        request.options.remove("na_action");
+        request
+            .options
+            .insert("center".into(), MethodOptionValue::String("mean".into()));
+        let mean = run_method(&dataset, &request).unwrap();
+        let ResultBlock::Table(mean_table) = &mean.blocks[0] else {
+            panic!("Levene output should be a table");
+        };
+        assert!(number_cell(&mean_table.rows[0][4]).is_finite());
+        assert_ne!(number_cell(&mean_table.rows[0][4]), median_f);
+
+        request
+            .options
+            .insert("center".into(), MethodOptionValue::String("invalid".into()));
+        assert!(matches!(
+            run_method(&dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+
+        let separated = Dataset::new(
+            "levene-separated",
+            "Zero within-group deviation variation",
+            4,
+            vec![
+                Column::new(
+                    "score",
+                    ColumnData::F64(vec![Some(1.0), Some(3.0), Some(4.0), Some(8.0)]),
+                )
+                .unwrap(),
+                Column::new(
+                    "group",
+                    ColumnData::Str(vec![
+                        Some("a".into()),
+                        Some("a".into()),
+                        Some("b".into()),
+                        Some("b".into()),
+                    ]),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+            ],
+        )
+        .unwrap();
+        let mut separated_request = MethodRequest::new(
+            super::LEVENE_ID,
+            "levene-separated",
+            CompatibilityProfile::Neutral,
+        );
+        separated_request
+            .roles
+            .insert("variables".into(), vec!["score".into()]);
+        separated_request
+            .roles
+            .insert("groups".into(), vec!["group".into()]);
+        let separated_result = run_method(&separated, &separated_request).unwrap();
+        let ResultBlock::Table(separated_table) = &separated_result.blocks[0] else {
+            panic!("Levene output should be a table");
+        };
+        assert_eq!(separated_table.rows[0][4], super::TableCell::Number(None));
+        assert_eq!(
+            separated_table.rows[0][7],
+            super::TableCell::Number(Some(0.0))
+        );
+    }
+
+    #[test]
+    fn frequency_weighted_levene_matches_explicit_replication() {
+        let values = [1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 5.0, 8.0];
+        let groups = ["a", "a", "a", "a", "b", "b", "b", "b"];
+        let weights = [1_i64, 2, 1, 1, 2, 1, 1, 2];
+        let weighted_raw = Dataset::new(
+            "levene-weighted",
+            "Weighted Levene sample",
+            values.len(),
+            vec![
+                Column::new(
+                    "value",
+                    ColumnData::F64(values.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "group",
+                    ColumnData::Str(
+                        groups
+                            .iter()
+                            .map(|value| Some((*value).to_owned()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(weights.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(weighted_raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".to_owned()),
+            })
+            .unwrap();
+        let weighted_dataset = history.current_dataset();
+
+        let mut expanded_values = Vec::new();
+        let mut expanded_groups = Vec::new();
+        for index in 0..values.len() {
+            for _ in 0..weights[index] {
+                expanded_values.push(Some(values[index]));
+                expanded_groups.push(Some(groups[index].to_owned()));
+            }
+        }
+        let expanded_dataset = Dataset::new(
+            "levene-expanded",
+            "Explicitly replicated Levene sample",
+            expanded_values.len(),
+            vec![
+                Column::new("value", ColumnData::F64(expanded_values)).unwrap(),
+                Column::new("group", ColumnData::Str(expanded_groups))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Nominal),
+            ],
+        )
+        .unwrap();
+        let mut weighted_request = MethodRequest::new(
+            super::LEVENE_ID,
+            "levene-weighted",
+            CompatibilityProfile::Neutral,
+        );
+        weighted_request
+            .roles
+            .insert("variables".into(), vec!["value".into()]);
+        weighted_request
+            .roles
+            .insert("groups".into(), vec!["group".into()]);
+        let mut expanded_request = weighted_request.clone();
+        expanded_request.dataset_id = "levene-expanded".to_owned();
+        let weighted = run_method(weighted_dataset, &weighted_request).unwrap();
+        let expanded = run_method(&expanded_dataset, &expanded_request).unwrap();
+        let (ResultBlock::Table(weighted_table), ResultBlock::Table(expanded_table)) =
+            (&weighted.blocks[0], &expanded.blocks[0])
+        else {
+            panic!("Levene output should be a table");
+        };
+        assert_eq!(weighted_table.rows[0][2], expanded_table.rows[0][2]);
+        assert_close(
+            number_cell(&weighted_table.rows[0][4]),
+            number_cell(&expanded_table.rows[0][4]),
+            1.0e-12,
+        );
+        assert_close(
+            number_cell(&weighted_table.rows[0][7]),
+            number_cell(&expanded_table.rows[0][7]),
+            1.0e-12,
+        );
+    }
+
+    #[test]
+    fn independent_t_test_matches_all_saved_welch_reference_values() {
+        let expected_t = [
+            1.6682739212691324,
+            1.6980645270060815,
+            1.7278551327430303,
+            1.757645738479979,
+            1.7874363442169279,
+            1.8172269499538765,
+            1.8470175556908255,
+            1.876808161427774,
+            1.906598767164723,
+            1.936389372901672,
+            1.9661799786386205,
+            1.9959705843755695,
+        ];
+        let expected_df = 13.306979997469542;
+        let expected_p = [
+            0.11860832667242402,
+            0.11274353465590593,
+            0.1071351196128754,
+            0.1017745514870726,
+            0.09665337803774163,
+            0.0917632417122892,
+            0.0870958950171882,
+            0.08264321442681835,
+            0.07839721287543087,
+            0.07435005088211175,
+            0.07049404636252687,
+            0.06682168318440948,
+        ];
+        let expected_low = [
+            -0.8174380511905863,
+            -0.7674380511905858,
+            -0.7174380511905853,
+            -0.6674380511905852,
+            -0.6174380511905851,
+            -0.5674380511905863,
+            -0.5174380511905858,
+            -0.46743805119058557,
+            -0.41743805119058514,
+            -0.3674380511905851,
+            -0.3174380511905862,
+            -0.2674380511905858,
+        ];
+        let expected_high = [
+            6.417438051190586,
+            6.467438051190586,
+            6.517438051190586,
+            6.567438051190585,
+            6.617438051190585,
+            6.667438051190586,
+            6.7174380511905865,
+            6.767438051190586,
+            6.817438051190585,
+            6.867438051190586,
+            6.917438051190586,
+            6.9674380511905865,
+        ];
+        let a_base = [4.0, 5.0, 6.0, 8.0, 10.0, 11.0, 13.0, 14.0];
+        let b_base = [2.0, 3.0, 5.0, 6.0, 6.0, 7.0, 9.0, 11.0];
+        for index in 0..12 {
+            let i = (index + 1) as f64;
+            let a = a_base.map(|value| Some(value + i / 10.0));
+            let b = b_base.map(|value| Some(value + i / 20.0));
+            let dataset = Dataset::new(
+                "independent-t-reference",
+                "Welch two-sample t R reference",
+                a.len(),
+                vec![
+                    Column::new("a", ColumnData::F64(a.to_vec())).unwrap(),
+                    Column::new("b", ColumnData::F64(b.to_vec())).unwrap(),
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::TTEST_INDEPENDENT_ID,
+                "independent-t-reference",
+                CompatibilityProfile::Neutral,
+            );
+            request.roles.insert("group_a".into(), vec!["a".into()]);
+            request.roles.insert("group_b".into(), vec!["b".into()]);
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("independent t-test output should be a table");
+            };
+            assert_eq!(table.id, "ttest.independent");
+            assert_close(number_cell(&table.rows[0][6]), 8.875 + i / 10.0, 1.0e-12);
+            assert_close(number_cell(&table.rows[0][7]), 6.125 + i / 20.0, 1.0e-12);
+            assert_close(number_cell(&table.rows[0][9]), expected_t[index], 1.0e-10);
+            assert_close(number_cell(&table.rows[0][10]), expected_df, 1.0e-10);
+            assert_close(number_cell(&table.rows[0][11]), expected_p[index], 1.0e-10);
+            assert_close(
+                number_cell(&table.rows[0][12]),
+                expected_low[index],
+                1.0e-10,
+            );
+            assert_close(
+                number_cell(&table.rows[0][13]),
+                expected_high[index],
+                1.0e-10,
+            );
+        }
+    }
+
+    #[test]
+    fn independent_t_test_supports_pooled_variance_and_missing_policy() {
+        let dataset = Dataset::new(
+            "independent-t-edge",
+            "Independent t edge cases",
+            5,
+            vec![
+                Column::new(
+                    "a",
+                    ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0), None]),
+                )
+                .unwrap(),
+                Column::new(
+                    "b",
+                    ColumnData::F64(vec![Some(2.0), Some(4.0), Some(5.0), Some(7.0), Some(8.0)]),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut request = MethodRequest::new(
+            super::TTEST_INDEPENDENT_ID,
+            "independent-t-edge",
+            CompatibilityProfile::Neutral,
+        );
+        request.roles.insert("group_a".into(), vec!["a".into()]);
+        request.roles.insert("group_b".into(), vec!["b".into()]);
+        request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("fail".into()));
+        assert!(matches!(
+            run_method(&dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+        request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("omit".into()));
+        request
+            .options
+            .insert("var_equal".into(), MethodOptionValue::Boolean(true));
+        let result = run_method(&dataset, &request).unwrap();
+        let ResultBlock::Table(table) = &result.blocks[0] else {
+            panic!("table expected")
+        };
+        assert_eq!(table.rows[0][2], super::TableCell::Number(Some(4.0)));
+        assert_eq!(table.rows[0][3], super::TableCell::Number(Some(5.0)));
+        assert_eq!(table.rows[0][4], super::TableCell::Integer(1));
+        assert_eq!(table.rows[0][10], super::TableCell::Number(Some(7.0)));
+        assert!(matches!(
+            table.rows[0][11],
+            super::TableCell::Number(Some(_))
+        ));
+    }
+
+    #[test]
+    fn paired_t_test_matches_all_saved_base_r_reference_fixtures() {
+        let expected_statistic = [
+            6.7981421610691015,
+            6.919537556802479,
+            7.0409329525358535,
+            7.162328348269231,
+            7.283723744002608,
+            7.4051191397359855,
+            7.526514535469363,
+            7.647909931202737,
+            7.769305326936115,
+            7.890700722669492,
+            8.01209611840287,
+            8.133491514136248,
+        ];
+        let expected_p = [
+            0.0002536344595497561,
+            0.00022730755518445957,
+            0.0002040152418751714,
+            0.00018337505173163354,
+            0.00016505658198016918,
+            0.000148773916611289,
+            0.00013427921745599883,
+            0.00012135729479546062,
+            0.00010982099984071217,
+            0.0000995073079682562,
+            0.0000902739834979241,
+            0.00008199673489280409,
+        ];
+        let expected_low = [
+            1.8260651002010582,
+            1.8760651002010584,
+            1.9260651002010585,
+            1.976065100201058,
+            2.0260651002010586,
+            2.076065100201058,
+            2.126065100201058,
+            2.1760651002010585,
+            2.2260651002010583,
+            2.2760651002010586,
+            2.326065100201058,
+            2.376065100201058,
+        ];
+        let expected_high = [
+            3.7739348997989417,
+            3.823934899798941,
+            3.8739348997989422,
+            3.9239348997989425,
+            3.973934899798942,
+            4.023934899798942,
+            4.073934899798941,
+            4.123934899798942,
+            4.173934899798942,
+            4.223934899798942,
+            4.273934899798941,
+            4.3239348997989415,
+        ];
+        let first_base = [4.0, 5.0, 6.0, 8.0, 10.0, 11.0, 13.0, 14.0];
+        let second_base = [2.0, 3.0, 5.0, 6.0, 6.0, 7.0, 9.0, 11.0];
+        for index in 0..12 {
+            let shift = (index + 1) as f64;
+            let first = first_base.map(|value| Some(value + shift / 10.0));
+            let second = second_base.map(|value| Some(value + shift / 20.0));
+            let dataset = Dataset::new(
+                "paired-t-reference",
+                "Paired t-test R reference",
+                first.len(),
+                vec![
+                    Column::new("a", ColumnData::F64(first.to_vec())).unwrap(),
+                    Column::new("b", ColumnData::F64(second.to_vec())).unwrap(),
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::TTEST_PAIRED_ID,
+                "paired-t-reference",
+                CompatibilityProfile::Neutral,
+            );
+            request.roles.insert("first".into(), vec!["a".into()]);
+            request.roles.insert("second".into(), vec!["b".into()]);
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("paired t-test output should be a table");
+            };
+            assert_eq!(table.id, "ttest.paired");
+            assert_close(
+                number_cell(&table.rows[0][4]),
+                8.875 + shift / 10.0,
+                1.0e-12,
+            );
+            assert_close(
+                number_cell(&table.rows[0][5]),
+                6.125 + shift / 20.0,
+                1.0e-12,
+            );
+            assert_close(number_cell(&table.rows[0][6]), 2.75 + shift / 20.0, 1.0e-12);
+            assert_close(
+                number_cell(&table.rows[0][7]),
+                expected_statistic[index],
+                1.0e-10,
+            );
+            assert_close(number_cell(&table.rows[0][8]), 7.0, 1.0e-12);
+            assert_close(number_cell(&table.rows[0][9]), expected_p[index], 1.0e-10);
+            assert_close(
+                number_cell(&table.rows[0][10]),
+                expected_low[index],
+                1.0e-10,
+            );
+            assert_close(
+                number_cell(&table.rows[0][11]),
+                expected_high[index],
+                1.0e-10,
+            );
+        }
+    }
+
+    #[test]
+    fn paired_t_test_handles_complete_pairs_alternatives_and_frequency_weights() {
+        let raw = Dataset::new(
+            "paired-t-edge",
+            "Paired t-test edge cases",
+            5,
+            vec![
+                Column::new(
+                    "before",
+                    ColumnData::F64(vec![Some(3.0), Some(5.0), Some(8.0), Some(9.0), None]),
+                )
+                .unwrap(),
+                Column::new(
+                    "after",
+                    ColumnData::F64(vec![Some(1.0), Some(4.0), Some(5.0), Some(6.0), Some(7.0)]),
+                )
+                .unwrap(),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(vec![Some(2), Some(1), Some(2), Some(1), Some(8)]),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".into()),
+            })
+            .unwrap();
+        let dataset = history.current_dataset();
+        let mut request = MethodRequest::new(
+            super::TTEST_PAIRED_ID,
+            "paired-t-edge",
+            CompatibilityProfile::Neutral,
+        );
+        request.roles.insert("first".into(), vec!["before".into()]);
+        request.roles.insert("second".into(), vec!["after".into()]);
+        request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("fail".into()));
+        assert!(matches!(
+            run_method(dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+        request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("omit".into()));
+        request.options.insert(
+            "alternative".into(),
+            MethodOptionValue::String("greater".into()),
+        );
+        let result = run_method(dataset, &request).unwrap();
+        let ResultBlock::Table(table) = &result.blocks[0] else {
+            panic!("table expected")
+        };
+        assert_eq!(table.rows[0][2], super::TableCell::Integer(6));
+        assert_eq!(table.rows[0][3], super::TableCell::Integer(1));
+        assert!(matches!(
+            table.rows[0][10],
+            super::TableCell::Number(Some(_))
+        ));
+        assert_eq!(table.rows[0][11], super::TableCell::Number(None));
+        assert_eq!(result.warnings.len(), 1);
+    }
+
+    #[test]
+    fn two_way_anova_returns_factor_interaction_and_error_tests() {
+        let values = [1.0, 2.0, 5.0, 6.0, 2.0, 4.0, 10.0, 13.0];
+        let factor_a = ["a1", "a1", "a1", "a1", "a2", "a2", "a2", "a2"];
+        let factor_b = ["b1", "b1", "b2", "b2", "b1", "b1", "b2", "b2"];
+        let dataset = Dataset::new(
+            "two-way-anova-known",
+            "Balanced two-way ANOVA known values",
+            values.len(),
+            vec![
+                Column::new(
+                    "value",
+                    ColumnData::F64(values.into_iter().map(Some).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "factor_a",
+                    ColumnData::Str(
+                        factor_a
+                            .into_iter()
+                            .map(|value| Some(value.to_owned()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+                Column::new(
+                    "factor_b",
+                    ColumnData::Str(
+                        factor_b
+                            .into_iter()
+                            .map(|value| Some(value.to_owned()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+            ],
+        )
+        .unwrap();
+        let mut request = MethodRequest::new(
+            super::ANOVA_TWOWAY_ID,
+            "two-way-anova-known",
+            CompatibilityProfile::Neutral,
+        );
+        request
+            .roles
+            .insert("dependent".into(), vec!["value".into()]);
+        request
+            .roles
+            .insert("factor_a".into(), vec!["factor_a".into()]);
+        request
+            .roles
+            .insert("factor_b".into(), vec!["factor_b".into()]);
+        let result = run_method(&dataset, &request).unwrap();
+        let ResultBlock::Table(table) = &result.blocks[0] else {
+            panic!("two-way ANOVA output should be a table");
+        };
+        assert_eq!(table.id, "anova.twoway");
+        assert_eq!(table.rows.len(), 5);
+        assert_eq!(
+            table.rows[0][0],
+            super::TableCell::Text("Factor A".to_owned())
+        );
+        assert_eq!(
+            table.rows[1][0],
+            super::TableCell::Text("Factor B".to_owned())
+        );
+        assert_eq!(table.rows[2][0], super::TableCell::Text("A × B".to_owned()));
+        assert_eq!(table.rows[3][0], super::TableCell::Text("Error".to_owned()));
+        assert_eq!(table.rows[4][0], super::TableCell::Text("Total".to_owned()));
+        assert_eq!(table.rows[0][1], super::TableCell::Integer(1));
+        assert_eq!(table.rows[1][1], super::TableCell::Integer(1));
+        assert_eq!(table.rows[2][1], super::TableCell::Integer(1));
+        assert_eq!(table.rows[3][1], super::TableCell::Integer(4));
+        assert_eq!(table.rows[4][1], super::TableCell::Integer(7));
+        assert_close(number_cell(&table.rows[0][2]), 28.125, 1.0e-12);
+        assert_close(number_cell(&table.rows[1][2]), 78.125, 1.0e-12);
+        assert_close(number_cell(&table.rows[2][2]), 10.125, 1.0e-12);
+        assert_close(number_cell(&table.rows[3][2]), 7.5, 1.0e-12);
+        assert_close(number_cell(&table.rows[0][4]), 15.0, 1.0e-12);
+        assert_close(number_cell(&table.rows[1][4]), 41.666666666666664, 1.0e-12);
+        assert_close(number_cell(&table.rows[2][4]), 5.4, 1.0e-12);
+        for row in &table.rows[..3] {
+            let p = number_cell(&row[5]);
+            assert!(p > 0.0 && p < 1.0);
+        }
+    }
+
+    #[test]
+    fn two_way_anova_frequency_weights_match_replication_and_omits_balanced_missing_cells() {
+        let values = [1.0, 2.0, 5.0, 6.0, 2.0, 4.0, 10.0, 13.0];
+        let factor_a = ["a1", "a1", "a1", "a1", "a2", "a2", "a2", "a2"];
+        let factor_b = ["b1", "b1", "b2", "b2", "b1", "b1", "b2", "b2"];
+        let weights = [1_i64, 2, 2, 1, 1, 2, 2, 1];
+        let raw = Dataset::new(
+            "two-way-anova-weighted",
+            "Weighted balanced two-way ANOVA",
+            values.len(),
+            vec![
+                Column::new(
+                    "value",
+                    ColumnData::F64(values.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "factor_a",
+                    ColumnData::Str(
+                        factor_a
+                            .iter()
+                            .map(|value| Some((*value).to_owned()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+                Column::new(
+                    "factor_b",
+                    ColumnData::Str(
+                        factor_b
+                            .iter()
+                            .map(|value| Some((*value).to_owned()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(weights.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".into()),
+            })
+            .unwrap();
+        let dataset = history.current_dataset();
+        let mut request = MethodRequest::new(
+            super::ANOVA_TWOWAY_ID,
+            "two-way-anova-weighted",
+            CompatibilityProfile::Neutral,
+        );
+        request
+            .roles
+            .insert("dependent".into(), vec!["value".into()]);
+        request
+            .roles
+            .insert("factor_a".into(), vec!["factor_a".into()]);
+        request
+            .roles
+            .insert("factor_b".into(), vec!["factor_b".into()]);
+        let weighted_result = run_method(dataset, &request).unwrap();
+        let ResultBlock::Table(weighted_table) = &weighted_result.blocks[0] else {
+            panic!("table expected");
+        };
+        assert_eq!(weighted_table.rows[4][1], super::TableCell::Integer(11));
+
+        let mut expanded_values = Vec::new();
+        let mut expanded_a = Vec::new();
+        let mut expanded_b = Vec::new();
+        for index in 0..values.len() {
+            for _ in 0..weights[index] {
+                expanded_values.push(Some(values[index]));
+                expanded_a.push(Some(factor_a[index].to_owned()));
+                expanded_b.push(Some(factor_b[index].to_owned()));
+            }
+        }
+        let expanded = Dataset::new(
+            "two-way-anova-expanded",
+            "Explicitly replicated two-way ANOVA",
+            expanded_values.len(),
+            vec![
+                Column::new("value", ColumnData::F64(expanded_values)).unwrap(),
+                Column::new("factor_a", ColumnData::Str(expanded_a))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Nominal),
+                Column::new("factor_b", ColumnData::Str(expanded_b))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Nominal),
+            ],
+        )
+        .unwrap();
+        let mut expanded_request = MethodRequest::new(
+            super::ANOVA_TWOWAY_ID,
+            "two-way-anova-expanded",
+            CompatibilityProfile::Neutral,
+        );
+        expanded_request
+            .roles
+            .insert("dependent".into(), vec!["value".into()]);
+        expanded_request
+            .roles
+            .insert("factor_a".into(), vec!["factor_a".into()]);
+        expanded_request
+            .roles
+            .insert("factor_b".into(), vec!["factor_b".into()]);
+        let expanded_result = run_method(&expanded, &expanded_request).unwrap();
+        let ResultBlock::Table(expanded_table) = &expanded_result.blocks[0] else {
+            panic!("table expected");
+        };
+        for row in 0..3 {
+            assert_close(
+                number_cell(&weighted_table.rows[row][2]),
+                number_cell(&expanded_table.rows[row][2]),
+                1.0e-12,
+            );
+            assert_close(
+                number_cell(&weighted_table.rows[row][4]),
+                number_cell(&expanded_table.rows[row][4]),
+                1.0e-12,
+            );
+            assert_close(
+                number_cell(&weighted_table.rows[row][5]),
+                number_cell(&expanded_table.rows[row][5]),
+                1.0e-12,
+            );
+        }
+
+        let missing_values = [
+            Some(1.0),
+            Some(2.0),
+            None,
+            Some(5.0),
+            Some(6.0),
+            None,
+            Some(2.0),
+            Some(4.0),
+            None,
+            Some(10.0),
+            Some(13.0),
+            None,
+        ];
+        let missing_a = [
+            "a1", "a1", "a1", "a1", "a1", "a1", "a2", "a2", "a2", "a2", "a2", "a2",
+        ];
+        let missing_b = [
+            "b1", "b1", "b1", "b2", "b2", "b2", "b1", "b1", "b1", "b2", "b2", "b2",
+        ];
+        let missing_dataset = Dataset::new(
+            "two-way-anova-missing",
+            "Balanced cells with incomplete cases",
+            missing_values.len(),
+            vec![
+                Column::new("value", ColumnData::F64(missing_values.to_vec())).unwrap(),
+                Column::new(
+                    "factor_a",
+                    ColumnData::Str(
+                        missing_a
+                            .iter()
+                            .map(|value| Some((*value).into()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+                Column::new(
+                    "factor_b",
+                    ColumnData::Str(
+                        missing_b
+                            .iter()
+                            .map(|value| Some((*value).into()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+            ],
+        )
+        .unwrap();
+        let mut missing_request = MethodRequest::new(
+            super::ANOVA_TWOWAY_ID,
+            "two-way-anova-missing",
+            CompatibilityProfile::Neutral,
+        );
+        missing_request
+            .roles
+            .insert("dependent".into(), vec!["value".into()]);
+        missing_request
+            .roles
+            .insert("factor_a".into(), vec!["factor_a".into()]);
+        missing_request
+            .roles
+            .insert("factor_b".into(), vec!["factor_b".into()]);
+        assert!(matches!(
+            run_method(&missing_dataset, &missing_request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+        missing_request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("omit".into()));
+        let omitted = run_method(&missing_dataset, &missing_request).unwrap();
+        let ResultBlock::Table(omitted_table) = &omitted.blocks[0] else {
+            panic!("table expected");
+        };
+        assert_eq!(omitted_table.rows[4][1], super::TableCell::Integer(7));
+        assert_eq!(omitted.warnings.len(), 1);
+    }
+
+    #[test]
+    fn one_way_anova_matches_all_saved_base_r_reference_values() {
+        let expected_f = [
+            0.028148148148148214,
+            0.11259259259259283,
+            0.2533333333333336,
+            0.4503703703703707,
+            0.7037037037037038,
+            1.013333333333334,
+            1.3792592592592605,
+            1.8014814814814812,
+            2.2800000000000016,
+            2.814814814814817,
+            3.4059259259259256,
+            4.053333333333336,
+        ];
+        let expected_p = [
+            0.9723083158840076,
+            0.8944473824506797,
+            0.7802576338002947,
+            0.6477383207689006,
+            0.5140657125859002,
+            0.3920672962416795,
+            0.2889554491809056,
+            0.20694026965775325,
+            0.14478563713387477,
+            0.09945539461739376,
+            0.06737490670817843,
+            0.04519048552836991,
+        ];
+        let base = [2.0, 4.0, 5.0, 6.0, 8.0];
+        for index in 0..12 {
+            let case = (index + 1) as f64;
+            let mut values = Vec::new();
+            let mut groups = Vec::new();
+            for (label, shift) in [("a", 0.0), ("b", case / 5.0), ("c", case / 3.0)] {
+                for value in base {
+                    values.push(Some(value + shift));
+                    groups.push(Some(label.to_owned()));
+                }
+            }
+            let group_column = Column::new("group", ColumnData::Str(groups))
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal);
+            let dataset = Dataset::new(
+                "oneway-anova-reference",
+                "One-way ANOVA R reference",
+                values.len(),
+                vec![
+                    Column::new("value", ColumnData::F64(values)).unwrap(),
+                    group_column,
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::ANOVA_ONEWAY_ID,
+                "oneway-anova-reference",
+                CompatibilityProfile::Neutral,
+            );
+            request
+                .roles
+                .insert("dependent".into(), vec!["value".into()]);
+            request.roles.insert("group".into(), vec!["group".into()]);
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("one-way ANOVA output should be a table");
+            };
+            assert_eq!(table.id, "anova.oneway");
+            assert_eq!(table.rows[0][0], super::TableCell::Integer(3));
+            assert_eq!(table.rows[0][1], super::TableCell::Integer(15));
+            assert_close(number_cell(&table.rows[0][3]), 2.0, 1.0e-12);
+            assert_close(number_cell(&table.rows[0][4]), 12.0, 1.0e-12);
+            assert_close(number_cell(&table.rows[0][10]), expected_f[index], 1.0e-10);
+            assert_close(number_cell(&table.rows[0][11]), expected_p[index], 1.0e-10);
+        }
+    }
+
+    #[test]
+    fn one_way_anova_handles_missing_cases_frequency_weights_and_constant_response() {
+        let raw = Dataset::new(
+            "oneway-anova-weighted",
+            "Weighted one-way ANOVA sample",
+            7,
+            vec![
+                Column::new(
+                    "value",
+                    ColumnData::F64(vec![
+                        Some(1.0),
+                        Some(2.0),
+                        Some(4.0),
+                        Some(5.0),
+                        Some(7.0),
+                        Some(9.0),
+                        None,
+                    ]),
+                )
+                .unwrap(),
+                Column::new(
+                    "group",
+                    ColumnData::Str(
+                        ["a", "a", "b", "b", "c", "c", "c"]
+                            .into_iter()
+                            .map(|group| Some(group.to_owned()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(vec![
+                        Some(2),
+                        Some(1),
+                        Some(1),
+                        Some(2),
+                        Some(2),
+                        Some(1),
+                        Some(3),
+                    ]),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".into()),
+            })
+            .unwrap();
+        let dataset = history.current_dataset();
+        let mut request = MethodRequest::new(
+            super::ANOVA_ONEWAY_ID,
+            "oneway-anova-weighted",
+            CompatibilityProfile::Neutral,
+        );
+        request
+            .roles
+            .insert("dependent".into(), vec!["value".into()]);
+        request.roles.insert("group".into(), vec!["group".into()]);
+        assert!(matches!(
+            run_method(dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+        request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("omit".into()));
+        let result = run_method(dataset, &request).unwrap();
+        let ResultBlock::Table(table) = &result.blocks[0] else {
+            panic!("table expected");
+        };
+        assert_eq!(table.rows[0][1], super::TableCell::Integer(9));
+        assert_eq!(table.rows[0][2], super::TableCell::Integer(1));
+        assert!(matches!(
+            table.rows[0][10],
+            super::TableCell::Number(Some(_))
+        ));
+        assert!(matches!(
+            table.rows[0][11],
+            super::TableCell::Number(Some(_))
+        ));
+        assert_eq!(result.warnings.len(), 1);
+
+        let expanded = Dataset::new(
+            "oneway-anova-expanded",
+            "Expanded weighted ANOVA sample",
+            9,
+            vec![
+                Column::new(
+                    "value",
+                    ColumnData::F64(
+                        [1.0, 1.0, 2.0, 4.0, 5.0, 5.0, 7.0, 7.0, 9.0]
+                            .into_iter()
+                            .map(Some)
+                            .collect(),
+                    ),
+                )
+                .unwrap(),
+                Column::new(
+                    "group",
+                    ColumnData::Str(
+                        ["a", "a", "a", "b", "b", "b", "c", "c", "c"]
+                            .into_iter()
+                            .map(|group| Some(group.to_owned()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+            ],
+        )
+        .unwrap();
+        let mut expanded_request = MethodRequest::new(
+            super::ANOVA_ONEWAY_ID,
+            "oneway-anova-expanded",
+            CompatibilityProfile::Neutral,
+        );
+        expanded_request
+            .roles
+            .insert("dependent".into(), vec!["value".into()]);
+        expanded_request
+            .roles
+            .insert("group".into(), vec!["group".into()]);
+        let expanded_result = run_method(&expanded, &expanded_request).unwrap();
+        let ResultBlock::Table(expanded_table) = &expanded_result.blocks[0] else {
+            panic!("table expected");
+        };
+        assert_close(
+            number_cell(&table.rows[0][10]),
+            number_cell(&expanded_table.rows[0][10]),
+            1.0e-12,
+        );
+        assert_close(
+            number_cell(&table.rows[0][11]),
+            number_cell(&expanded_table.rows[0][11]),
+            1.0e-12,
+        );
+
+        let constant = Dataset::new(
+            "oneway-anova-constant",
+            "Constant ANOVA response",
+            6,
+            vec![
+                Column::new("value", ColumnData::F64(vec![Some(3.0); 6])).unwrap(),
+                Column::new(
+                    "group",
+                    ColumnData::Str(
+                        ["a", "a", "b", "b", "c", "c"]
+                            .into_iter()
+                            .map(|group| Some(group.to_owned()))
+                            .collect(),
+                    ),
+                )
+                .unwrap()
+                .with_measure(stat_data::Measure::Nominal),
+            ],
+        )
+        .unwrap();
+        let mut constant_request = MethodRequest::new(
+            super::ANOVA_ONEWAY_ID,
+            "oneway-anova-constant",
+            CompatibilityProfile::Neutral,
+        );
+        constant_request
+            .roles
+            .insert("dependent".into(), vec!["value".into()]);
+        constant_request
+            .roles
+            .insert("group".into(), vec!["group".into()]);
+        assert!(matches!(
+            run_method(&constant, &constant_request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+    }
+
+    #[test]
+    fn one_sample_t_test_matches_all_saved_base_r_reference_fixtures() {
+        let expected_t = [
+            1.899028420821929,
+            1.984378012768982,
+            2.069727604716036,
+            2.155077196663089,
+            2.2404267886101414,
+            2.325776380557194,
+            2.411125972504247,
+            2.496475564451301,
+            2.5818251563983536,
+            2.6671747483454062,
+            2.752524340292459,
+            2.8378739322395123,
+        ];
+        let expected_p = [
+            0.09934785732707893,
+            0.08761449340540074,
+            0.07724781012109401,
+            0.06810115738741851,
+            0.06004006804969564,
+            0.05294214968772646,
+            0.046696707831308325,
+            0.041204179109829216,
+            0.03637543920258805,
+            0.03213103764586909,
+            0.02840040006269904,
+            0.025121028437819815,
+        ];
+        let expected_low = [
+            4.454483823355957,
+            4.554483823355957,
+            4.6544838233559584,
+            4.754483823355958,
+            4.854483823355958,
+            4.954483823355957,
+            5.054483823355957,
+            5.1544838233559584,
+            5.254483823355958,
+            5.354483823355958,
+            5.454483823355957,
+            5.554483823355957,
+        ];
+        let expected_high = [
+            9.995516176644042,
+            10.095516176644042,
+            10.195516176644045,
+            10.295516176644043,
+            10.395516176644042,
+            10.495516176644042,
+            10.59551617664404,
+            10.695516176644043,
+            10.795516176644043,
+            10.895516176644044,
+            10.995516176644042,
+            11.095516176644042,
+        ];
+        let base = [2.0, 4.0, 5.0, 7.0, 8.0, 9.0, 10.0, 12.0];
+        for index in 0..12 {
+            let i = (index + 1) as f64;
+            let values = base.map(|value| Some(value + i / 10.0));
+            let dataset = Dataset::new(
+                "one-sample-reference",
+                "One-sample t R oracle fixture",
+                values.len(),
+                vec![Column::new("z", ColumnData::F64(values.to_vec())).unwrap()],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::TTEST_ONE_SAMPLE_ID,
+                "one-sample-reference",
+                CompatibilityProfile::Neutral,
+            );
+            request.roles.insert("variables".into(), vec!["z".into()]);
+            request
+                .options
+                .insert("mu".into(), MethodOptionValue::Number(5.0));
+            request.options.insert(
+                "alternative".into(),
+                MethodOptionValue::String("two.sided".into()),
+            );
+            request
+                .options
+                .insert("confidence".into(), MethodOptionValue::Number(0.95));
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("one-sample t-test output should be a table");
+            };
+            assert_eq!(table.id, "ttest.one_sample");
+            assert_eq!(table.rows[0][1], super::TableCell::Number(Some(8.0)));
+            assert_close(number_cell(&table.rows[0][3]), 7.125 + i / 10.0, 1.0e-12);
+            assert_close(number_cell(&table.rows[0][5]), expected_t[index], 1.0e-10);
+            assert_close(number_cell(&table.rows[0][7]), expected_p[index], 1.0e-10);
+            assert_close(number_cell(&table.rows[0][8]), expected_low[index], 1.0e-10);
+            assert_close(
+                number_cell(&table.rows[0][9]),
+                expected_high[index],
+                1.0e-10,
+            );
+        }
+    }
+
+    #[test]
+    fn one_sample_t_test_handles_alternatives_missing_values_and_confidence_validation() {
+        let dataset = Dataset::new(
+            "one-sample-edge",
+            "One-sample t edge cases",
+            5,
+            vec![Column::new(
+                "x",
+                ColumnData::F64(vec![Some(1.0), Some(2.0), None, Some(4.0), Some(5.0)]),
+            )
+            .unwrap()],
+        )
+        .unwrap();
+        let mut request = MethodRequest::new(
+            super::TTEST_ONE_SAMPLE_ID,
+            "one-sample-edge",
+            CompatibilityProfile::Neutral,
+        );
+        request.roles.insert("variables".into(), vec!["x".into()]);
+        request
+            .options
+            .insert("mu".into(), MethodOptionValue::Number(2.0));
+        request.options.insert(
+            "alternative".into(),
+            MethodOptionValue::String("greater".into()),
+        );
+        request
+            .options
+            .insert("confidence".into(), MethodOptionValue::Number(0.95));
+        request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("fail".into()));
+        assert!(matches!(
+            run_method(&dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+        request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("omit".into()));
+        let result = run_method(&dataset, &request).unwrap();
+        let ResultBlock::Table(table) = &result.blocks[0] else {
+            panic!("table expected")
+        };
+        assert_eq!(table.rows[0][2], super::TableCell::Integer(1));
+        assert!(matches!(
+            table.rows[0][8],
+            super::TableCell::Number(Some(_))
+        ));
+        assert_eq!(table.rows[0][9], super::TableCell::Number(None));
+
+        request.options.insert(
+            "alternative".into(),
+            MethodOptionValue::String("less".into()),
+        );
+        let lower = run_method(&dataset, &request).unwrap();
+        let ResultBlock::Table(lower_table) = &lower.blocks[0] else {
+            panic!("table expected")
+        };
+        assert_eq!(lower_table.rows[0][8], super::TableCell::Number(None));
+        assert!(matches!(
+            lower_table.rows[0][9],
+            super::TableCell::Number(Some(_))
+        ));
+        request
+            .options
+            .insert("confidence".into(), MethodOptionValue::Number(1.0));
+        assert!(matches!(
+            run_method(&dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+    }
+
+    #[test]
+    fn frequency_weighted_one_sample_t_test_matches_explicit_replication() {
+        let values = [1.0, 2.0, 4.0, 7.0];
+        let weights = [1_i64, 2, 1, 2];
+        let raw = Dataset::new(
+            "one-sample-weighted",
+            "Weighted one-sample t data",
+            values.len(),
+            vec![
+                Column::new(
+                    "x",
+                    ColumnData::F64(values.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(weights.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".to_owned()),
+            })
+            .unwrap();
+        let weighted_dataset = history.current_dataset();
+        let expanded_values = values
+            .iter()
+            .enumerate()
+            .flat_map(|(index, value)| std::iter::repeat_n(Some(*value), weights[index] as usize))
+            .collect::<Vec<_>>();
+        let expanded_dataset = Dataset::new(
+            "one-sample-expanded",
+            "Replicated one-sample t data",
+            expanded_values.len(),
+            vec![Column::new("x", ColumnData::F64(expanded_values)).unwrap()],
+        )
+        .unwrap();
+        let mut weighted_request = MethodRequest::new(
+            super::TTEST_ONE_SAMPLE_ID,
+            "one-sample-weighted",
+            CompatibilityProfile::Neutral,
+        );
+        weighted_request
+            .roles
+            .insert("variables".into(), vec!["x".into()]);
+        weighted_request
+            .options
+            .insert("mu".into(), MethodOptionValue::Number(2.0));
+        let mut expanded_request = weighted_request.clone();
+        expanded_request.dataset_id = "one-sample-expanded".to_owned();
+        let weighted = run_method(weighted_dataset, &weighted_request).unwrap();
+        let expanded = run_method(&expanded_dataset, &expanded_request).unwrap();
+        let (ResultBlock::Table(weighted_table), ResultBlock::Table(expanded_table)) =
+            (&weighted.blocks[0], &expanded.blocks[0])
+        else {
+            panic!("one-sample t-test output should be a table");
+        };
+        for column in [1_usize, 3, 4, 5, 6, 7, 8, 9] {
+            match (
+                &weighted_table.rows[0][column],
+                &expanded_table.rows[0][column],
+            ) {
+                (
+                    super::TableCell::Number(Some(actual)),
+                    super::TableCell::Number(Some(expected)),
+                ) => assert_close(*actual, *expected, 1.0e-12),
+                (actual, expected) => assert_eq!(actual, expected),
+            }
+        }
+    }
+
+    #[test]
+    fn bartlett_matches_all_saved_base_r_reference_fixtures() {
+        let expected_statistic = [
+            0.014985694541571703,
+            0.05626851747279993,
+            0.1190921888963242,
+            0.19954707990760845,
+            0.2944070348603045,
+            0.4010010117767347,
+            0.5171111811631217,
+            0.6408914158178145,
+            0.7708016749673336,
+            0.9055548930092701,
+            1.0440737820464565,
+            1.1854555455677254,
+        ];
+        let expected_p = [
+            0.9925351541289417,
+            0.9722578239312866,
+            0.9421921027652381,
+            0.9050423507631093,
+            0.8631182999218922,
+            0.8183210760465144,
+            0.7721661046932239,
+            0.7258254588208717,
+            0.6801779407407449,
+            0.6358596306638659,
+            0.5933108068765566,
+            0.5528172662837773,
+        ];
+        let base = [2.0, 4.0, 5.0, 6.0, 8.0];
+        for index in 0..12 {
+            let i = (index + 1) as f64;
+            let values = base
+                .into_iter()
+                .chain(base.map(|value| value * (1.0 + i / 30.0)))
+                .chain(base.map(|value| value * (1.0 + i / 15.0)))
+                .map(Some)
+                .collect::<Vec<_>>();
+            let groups = (0..3)
+                .flat_map(|group| std::iter::repeat_n(Some(["a", "b", "c"][group].to_owned()), 5))
+                .collect::<Vec<_>>();
+            let dataset = Dataset::new(
+                "bartlett-reference",
+                "Bartlett R oracle fixture",
+                15,
+                vec![
+                    Column::new("value", ColumnData::F64(values)).unwrap(),
+                    Column::new("group", ColumnData::Str(groups))
+                        .unwrap()
+                        .with_measure(stat_data::Measure::Nominal),
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::BARTLETT_ID,
+                "bartlett-reference",
+                CompatibilityProfile::Neutral,
+            );
+            request
+                .roles
+                .insert("dependent".into(), vec!["value".into()]);
+            request.roles.insert("group".into(), vec!["group".into()]);
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("Bartlett output should be a table");
+            };
+            assert_eq!(table.id, "assumptions.bartlett");
+            assert_eq!(table.rows[0][2], super::TableCell::Number(Some(15.0)));
+            assert_close(
+                number_cell(&table.rows[0][4]),
+                expected_statistic[index],
+                1.0e-10,
+            );
+            assert_close(number_cell(&table.rows[0][6]), expected_p[index], 1.0e-10);
+        }
+    }
+
+    #[test]
+    fn levene_matches_all_saved_base_r_reference_fixtures() {
+        let expected_f = [
+            0.30250042857492715,
+            0.3332853371730264,
+            0.36571428571428577,
+            0.39964975344485976,
+            0.4349612770665403,
+            0.4715252887295899,
+            0.5092249322493224,
+            0.547949861907797,
+            0.5875960277309354,
+            0.6280654506875585,
+            0.6692659908423813,
+            0.7111111111111114,
+        ];
+        let expected_p = [
+            0.7444408546104642,
+            0.7229914682314476,
+            0.7011721362127028,
+            0.6791571318043603,
+            0.6571006173891094,
+            0.6351372534798914,
+            0.6133831292983861,
+            0.5919369225878659,
+            0.570881209264146,
+            0.550283856595742,
+            0.5301994461355635,
+            0.5106706841434743,
+        ];
+        let base = [2.0, 4.0, 5.0, 6.0, 8.0];
+        for index in 0..12 {
+            let i = (index + 1) as f64;
+            let values = base
+                .into_iter()
+                .chain(base.map(|value| 1.3 * value + i / 10.0))
+                .chain(base.map(|value| (1.5 + i / 30.0) * value + i / 5.0))
+                .map(Some)
+                .collect::<Vec<_>>();
+            let groups = (0..3)
+                .flat_map(|group| std::iter::repeat_n(Some(["a", "b", "c"][group].to_owned()), 5))
+                .collect::<Vec<_>>();
+            let dataset = Dataset::new(
+                "levene-reference",
+                "Levene R oracle fixture",
+                15,
+                vec![
+                    Column::new("value", ColumnData::F64(values)).unwrap(),
+                    Column::new("group", ColumnData::Str(groups))
+                        .unwrap()
+                        .with_measure(stat_data::Measure::Nominal),
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::LEVENE_ID,
+                "levene-reference",
+                CompatibilityProfile::Neutral,
+            );
+            request
+                .roles
+                .insert("variables".into(), vec!["value".into()]);
+            request.roles.insert("groups".into(), vec!["group".into()]);
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("Levene output should be a table");
+            };
+            assert_eq!(table.rows[0][2], super::TableCell::Number(Some(15.0)));
+            assert_close(number_cell(&table.rows[0][4]), expected_f[index], 1.0e-10);
+            assert_close(number_cell(&table.rows[0][7]), expected_p[index], 1.0e-10);
+        }
+    }
+
+    #[test]
+    fn shapiro_wilk_matches_royston_reference_fixture() {
+        let values = [
+            -2.4, -1.7, -1.1, -0.6, -0.3, 0.0, 0.2, 0.4, 0.7, 1.0, 1.5, 2.52,
+        ];
+        let column =
+            Column::new("x", ColumnData::F64(values.into_iter().map(Some).collect())).unwrap();
+        let dataset =
+            Dataset::new("shapiro", "Shapiro fixture", values.len(), vec![column]).unwrap();
+        let mut request = MethodRequest::new(
+            super::SHAPIRO_WILK_ID,
+            "shapiro",
+            CompatibilityProfile::Neutral,
+        );
+        request.roles.insert("variables".into(), vec!["x".into()]);
+        let result = run_method(&dataset, &request).unwrap();
+        assert_eq!(result.blocks.len(), 1);
+        assert_eq!(result.references.len(), 2);
+        let ResultBlock::Table(table) = &result.blocks[0] else {
+            panic!("Shapiro-Wilk result should be a table");
+        };
+        assert_eq!(table.id, "assumptions.shapiro_wilk");
+        assert_eq!(table.rows[0][1], super::TableCell::Integer(12));
+        assert_close(number_cell(&table.rows[0][3]), 0.9952101795682439, 1.0e-10);
+        assert_close(number_cell(&table.rows[0][4]), 0.9999995684841857, 1.0e-10);
+    }
+
+    #[test]
+    fn shapiro_wilk_matches_all_saved_royston_fixture_values() {
+        let last_values = [
+            2.52, 2.54, 2.56, 2.58, 2.60, 2.62, 2.64, 2.66, 2.68, 2.70, 2.72, 2.74,
+        ];
+        let expected_w = [
+            0.9952101795682439,
+            0.9951766727234719,
+            0.9951199283000187,
+            0.9950402897183938,
+            0.9949380985545542,
+            0.9948136944657491,
+            0.994667415119509,
+            0.9944995961257116,
+            0.9943105709716897,
+            0.9941006709603057,
+            0.9938702251509463,
+            0.9936195603033741,
+        ];
+        let expected_p = [
+            0.9999995684841857,
+            0.9999995375129507,
+            0.9999994806841342,
+            0.9999993908379824,
+            0.9999992562054988,
+            0.9999990584846791,
+            0.9999987698577912,
+            0.9999983485158197,
+            0.9999977320823386,
+            0.9999968281186314,
+            0.9999955006477284,
+            0.9999935513685894,
+        ];
+        for index in 0..last_values.len() {
+            let values = vec![
+                -2.4,
+                -1.7,
+                -1.1,
+                -0.6,
+                -0.3,
+                0.0,
+                0.2,
+                0.4,
+                0.7,
+                1.0,
+                1.5,
+                last_values[index],
+            ];
+            let (w, p) = super::shapiro_wilk_statistic(&values, None).unwrap();
+            assert_close(w, expected_w[index], 1.0e-10);
+            assert_close(p, expected_p[index], 1.0e-10);
+        }
+        let (w, p) = super::shapiro_wilk_statistic(&[1.0, 2.0, 3.0], None).unwrap();
+        assert_close(w, 1.0, 1.0e-12);
+        assert_close(p, 1.0, 1.0e-12);
+    }
+
+    #[test]
+    fn shapiro_wilk_missing_policy_and_constant_sample_are_explicit() {
+        let column = Column::new(
+            "x",
+            ColumnData::F64(vec![Some(1.0), Some(2.0), None, Some(4.0)]),
+        )
+        .unwrap();
+        let dataset = Dataset::new("shapiro-missing", "Shapiro missing", 4, vec![column]).unwrap();
+        let mut request = MethodRequest::new(
+            super::SHAPIRO_WILK_ID,
+            "shapiro-missing",
+            CompatibilityProfile::Neutral,
+        );
+        request.roles.insert("variables".into(), vec!["x".into()]);
+        assert!(matches!(
+            run_method(&dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+        request
+            .options
+            .insert("na_action".into(), MethodOptionValue::String("omit".into()));
+        let result = run_method(&dataset, &request).unwrap();
+        let ResultBlock::Table(table) = &result.blocks[0] else {
+            panic!("table expected")
+        };
+        assert_eq!(table.rows[0][1], super::TableCell::Integer(3));
+        assert_eq!(table.rows[0][2], super::TableCell::Integer(1));
+        let constant = [2.0; 4];
+        let dataset = Dataset::new(
+            "shapiro-constant",
+            "Constant sample",
+            constant.len(),
+            vec![Column::new(
+                "x",
+                ColumnData::F64(constant.into_iter().map(Some).collect()),
+            )
+            .unwrap()],
+        )
+        .unwrap();
+        let mut constant_request = MethodRequest::new(
+            super::SHAPIRO_WILK_ID,
+            "shapiro-constant",
+            CompatibilityProfile::Neutral,
+        );
+        constant_request
+            .roles
+            .insert("variables".into(), vec!["x".into()]);
+        assert!(matches!(
+            run_method(&dataset, &constant_request),
+            Err(EngineError::InvalidRequest(_))
+        ));
+    }
+
+    #[test]
     fn engine_dispatches_real_ols_and_rejects_unimplemented_methods() {
         let x = Column::new(
             "x",
@@ -3685,17 +10942,31 @@ mod tests {
             ResultBlock::Chart(_) => panic!("OLS coefficients are a table"),
         }
 
-        let mut planned = MethodRequest::new(
-            "general.ttest.one_sample",
+        let mut lilliefors =
+            MethodRequest::new(LILLIEFORS_ID, "regression", CompatibilityProfile::Neutral);
+        lilliefors
+            .roles
+            .insert("variables".to_owned(), vec!["y".to_owned()]);
+        let lilliefors_result = run_method(&dataset, &lilliefors).unwrap();
+        assert_eq!(lilliefors_result.blocks.len(), 1);
+        assert!(matches!(
+            &lilliefors_result.blocks[0],
+            ResultBlock::Table(table) if table.id == LILLIEFORS_ID
+        ));
+
+        let mut frequencies = MethodRequest::new(
+            DESCRIPTIVES_FREQUENCIES_ID,
             "regression",
             CompatibilityProfile::Neutral,
         );
-        planned
+        frequencies
             .roles
-            .insert("variables".to_owned(), vec!["y".to_owned()]);
+            .insert("variables".to_owned(), vec!["x".to_owned()]);
+        let frequencies_result = run_method(&dataset, &frequencies).unwrap();
+        assert_eq!(frequencies_result.blocks.len(), 1);
         assert!(matches!(
-            run_method(&dataset, &planned),
-            Err(EngineError::MethodNotImplemented(_))
+            &frequencies_result.blocks[0],
+            ResultBlock::Table(table) if table.id == "descriptives.frequencies.1"
         ));
     }
 

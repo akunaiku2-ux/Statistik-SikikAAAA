@@ -1,0 +1,22 @@
+# Canonical IDs and Indonesian user-facing messages use repository terms that
+# the English spell checker flags as misspellings; mirror the established
+# stat-ffi dictionary while keeping the checker enabled for all changed files.
+[default.extend-words]
+analisis = "analisis"
+blok = "blok"
+caf = "caf"
+grup = "grup"
+hipotesis = "hipotesis"
+respons = "respons"
+sampel = "sampel"
+sav = "sav"
+parsial = "parsial"
+momen = "momen"
+sintaks = "sintaks"
+CIPS = "CIPS"
+tabel = "tabel"
+tipe = "tipe"
+ttest = "ttest"
+absolut = "absolut"
+variabel = "variabel"
+varians = "varians"

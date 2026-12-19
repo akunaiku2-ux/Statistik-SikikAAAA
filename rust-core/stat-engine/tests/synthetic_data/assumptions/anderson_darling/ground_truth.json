@@ -1,0 +1,20 @@
+{
+  "method_id": "general.assumptions.anderson_darling",
+  "seeded_generator": "tests/common/realistic_dgp.rs",
+  "n_rows_by_scenario": {
+    "baseline": 1000,
+    "skewed_mixture": 1000,
+    "heavy_tailed": 1000,
+    "edge_missing": 500
+  },
+  "scenarios": {
+    "baseline": {"distribution": "standard normal", "normality_null": true, "expected_decision_at_0_05": "do_not_reject_with_high_probability"},
+    "skewed_mixture": {"distribution": "88% N(0,1) plus 12% N(0.4, 1.8^2)", "normality_null": false, "expected_decision_at_0_05": "reject"},
+    "heavy_tailed": {"distribution": "normal / sqrt(chi_square(5)/5)", "normality_null": false, "expected_decision_at_0_05": "reject"},
+    "edge_missing": {"distribution": "standard normal with rows 18-25 missing", "normality_null": true, "runtime_edge_sample_rows": 80, "runtime_missing": 8}
+  },
+  "alpha": 0.05,
+  "statistic": "A2_star = A2 * (1 + 0.75/n + 2.25/n^2)",
+  "p_value": "Stephens (1974) piecewise approximation; not exact",
+  "scopus_indexing_verified": false
+}
