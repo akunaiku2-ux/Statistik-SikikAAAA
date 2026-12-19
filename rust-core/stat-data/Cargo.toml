@@ -4,5 +4,10 @@ version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-only"
 
+[dependencies]
+arrow-array = { version = "=60.2.0", default-features = false }
+arrow-schema = { version = "=60.2.0", default-features = false }
+parquet = { version = "=60.2.0", default-features = false, features = ["arrow", "snap"] }
+
 [dev-dependencies]
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
