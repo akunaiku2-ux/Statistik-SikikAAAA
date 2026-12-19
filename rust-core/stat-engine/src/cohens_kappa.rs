@@ -134,7 +134,9 @@ pub(super) fn run_cohens_kappa(
         total = total
             .checked_add(weight)
             .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
-            .ok_or_else(|| EngineError::InvalidRequest("effective N exceeds supported count".to_owned()))?;
+            .ok_or_else(|| {
+                EngineError::InvalidRequest("effective N exceeds supported count".to_owned())
+            })?;
     }
     if na_action == "fail" && dropped > 0 {
         return Err(EngineError::InvalidRequest(format!(
@@ -151,12 +153,12 @@ pub(super) fn run_cohens_kappa(
     for i in 0..category_count {
         for j in 0..category_count {
             let count = counts[i * category_count + j];
-            row_totals[i] = row_totals[i]
-                .checked_add(count)
-                .ok_or_else(|| EngineError::InvalidRequest("kappa row total overflow".to_owned()))?;
-            column_totals[j] = column_totals[j]
-                .checked_add(count)
-                .ok_or_else(|| EngineError::InvalidRequest("kappa column total overflow".to_owned()))?;
+            row_totals[i] = row_totals[i].checked_add(count).ok_or_else(|| {
+                EngineError::InvalidRequest("kappa row total overflow".to_owned())
+            })?;
+            column_totals[j] = column_totals[j].checked_add(count).ok_or_else(|| {
+                EngineError::InvalidRequest("kappa column total overflow".to_owned())
+            })?;
         }
     }
 
@@ -170,10 +172,8 @@ pub(super) fn run_cohens_kappa(
             }
             let agreement_weight = agreement_weight(i, j, category_count, weighting);
             observed_agreement += agreement_weight * counts[i * category_count + j] as f64 / n;
-            expected_agreement += agreement_weight
-                * row_totals[i] as f64
-                * column_totals[j] as f64
-                / (n * n);
+            expected_agreement +=
+                agreement_weight * row_totals[i] as f64 * column_totals[j] as f64 / (n * n);
         }
     }
     let kappa = if 1.0 - expected_agreement > f64::EPSILON {
@@ -196,7 +196,9 @@ pub(super) fn run_cohens_kappa(
     for (i, level) in levels.iter().enumerate() {
         let mut cells = vec![TableCell::Text(category_label(first, level))];
         for j in 0..category_count {
-            cells.push(TableCell::Integer(count_as_usize(counts[i * category_count + j])?));
+            cells.push(TableCell::Integer(count_as_usize(
+                counts[i * category_count + j],
+            )?));
         }
         cells.push(TableCell::Integer(count_as_usize(row_totals[i])?));
         table_rows.push(cells);
@@ -250,8 +252,10 @@ pub(super) fn run_cohens_kappa(
     if kappa.is_none() {
         warnings.push(ResultWarning {
             code: "W_KAPPA_UNDEFINED".to_owned(),
-            message_id: "Kappa tidak terdefinisi karena kesepakatan harapan sama dengan satu.".to_owned(),
-            message_en: "Kappa is undefined because chance-expected agreement equals one.".to_owned(),
+            message_id: "Kappa tidak terdefinisi karena kesepakatan harapan sama dengan satu."
+                .to_owned(),
+            message_en: "Kappa is undefined because chance-expected agreement equals one."
+                .to_owned(),
         });
     }
     check_cancelled(cancelled)?;
