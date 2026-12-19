@@ -554,18 +554,10 @@ impl Session {
         options_json: &str,
     ) -> Result<String, BridgeError> {
         let normalized = format.to_ascii_lowercase();
-        if normalized == "parquet" {
-            parse_dataset_open_options(options_json)?;
-            let dataset_id = self.allocate_dataset_id()?;
-            let name = dataset_name_from_path(path);
-            let dataset =
-                Dataset::from_parquet_file(dataset_id, name, path).map_err(BridgeError::from)?;
-            return self.register_dataset(dataset);
-        }
         let delimiter = match normalized.as_str() {
             "csv" => ',',
             "tsv" => '\t',
-            "sav" | "zsav" | "dta" | "sforge" => {
+            "parquet" | "sav" | "zsav" | "dta" | "sforge" => {
                 return Err(BridgeError::new(
                     "E_METHOD_NOT_IMPLEMENTED",
                     "Impor format ini belum tersedia pada build saat ini.",
@@ -746,22 +738,10 @@ impl Session {
     ) -> Result<String, BridgeError> {
         let dataset = self.dataset(dataset_id)?;
         let normalized = format.to_ascii_lowercase();
-        if normalized == "parquet" {
-            let contents = dataset.to_parquet_bytes().map_err(BridgeError::from)?;
-            sforge::write_bytes_atomically(path, &contents, "dataset export")?;
-            return Ok(object(vec![
-                ("dataset_id", JsonValue::string(dataset.dataset_id())),
-                ("format", JsonValue::string(normalized)),
-                ("path", JsonValue::string(path)),
-                ("bytes_written", JsonValue::number_usize(contents.len())),
-                ("revision", JsonValue::number_u64(dataset.revision())),
-            ])
-            .to_json());
-        }
         let delimiter = match normalized.as_str() {
             "csv" => ',',
             "tsv" => '\t',
-            "sav" | "zsav" | "dta" => {
+            "parquet" | "sav" | "zsav" | "dta" => {
                 return Err(BridgeError::new(
                     "E_METHOD_NOT_IMPLEMENTED",
                     "Ekspor dataset untuk format ini belum tersedia.",
@@ -5414,7 +5394,7 @@ mod tests {
                 &session
                     .ffi_dataset_open(
                         input_path.to_string_lossy().into_owned(),
-                        "sav".to_owned(),
+                        "parquet".to_owned(),
                         "{}".to_owned(),
                     )
                     .unwrap_err()
@@ -5584,7 +5564,11 @@ mod tests {
             Some(false)
         );
         for error in [
-            session.ffi_dataset_save("d1".to_owned(), "out.sav".to_owned(), "sav".to_owned()),
+            session.ffi_dataset_save(
+                "d1".to_owned(),
+                "out.parquet".to_owned(),
+                "parquet".to_owned(),
+            ),
             session.ffi_model_import("model.wf1".to_owned(), "wf1".to_owned()),
         ] {
             assert_eq!(
@@ -11214,7 +11198,9 @@ mod tests {
     fn unfinished_codecs_transformations_and_samples_return_explicit_errors() {
         let session = new_session();
         session.register_dataset(demo_dataset()).unwrap();
-        let error = session.dataset_open("data.sav", "sav", "{}").unwrap_err();
+        let error = session
+            .dataset_open("data.parquet", "parquet", "{}")
+            .unwrap_err();
         assert_eq!(
             parse_json(&error.error_json)
                 .unwrap()

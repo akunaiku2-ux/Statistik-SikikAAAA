@@ -21,12 +21,13 @@ the exact graph.
 
 ## Decision
 
-1. Use `arrow2` **0.17.0** with default features disabled and only
-   `io_parquet` plus `io_parquet_snappy`. Its manifest declares Apache-2.0 and
-   uses Apache-2.0 `parquet2` 0.17.x for the file codec. The project is archived,
-   so its narrow, stable codec boundary is accepted only with StatForge
-   round-trip/malformed-input tests and an exact lockfile audit. Asynchronous
-   I/O, IPC/CSV/JSON, Brotli, Zstd, LZ4, gzip, and bloom filters stay disabled.
+1. No Parquet facade is accepted yet. Apache Arrow Rust 60.2.0 and arrow2
+   0.17.0 both failed mandatory hosted gates described below. The next bounded
+   candidate is direct `parquet2` 0.17.1 with default features disabled and
+   Snappy only; adoption requires a maintained-code assessment, a small adapter
+   without copied test internals, external-file compatibility fixtures, and the
+   complete hosted gate. Until that succeeds, the production facade continues
+   returning `E_METHOD_NOT_IMPLEMENTED` for Parquet.
 2. Use `calamine` **0.40.0** for XLSX import with its `chrono` feature only.
    Upstream release `v0.40.0` was published 2026-12-07. Its manifest declares
    MIT, Pure Rust spreadsheet reading, edition 2021, and MSRV 1.89. Image
@@ -76,6 +77,10 @@ Passing host tests alone is not Android/JNI or distribution approval.
   includes `const-random-macro → tiny-keccak` under Arrow's wasm `ahash` path;
   `tiny-keccak` is CC0-1.0, which the repository allow-list does not authorize.
   Run `50457972203` is the evidence; CORE did not relax `deny.toml`.
+- **arrow2 0.17.0:** rejected after its implementation compiled and its
+  round-trip tests ran: `cargo-deny` reported RUSTSEC-2025-0038, an out-of-bounds
+  safe API in the unmaintained crate. Run `50458322623` is the evidence. No
+  advisory ignore was added.
 - **Default codec features:** rejected because they enable codecs and subsystems
   that this product path does not require, increasing binary size and
   license/audit surface.

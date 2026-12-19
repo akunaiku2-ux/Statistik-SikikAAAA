@@ -15,8 +15,6 @@
 //! deterministic group snapshot at a time for analysis. Frequency weights are
 //! a reversible session setting and never expand or mutate stored cases.
 
-mod parquet;
-
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::error::Error;
@@ -182,17 +180,6 @@ impl ColumnData {
 
     pub fn is_empty(&self) -> bool {
         self.len() == 0
-    }
-
-    pub(crate) fn has_missing(&self) -> bool {
-        match self {
-            Self::F64(values) => values.iter().any(Option::is_none),
-            Self::I64(values) => values.iter().any(Option::is_none),
-            Self::Str(values) => values.iter().any(Option::is_none),
-            Self::Bool(values) => values.iter().any(Option::is_none),
-            Self::Date(values) => values.iter().any(Option::is_none),
-            Self::DateTime(values) => values.iter().any(Option::is_none),
-        }
     }
 
     fn validate(&self, column_name: &str) -> Result<(), DataError> {
@@ -3172,17 +3159,6 @@ pub enum DataError {
         actual: usize,
     },
     NoDelimitedColumns,
-    NoTabularColumns {
-        format: &'static str,
-    },
-    UnsupportedTabularType {
-        format: &'static str,
-        data_type: String,
-    },
-    TabularCodec {
-        format: &'static str,
-        reason: String,
-    },
     AllocationFailed,
 }
 
@@ -3345,18 +3321,6 @@ impl Display for DataError {
             ),
             Self::NoDelimitedColumns => {
                 f.write_str("delimited input or output must contain at least one column")
-            }
-            Self::NoTabularColumns { format } => {
-                write!(
-                    f,
-                    "{format} input or output must contain at least one column"
-                )
-            }
-            Self::UnsupportedTabularType { format, data_type } => {
-                write!(f, "unsupported {format} column type: {data_type}")
-            }
-            Self::TabularCodec { format, reason } => {
-                write!(f, "{format} codec failed: {reason}")
             }
             Self::AllocationFailed => f.write_str("unable to allocate dataset storage"),
         }
