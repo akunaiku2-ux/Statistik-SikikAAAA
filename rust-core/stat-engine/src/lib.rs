@@ -2180,6 +2180,9 @@ fn run_method_inner(
         PEARSON_ID => run_pearson_correlation(dataset, request, &options_effective, cancelled)?,
         SPEARMAN_ID => run_spearman_correlation(dataset, request, &options_effective, cancelled)?,
         KENDALL_ID => run_kendall_correlation(dataset, request, &options_effective, cancelled)?,
+        PARTIAL_CORR_ID => {
+            run_partial_correlation(dataset, request, &options_effective, cancelled)?
+        }
         SHAPIRO_WILK_ID => run_shapiro_wilk(dataset, request, &options_effective, cancelled)?,
         LEVENE_ID => run_levene(dataset, request, &options_effective, cancelled)?,
         BARTLETT_ID => run_bartlett(dataset, request, &options_effective, cancelled)?,
@@ -2538,6 +2541,39 @@ fn validate_method_request(
                     _ => {
                         return Err(EngineError::InvalidRequest(
                             "Kendall currently supports continuity=false only".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == PARTIAL_CORR_ID && option.key == "method" {
+                match value {
+                    MethodOptionValue::String(method) if method == "pearson" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "partial correlation currently supports method=pearson only".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == PARTIAL_CORR_ID && option.key == "alternative" {
+                match value {
+                    MethodOptionValue::String(alternative)
+                        if alternative == "two.sided"
+                            || alternative == "less"
+                            || alternative == "greater" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "alternative must be two.sided, less, or greater".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == PARTIAL_CORR_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
                         ));
                     }
                 }
@@ -3916,6 +3952,341 @@ fn run_kendall_correlation(
             notes: vec![
                 "Kendall tau-b corrects for ties; z uses the tie-adjusted asymptotic variance (exact=false, continuity=false).".to_owned(),
                 format!("Alternative: {alternative}."),
+            ],
+        })],
+        warnings,
+    ))
+}
+
+fn correlation_from_weighted_residuals(
+    left: &[f64],
+    right: &[f64],
+    weights: &[u64],
+    cancelled: Option<&AtomicBool>,
+) -> Result<f64, EngineError> {
+    if left.len() != right.len() || left.len() != weights.len() {
+        return Err(EngineError::InvalidRequest(
+            "residuals and weights must have matching lengths".to_owned(),
+        ));
+    }
+    let mut count = 0_u64;
+    let mut mean_left = 0.0;
+    let mut mean_right = 0.0;
+    let mut sum_left = 0.0;
+    let mut sum_right = 0.0;
+    let mut sum_product = 0.0;
+    for index in 0..left.len() {
+        if index & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = weights[index];
+        let next_count = count.checked_add(weight).ok_or_else(|| {
+            EngineError::InvalidRequest("effective partial-correlation sample size overflow".to_owned())
+        })?;
+        let weight_f = weight as f64;
+        let next_count_f = next_count as f64;
+        let delta_left = left[index] - mean_left;
+        let delta_right = right[index] - mean_right;
+        let next_mean_left = mean_left + delta_left * weight_f / next_count_f;
+        let next_mean_right = mean_right + delta_right * weight_f / next_count_f;
+        sum_left += weight_f * delta_left * (left[index] - next_mean_left);
+        sum_right += weight_f * delta_right * (right[index] - next_mean_right);
+        sum_product += weight_f * delta_left * (right[index] - next_mean_right);
+        mean_left = next_mean_left;
+        mean_right = next_mean_right;
+        count = next_count;
+    }
+    if sum_left <= 0.0 || sum_right <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "partial correlation is undefined when either residual series is constant".to_owned(),
+        ));
+    }
+    let correlation = (sum_product / (sum_left.sqrt() * sum_right.sqrt())).clamp(-1.0, 1.0);
+    if !correlation.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    Ok(correlation)
+}
+
+fn run_partial_correlation(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let variables = request.roles.get("variables").ok_or_else(|| {
+        EngineError::InvalidRequest("required role variables is missing".to_owned())
+    })?;
+    let controls = request.roles.get("controls").ok_or_else(|| {
+        EngineError::InvalidRequest("required role controls is missing".to_owned())
+    })?;
+    if variables.len() != 2 || variables[0] == variables[1] {
+        return Err(EngineError::InvalidRequest(
+            "partial correlation requires two different outcome variables".to_owned(),
+        ));
+    }
+    if controls.is_empty() || controls.len() > 64 {
+        return Err(EngineError::InvalidRequest(
+            "partial correlation requires between 1 and 64 control variables".to_owned(),
+        ));
+    }
+    for control in controls {
+        if variables.contains(control) || controls.iter().filter(|name| *name == control).count() > 1 {
+            return Err(EngineError::InvalidRequest(
+                "variables and controls must contain distinct column names".to_owned(),
+            ));
+        }
+    }
+    if !matches!(
+        options_effective.get("method"),
+        Some(MethodOptionValue::String(method)) if method == "pearson"
+    ) {
+        return Err(EngineError::InvalidRequest(
+            "partial correlation currently supports method=pearson only".to_owned(),
+        ));
+    }
+    let alternative = match options_effective.get("alternative") {
+        Some(MethodOptionValue::String(value))
+            if value == "two.sided" || value == "less" || value == "greater" =>
+        {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "alternative must be two.sided, less, or greater".to_owned(),
+            ));
+        }
+    };
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+    let x_column = dataset
+        .column(&variables[0])
+        .ok_or_else(|| EngineError::ColumnNotFound(variables[0].clone()))?;
+    let y_column = dataset
+        .column(&variables[1])
+        .ok_or_else(|| EngineError::ColumnNotFound(variables[1].clone()))?;
+    let control_columns = controls
+        .iter()
+        .map(|name| {
+            dataset
+                .column(name)
+                .ok_or_else(|| EngineError::ColumnNotFound(name.clone()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let row_count = x_column.data().len();
+    if y_column.data().len() != row_count
+        || control_columns
+            .iter()
+            .any(|column| column.data().len() != row_count)
+    {
+        return Err(EngineError::InvalidRequest(
+            "partial-correlation variables must have matching row counts".to_owned(),
+        ));
+    }
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let mut response_x = Vec::new();
+    let mut response_y = Vec::new();
+    let mut design_values = Vec::new();
+    let mut complete_weights = Vec::new();
+    response_x
+        .try_reserve_exact(row_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    response_y
+        .try_reserve_exact(row_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    design_values
+        .try_reserve_exact(
+            row_count
+                .checked_mul(controls.len())
+                .ok_or(EngineError::AllocationFailed)?,
+        )
+        .map_err(|_| EngineError::AllocationFailed)?;
+    complete_weights
+        .try_reserve_exact(row_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut effective_n = 0_u64;
+    let mut missing_rows = 0_usize;
+    let mut row_controls = Vec::new();
+    row_controls
+        .try_reserve_exact(control_columns.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for row in 0..row_count {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(weights) => match weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing_rows = missing_rows.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        let (Some(x), Some(y)) = (
+            numeric_value_at(x_column, row)?,
+            numeric_value_at(y_column, row)?,
+        ) else {
+            missing_rows = missing_rows.saturating_add(1);
+            continue;
+        };
+        row_controls.clear();
+        let mut complete = true;
+        for column in &control_columns {
+            match numeric_value_at(column, row)? {
+                Some(value) => row_controls.push(value),
+                None => {
+                    complete = false;
+                    break;
+                }
+            }
+        }
+        if !complete {
+            missing_rows = missing_rows.saturating_add(1);
+            continue;
+        }
+        effective_n = effective_n
+            .checked_add(weight)
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective partial-correlation sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        response_x.push(x);
+        response_y.push(y);
+        design_values.extend_from_slice(&row_controls);
+        complete_weights.push(weight);
+    }
+    if na_action == "fail" && missing_rows > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "partial-correlation variables and controls have {missing_rows} incomplete cases; use na_action=omit to exclude them"
+        )));
+    }
+    let control_count = controls.len();
+    let residual_df = effective_n
+        .checked_sub(control_count as u64)
+        .and_then(|df| df.checked_sub(2))
+        .filter(|df| *df > 0)
+        .ok_or_else(|| {
+            EngineError::InvalidRequest(format!(
+                "partial correlation requires more complete observations than controls plus 2; found N={effective_n}, controls={control_count}"
+            ))
+        })?;
+    let predictors = Matrix::new(response_x.len(), control_count, design_values)?;
+    let weighted_fit = frequency_weights.is_some();
+    let fit_x = if weighted_fit {
+        let weights = complete_weights.iter().copied().map(Some).collect::<Vec<_>>();
+        match cancelled {
+            Some(flag) => fit_frequency_weighted_ols_cancellable(
+                &predictors,
+                &response_x,
+                &weights,
+                true,
+                flag,
+            )?,
+            None => fit_frequency_weighted_ols(&predictors, &response_x, &weights, true)?,
+        }
+    } else {
+        match cancelled {
+            Some(flag) => fit_ols_cancellable(&predictors, &response_x, true, flag)?,
+            None => fit_ols(&predictors, &response_x, true)?,
+        }
+    };
+    let fit_y = if weighted_fit {
+        let weights = complete_weights.iter().copied().map(Some).collect::<Vec<_>>();
+        match cancelled {
+            Some(flag) => fit_frequency_weighted_ols_cancellable(
+                &predictors,
+                &response_y,
+                &weights,
+                true,
+                flag,
+            )?,
+            None => fit_frequency_weighted_ols(&predictors, &response_y, &weights, true)?,
+        }
+    } else {
+        match cancelled {
+            Some(flag) => fit_ols_cancellable(&predictors, &response_y, true, flag)?,
+            None => fit_ols(&predictors, &response_y, true)?,
+        }
+    };
+    let correlation = correlation_from_weighted_residuals(
+        &fit_x.residuals,
+        &fit_y.residuals,
+        &complete_weights,
+        cancelled,
+    )?;
+    let df = usize::try_from(residual_df).map_err(|_| {
+        EngineError::InvalidRequest(
+            "partial-correlation degrees of freedom exceed the result-table range".to_owned(),
+        )
+    })?;
+    let n = usize::try_from(effective_n).map_err(|_| {
+        EngineError::InvalidRequest(
+            "partial-correlation sample size exceeds the result-table integer range".to_owned(),
+        )
+    })?;
+    let statistic = if correlation.abs() >= 1.0 {
+        return Err(EngineError::InvalidRequest(
+            "partial-correlation t statistic is undefined for a perfect residual correlation".to_owned(),
+        ));
+    } else {
+        correlation * (residual_df as f64 / (1.0 - correlation * correlation)).sqrt()
+    };
+    let cdf = student_t_cdf(statistic, residual_df as f64);
+    let p_value = match alternative {
+        "two.sided" => 2.0 * cdf.min(1.0 - cdf),
+        "less" => cdf,
+        "greater" => 1.0 - cdf,
+        _ => unreachable!("alternative is validated"),
+    }
+    .clamp(0.0, 1.0);
+    if !correlation.is_finite() || !statistic.is_finite() || !p_value.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let warnings = if missing_rows > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!("{missing_rows} baris tidak lengkap dikeluarkan dari korelasi parsial."),
+            message_en: format!("{missing_rows} incomplete rows were omitted from the partial correlation."),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "correlation.partial".to_owned(),
+            title: "Pearson Partial Correlation".to_owned(),
+            columns: vec![
+                table_column("correlation", "Partial correlation", "num", 8),
+                table_column("statistic", "t", "num", 8),
+                table_column("df", "df", "int", 0),
+                table_column("p_value", "p-value", "p", 8),
+                table_column("n", "N", "int", 0),
+            ],
+            rows: vec![vec![
+                TableCell::Number(Some(correlation)),
+                TableCell::Number(Some(statistic)),
+                TableCell::Integer(df),
+                TableCell::Number(Some(p_value)),
+                TableCell::Integer(n),
+            ]],
+            notes: vec![
+                "Pearson partial correlation is computed as the correlation between residuals from linear regression on all control variables.".to_owned(),
+                format!("Controls: {}; alternative: {alternative}.", controls.join(", ")),
             ],
         })],
         warnings,
@@ -7158,6 +7529,167 @@ mod tests {
             assert_close(number_cell(&table.rows[0][0]), expected_rho, 1.0e-10);
             assert_close(number_cell(&table.rows[0][1]), expected_statistic, 1.0e-10);
             assert_close(number_cell(&table.rows[0][3]), expected_p, 1.0e-10);
+        }
+    }
+
+    #[test]
+    fn partial_correlation_matches_saved_oracle_fixtures() {
+        let controls = [1.0, 3.0, 2.0, 5.0, 4.0, 6.0, 5.0, 8.0, 7.0, 10.0, 9.0, 11.0];
+        let x_noise = [-1.0, 0.5, 0.0, 0.5];
+        let y_noise = [1.0, -1.0, 0.25, -0.25];
+        let trend = [0.0, 1.0, -1.0, 0.0, 2.0, -2.0, 1.0, 0.0, -1.0, 2.0, -2.0, 1.0];
+        let expected = [
+            (0.5954415304248786, 2.223459799103052, 0.05326242662658053),
+            (0.5899996401690042, 2.1922110854686183, 0.056047867151928096),
+            (0.5835389629479085, 2.155706091832768, 0.05948175006881336),
+            (0.5760234768020133, 2.1140204934337037, 0.06365283516501401),
+            (0.5674300684193035, 2.0673373429821695, 0.06865952010234723),
+            (0.5577504500067537, 2.0159443605650034, 0.0746088848334379),
+            (0.5469926354914193, 1.9602252522348926, 0.0816148517437877),
+            (0.5351818303987537, 1.9006456516022834, 0.08979533667079036),
+            (0.5223606233433964, 1.8377348604303936, 0.0992683510980227),
+            (0.5085884174934293, 1.7720649731944822, 0.11014713724164947),
+            (0.4939401023383835, 1.7042291434993215, 0.12253456288480116),
+            (0.47850403169303946, 1.6348206765837245, 0.13651714887400707),
+        ];
+        for case in 1..=12 {
+            let mut x = Vec::new();
+            let mut y = Vec::new();
+            for row in 0..12 {
+                let x_value = (row + 1) as f64 + x_noise[row % 4] + case as f64 / 20.0;
+                let y_value = 0.3 * x_value
+                    + 0.8 * controls[row]
+                    + y_noise[row % 4]
+                    + (case as f64 - 6.0) / 40.0 * trend[row];
+                x.push(Some(x_value));
+                y.push(Some(y_value));
+            }
+            let dataset_id = format!("partial-correlation-fixture-{case}");
+            let dataset = Dataset::new(
+                dataset_id.clone(),
+                "Partial-correlation oracle fixture",
+                x.len(),
+                vec![
+                    Column::new("x", ColumnData::F64(x)).unwrap(),
+                    Column::new("y", ColumnData::F64(y)).unwrap(),
+                    Column::new(
+                        "control",
+                        ColumnData::F64(controls.iter().copied().map(Some).collect()),
+                    )
+                    .unwrap(),
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::PARTIAL_CORR_ID,
+                dataset_id,
+                CompatibilityProfile::Neutral,
+            );
+            request
+                .roles
+                .insert("variables".into(), vec!["x".into(), "y".into()]);
+            request
+                .roles
+                .insert("controls".into(), vec!["control".into()]);
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("partial-correlation output should be a table");
+            };
+            assert_eq!(table.id, "correlation.partial");
+            assert_eq!(table.rows[0][2], super::TableCell::Integer(9));
+            assert_eq!(table.rows[0][4], super::TableCell::Integer(12));
+            let (expected_r, expected_t, expected_p) = expected[case - 1];
+            assert_close(number_cell(&table.rows[0][0]), expected_r, 1.0e-10);
+            assert_close(number_cell(&table.rows[0][1]), expected_t, 1.0e-10);
+            assert_close(number_cell(&table.rows[0][3]), expected_p, 1.0e-10);
+        }
+    }
+
+    #[test]
+    fn partial_correlation_frequency_weights_match_replication() {
+        let x = [1.0, 2.2, 3.4, 4.1, 5.8, 6.2, 7.6, 8.3];
+        let y = [2.0, 1.5, 3.8, 5.2, 4.5, 6.9, 7.1, 8.8];
+        let control = [1.0, 2.0, 1.5, 3.0, 2.5, 4.0, 3.5, 5.0];
+        let frequency = [1_i64, 2, 1, 2, 1, 2, 1, 1];
+        let raw = Dataset::new(
+            "partial-weighted",
+            "Weighted partial-correlation data",
+            x.len(),
+            vec![
+                Column::new("x", ColumnData::F64(x.iter().copied().map(Some).collect()))
+                    .unwrap(),
+                Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect()))
+                    .unwrap(),
+                Column::new(
+                    "control",
+                    ColumnData::F64(control.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "frequency",
+                    ColumnData::I64(frequency.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("frequency".into()),
+            })
+            .unwrap();
+        let mut weighted_request = MethodRequest::new(
+            super::PARTIAL_CORR_ID,
+            "partial-weighted",
+            CompatibilityProfile::Neutral,
+        );
+        weighted_request
+            .roles
+            .insert("variables".into(), vec!["x".into(), "y".into()]);
+        weighted_request
+            .roles
+            .insert("controls".into(), vec!["control".into()]);
+        let weighted = run_method(history.current_dataset(), &weighted_request).unwrap();
+        let ResultBlock::Table(weighted_table) = &weighted.blocks[0] else {
+            panic!("partial-correlation output should be a table");
+        };
+        assert_eq!(weighted_table.rows[0][4], super::TableCell::Integer(11));
+
+        let mut expanded_x = Vec::new();
+        let mut expanded_y = Vec::new();
+        let mut expanded_control = Vec::new();
+        for row in 0..x.len() {
+            for _ in 0..frequency[row] {
+                expanded_x.push(Some(x[row]));
+                expanded_y.push(Some(y[row]));
+                expanded_control.push(Some(control[row]));
+            }
+        }
+        let expanded_id = "partial-expanded";
+        let expanded = Dataset::new(
+            expanded_id,
+            "Replicated partial-correlation data",
+            expanded_x.len(),
+            vec![
+                Column::new("x", ColumnData::F64(expanded_x)).unwrap(),
+                Column::new("y", ColumnData::F64(expanded_y)).unwrap(),
+                Column::new("control", ColumnData::F64(expanded_control)).unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut expanded_request = weighted_request.clone();
+        expanded_request.dataset_id = expanded_id.to_owned();
+        let repeated = run_method(&expanded, &expanded_request).unwrap();
+        let ResultBlock::Table(repeated_table) = &repeated.blocks[0] else {
+            panic!("partial-correlation output should be a table");
+        };
+        for column in [0_usize, 1, 3] {
+            assert_close(
+                number_cell(&weighted_table.rows[0][column]),
+                number_cell(&repeated_table.rows[0][column]),
+                1.0e-10,
+            );
         }
     }
 

@@ -4665,7 +4665,7 @@ mod tests {
                 .and_then(JsonValue::as_array)
                 .unwrap()
                 .len(),
-            15
+            16
         );
         let catalog = parse_json(&list_methods()).unwrap();
         assert_eq!(
@@ -5436,8 +5436,8 @@ mod tests {
         }
         assert_eq!(methods.len(), 121);
         assert_eq!(ids.len(), 121);
-        assert_eq!(implemented, 15);
-        assert_eq!(planned, 106);
+        assert_eq!(implemented, 16);
+        assert_eq!(planned, 105);
     }
 
     #[test]

@@ -18,6 +18,7 @@ pub const OLS_ID: &str = "general.reg.ols";
 pub const PEARSON_ID: &str = "general.corr.pearson";
 pub const SPEARMAN_ID: &str = "general.corr.spearman";
 pub const KENDALL_ID: &str = "general.corr.kendall_tau_b";
+pub const PARTIAL_CORR_ID: &str = "general.corr.partial";
 
 const METHOD_IDS: &[&str] = &[
     "general.descriptives.summary",
@@ -305,6 +306,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let is_pearson = method_id == PEARSON_ID;
     let is_spearman = method_id == SPEARMAN_ID;
     let is_kendall = method_id == KENDALL_ID;
+    let is_partial_corr = method_id == PARTIAL_CORR_ID;
     let implemented = is_descriptives
         || is_explore
         || is_crosstabs
@@ -319,7 +321,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         || is_ols
         || is_pearson
         || is_spearman
-        || is_kendall;
+        || is_kendall
+        || is_partial_corr;
     let title_en = humanize(&method);
     let title_id = if is_descriptives {
         "Ringkasan deskriptif".to_owned()
@@ -351,6 +354,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Korelasi peringkat Spearman".to_owned()
     } else if is_kendall {
         "Korelasi Kendall tau-b".to_owned()
+    } else if is_partial_corr {
+        "Korelasi parsial Pearson".to_owned()
     } else {
         format!("Metode {}", title_en)
     };
@@ -384,6 +389,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Korelasi peringkat Spearman dengan peringkat midrank untuk ties dan uji asimtotik t, termasuk hipotesis alternatif satu atau dua sisi.".to_owned()
     } else if is_kendall {
         "Korelasi Kendall tau-b dengan koreksi ties, varians asimtotik dan uji normal satu atau dua sisi.".to_owned()
+    } else if is_partial_corr {
+        "Korelasi Pearson antara residual dua variabel setelah masing-masing diregresikan pada satu atau lebih variabel kontrol.".to_owned()
     } else {
         "Metode tercatat dalam registri dan belum tersedia.".to_owned()
     };
@@ -417,6 +424,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Spearman rank correlation with average ranks for ties and asymptotic t inference for one- or two-sided alternatives.".to_owned()
     } else if is_kendall {
         "Kendall tau-b correlation with tie correction, asymptotic variance, and one- or two-sided normal inference.".to_owned()
+    } else if is_partial_corr {
+        "Pearson correlation between two variables after linearly controlling for one or more covariates.".to_owned()
     } else {
         "This method is registered but not yet implemented.".to_owned()
     };
@@ -458,6 +467,11 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
             categorical_slot("rows", "Baris", "Rows"),
             categorical_slot("columns", "Kolom", "Columns"),
         ]
+    } else if is_partial_corr {
+        vec![
+            numeric_slot("variables", "Variabel", "Variables", 2, 2),
+            numeric_slot("controls", "Variabel kontrol", "Control variables", 1, 64),
+        ]
     } else if is_pearson || is_spearman || is_kendall {
         vec![numeric_slot("variables", "Variabel", "Variables", 2, 2)]
     } else if is_ols {
@@ -491,6 +505,33 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 advanced: false,
                 label_id: "Koreksi kontinuitas".to_owned(),
                 label_en: "Continuity correction".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "alternative".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("two.sided".to_owned()),
+                advanced: false,
+                label_id: "Hipotesis alternatif".to_owned(),
+                label_en: "Alternative hypothesis".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "na_action".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("fail".to_owned()),
+                advanced: false,
+                label_id: "Penanganan nilai hilang".to_owned(),
+                label_en: "Missing-value action".to_owned(),
+            },
+        ]
+    } else if is_partial_corr {
+        vec![
+            MethodOptionDescriptor {
+                key: "method".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("pearson".to_owned()),
+                advanced: false,
+                label_id: "Metode".to_owned(),
+                label_en: "Method".to_owned(),
             },
             MethodOptionDescriptor {
                 key: "alternative".to_owned(),
@@ -847,6 +888,16 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 why_en: "Reference for analysis of variance as a method for comparing group means.".to_owned(),
                 verified: false,
             }]
+        } else if is_partial_corr {
+            vec![MethodReferenceDescriptor {
+                id: "partial-correlation-2003".to_owned(),
+                citation_text: "Cohen, J., Cohen, P., West, S. G., & Aiken, L. S. (2003). Applied Multiple Regression/Correlation Analysis for the Behavioral Sciences (3rd ed.). Lawrence Erlbaum Associates.".to_owned(),
+                doi: None,
+                url: None,
+                why_id: "Rujukan regresi dan korelasi parsial dengan variabel kontrol.".to_owned(),
+                why_en: "Reference for regression and partial correlation controlling for covariates.".to_owned(),
+                verified: false,
+            }]
         } else if is_kendall {
             vec![MethodReferenceDescriptor {
                 id: "kendall-1938".to_owned(),
@@ -1161,6 +1212,19 @@ mod tests {
         assert_eq!(descriptor.slots[0].key, "variables");
         assert_eq!(descriptor.slots[0].min, 2);
         assert_eq!(descriptor.slots[0].max, 2);
+        assert_eq!(descriptor.options.len(), 3);
+        assert_eq!(descriptor.references.len(), 1);
+    }
+
+    #[test]
+    fn partial_correlation_catalog_descriptor_exposes_variables_and_controls() {
+        let descriptor = method_descriptor(PARTIAL_CORR_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.slots.len(), 2);
+        assert_eq!(descriptor.slots[0].key, "variables");
+        assert_eq!(descriptor.slots[1].key, "controls");
+        assert_eq!(descriptor.slots[1].min, 1);
+        assert_eq!(descriptor.slots[1].max, 64);
         assert_eq!(descriptor.options.len(), 3);
         assert_eq!(descriptor.references.len(), 1);
     }
