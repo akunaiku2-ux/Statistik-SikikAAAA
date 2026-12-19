@@ -4,8 +4,11 @@ import android.os.Build
 import android.os.Debug
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Log
 import android.view.FrameMetrics
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
@@ -13,10 +16,8 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeDown
-import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import id.statforge.engine.api.DatasetColumn
 import id.statforge.engine.api.DatasetInfo
 import id.statforge.engine.api.RowsWindow
@@ -33,6 +34,38 @@ import java.util.concurrent.TimeUnit
 @RunWith(AndroidJUnit4::class)
 class DataGridFrameMetricsTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private fun swipeGridInRealtime(activity: ComponentActivity, up: Boolean) {
+        val bounds = compose.onNodeWithTag("data_list").fetchSemanticsNode().boundsInRoot
+        val rootLocation = IntArray(2)
+        activity.window.decorView.getLocationOnScreen(rootLocation)
+        val x = rootLocation[0] + bounds.center.x.toInt()
+        val upperY = rootLocation[1] + (bounds.top + bounds.height * 0.35f).toInt()
+        val lowerY = rootLocation[1] + (bounds.top + bounds.height * 0.65f).toInt()
+        val startY = if (up) lowerY else upperY
+        val endY = if (up) upperY else lowerY
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val downTime = SystemClock.uptimeMillis()
+
+        fun send(action: Int, y: Int) {
+            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x.toFloat(), y.toFloat(), 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try {
+                check(instrumentation.uiAutomation.injectInputEvent(event, true)) { "Touch event injection failed" }
+            } finally {
+                event.recycle()
+            }
+        }
+
+        send(MotionEvent.ACTION_DOWN, startY)
+        repeat(30) { index ->
+            val fraction = (index + 1) / 30f
+            send(MotionEvent.ACTION_MOVE, (startY + (endY - startY) * fraction).toInt())
+            SystemClock.sleep(16L)
+        }
+        send(MotionEvent.ACTION_UP, endY)
+        SystemClock.sleep(150L)
+    }
 
     @Test fun reportsFrameTimingForAWindowedGridScroll() {
         val frameDurationsNanos = CopyOnWriteArrayList<Long>()
@@ -98,8 +131,8 @@ class DataGridFrameMetricsTest {
             activity.window.addOnFrameMetricsAvailableListener(listener, Handler(handlerThread.looper))
             listenerAttached = true
             repeat(4) {
-                compose.onNodeWithTag("data_list").performTouchInput { swipeUp() }
-                compose.onNodeWithTag("data_list").performTouchInput { swipeDown() }
+                swipeGridInRealtime(activity, up = true)
+                swipeGridInRealtime(activity, up = false)
             }
             compose.waitForIdle()
             // Give Window's asynchronous frame-metrics callback time to deliver its queue.
@@ -128,7 +161,7 @@ class DataGridFrameMetricsTest {
             val javaHeapAfter = runtime.totalMemory() - runtime.freeMemory()
             val nativeHeapAfter = Debug.getNativeHeapAllocatedSize()
             val metricsLine =
-                "STATFORGE_GRID_FRAME_METRICS samples=${sortedDurations.size} " +
+                "STATFORGE_GRID_FRAME_METRICS samples=${sortedDurations.size} scroll_driver=ui_automation_30x16ms " +
                     "configured_refresh_hz=$configuredRefreshHz frame_timestamp_source=$frameTimestampSource " +
                     "estimated_median_frame_hz=$estimatedMedianHz " +
                     "frame_interval_p95_ms=$intervalP95Millis " +
