@@ -34,6 +34,9 @@ class WorkflowValidationTest(unittest.TestCase):
         link_check = next(step for step in steps if step.get('name') == 'Check links in changed Markdown files')
         self.assertTrue(link_check['uses'].startswith('lycheeverse/lychee-action@'))
         self.assertIn('steps.quality.outputs.args', link_check['with']['args'])
+        report = next(step for step in steps if step.get('name') == 'Surface broken-link report')
+        self.assertIn("steps.lychee.outcome == 'failure'", report['if'])
+        self.assertIn('report.read_text', report['run'])
         self.assertTrue((root / 'qa/repository-quality/package-lock.json').is_file())
 
     def test_performance_is_not_triggered_by_pull_requests(self):

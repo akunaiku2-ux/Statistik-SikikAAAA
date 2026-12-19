@@ -137,12 +137,26 @@ jobs:
             echo 'has-markdown=false' >> "$GITHUB_OUTPUT"
           fi
       - name: Check links in changed Markdown files
+        id: lychee
         if: steps.quality.outputs.has-markdown == 'true'
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8
         with:
           args: ${{ steps.quality.outputs.args }}
           output: ${{ runner.temp }}/lychee/report.md
           failIfEmpty: false
+      - name: Surface broken-link report
+        if: always() && steps.lychee.outcome == 'failure'
+        env:
+          REPORT_PATH: ${{ runner.temp }}/lychee/report.md
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          report = Path(os.environ['REPORT_PATH'])
+          text = report.read_text(encoding='utf-8', errors='replace') if report.is_file() else 'Lychee report was not created.'
+          text = text[:50000].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print(f'::error title=Broken Markdown links::{text}')
+          PY
   ownership:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
