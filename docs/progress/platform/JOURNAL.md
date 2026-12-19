@@ -117,3 +117,9 @@
 - Read Charter A.7.3–A.7.6 and mapped the eight existing schema files to the data catalog, request/model/spatial, result blocks, validation issues, error envelope, and job poll. Existing self-validation had only four broad behavioral tests.
 - Added failing regressions before schema edits: unknown result block (Charter says ignore/fallback) incorrectly failed; arbitrary `request.spatial.weights.type` and wrong weights type incorrectly passed; chart `y` string incorrectly passed despite numeric-or-null contract. Updated schemas: typed four spatial weight kinds while retaining extension fields; unknown result block fallback branch; chart `y/lo/hi` restricted to number-or-null. Updated schema README and expanded self-validation to schema inventory/unique IDs, dataset/window nulls/ranges, SEM request shape, validation issue and fix, and additive error codes.
 - Verification: focused schema tests 10/10; full `qa/contract-tests` 57/57. These are local only; exact hosted PR checks remain required. No CORE/APP implementation files or fixtures changed.
+
+
+## 2026-12-19 — P-008 hosted contract catalog failure
+
+- PR #237 initial exact head `9bd71918c2d9842850ec07b1fb797da86c5f7c41`: Guard/actionlint/ownership/repository-quality (`50451490866`), Rust (`50451490931`), and script-contract (`50451490881`) passed; `schema` in `ci-contract` failed specifically at `Validate real engine catalog` (exit 1). The preceding schema self-test step completed, but no detailed output was surfaced. `gh api` hit rate limits and Actions logs were inaccessible; the GitHub job annotation was generic.
+- This may be an actual CORE catalog/schema mismatch independent of the new request/result schemas; do not speculate or edit CORE-owned files. Added bounded diagnostic annotation to the real catalog checker workflow step and a workflow test so the next exact-head run exposes checker details. P-008 remains IN_PROGRESS until resolved.
