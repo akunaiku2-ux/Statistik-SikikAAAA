@@ -60,23 +60,28 @@ class DataGridFrameMetricsTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val downTime = SystemClock.uptimeMillis()
 
-        fun send(action: Int, y: Int) {
-            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x.toFloat(), y.toFloat(), 0)
+        fun send(action: Int, y: Int, eventTime: Long) {
+            val event = MotionEvent.obtain(downTime, eventTime, action, x.toFloat(), y.toFloat(), 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
             try {
-                check(instrumentation.uiAutomation.injectInputEvent(event, true)) { "Touch event injection failed" }
+                check(instrumentation.uiAutomation.injectInputEvent(event, false)) { "Touch event injection failed" }
             } finally {
                 event.recycle()
             }
         }
 
-        send(MotionEvent.ACTION_DOWN, startY)
+        send(MotionEvent.ACTION_DOWN, startY, downTime)
         repeat(30) { index ->
+            val targetEventTime = downTime + (index + 1) * 16L
+            val remainingDelay = targetEventTime - SystemClock.uptimeMillis()
+            if (remainingDelay > 0L) SystemClock.sleep(remainingDelay)
             val fraction = (index + 1) / 30f
-            send(MotionEvent.ACTION_MOVE, (startY + (endY - startY) * fraction).toInt())
-            SystemClock.sleep(16L)
+            send(MotionEvent.ACTION_MOVE, (startY + (endY - startY) * fraction).toInt(), targetEventTime)
         }
-        send(MotionEvent.ACTION_UP, endY)
+        val upEventTime = downTime + 31 * 16L
+        val remainingDelay = upEventTime - SystemClock.uptimeMillis()
+        if (remainingDelay > 0L) SystemClock.sleep(remainingDelay)
+        send(MotionEvent.ACTION_UP, endY, upEventTime)
         SystemClock.sleep(150L)
     }
 
@@ -151,7 +156,7 @@ class DataGridFrameMetricsTest {
             val nativeHeapAfter = Debug.getNativeHeapAllocatedSize()
             val metricsLine =
                 "STATFORGE_GRID_CONTROL_METRICS samples=${sortedDurations.size} " +
-                    "scroll_driver=ui_automation_30x16ms configured_refresh_hz=$configuredRefreshHz " +
+                    "scroll_driver=ui_automation_60hz_nominal configured_refresh_hz=$configuredRefreshHz " +
                     "estimated_median_frame_hz=$estimatedMedianHz frame_interval_p95_ms=$intervalP95Millis " +
                     "total_duration_p50_ms=$durationP50Millis total_duration_p95_ms=$durationP95Millis " +
                     "total_duration_max_ms=$durationMaxMillis dropped_frame_reports=${droppedReports.get()} " +
@@ -260,7 +265,7 @@ class DataGridFrameMetricsTest {
             val javaHeapAfter = runtime.totalMemory() - runtime.freeMemory()
             val nativeHeapAfter = Debug.getNativeHeapAllocatedSize()
             val metricsLine =
-                "STATFORGE_GRID_FRAME_METRICS samples=${sortedDurations.size} scroll_driver=ui_automation_30x16ms " +
+                "STATFORGE_GRID_FRAME_METRICS samples=${sortedDurations.size} scroll_driver=ui_automation_60hz_nominal " +
                     "configured_refresh_hz=$configuredRefreshHz frame_timestamp_source=$frameTimestampSource " +
                     "estimated_median_frame_hz=$estimatedMedianHz " +
                     "frame_interval_p95_ms=$intervalP95Millis " +
