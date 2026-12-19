@@ -1,25 +1,49 @@
-# APP-0001 — fondasi build dan kontrak (provisional)
+# APP-0001 — arsitektur, versi toolchain, dan baseline desain
 
-Tanggal: 2026-12-16. Status: belum tervalidasi dengan build.
+- **Tanggal keputusan awal:** 2026-12-16
+- **Audit A0 diperbarui:** 2026-12-16
+- **Status:** keputusan versi/build didukung konfigurasi sumber dan hosted CI; live website getartcraft.com dan audit perangkat/rilis memiliki batas yang dinyatakan.
 
-Proyek memisahkan `engine-api` dan `app`. Jembatan opsional hanya diikutkan saat direktorinya ada; semua interaksi mesin harus berada di dispatcher latar. Produksi tidak menyediakan data palsu. Parser mengabaikan properti JSON baru, menggunakan `ULong` untuk seed kontrak, dan tidak memetakan detail teknis error untuk UI biasa.
+## Konteks dan keputusan
 
-Referensi pemilihan versi sementara: konfigurasi resmi [Android compose-samples Reply](https://github.com/android/compose-samples/tree/main/Reply) menyatakan AGP 9.5.3, Kotlin 2.5.0, Compose BOM 2026.12.00, activity-compose 1.13.0, kotlinx serialization 1.13.0, coroutines 1.11.0, compileSdk 37 dan wrapper Gradle 9.6.0. Wrapper disalin dari contoh resmi Apache-2.0 tersebut; berkas wrapper tetap milik Gradle/kontributornya. Penggunaan `targetSdk=37` mengikuti target produk, belum dibuktikan tersedia di SDK sandbox.
+StatForge memakai proyek modular Compose dan kontrak Kotlin `EngineGateway`. `engine-bridge` disertakan hanya saat direktori tersedia; aplikasi tanpa bridge menampilkan status jujur, bukan data statistik palsu. Semua panggilan gateway sinkron dijalankan pada dispatcher background. JSON baru/field tak dikenal harus diabaikan dengan aman sesuai kontrak.
 
-Bukti ini adalah konfigurasi contoh, **bukan verifikasi artefak Google Maven atau API Material Expressive**. Permintaan langsung ke `dl.google.com`, `services.gradle.org`, dan `repo.maven.apache.org` gagal pada TLS karena batas jaringan; JDK/SDK juga tidak ada. Kompatibilitas versi, lisensi transitif, API Expressive, dan semua build masih perlu diverifikasi di lingkungan yang bisa mengakses repositori resmi. Jangan menganggap kerangka ini siap rilis.
+### Versi dan bukti pemilihan
 
-## Pembaruan API Expressive dan modularisasi
+Sumber pembanding dipatok pada [Android Compose Samples / Reply commit `924e1b5587f54f1a8b48c39aee0f30c2f503f97d`](https://github.com/android/compose-samples/tree/924e1b5587f54f1a8b48c39aee0f30c2f503f97d). File `Reply/gradle/libs.versions.toml` mendeklarasikan:
 
-Sumber AndroidX resmi `androidx-main` commit `c13d38446fc29cd4820ed4a2d4eeff419703cea6` diperiksa melalui GitHub: `MaterialTheme.kt` mendefinisikan `MaterialExpressiveTheme`, `MotionScheme.kt` mendefinisikan `MotionScheme.expressive()`, dan `LoadingIndicator.kt` menandai `LoadingIndicator` dengan `ExperimentalMaterial3ExpressiveApi`. `SplitButtonLayout`, `ButtonGroup` dan `HorizontalFloatingToolbar` juga terdapat pada sumber masing-masing. Ini memverifikasi **keberadaan API pada sumber**, bukan bahwa BOM/artefak yang dipilih telah berhasil diunduh atau kompatibel dengan seluruh kode proyek. Tema awal memakai dua API pertama; indikator, split button, button group dan toolbar belum diintegrasikan.
+| Komponen | Versi | Keputusan APP |
+|---|---:|---|
+| Android Gradle Plugin | 9.5.3 | Dipakai untuk application/library |
+| Kotlin + Compose compiler plugin | 2.5.0 | Dipakai untuk Kotlin Android, Compose dan serialization |
+| Compose BOM | 2026.12.00 | Dipakai konsisten di seluruh modul Compose |
+| Kotlin serialization JSON | 1.13.0 | Dipakai pada `engine-api` |
+| Coroutines | 1.11.0 | Dipakai pada gateway/controller/test |
+| minSdk | 26 | Ketentuan Charter |
+| compileSdk | 37 API level 1 | Mengatasi kebutuhan metadata Compose 1.13.1 yang diverifikasi runner |
+| targetSdk | 37 | Properti proyek; penerimaan target/perangkat dan kebijakan distribusi tetap perlu review release |
+| Gradle wrapper | 9.6.0 | Wrapper proyek diverifikasi oleh build hosted; awalnya diambil dari sample Reply dengan atribusi Apache-2.0 |
 
-Modul dipisah menjadi `engine-api`, `core-common`, `core-designsystem`, `feature-data-studio`, `feature-analyze`, `feature-canvas`, `feature-output` dan `app`. Beberapa fungsi yang dipindahkan mempertahankan nama paket lama untuk menghindari perubahan kontrak; pemisahan tanggung jawab dan dependensi perlu diuji lewat Gradle sebelum dianggap stabil. `engine-bridge` tetap opsional dan bukan milik APP.
+Versi di atas tidak dipilih dari tebakan. Maven/Google repositories tersedia pada runner: hosted build `testDebugUnitTest`, `lintDebug`, `assembleDebug`, Android integration dan release-flow berhasil pada exact candidates sebelumnya (mis. run 50283326207 untuk `ea4231f`, 50286644397 untuk merge/branch candidate `08225bd`). Source APP tidak berubah pada sinkronisasi docs-only setelah candidate tersebut; pemeriksaan merge-head baru harus dilihat tersendiri. Ini adalah bukti resolution/build konfigurasi CI, bukan jaminan semua versi selalu terbaru, rilis produksi, atau dukungan seluruh perangkat.
 
-## Pembaruan compile SDK dan CI
+Pada sandbox sesi ini, akses langsung ke `dl.google.com`, `services.gradle.org` dan `repo.maven.apache.org` sebelumnya gagal TLS dan JDK/SDK lokal tidak tersedia. Alternatif yang telah dipakai: source/version manifest GitHub yang dipatok dan hosted GitHub Actions. Jadi resolusi dependency telah terbukti di CI walau tidak dapat diulang dari sandbox lokal.
 
-Runner GitHub-hosted berhasil mengunduh Gradle/artefak dan menemukan Compose 1.13.1 memerlukan compile SDK 37.1, bukan 37.0. Modul APP kini membaca `statforge.compileSdk=37` dan `statforge.compileSdkMinor=1` pada DSL compileSdk; properti major tetap kompatibel dengan kontrak bridge. `minSdk=26` dan `targetSdk=37` tidak diubah. Build pada SHA `78799d6` melewati pemeriksaan metadata tetapi gagal di `:app:lintDebug` karena pembacaan konfigurasi Compose; koreksi telah dikirim. Ketersediaan CI untuk SHA berikutnya dan hasil semua task masih harus diverifikasi; tidak mengklaim APK atau uji Android berhasil.
+## Material 3 Expressive API dan sumber
 
-Runner kemudian meluluskan `testDebugUnitTest lintDebug assembleDebug` standalone pada SHA `4433107` (run 49802542472). Ini hanya bukti untuk SHA tersebut; bukan integrasi bridge, uji perangkat, release, atau verifikasi lisensi transitif.
+Sumber AndroidX resmi [commit `188390b7174b88ca07cbaa366de149f05a756c03`](https://github.com/androidx/androidx/tree/188390b7174b88ca07cbaa366de149f05a756c03/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3) diperiksa untuk `MaterialExpressiveTheme`, `MotionScheme.expressive()`, `LoadingIndicator`, `SplitButtonLayout`, `ButtonGroup` dan `HorizontalFloatingToolbar`. `MotionScheme.kt` membedakan spatial spring (ukuran/bentuk) dan effects spring (warna/alpha). API sumber diverifikasi pada commit; kompatibilitas compile dari artefak yang proyek gunakan dibuktikan oleh hosted Android/compile checks untuk komponen yang benar-benar digunakan, bukan otomatis seluruh API Expressive yang disebut prompt.
 
-## ABI kandidat Android
+## Kajian referensi A0 dan lisensi
 
-Audit debug APK pada SHA `289c0f9` menemukan library untuk arm64-v8a, armeabi-v7a, x86 dan x86_64, sedangkan gerbang kandidat PLATFORM mensyaratkan arm64-v8a saja. APP semula menetapkan arm64-v8a default, lalu mengubahnya agar debug biasa tetap multi-ABI untuk emulator. Build `release` dibatasi arm64-v8a, sedangkan debug kandidat harus memakai `-Pstatforge.arm64Only=true` untuk membatasi ABI. Debug multi-ABI tidak membuktikan bridge native x86_64 tersedia. Pengaturan baru harus diuji ulang lewat Gradle dan audit APK, termasuk 16 KB ELF/ZIP alignment serta signature; jangan mengklaim gerbang lolos sebelum ada bukti SHA baru.
+Kajian/jejak source-by-source disimpan pada `docs/design/references/` dan sintesis/tokens di `docs/design/design-language.md`. Orion Store dan Rhythm berlisensi GPL-3.0, maka tidak ada source/asetnya disalin. Compose Samples dan Material-3-Design-Kit berlisensi Apache-2.0; hanya pola yang dirujuk, kecuali Gradle wrapper Reply dengan atribusi. `storytold/artcraft` menyatakan MIT/Apache serta membawa `NOTICE`; tidak ada kode, font, UI asset atau konten yang dipakai. Lisensi getartcraft.com dan mirror GitHub pihak ketiga tidak terbukti; tidak ada aset/teks yang disalin. Live interactive site tidak dapat diperiksa ulang dari jaringan yang tersedia; fallback repository resmi produk dan mirror statis telah diperiksa dan limitation-nya dicatat.
+
+## Arsitektur modul dan ABI
+
+Modul APP: `engine-api`, `core-common`, `core-designsystem`, `feature-data-studio`, `feature-analyze`, `feature-canvas`, `feature-output`, `app`; `:engine-bridge` milik PLATFORM tetap kondisional. Paket lama dipertahankan ketika modul dipisah untuk menghindari pemecahan kontrak; build/ownership checks mengawasi perubahan.
+
+`minSdk=26`; release ABI arm64-v8a. Debug dapat multi-ABI untuk hosted emulator; opsi `statforge.arm64Only` mengatur APK kandidat. Ini tidak membuktikan perangkat ARM64 fisik atau alignment 16 KB; tugas tersebut tetap perlu hasil gate PLATFORM/real-device.
+
+## Konsekuensi dan batas
+
+- Pilihan toolchain dan API sumber kini dipatok dan hosted-resolved; jangan mengubah versi tanpa memeriksa sumber resmi dan menjalankan ulang build.
+- A0 dokumentasi desain tersedia dengan keterbatasan getartcraft yang transparan. Nilai token akademik ditetapkan di design-language tetapi belum semuanya diterapkan; contrast table hanya bukti aritmetika pasangan solid.
+- Dynamic Color, Pure Black AMOLED, accessibility/font scale, split-pane, Motion/reduce-motion, 16 KB alignment, lisensi semua dependency rilis dan signing/distribution perlu verifikasi terpisah. Hosted build hijau bukan release approval.

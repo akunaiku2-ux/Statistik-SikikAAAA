@@ -7,7 +7,6 @@ import id.statforge.engine.api.*
 import id.statforge.output.chartToSvg
 import id.statforge.output.chartToPng
 import java.io.File
-import java.util.Locale
 import kotlinx.serialization.json.JsonElement
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicBoolean
@@ -102,28 +101,33 @@ class WorkspaceController(
             val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getString(0) else null
             } ?: uri.lastPathSegment.orEmpty()
-            val format = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-            if (format !in setOf("csv", "tsv", "parquet", "sav", "zsav", "dta", "sforge")) {
-                throw InputProblem(if (indonesian) "Format file tidak didukung." else "This file format is not supported.")
-            }
-            val file = File.createTempFile("statforge-import-", ".$format", cacheDir)
-            var retained = false
-            try {
-                val input = resolver.openInputStream(uri) ?: throw InputProblem(genericError())
+            val dataset = withDatasetImportFormat(
+                displayName = name,
+                unsupported = {
+                    throw InputProblem(
+                        if (indonesian) "Impor dataset pada build ini hanya mendukung file CSV atau TSV. File proyek belum dapat dibuka di sini."
+                        else "Dataset import in this build supports CSV or TSV only. Project files cannot be opened here yet.")
+                },
+            ) { format ->
+                val file = File.createTempFile("statforge-import-", ".$format", cacheDir)
+                var retained = false
                 try {
-                    input.use { source -> file.outputStream().use { target -> copyImportWithReserve(source, target, cacheDir::getUsableSpace) } }
-                } catch (_: InsufficientImportSpace) {
-                    throw InputProblem(if (indonesian) "Ruang penyimpanan sementara tidak cukup untuk impor." else "Not enough temporary storage space to import this file.")
+                    val input = resolver.openInputStream(uri) ?: throw InputProblem(genericError())
+                    try {
+                        input.use { source -> file.outputStream().use { target -> copyImportWithReserve(source, target, cacheDir::getUsableSpace) } }
+                    } catch (_: InsufficientImportSpace) {
+                        throw InputProblem(if (indonesian) "Ruang penyimpanan sementara tidak cukup untuk impor." else "Not enough temporary storage space to import this file.")
+                    }
+                    // The engine may commit before returning an error or an unreadable response.
+                    // Keep the private copy until the session closes even in that uncertain case.
+                    temporaryFiles.add(file)
+                    retained = true
+                    mutationResult { requireNotNull(session).datasetOpen(file.absolutePath, format, "{}") }
+                } finally {
+                    if (!retained) file.delete()
                 }
-                // The engine may commit before returning an error or an unreadable response.
-                // Keep the private copy until the session closes even in that uncertain case.
-                temporaryFiles.add(file)
-                retained = true
-                val dataset = mutationResult { requireNotNull(session).datasetOpen(file.absolutePath, format, "{}") }
-                showDataset(dataset)
-            } finally {
-                if (!retained) file.delete()
             }
+            showDataset(dataset)
         }
     }
 
@@ -388,6 +392,208 @@ class WorkspaceController(
         }
     }
 
+    /** Configure CORE frequency weights; the engine validates every stored value atomically. */
+    fun setWeight(expectedId: String, expectedRevision: Long, columnName: String?) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) throw InputProblem(
+                if (indonesian) "Dataset berubah; pilih ulang bobot." else "The dataset changed; choose weights again.")
+            val dataset = requireNotNull(selected)
+            val column = columnName?.let { name ->
+                dataset.columns.singleOrNull { it.name == name && it.dtype in setOf("f64", "i64") }
+                    ?: throw InputProblem(if (indonesian) "Kolom bobot numerik tidak tersedia." else "The numeric weight column is unavailable.")
+            }
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("weight"))
+                put("column", columnName?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                val actual = info.weightColumn
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && info.columnCount == dataset.columnCount &&
+                    info.columns.map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) } &&
+                    info.filterActive == dataset.filterActive && info.splitColumns == dataset.splitColumns &&
+                    if (column == null) actual == null || actual is kotlinx.serialization.json.JsonNull
+                    else actual is kotlinx.serialization.json.JsonPrimitive && !actual.isString && actual.content == column.index.toString()) {
+                    "Unexpected weight response"
+                }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
+    /** Append a recoded column; mappings are reviewed and CORE performs typed conversion. */
+    fun recodeColumn(expectedId: String, expectedRevision: Long, source: String, output: String, targetType: String,
+                     rules: List<RecodeRuleInput>, otherwise: String) {
+        if (closing || mutable.value.busy) return
+        val requested = rules.toList()
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) throw InputProblem(
+                if (indonesian) "Dataset berubah; tinjau ulang recode." else "The dataset changed; review the recode again.")
+            val dataset = requireNotNull(selected)
+            val operation = recodeColumnOperation(dataset, source, output, targetType, requested, otherwise) ?: throw InputProblem(
+                if (indonesian) "Aturan atau tipe recode tidak valid." else "The recode rules or type are invalid.")
+            val updated = mutationResult(verify = { info ->
+                val added = info.columns.lastOrNull()
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && info.columnCount.toLong() == dataset.columnCount.toLong() + 1 &&
+                    info.columns.size == dataset.columns.size + 1 &&
+                    info.columns.dropLast(1).map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) } &&
+                    added != null && added.index >= 0 && dataset.columns.none { it.index == added.index } &&
+                    added.name == output && added.dtype == targetType && info.filterActive == dataset.filterActive &&
+                    info.weightColumn == dataset.weightColumn && info.splitColumns == dataset.splitColumns) { "Unexpected recode response" }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation.toString()) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
+    /** CORE determines ordered levels from raw cases and appends a single undoable set. */
+    fun makeDummyColumns(expectedId: String, expectedRevision: Long, columnName: String, prefix: String,
+                         dropFirst: Boolean, includeMissing: Boolean) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) throw InputProblem(
+                if (indonesian) "Dataset berubah; pilih ulang kolom dummy." else "The dataset changed; review dummy columns again.")
+            val dataset = requireNotNull(selected)
+            val operation = dummyColumnsOperation(dataset, columnName, prefix, dropFirst, includeMissing) ?: throw InputProblem(
+                if (indonesian) "Kolom atau awalan dummy tidak valid." else "The dummy source or prefix is invalid.")
+            val updated = mutationResult(verify = { info ->
+                val added = info.columns.drop(dataset.columns.size)
+                val oldNames = dataset.columns.map { it.name }.toSet()
+                val oldIndices = dataset.columns.map { it.index }.toSet()
+                val expectedLevels = added.size - if (includeMissing) 1 else 0
+                val expectedNames = if (expectedLevels < 0) emptyList() else
+                    (0 until expectedLevels).map { "${prefix}_level_${it + if (dropFirst) 2 else 1}" } +
+                        if (includeMissing) listOf("${prefix}_missing") else emptyList()
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && added.size in 1..256 &&
+                    info.columnCount.toLong() == dataset.columnCount.toLong() + added.size &&
+                    info.columns.take(dataset.columns.size).map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) } &&
+                    added.map { it.name } == expectedNames &&
+                    added.all { it.index >= 0 && it.index !in oldIndices && it.name !in oldNames && it.dtype == "bool" && it.measure == "nominal" } &&
+                    added.map { it.name }.distinct().size == added.size && added.map { it.index }.distinct().size == added.size &&
+                    info.filterActive == dataset.filterActive && info.weightColumn == dataset.weightColumn && info.splitColumns == dataset.splitColumns) {
+                    "Unexpected dummy-column response"
+                }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation.toString()) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
+    /** CORE parses/evaluates the bounded expression and appends one reversible column. */
+    fun computeColumn(expectedId: String, expectedRevision: Long, name: String, expression: String) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) throw InputProblem(
+                if (indonesian) "Dataset berubah; susun ulang kolom hitung." else "The dataset changed; review the computed column again.")
+            val dataset = requireNotNull(selected)
+            val operation = computeColumnOperation(dataset, name, expression) ?: throw InputProblem(
+                if (indonesian) "Nama atau ekspresi kolom tidak valid." else "The column name or expression is invalid.")
+            val updated = mutationResult(verify = { info ->
+                val added = info.columns.lastOrNull()
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && info.columnCount == dataset.columnCount + 1 &&
+                    info.columns.size == dataset.columns.size + 1 &&
+                    info.columns.dropLast(1).map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) } &&
+                    added != null && added.index >= 0 && dataset.columns.none { it.index == added.index } &&
+                    added.name == name && added.dtype == "f64" && added.measure == "scale" &&
+                    info.filterActive == dataset.filterActive && info.weightColumn == dataset.weightColumn &&
+                    info.splitColumns == dataset.splitColumns) { "Unexpected computed-column response" }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation.toString()) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
+    /** CORE stores a single static case-selection mask; never silently combine predicates. */
+    fun setCaseFilter(expectedId: String, expectedRevision: Long, columnName: String?, comparison: String, input: String) {
+        if (closing || mutable.value.busy) return
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) throw InputProblem(
+                if (indonesian) "Dataset berubah; pilih ulang filter." else "The dataset changed; choose the filter again.")
+            val dataset = requireNotNull(selected)
+            val operation = if (columnName == null) {
+                if (!dataset.filterActive) throw InputProblem(if (indonesian) "Tidak ada filter aktif." else "No filter is active.")
+                clearCaseFilterOperation()
+            } else {
+                if (!validSplitName(dataset, columnName)) throw InputProblem(
+                    if (indonesian) "Kolom filter tidak tersedia." else "The filter column is unavailable.")
+                val column = dataset.columns.single { it.name == columnName }
+                caseFilterOperation(column, comparison, input)
+                    ?: throw InputProblem(if (indonesian) "Nilai atau perbandingan filter tidak valid." else "The filter value or comparison is invalid.")
+            }
+            val updated = mutationResult(verify = { info ->
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && info.columnCount == dataset.columnCount &&
+                    info.columns.map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) } &&
+                    info.filterActive == (columnName != null) && info.weightColumn == dataset.weightColumn &&
+                    info.splitColumns == dataset.splitColumns) { "Unexpected case filter response" }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation.toString()) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
+    /** Apply a reviewed flat AND/OR group as one replacement mask and one history action. */
+    fun setCaseFilterGroup(expectedId: String, expectedRevision: Long, logic: String, conditions: List<CaseFilterCondition>) {
+        if (closing || mutable.value.busy) return
+        val requested = conditions.toList()
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) throw InputProblem(
+                if (indonesian) "Dataset berubah; pilih ulang filter." else "The dataset changed; choose the filter again.")
+            val dataset = requireNotNull(selected)
+            val operation = caseFilterGroupOperation(dataset, logic, requested) ?: throw InputProblem(
+                if (indonesian) "Kelompok filter tidak valid." else "The filter group is invalid.")
+            val updated = mutationResult(verify = { info ->
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && info.columnCount == dataset.columnCount &&
+                    info.columns.map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) } &&
+                    info.filterActive && info.weightColumn == dataset.weightColumn && info.splitColumns == dataset.splitColumns) {
+                    "Unexpected case filter group response"
+                }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation.toString()) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
+    /** Change ordered group keys atomically; a stale review must never mutate another revision. */
+    fun setSplit(expectedId: String, expectedRevision: Long, names: List<String>) {
+        if (closing || mutable.value.busy) return
+        val requested = names.toList()
+        perform {
+            val current = mutable.value
+            val selected = current.dataset
+            if (!datasetSnapshotMatches(selected, expectedId, expectedRevision)) throw InputProblem(
+                if (indonesian) "Dataset berubah; pilih ulang grup." else "The dataset changed; choose groups again.")
+            val dataset = requireNotNull(selected)
+            if (!validSplitNames(dataset, requested)) throw InputProblem(
+                if (indonesian) "Kolom grup tidak valid atau terlalu banyak." else "Group columns are invalid or exceed the limit.")
+            val indices = requested.map { name -> dataset.columns.single { it.name == name }.index }
+            val operation = kotlinx.serialization.json.buildJsonObject {
+                put("op", kotlinx.serialization.json.JsonPrimitive("split"))
+                put("columns", kotlinx.serialization.json.JsonArray(requested.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+            }.toString()
+            val updated = mutationResult(verify = { info ->
+                require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
+                    info.rowCount == dataset.rowCount && info.columnCount == dataset.columnCount &&
+                    info.columns.map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) } &&
+                    info.filterActive == dataset.filterActive && info.weightColumn == dataset.weightColumn &&
+                    info.splitColumns == indices.map { kotlinx.serialization.json.JsonPrimitive(it) }) { "Unexpected split response" }
+            }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }
+            showDataset(updated, current.sampleId.takeIf { updated.datasetId == dataset.datasetId })
+        }
+    }
+
     /** CORE sorts whole rows stably; the engine owns ordering and missing-value semantics. */
     fun sortRows(expectedId: String, expectedRevision: Long, columnName: String, direction: String) {
         if (closing || mutable.value.busy || direction !in setOf("asc", "desc")) return
@@ -398,7 +604,7 @@ class WorkspaceController(
                 throw InputProblem(if (indonesian) "Dataset berubah; pilih ulang pengurutan." else "The dataset changed; choose the sort again.")
             }
             val dataset = requireNotNull(selected)
-            if (dataset.filterActive || dataset.columns.none { it.name == columnName }) throw InputProblem(
+            if (dataset.filterActive || !validSplitName(dataset, columnName)) throw InputProblem(
                 if (indonesian) "Pengurutan tidak tersedia untuk dataset ini." else "Sorting is unavailable for this dataset.")
             val operation = kotlinx.serialization.json.buildJsonObject {
                 put("op", kotlinx.serialization.json.JsonPrimitive("sort"))
@@ -408,7 +614,9 @@ class WorkspaceController(
             val updated = mutationResult(verify = { info ->
                 require(info.datasetId == dataset.datasetId && info.revision > dataset.revision &&
                     info.rowCount == dataset.rowCount && info.columnCount == dataset.columnCount &&
-                    info.columns.map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) }) {
+                    info.columns.map { it.index to (it.name to it.dtype) } == dataset.columns.map { it.index to (it.name to it.dtype) } &&
+                    info.filterActive == dataset.filterActive && info.weightColumn == dataset.weightColumn &&
+                    info.splitColumns == dataset.splitColumns) {
                     "Unexpected sort response"
                 }
             }) { requireNotNull(session).datasetApply(dataset.datasetId, operation) }

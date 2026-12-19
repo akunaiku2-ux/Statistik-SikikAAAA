@@ -4,7 +4,7 @@ Ini keputusan desain APP, **bukan** pernyataan bahwa semuanya telah diimplementa
 
 ## Kerangka adaptif
 
-- Lebar kurang dari 600dp: satu alur utama, navigasi bawah berlabel, aksi utama setelah konteksnya, sheet/dialog untuk inspeksi. Layar 320dp dan font besar harus dapat menggulir, bukan mengecilkan teks. Target akhir adalah navigasi pill Expressive; implementasi saat ini memakai Material NavigationBar.
+- Lebar kurang dari 600dp: satu alur utama, navigasi bawah berlabel, aksi utama setelah konteksnya, sheet/dialog untuk inspeksi. Layar 320dp dan font besar harus dapat menggulir, bukan mengecilkan teks. Implementasi kini memakai pill buatan dari `Surface` + `selectable` tab semantics, dengan item sekurangnya 48dp dan insets navigasi sistem; tes emulator exact candidate masih diperlukan sebelum klaim perilaku/ergonomi.
 - Lebar 600dp atau lebih: rail berlabel di kiri dan area konten dengan lebar bacaan terkendali. Target akhir adalah daftar/konten dua panel pada ruang yang cukup, bukan dua panel yang dipaksa sempit. Implementasi saat ini baru rail, belum split-pane/WindowSizeClass atau validasi foldable.
 - Empat tujuan stabil: Data, Analyze, Model Canvas, Output. State tiap tujuan dipertahankan saat berpindah bila aman; dataset dan job dimiliki controller/ViewModel. Rotasi tidak boleh menggandakan job atau mengubah dataset. Draft lokal tidak boleh disajikan sebagai proyek engine.
 - Hirarki: nama workspace → konteks aktif/status → aksi primer → detail; tampilkan teks status bersama warna. Gunakan permukaan dan bentuk Material menurut peran, bukan satu kartu identik untuk setiap elemen. Ruang hasil statistik lebih penting daripada dekorasi.

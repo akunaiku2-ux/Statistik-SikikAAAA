@@ -12,8 +12,8 @@ class StatusTest(unittest.TestCase):
     def test_missing_sources_reported_not_passed(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = status.render(Path(tmp))
-        self.assertIn('Progres belum tersedia', output)
-        self.assertIn('Katalog mesin aktual tidak tersedia', output)
+        self.assertIn('Progress belum tersedia', output)
+        self.assertIn('Katalog runtime dari probe tidak tersedia', output)
         self.assertIn('Laporan pembanding mesin aktual tidak tersedia', output)
 
     def test_counts_and_labels(self):
@@ -73,3 +73,50 @@ class StatusTest(unittest.TestCase):
             self.assertIn('SHA sumber yang diberikan pemanggil', output)
             self.assertIn('a' * 40, output)
             with self.assertRaises(ValueError): status.render(Path(tmp), source_sha='HEAD')
+
+    def test_static_registry_count_is_labelled_as_non_runtime_fallback(self):
+        root = Path(__file__).resolve().parents[2]
+        implemented, planned, total, fingerprint = status.registry_source_counts(
+            root / 'rust-core/stat-engine/src/registry.rs')
+        self.assertEqual((implemented, planned, total), (3, 118, 121))
+        self.assertEqual(len(fingerprint), 64)
+
+    def test_oracle_run_annotation_is_reported_without_overclaiming_per_method_results(self):
+        evidence = {'run_id': 50448937574, 'head_sha': '3968ec85a75c912048dcfbf7437881395d0602b1',
+                    'conclusion': 'success', 'harness_summary': '18 methods, 180 not_implemented, 36 pass',
+                    'url': 'https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50448937574'}
+        with tempfile.TemporaryDirectory() as tmp:
+            output = status.render(Path(tmp), oracle_evidence=evidence)
+        self.assertIn('run [50448937574]', output)
+        self.assertIn('36 pass', output)
+        self.assertIn('tidak menggantikan laporan oracle per metode', output)
+        evidence['head_sha'] = 'invalid'
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
+            status.render(Path(tmp), oracle_evidence=evidence)
+
+    def test_progress_summary_selects_latest_dated_narrative(self):
+        text = '## Old (2026-12-16)\n\nOld facts.\n\n## New (2026-12-19)\n\nCurrent evidence.\n'
+        self.assertIn('Current evidence.', '\n'.join(status.summarize_progress(text)))
+
+    def test_journal_summary_uses_latest_entry_heading(self):
+        entries = '## Older entry\n\nDetails\n\n## 2026-12-19 — Latest entry\n\nMore details\n'
+        self.assertEqual(status.summarize_journal(entries), ['Entri terbaru: 2026-12-19 — Latest entry'])
+
+    def test_charter_matches_platform_prompt_section_a_exactly(self):
+        root = Path(__file__).resolve().parents[2]
+        prompt = (root / 'docs/agents/platform/MASTER_PROMPT.md').read_text(encoding='utf-8')
+        start = prompt.index('# BAGIAN A')
+        end = prompt.index('\n# BAGIAN B:')
+        expected = prompt[start:end].rstrip() + '\n'
+        actual = (root / 'docs/CHARTER.md').read_text(encoding='utf-8')
+        self.assertEqual(actual, expected)
+
+    def test_progress_summary_reports_ledger_states_not_arbitrary_tail(self):
+        ledger = '''# Ledger\n\n| ID | Task | Acceptance | Status | Evidence |\n|---|---|---|---|---|\n| P-001 | A | x | DONE | proof A |\n| P-002 | B | y | IN_PROGRESS | proof B |\n| P-003 | C | z | BLOCKED_EXTERNAL | proof C |\n'''
+        summary = status.summarize_progress(ledger)
+        text = '\n'.join(summary)
+        self.assertIn('DONE: 1', text)
+        self.assertIn('IN_PROGRESS: 1', text)
+        self.assertIn('BLOCKED_EXTERNAL: 1', text)
+        self.assertIn('P-002', text)
+        self.assertNotIn('TODO', text)

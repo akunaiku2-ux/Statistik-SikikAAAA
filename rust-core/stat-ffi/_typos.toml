@@ -1,0 +1,21 @@
+# The bridge crate carries the Indonesian user-facing messages, so the English
+# dictionary reports legitimate Indonesian words as misspellings (`tipe`,
+# `analisis`, ...). Declaring them valid here keeps the spell checker active for
+# the English prose in this directory instead of turning it off for the whole
+# file. The list is scoped to this crate because `typos` reads the configuration
+# found in the parents of each checked file.
+#
+# This is a stopgap: the repository-wide policy for Indonesian source strings is
+# requested in Issue #242, and the list can disappear once that decision exists.
+[default.extend-words]
+analisis = "analisis"
+blok = "blok"
+caf = "caf"
+grup = "grup"
+respons = "respons"
+sav = "sav"
+sintaks = "sintaks"
+tabel = "tabel"
+tipe = "tipe"
+ttest = "ttest"
+variabel = "variabel"

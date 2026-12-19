@@ -75,6 +75,7 @@ data class ResultWarning(
     val code: String,
     @SerialName("message_id") val messageId: String,
     @SerialName("message_en") val messageEn: String,
+    @SerialName("split_group") val splitGroup: JsonElement? = null,
     @SerialName("command_index") val commandIndex: JsonElement? = null,
     @SerialName("source_line") val sourceLine: JsonElement? = null,
     @SerialName("method_id") val methodId: JsonElement? = null,

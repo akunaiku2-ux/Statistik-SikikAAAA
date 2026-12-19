@@ -848,4 +848,25 @@ Rechecked exact current-main run SHA for Oracle, performance, and E2E; confirmed
 - Added role-specific ownership globs for `docs/agents/<role>/**`, nested progress paths, and PLATFORM root `.editorconfig`, `.gitignore`, `SECURITY.md` to `.github/ownership.yml`, plus policy regression tests in `qa/guard/test_ownership.py`. Local guard tests: 9 passed, 16 subtests passed; workflow validator 14/14; `git diff --check` clean.
 - Controlled negative path: disposable unauthorized root sentinel `.platform-ownership-violation-test` on PR #223 at SHA `39e4b668591f1b800a1e01b218c859d6066a5e18`; hosted Guard run `50439452457` reported ownership and Guard FAILURE as expected. Local reproduction reported that exact path and exit 1. Removed immediately in `c34e50788ebbfa7ab86ffa65e488ad3bc7a95a51`.
 - Final PR #223 head `c34e50788ebbfa7ab86ffa65e488ad3bc7a95a51` passed hosted Guard/actionlint/ownership `50439507174` and Rust `50439507180`; merged at `c61be5de55918c55448fce7a2321d2eae2d846bf`. Issue #221 closed. P-004 is DONE.
-- At the task boundary, P-003 resumed to publish its exact Charter and progress memory plus `.editorconfig`, `.gitignore`, and `SECURITY.md`; these paths are now permitted by merged policy. The remaining external blockers are repo settings writes (403) and GPL-3.0 relicensing rights-holder authorization (#220).
+- P-003 was resumed to publish its exact Charter and progress memory plus `.editorconfig`, `.gitignore`, and `SECURITY.md` in PR #225; these paths are now authorized. PR #225 exact head `c27f4d9b3cf13dc3b21e9066098e89f999b7fbc7` passed Guard/actionlint/ownership `50439740087` and merged at `f1b7ccd4330f163b4640fc7e655e29b3013e73af`. P-003 is now `BLOCKED_EXTERNAL` only for repo settings writes (403) and GPL-3.0 relicensing rights-holder authorization (#220).
+
+### P-005 developer dispatch workflows — in progress
+
+- Added dispatch-only `dev-rust`, `dev-oracle`, `dev-android` workflows locally with read-only permissions, bounded inputs, concurrency/timeouts, trusted-main cache writes, main-only release variant, summaries, and a fixture-selector-backed real Rust oracle subset. Added bounded selector tests.
+- Local checks: workflow validator 17/17, workflow test suite 30 passed, oracle selector 5 passed / 3 subtests, ownership suite 9 passed / 16 subtests, workflow `run` shell blocks passed `bash -n`; selector integration copied 12 matching exact fixtures. These remain local evidence on unpushed branch changes.
+- `gh auth status` now fails for both `GH_TOKEN` and `GITHUB_TOKEN`; recorded in blocker. Hosted Actions and publication are pending reconnection; do not count local checks as P-005 acceptance.
+
+
+### P-005 developer dispatch workflows — complete (2026-12-19)
+
+PR #226 exact head `b30e3e31d981d4d4d519e399e42b7f7b37e808fa` passed hosted Guard/actionlint/ownership (`50446697002`), quick PR oracle subset (`50446697018`), and Rust checks (`50446697023`). The initially failing actionlint run was traced locally to ShellCheck SC2016 from backticks in a single-quoted Markdown summary; correction removed the backticks. Current `gh pr checks 226` reports all five required checks PASS. PR remains OPEN, not merged.
+
+
+### P-006 quality guard accepted; P-007 started — 2026-12-19
+
+PR #226 merged as `3968ec85a75c912048dcfbf7437881395d0602b1`. Exact final tested head `879c3d49e5bc4370e1a98cd9f89613c36c951009` passed hosted Guard/actionlint/ownership + repository-quality run `50448827737`, quick subset `50448827731`, and Rust `50448827728`. P-006 marked DONE. At the boundary, issue #220 remains OPEN; read-only repo settings match prior observed values after the recorded HTTP 403 write denial; GPL relicensing still has no documented rights-holder authorization. P-007 is now the sole IN_PROGRESS task.
+
+
+### P-007 Charter, README, and status snapshot — accepted (2026-12-19)
+
+PR #234 exact tested head `1908955cbb1a38f254f47deb8e93102d9a2d744f` passed hosted Guard/actionlint/ownership/repository-quality (`50451059192`) and Rust (`50451059206`). Charter regression confirms byte equality with all three persisted agent prompts. README stale master-prompt link fixed; build/security caveats reviewed. `scripts/status.py` now parses all three role ledgers/Journals and reports source-derived registry counts (3 implemented/118 planned/121 total, `registry.rs` SHA-256 `fa8914c3001fb2b2f579f89d2ac707e26e53e973d00f1dedd440d02665bd7ca5`) as explicitly static, not runtime probe evidence. Latest readable oracle annotation/run and issue labels are preserved; report details unavailable are called out. P-007 DONE; PR #234 open pending merge. P-008 is sole IN_PROGRESS.

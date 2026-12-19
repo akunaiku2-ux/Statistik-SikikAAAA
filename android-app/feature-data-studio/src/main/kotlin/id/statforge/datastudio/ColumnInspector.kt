@@ -51,6 +51,7 @@ fun ColumnInspector(
     existingNames: Collection<String> = emptyList(), onRename: ((String) -> Unit)? = null,
     onDrop: (() -> Unit)? = null, canDrop: Boolean = false,
     onSort: ((String) -> Unit)? = null, canSort: Boolean = false,
+    onSetWeight: (() -> Unit)? = null, onSetFilter: (() -> Unit)? = null, onMakeDummies: (() -> Unit)? = null, onRecode: (() -> Unit)? = null,
     onAddMissingCode: ((String) -> Unit)? = null, onRemoveMissingCode: ((Int) -> Unit)? = null,
     onAddValueLabel: ((String, String) -> Unit)? = null, onUpdateValueLabel: ((String, String?) -> Unit)? = null,
 ) {
@@ -78,13 +79,13 @@ fun ColumnInspector(
     // Long inspector forms must be reachable even when the sheet initially exceeds
     // the partially expanded viewport; keep a single fully expanded scroll surface.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, modifier = Modifier.testTag("column_inspector_sheet")) {
         // A sheet owns a separate dialog window and focus tree.
         val focusManager = LocalFocusManager.current
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(column.label?.takeIf { it.isNotBlank() } ?: column.name, style = MaterialTheme.typography.headlineSmall)
             Text("${column.name} · ${column.dtype} · ${column.measure}", style = MaterialTheme.typography.bodyMedium)
-            val hasEditTools = onChangeMeasure != null || onRename != null || onDrop != null || onSort != null ||
+            val hasEditTools = onChangeMeasure != null || onRename != null || onDrop != null || onSort != null || onSetWeight != null || onSetFilter != null || onMakeDummies != null || onRecode != null ||
                 onAddMissingCode != null || onRemoveMissingCode != null || onAddValueLabel != null || onUpdateValueLabel != null
             if (hasEditTools) {
                 TextButton(onClick = { showEditTools = !showEditTools }, enabled = !busy, modifier = Modifier.testTag("column_edit_tools")) {
@@ -183,6 +184,26 @@ fun ColumnInspector(
                         }
                     }
                 }
+                if (onRecode != null && column.dtype in id.statforge.engine.api.SUPPORTED_SPLIT_DTYPES) {
+                    OutlinedButton(onClick = onRecode, enabled = !busy, modifier = Modifier.testTag("recode_column")) {
+                        Text(stringResource(R.string.recode_use_column))
+                    }
+                }
+                if (onMakeDummies != null && column.dtype in id.statforge.engine.api.SUPPORTED_SPLIT_DTYPES) {
+                    OutlinedButton(onClick = onMakeDummies, enabled = !busy, modifier = Modifier.testTag("dummy_column")) {
+                        Text(stringResource(R.string.dummy_use_column))
+                    }
+                }
+                if (onSetFilter != null && column.dtype in id.statforge.engine.api.SUPPORTED_SPLIT_DTYPES) {
+                    OutlinedButton(onClick = onSetFilter, enabled = !busy, modifier = Modifier.testTag("filter_column")) {
+                        Text(stringResource(R.string.filter_use_column))
+                    }
+                }
+                if (onSetWeight != null && column.dtype in setOf("f64", "i64")) {
+                    OutlinedButton(onClick = onSetWeight, enabled = !busy, modifier = Modifier.testTag("review_weight_column")) {
+                        Text(stringResource(R.string.weight_use_column))
+                    }
+                }
             }
             if (valueLabels.isNotEmpty()) {
                 TextButton(onClick = { showLabels = !showLabels }) {
@@ -209,6 +230,8 @@ fun ColumnInspector(
                                 Text(stringResource(R.string.editing_value_label_code, code), style = MaterialTheme.typography.bodySmall)
                                 OutlinedTextField(value = editingLabelValue, onValueChange = { if (it.length <= 1024) editingLabelValue = it },
                                     label = { Text(stringResource(R.string.label_text)) }, enabled = !busy,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                                     modifier = Modifier.fillMaxWidth().testTag("edit_value_label_input"))
                                 OutlinedButton(onClick = { onUpdateValueLabel(code, editingLabelValue) },
                                     enabled = !busy && updateValueLabel(column.valueLabels, code, editingLabelValue) != null,

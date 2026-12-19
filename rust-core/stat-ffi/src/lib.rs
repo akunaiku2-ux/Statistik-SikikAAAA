@@ -43,6 +43,18 @@ pub use json::{
     parse_json as parse_json_value, JsonError as BridgeJsonError, JsonValue as BridgeJsonValue,
 };
 
+/// Source commit recorded by `build.rs` while this crate was compiled.
+///
+/// The build script prefers an explicit `GIT_SHA` that is a full commit hash,
+/// then the `HEAD` of the repository containing the workspace, and falls back
+/// to `unknown` for a source archive without Git metadata or a machine without
+/// the `git` binary. ADR `CORE-0020` records the precedence, the intentional
+/// `unknown` case, and how a caller verifies the reported value.
+pub const SOURCE_SHA: &str = env!("STATFORGE_GIT_SHA");
+
+/// Which rule produced [`SOURCE_SHA`]: `environment`, `git`, or `unknown`.
+pub const SOURCE_SHA_ORIGIN: &str = env!("STATFORGE_GIT_SHA_ORIGIN");
+
 /// Stable Rust-side error value used by host probes and the JSON facade.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeError {
@@ -329,10 +341,7 @@ pub fn engine_info() -> String {
     object(vec![
         ("engine_version", JsonValue::string(ENGINE_VERSION)),
         ("contract_version", JsonValue::string("1.0")),
-        (
-            "git_sha",
-            JsonValue::string(option_env!("GIT_SHA").unwrap_or("unknown")),
-        ),
+        ("git_sha", JsonValue::string(SOURCE_SHA)),
         ("methods_implemented", JsonValue::Array(implemented)),
         ("methods_planned", JsonValue::Array(planned)),
         (
@@ -839,25 +848,7 @@ impl Session {
             Ok(dataset) => dataset,
             Err(error) => return validation_issue_from_error(&error).to_json(),
         };
-        match validate_roles(&descriptor, &request, &dataset) {
-            Ok(()) => object(vec![
-                ("ok", JsonValue::Boolean(true)),
-                ("issues", JsonValue::array()),
-            ])
-            .to_json(),
-            Err(ValidationFailure {
-                message_id,
-                message_en,
-                slot,
-                column,
-            }) => validation_issue(
-                "E_INVALID_REQUEST",
-                message_id,
-                message_en,
-                slot.map(|slot| (Some(slot), column)),
-            )
-            .to_json(),
-        }
+        validation_response(collect_role_issues(&descriptor, &request, &dataset))
     }
 
     pub fn run_method(&self, request_json: &str) -> Result<Arc<Job>, BridgeError> {
@@ -2587,6 +2578,294 @@ fn measure_name(measure: Measure) -> &'static str {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum IssueSeverity {
+    Error,
+    Warning,
+}
+
+impl IssueSeverity {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Error => "error",
+            Self::Warning => "warning",
+        }
+    }
+}
+
+/// A repair the client can apply before running the method (Charter A.7.5).
+///
+/// Only repairs that are decidable from the stored dataset are emitted: a
+/// measurement-level correction, dummy recoding of a categorical column, the
+/// removal of a column without variation, and the removal of rows with missing
+/// values. Suggestions that would need estimator-specific knowledge (ridge,
+/// log transforms, differencing) are deliberately not invented here.
+struct FixAction {
+    action_id: &'static str,
+    label_id: &'static str,
+    label_en: &'static str,
+    payload: JsonValue,
+}
+
+impl FixAction {
+    fn to_value(&self) -> JsonValue {
+        object(vec![
+            ("action_id", JsonValue::string(self.action_id)),
+            ("label_id", JsonValue::string(self.label_id)),
+            ("label_en", JsonValue::string(self.label_en)),
+            ("payload", self.payload.clone()),
+        ])
+    }
+}
+
+struct ValidationIssue {
+    severity: IssueSeverity,
+    code: String,
+    message_id: String,
+    message_en: String,
+    slot: Option<String>,
+    column: Option<String>,
+    fix: Option<FixAction>,
+}
+
+impl ValidationIssue {
+    fn error(
+        code: &str,
+        message_id: &str,
+        message_en: &str,
+        slot: Option<String>,
+        column: Option<String>,
+    ) -> Self {
+        Self {
+            severity: IssueSeverity::Error,
+            code: code.to_owned(),
+            message_id: message_id.to_owned(),
+            message_en: message_en.to_owned(),
+            slot,
+            column,
+            fix: None,
+        }
+    }
+
+    fn warning(
+        code: &str,
+        message_id: &str,
+        message_en: &str,
+        slot: Option<String>,
+        column: Option<String>,
+        fix: FixAction,
+    ) -> Self {
+        Self {
+            severity: IssueSeverity::Warning,
+            code: code.to_owned(),
+            message_id: message_id.to_owned(),
+            message_en: message_en.to_owned(),
+            slot,
+            column,
+            fix: Some(fix),
+        }
+    }
+
+    fn with_fix(mut self, fix: FixAction) -> Self {
+        self.fix = Some(fix);
+        self
+    }
+
+    fn to_value(&self) -> JsonValue {
+        object(vec![
+            ("severity", JsonValue::string(self.severity.as_str())),
+            ("slot", optional_string(self.slot.as_deref())),
+            ("column", optional_string(self.column.as_deref())),
+            ("code", JsonValue::string(self.code.clone())),
+            ("message_id", JsonValue::string(self.message_id.clone())),
+            ("message_en", JsonValue::string(self.message_en.clone())),
+            (
+                "fix",
+                self.fix
+                    .as_ref()
+                    .map(FixAction::to_value)
+                    .unwrap_or(JsonValue::Null),
+            ),
+        ])
+    }
+}
+
+/// `ok` reflects error-severity issues only; warnings and infos leave the
+/// request runnable while telling the client what will be lost (Charter A.7.5).
+fn validation_response(issues: Vec<ValidationIssue>) -> String {
+    let ok = !issues
+        .iter()
+        .any(|issue| issue.severity == IssueSeverity::Error);
+    let values = issues
+        .iter()
+        .map(ValidationIssue::to_value)
+        .collect::<Vec<_>>();
+    object(vec![
+        ("ok", JsonValue::Boolean(ok)),
+        ("issues", JsonValue::Array(values)),
+    ])
+    .to_json()
+}
+
+fn change_measure_fix(column: &Column) -> FixAction {
+    FixAction {
+        action_id: "change_measure",
+        label_id: "Ubah tingkat pengukuran variabel",
+        label_en: "Change the measurement level of the variable",
+        payload: object(vec![
+            ("column", JsonValue::string(column.name())),
+            (
+                "current_measure",
+                JsonValue::string(measure_name(column.measure())),
+            ),
+            (
+                "suggested_measure",
+                JsonValue::string(measure_name(Measure::Scale)),
+            ),
+        ]),
+    }
+}
+
+/// Numeric slots reject text identifiers; the compatible repair is dummy
+/// recoding rather than relabelling a column whose measure cannot match.
+fn incompatible_column_fix(column: &Column) -> FixAction {
+    match column.data_type() {
+        DataType::F64 | DataType::I64 => change_measure_fix(column),
+        _ => FixAction {
+            action_id: "make_dummies",
+            label_id: "Buat variabel dummy dari kategori",
+            label_en: "Create dummy variables from the categories",
+            payload: object(vec![("column", JsonValue::string(column.name()))]),
+        },
+    }
+}
+
+#[derive(Clone, Copy)]
+struct CellSummary {
+    rows: usize,
+    missing: usize,
+    varies: bool,
+}
+
+/// Counts system- and user-missing cells and whether anything varies. A column
+/// whose remaining values are all equal would make a variance-based estimate
+/// undefined, so the guard reports it instead of letting the estimator fail.
+fn summarize_cells<T: PartialEq>(
+    values: &[Option<T>],
+    user_missing: &[Value],
+    to_value: impl Fn(&T) -> Value,
+) -> CellSummary {
+    let mut missing = 0usize;
+    let mut reference: Option<&T> = None;
+    let mut varies = false;
+    for value in values {
+        match value {
+            None => missing += 1,
+            Some(inner) => {
+                if user_missing.contains(&to_value(inner)) {
+                    missing += 1;
+                } else if let Some(first) = reference {
+                    if first != inner {
+                        varies = true;
+                    }
+                } else {
+                    reference = Some(inner);
+                }
+            }
+        }
+    }
+    CellSummary {
+        rows: values.len(),
+        missing,
+        varies,
+    }
+}
+
+fn column_cell_summary(column: &Column) -> CellSummary {
+    let user_missing = column.user_missing();
+    match column.data() {
+        ColumnData::F64(values) => {
+            summarize_cells(values, user_missing, |value| Value::F64(*value))
+        }
+        ColumnData::I64(values) => {
+            summarize_cells(values, user_missing, |value| Value::I64(*value))
+        }
+        ColumnData::Str(values) => {
+            summarize_cells(values, user_missing, |value| Value::Str(value.clone()))
+        }
+        ColumnData::Bool(values) => {
+            summarize_cells(values, user_missing, |value| Value::Bool(*value))
+        }
+        ColumnData::Date(values) => {
+            summarize_cells(values, user_missing, |value| Value::Date(*value))
+        }
+        ColumnData::DateTime(values) => {
+            summarize_cells(values, user_missing, |value| Value::DateTime(*value))
+        }
+    }
+}
+
+fn drop_missing_rows_fix(column: &Column, missing: usize) -> FixAction {
+    FixAction {
+        action_id: "drop_missing_rows",
+        label_id: "Hapus baris dengan nilai hilang",
+        label_en: "Drop rows with missing values",
+        payload: object(vec![
+            ("column", JsonValue::string(column.name())),
+            ("missing_count", JsonValue::number_u64(missing as u64)),
+        ]),
+    }
+}
+
+fn drop_zero_variance_fix(column: &Column) -> FixAction {
+    FixAction {
+        action_id: "drop_zero_variance_column",
+        label_id: "Hapus variabel tanpa variasi",
+        label_en: "Remove the variable that does not vary",
+        payload: object(vec![("column", JsonValue::string(column.name()))]),
+    }
+}
+
+/// Data-quality diagnostics for one selected column. An entirely missing
+/// column is an error because no estimate can use it; partial missingness and
+/// zero variation are warnings with an actionable repair.
+fn collect_column_diagnostics(slot: &str, column: &Column, issues: &mut Vec<ValidationIssue>) {
+    let summary = column_cell_summary(column);
+    if summary.rows == 0 {
+        return;
+    }
+    if summary.missing == summary.rows {
+        issues.push(ValidationIssue::error(
+            "E_NOT_ENOUGH_OBS",
+            "Seluruh nilai variabel hilang sehingga tidak ada observasi yang dapat dipakai.",
+            "Every value of the selected variable is missing, so no observation can be used.",
+            Some(slot.to_owned()),
+            Some(column.name().to_owned()),
+        ));
+        return;
+    }
+    if summary.missing > 0 {
+        issues.push(ValidationIssue::warning(
+            "E_NOT_ENOUGH_OBS",
+            "Variabel memiliki nilai hilang sehingga observasi yang dipakai berkurang.",
+            "The selected variable has missing values, so fewer observations are used.",
+            Some(slot.to_owned()),
+            Some(column.name().to_owned()),
+            drop_missing_rows_fix(column, summary.missing),
+        ));
+    }
+    if !summary.varies {
+        issues.push(ValidationIssue::warning(
+            "E_ZERO_VARIANCE",
+            "Variabel tidak memiliki variasi antar-observasi.",
+            "The selected variable does not vary across observations.",
+            Some(slot.to_owned()),
+            Some(column.name().to_owned()),
+            drop_zero_variance_fix(column),
+        ));
+    }
+}
+
 #[derive(Debug)]
 struct ValidationFailure {
     message_id: &'static str,
@@ -2609,14 +2888,16 @@ fn role_validation_failure(
     }
 }
 
-fn validate_roles(
+fn collect_role_issues(
     descriptor: &MethodDescriptor,
     request: &MethodRequest,
     dataset: &Dataset,
-) -> Result<(), ValidationFailure> {
+) -> Vec<ValidationIssue> {
+    let mut issues = Vec::new();
     for role in request.roles.keys() {
         if !descriptor.slots.iter().any(|slot| &slot.key == role) {
-            return Err(role_validation_failure(
+            issues.push(ValidationIssue::error(
+                "E_INVALID_REQUEST",
                 "Slot peran tidak ditentukan untuk metode ini.",
                 "The role slot is not defined for this method.",
                 Some(role.clone()),
@@ -2628,7 +2909,8 @@ fn validate_roles(
         let variables = request.roles.get(&slot.key);
         let count = variables.map_or(0, Vec::len);
         if slot.required && count < slot.min {
-            return Err(role_validation_failure(
+            issues.push(ValidationIssue::error(
+                "E_INVALID_REQUEST",
                 "Peran variabel wajib belum diisi.",
                 "A required variable role is missing.",
                 Some(slot.key.clone()),
@@ -2636,7 +2918,8 @@ fn validate_roles(
             ));
         }
         if count > slot.max {
-            return Err(role_validation_failure(
+            issues.push(ValidationIssue::error(
+                "E_INVALID_REQUEST",
                 "Jumlah variabel melebihi batas untuk peran ini.",
                 "Too many variables were selected for this role.",
                 Some(slot.key.clone()),
@@ -2645,30 +2928,37 @@ fn validate_roles(
         }
         if let Some(variables) = variables {
             for name in variables {
-                let column = dataset.column(name).ok_or_else(|| {
-                    role_validation_failure(
+                let Some(column) = dataset.column(name) else {
+                    issues.push(ValidationIssue::error(
+                        "E_INVALID_REQUEST",
                         "Variabel yang dipilih tidak ditemukan.",
                         "A selected variable was not found.",
                         Some(slot.key.clone()),
                         Some(name.clone()),
-                    )
-                })?;
+                    ));
+                    continue;
+                };
                 if !slot.data_types.contains(&column.data_type())
                     || !slot.measures.contains(&column.measure())
                 {
-                    return Err(role_validation_failure(
-                        "Tipe atau tingkat pengukuran variabel tidak sesuai.",
-                        "The selected variable has an incompatible type or measurement level.",
-                        Some(slot.key.clone()),
-                        Some(name.clone()),
-                    ));
+                    issues.push(
+                        ValidationIssue::error(
+                            "E_INVALID_REQUEST",
+                            "Tipe atau tingkat pengukuran variabel tidak sesuai.",
+                            "The selected variable has an incompatible type or measurement level.",
+                            Some(slot.key.clone()),
+                            Some(name.clone()),
+                        )
+                        .with_fix(incompatible_column_fix(column)),
+                    );
                 }
             }
         }
     }
     for key in request.options.keys() {
         if !descriptor.options.iter().any(|option| &option.key == key) {
-            return Err(role_validation_failure(
+            issues.push(ValidationIssue::error(
+                "E_INVALID_REQUEST",
                 "Opsi tidak dikenal untuk metode ini.",
                 "An option is not defined for this method.",
                 None,
@@ -2686,7 +2976,8 @@ fn validate_roles(
                     | (MethodOptionKind::String, MethodOptionValue::String(_))
             );
             if !valid_type {
-                return Err(role_validation_failure(
+                issues.push(ValidationIssue::error(
+                    "E_INVALID_REQUEST",
                     "Tipe nilai opsi tidak sesuai.",
                     "An option value has the wrong type.",
                     None,
@@ -2694,7 +2985,8 @@ fn validate_roles(
                 ));
             }
             if matches!(value, MethodOptionValue::Number(number) if !number.is_finite()) {
-                return Err(role_validation_failure(
+                issues.push(ValidationIssue::error(
+                    "E_INVALID_REQUEST",
                     "Nilai numerik opsi harus berhingga.",
                     "An option number must be finite.",
                     None,
@@ -2703,7 +2995,24 @@ fn validate_roles(
             }
         }
     }
-    Ok(())
+    // Data diagnostics only describe a structurally valid request; reporting
+    // them alongside structural errors would bury the repair that matters.
+    if issues
+        .iter()
+        .any(|issue| issue.severity == IssueSeverity::Error)
+    {
+        return issues;
+    }
+    for slot in &descriptor.slots {
+        if let Some(variables) = request.roles.get(&slot.key) {
+            for name in variables {
+                if let Some(column) = dataset.column(name) {
+                    collect_column_diagnostics(&slot.key, column, &mut issues);
+                }
+            }
+        }
+    }
+    issues
 }
 
 fn validate_sem_model_dataset(
@@ -2741,34 +3050,16 @@ fn validation_issue(
     message_en: &str,
     location: Option<(Option<String>, Option<String>)>,
 ) -> JsonValue {
-    let issue = object(vec![
-        ("severity", JsonValue::string("error")),
-        (
-            "slot",
-            location
-                .as_ref()
-                .and_then(|(slot, _)| slot.as_ref())
-                .map(|slot| JsonValue::string(slot.clone()))
-                .unwrap_or(JsonValue::Null),
-        ),
-        (
-            "column",
-            location
-                .as_ref()
-                .and_then(|(_, column)| column.as_ref())
-                .map(|column| JsonValue::string(column.clone()))
-                .unwrap_or(JsonValue::Null),
-        ),
-        ("code", JsonValue::string(code)),
-        ("message_id", JsonValue::string(message_id)),
-        ("message_en", JsonValue::string(message_en)),
-        ("fix", JsonValue::Null),
-    ]);
-    let mut issues = JsonValue::array();
-    if let JsonValue::Array(values) = &mut issues {
-        values.push(issue);
-    }
-    object(vec![("ok", JsonValue::Boolean(false)), ("issues", issues)])
+    let (slot, column) = match location {
+        Some((slot, column)) => (slot, column),
+        None => (None, None),
+    };
+    let issues =
+        vec![ValidationIssue::error(code, message_id, message_en, slot, column).to_value()];
+    object(vec![
+        ("ok", JsonValue::Boolean(false)),
+        ("issues", JsonValue::Array(issues)),
+    ])
 }
 
 fn validation_issue_from_error(error: &BridgeError) -> JsonValue {
@@ -4683,6 +4974,40 @@ mod tests {
             samples,
             parse_json(include_str!("../tests/fixtures/sample-catalog-v1.json")).unwrap()
         );
+    }
+
+    fn is_full_commit(value: &str) -> bool {
+        value.len() == 40 && value.chars().all(|character| character.is_ascii_hexdigit())
+    }
+
+    #[test]
+    fn engine_info_reports_the_source_commit_recorded_at_build_time() {
+        let info = parse_json(&engine_info()).unwrap();
+        let reported = info.get("git_sha").and_then(JsonValue::as_str).unwrap();
+        assert_eq!(reported, super::SOURCE_SHA);
+        match super::SOURCE_SHA_ORIGIN {
+            "environment" | "git" => assert!(
+                is_full_commit(reported),
+                "origin {} must carry a full commit hash, found {reported}",
+                super::SOURCE_SHA_ORIGIN
+            ),
+            "unknown" => assert_eq!(reported, "unknown"),
+            other => panic!("unexpected provenance origin {other}"),
+        }
+    }
+
+    #[test]
+    fn a_checked_out_build_records_a_commit_instead_of_the_placeholder() {
+        // CI builds from a checkout and a packaged source archive has no `.git`,
+        // so the checkout case must resolve a real commit while the archive case
+        // may legitimately report `unknown`.
+        if std::path::Path::new("../../.git").exists() {
+            assert!(
+                super::SOURCE_SHA_ORIGIN != "unknown",
+                "a checkout must not fall back to the placeholder"
+            );
+            assert!(is_full_commit(super::SOURCE_SHA));
+        }
     }
 
     #[test]
@@ -10063,6 +10388,198 @@ mod tests {
         std::fs::remove_dir_all(destination_directory).unwrap();
     }
 
+    fn validation_issues(response: &JsonValue) -> &[JsonValue] {
+        response
+            .get("issues")
+            .and_then(JsonValue::as_array)
+            .unwrap_or(&[])
+    }
+
+    fn validation_issue_for_column<'a>(response: &'a JsonValue, column: &str) -> &'a JsonValue {
+        validation_issues(response)
+            .iter()
+            .find(|issue| issue.get("column").and_then(JsonValue::as_str) == Some(column))
+            .unwrap_or_else(|| panic!("no validation issue reported for column {column}"))
+    }
+
+    fn fix_action_id(issue: &JsonValue) -> Option<&str> {
+        issue
+            .get("fix")
+            .and_then(|fix| fix.get("action_id"))
+            .and_then(JsonValue::as_str)
+    }
+
+    fn guard_dataset() -> Dataset {
+        let y = Column::new(
+            "y",
+            ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0), Some(5.0)]),
+        )
+        .unwrap();
+        let constant = Column::new("constant", ColumnData::F64(vec![Some(2.0); 4])).unwrap();
+        let gappy = Column::new(
+            "gappy",
+            ColumnData::F64(vec![Some(1.0), None, Some(3.0), Some(5.0)]),
+        )
+        .unwrap();
+        let empty = Column::new("empty", ColumnData::F64(vec![None; 4])).unwrap();
+        let code = Column::new(
+            "code",
+            ColumnData::F64(vec![Some(1.0), Some(2.0), Some(1.0), Some(2.0)]),
+        )
+        .unwrap()
+        .with_measure(Measure::Nominal);
+        let user_missing = Column::new(
+            "user_missing",
+            ColumnData::F64(vec![Some(1.0), Some(2.0), Some(99.0), Some(4.0)]),
+        )
+        .unwrap()
+        .with_user_missing(vec![Value::F64(99.0)])
+        .unwrap();
+        Dataset::new(
+            "d1",
+            "Guard",
+            4,
+            vec![y, constant, gappy, empty, code, user_missing],
+        )
+        .unwrap()
+    }
+
+    fn ols_guard_request(predictors: &[&str]) -> String {
+        let predictors = predictors
+            .iter()
+            .map(|name| format!("\"{name}\""))
+            .collect::<Vec<_>>()
+            .join(",");
+        format!(
+            "{{\"contract\":\"1.0\",\"method_id\":\"general.reg.ols\",\"dataset_id\":\"d1\",\"profile\":\"neutral\",\"roles\":{{\"dependent\":[\"y\"],\"predictors\":[{predictors}]}},\"options\":{{\"include_intercept\":true}},\"seed\":3}}"
+        )
+    }
+
+    #[test]
+    fn validation_collects_every_structural_issue_in_one_response() {
+        let session = new_session();
+        session.register_dataset(guard_dataset()).unwrap();
+        let request = r#"{"contract":"1.0","method_id":"general.reg.ols","dataset_id":"d1","profile":"neutral","roles":{"dependent":["y"],"nope":["y"],"predictors":[]},"options":{"unknown_option":true},"seed":3}"#;
+        let response = parse_json(&session.validate_request(request)).unwrap();
+        assert_eq!(response.get("ok").and_then(JsonValue::as_bool), Some(false));
+        let issues = validation_issues(&response);
+        assert_eq!(issues.len(), 3, "every structural problem is reported");
+        assert_eq!(
+            issues[0].get("slot").and_then(JsonValue::as_str),
+            Some("nope")
+        );
+        assert_eq!(
+            issues[0].get("severity").and_then(JsonValue::as_str),
+            Some("error")
+        );
+        assert_eq!(
+            issues[1].get("slot").and_then(JsonValue::as_str),
+            Some("predictors")
+        );
+        assert!(matches!(issues[2].get("slot"), Some(JsonValue::Null)));
+        assert!(issues.iter().all(
+            |issue| issue.get("code").and_then(JsonValue::as_str) == Some("E_INVALID_REQUEST")
+        ));
+    }
+
+    #[test]
+    fn validation_warns_about_missing_and_constant_variables_without_failing() {
+        let session = new_session();
+        session.register_dataset(guard_dataset()).unwrap();
+        let request = ols_guard_request(&["constant", "gappy"]);
+        let response = parse_json(&session.validate_request(&request)).unwrap();
+        assert_eq!(
+            response.get("ok").and_then(JsonValue::as_bool),
+            Some(true),
+            "warnings leave an otherwise valid request runnable"
+        );
+        let constant = validation_issue_for_column(&response, "constant");
+        assert_eq!(
+            constant.get("code").and_then(JsonValue::as_str),
+            Some("E_ZERO_VARIANCE")
+        );
+        assert_eq!(
+            constant.get("severity").and_then(JsonValue::as_str),
+            Some("warning")
+        );
+        assert_eq!(fix_action_id(constant), Some("drop_zero_variance_column"));
+        let gappy = validation_issue_for_column(&response, "gappy");
+        assert_eq!(
+            gappy.get("code").and_then(JsonValue::as_str),
+            Some("E_NOT_ENOUGH_OBS")
+        );
+        assert_eq!(fix_action_id(gappy), Some("drop_missing_rows"));
+        assert_eq!(
+            gappy
+                .get("fix")
+                .and_then(|fix| fix.get("payload"))
+                .and_then(|payload| payload.get("missing_count")),
+            Some(&JsonValue::number_u64(1))
+        );
+        assert_eq!(validation_issues(&response).len(), 2);
+    }
+
+    #[test]
+    fn validation_rejects_a_fully_missing_variable_without_a_repair() {
+        let session = new_session();
+        session.register_dataset(guard_dataset()).unwrap();
+        let request = ols_guard_request(&["empty"]);
+        let response = parse_json(&session.validate_request(&request)).unwrap();
+        assert_eq!(response.get("ok").and_then(JsonValue::as_bool), Some(false));
+        let issue = validation_issue_for_column(&response, "empty");
+        assert_eq!(
+            issue.get("code").and_then(JsonValue::as_str),
+            Some("E_NOT_ENOUGH_OBS")
+        );
+        assert_eq!(
+            issue.get("severity").and_then(JsonValue::as_str),
+            Some("error")
+        );
+        assert!(matches!(issue.get("fix"), Some(JsonValue::Null)));
+    }
+
+    #[test]
+    fn validation_offers_a_measurement_change_for_a_nominal_numeric_column() {
+        let session = new_session();
+        session.register_dataset(guard_dataset()).unwrap();
+        let request = ols_guard_request(&["code"]);
+        let response = parse_json(&session.validate_request(&request)).unwrap();
+        assert_eq!(response.get("ok").and_then(JsonValue::as_bool), Some(false));
+        let issue = validation_issue_for_column(&response, "code");
+        assert_eq!(fix_action_id(issue), Some("change_measure"));
+        let payload = issue
+            .get("fix")
+            .and_then(|fix| fix.get("payload"))
+            .expect("measurement fix carries a payload");
+        assert_eq!(
+            payload.get("current_measure").and_then(JsonValue::as_str),
+            Some("nominal")
+        );
+        assert_eq!(
+            payload.get("suggested_measure").and_then(JsonValue::as_str),
+            Some("scale")
+        );
+        assert_eq!(validation_issues(&response).len(), 1);
+    }
+
+    #[test]
+    fn validation_treats_user_missing_values_as_missing() {
+        let session = new_session();
+        session.register_dataset(guard_dataset()).unwrap();
+        let request = ols_guard_request(&["user_missing"]);
+        let response = parse_json(&session.validate_request(&request)).unwrap();
+        assert_eq!(response.get("ok").and_then(JsonValue::as_bool), Some(true));
+        let issue = validation_issue_for_column(&response, "user_missing");
+        assert_eq!(fix_action_id(issue), Some("drop_missing_rows"));
+        assert_eq!(
+            issue
+                .get("fix")
+                .and_then(|fix| fix.get("payload"))
+                .and_then(|payload| payload.get("missing_count")),
+            Some(&JsonValue::number_u64(1))
+        );
+    }
+
     #[test]
     fn request_validation_and_table_export_reject_or_escape_safely() {
         let session = new_session();
@@ -10085,7 +10602,21 @@ mod tests {
             first_issue.get("column").and_then(JsonValue::as_str),
             Some("group")
         );
-        assert!(matches!(first_issue.get("fix"), Some(JsonValue::Null)));
+        let fix = first_issue
+            .get("fix")
+            .expect("an incompatible text column offers a repair");
+        assert_eq!(
+            fix.get("action_id").and_then(JsonValue::as_str),
+            Some("make_dummies")
+        );
+        assert_eq!(
+            fix.get("payload")
+                .and_then(|payload| payload.get("column"))
+                .and_then(JsonValue::as_str),
+            Some("group")
+        );
+        assert!(fix.get("label_id").and_then(JsonValue::as_str).is_some());
+        assert!(fix.get("label_en").and_then(JsonValue::as_str).is_some());
         let missing_role = r#"{"contract":"1.0","method_id":"general.reg.ols","dataset_id":"d1","profile":"neutral","roles":{"dependent":["y"],"predictors":[]},"options":{},"seed":3}"#;
         let role_issue = parse_json(&session.validate_request(missing_role)).unwrap();
         let role_issue = &role_issue

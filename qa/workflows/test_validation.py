@@ -13,6 +13,35 @@ class WorkflowValidationTest(unittest.TestCase):
         for path in (Path(__file__).resolve().parents[2] / '.github/workflows').glob('*.yml'):
             module.validate(path)
 
+    def test_repository_quality_guard_is_incremental_and_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        path = root / '.github/workflows/ci-guard.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        job = data['jobs']['repository-quality']
+        self.assertEqual(job['timeout-minutes'], '15')
+        steps = job['steps']
+        self.assertTrue(any(step.get('uses', '').startswith('actions/setup-node@') for step in steps))
+        install = next(step for step in steps if step.get('name') == 'Install pinned Node quality tools')
+        self.assertIn('npm ci --prefix qa/repository-quality', install['run'])
+        go_setup = next(step for step in steps if step.get('uses') == 'actions/setup-go@v6')
+        self.assertEqual(go_setup['with']['go-version'], '1.27.5')
+        editorconfig = next(step for step in steps if step.get('name') == 'Install pinned editorconfig-checker')
+        self.assertIn('@v4.1.0', editorconfig['run'])
+        runs = '\\n'.join(step.get('run', '') for step in steps)
+        for command in ('check_repo_quality.py', 'typos', 'editorconfig-checker', 'markdownlint-cli2'):
+            self.assertIn(command, runs)
+        self.assertTrue(any(step.get('name') == 'Check spelling in changed source and configuration' for step in steps))
+        spelling_report = next(step for step in steps if step.get('name') == 'Surface spelling diagnostics')
+        self.assertIn("steps.typos.outcome == 'failure'", spelling_report['if'])
+        self.assertIn('report.read_text', spelling_report['run'])
+        link_check = next(step for step in steps if step.get('name') == 'Check links in changed Markdown files')
+        self.assertTrue(link_check['uses'].startswith('lycheeverse/lychee-action@'))
+        self.assertIn('steps.quality.outputs.args', link_check['with']['args'])
+        report = next(step for step in steps if step.get('name') == 'Surface broken-link report')
+        self.assertIn("steps.lychee.outcome == 'failure'", report['if'])
+        self.assertIn('report.read_text', report['run'])
+        self.assertTrue((root / 'qa/repository-quality/package-lock.json').is_file())
+
     def test_performance_is_not_triggered_by_pull_requests(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-performance.yml'
         data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
@@ -51,6 +80,28 @@ class WorkflowValidationTest(unittest.TestCase):
             path.write_text('on: [unterminated\n')
             with self.assertRaises(module.yaml.YAMLError):
                 module.validate(path)
+
+    def test_developer_dispatch_workflows_are_scoped_and_read_only(self):
+        root = Path(__file__).resolve().parents[2] / '.github/workflows'
+        for name in ('dev-rust.yml', 'dev-oracle.yml', 'dev-android.yml'):
+            data = module.yaml.load((root / name).read_text(), Loader=module.yaml.BaseLoader)
+            self.assertEqual(list(data['on']), ['workflow_dispatch'], name)
+            self.assertEqual(data['permissions'], {'contents': 'read'}, name)
+            self.assertEqual(data['concurrency']['cancel-in-progress'], 'true', name)
+            for job in data['jobs'].values():
+                self.assertIn('timeout-minutes', job, name)
+                self.assertTrue(any('GITHUB_STEP_SUMMARY' in step.get('run', '')
+                                    for step in job['steps']), name)
+        rust = module.yaml.load((root / 'dev-rust.yml').read_text(), Loader=module.yaml.BaseLoader)
+        cache = next(step for step in rust['jobs']['dev-rust']['steps']
+                     if step.get('uses', '').startswith('Swatinem/rust-cache@'))
+        self.assertEqual(cache['with']['save-if'], "${{ github.ref == 'refs/heads/main' }}")
+        oracle = module.yaml.load((root / 'dev-oracle.yml').read_text(), Loader=module.yaml.BaseLoader)
+        self.assertIn('select_oracle_fixtures.py', str(oracle['jobs']['dev-oracle']['steps']))
+        self.assertIn('qa/oracle-harness/Cargo.toml', str(oracle['jobs']['dev-oracle']['steps']))
+        android = module.yaml.load((root / 'dev-android.yml').read_text(), Loader=module.yaml.BaseLoader)
+        self.assertIn("github.ref == 'refs/heads/main'", android['jobs']['dev-android']['steps'][-1]['if'])
+        self.assertIn('testDebugUnitTest', str(android['jobs']['dev-android']['steps']))
 
     def test_arena_ownership_receives_pr_labels(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-guard.yml'

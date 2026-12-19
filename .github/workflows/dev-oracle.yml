@@ -1,0 +1,71 @@
+name: Developer oracle subset
+on:
+  workflow_dispatch:
+    inputs:
+      method_id:
+        description: Exact method ID (leave blank when selecting a family)
+        type: string
+        required: false
+      family:
+        description: Fixture directory prefix (leave blank when selecting a method)
+        type: string
+        required: false
+      profile:
+        description: Optional exact compatibility profile
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  dev-oracle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          workspaces: |
+            rust-core
+            qa/oracle-harness
+      - name: Test bounded fixture selector
+        run: python3 -m unittest discover -s qa/oracle -p 'test_select_fixtures.py' -v
+      - name: Select fixtures and run the real Rust oracle harness
+        env:
+          METHOD_ID: ${{ inputs.method_id }}
+          FAMILY: ${{ inputs.family }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          selected="$RUNNER_TEMP/dev-oracle-fixtures"
+          report="$RUNNER_TEMP/dev-oracle-report.json"
+          markdown="$RUNNER_TEMP/dev-oracle-report.md"
+          python3 scripts/select_oracle_fixtures.py tools/oracle_r/fixtures "$selected" \
+            --method-id "$METHOD_ID" --family "$FAMILY" --profile "$PROFILE"
+          python3 -m unittest discover -s qa/oracle-harness -v
+          cargo run --locked --manifest-path qa/oracle-harness/Cargo.toml -- \
+            "$selected" "$report" "$markdown"
+          cat "$markdown" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo '- Exact commit: `'"$GITHUB_SHA"'`'
+            echo '- Ref: `'"$GITHUB_REF"'`'
+            echo "- Method: ${METHOD_ID:-not specified}"
+            echo "- Family: ${FAMILY:-not specified}"
+            echo "- Profile: ${PROFILE:-all matching profiles}"
+            echo '- Scope: selected stored fixtures through the real Rust facade; not Android JNI and not full-catalog coverage.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        if: ${{ always() && !cancelled() }}
+        with:
+          name: dev-oracle-report
+          path: |
+            ${{ runner.temp }}/dev-oracle-report.json
+            ${{ runner.temp }}/dev-oracle-report.md
+          if-no-files-found: warn
+          retention-days: 7

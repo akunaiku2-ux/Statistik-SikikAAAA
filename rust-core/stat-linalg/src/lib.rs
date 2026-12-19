@@ -38,6 +38,20 @@ pub enum LinalgError {
         column: usize,
         estimated_rank: usize,
     },
+    NotSquare {
+        rows: usize,
+        cols: usize,
+    },
+    NotSymmetric {
+        row: usize,
+        col: usize,
+    },
+    NotPositiveDefinite {
+        pivot: usize,
+    },
+    NotConverged {
+        sweeps: usize,
+    },
     NonFiniteInput {
         row: usize,
         col: usize,
@@ -49,6 +63,7 @@ pub enum LinalgError {
     SizeOverflow,
     AllocationFailed,
     Cancelled,
+    InvalidTolerance,
 }
 
 impl Display for LinalgError {
@@ -86,6 +101,24 @@ impl Display for LinalgError {
                 f,
                 "matrix is rank deficient at column {column}; estimated rank is {estimated_rank}"
             ),
+            Self::NotSquare { rows, cols } => write!(
+                f,
+                "Cholesky factorization needs a square matrix but received {rows}x{cols}"
+            ),
+            Self::NotSymmetric { row, col } => write!(
+                f,
+                "Cholesky needs a symmetric matrix but ({row}, {col}) is asymmetric"
+            ),
+            Self::NotPositiveDefinite { pivot } => write!(
+                f,
+                "matrix is not positive definite: pivot {pivot} is not strictly positive"
+            ),
+            Self::NotConverged { sweeps } => {
+                write!(
+                    f,
+                    "iterative decomposition did not converge in {sweeps} sweeps"
+                )
+            }
             Self::NonFiniteInput { row, col } => {
                 write!(f, "matrix input at ({row}, {col}) is not finite")
             }
@@ -95,6 +128,7 @@ impl Display for LinalgError {
             Self::SizeOverflow => f.write_str("matrix dimensions overflow addressable size"),
             Self::AllocationFailed => f.write_str("unable to allocate matrix storage"),
             Self::Cancelled => f.write_str("operation was cancelled"),
+            Self::InvalidTolerance => f.write_str("rank tolerance must be finite and non-negative"),
         }
     }
 }
@@ -855,6 +889,15 @@ fn check_cancellation(cancelled: Option<&AtomicBool>) -> Result<(), LinalgError>
     }
 }
 
+fn check_tolerance(tolerance: Option<f64>) -> Result<(), LinalgError> {
+    let rejected = tolerance.is_some_and(|threshold| !threshold.is_finite() || threshold < 0.0);
+    if rejected {
+        Err(LinalgError::InvalidTolerance)
+    } else {
+        Ok(())
+    }
+}
+
 fn compensated_add(
     sum: &mut f64,
     compensation: &mut f64,
@@ -887,6 +930,599 @@ pub struct QrDecomposition {
     pub r: Matrix,
 }
 
+/// Lower-triangular Cholesky factor of a symmetric positive-definite matrix.
+///
+/// `A = L Lᵀ` with `L` lower triangular. Keeping the factor (rather than the
+/// inverse) lets variance and covariance computations use forward and backward
+/// substitution, which is both cheaper and numerically safer than forming an
+/// inverse explicitly.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CholeskyDecomposition {
+    pub lower: Matrix,
+}
+
+impl CholeskyDecomposition {
+    /// Solves `A x = b` through forward substitution on `L` and backward
+    /// substitution on `Lᵀ`.
+    ///
+    /// The triangular solves never form an inverse and never square the
+    /// condition number beyond what a triangular substitution already costs.
+    pub fn solve(&self, rhs: &[f64]) -> Result<Vec<f64>, LinalgError> {
+        let order = self.lower.rows;
+        if rhs.len() != order {
+            return Err(LinalgError::VectorLengthMismatch {
+                expected: order,
+                actual: rhs.len(),
+            });
+        }
+        for (row, value) in rhs.iter().enumerate() {
+            if !value.is_finite() {
+                return Err(LinalgError::NonFiniteInput { row, col: 0 });
+            }
+        }
+        let mut intermediate = vec![0.0_f64; order];
+        for row in 0..order {
+            let mut sum = rhs[row];
+            for col in 0..row {
+                sum -= self.lower.data[row * order + col] * intermediate[col];
+            }
+            intermediate[row] = sum / self.lower.data[row * order + row];
+        }
+        let mut solution = vec![0.0_f64; order];
+        for row in (0..order).rev() {
+            let mut sum = intermediate[row];
+            for col in (row + 1)..order {
+                sum -= self.lower.data[col * order + row] * solution[col];
+            }
+            solution[row] = sum / self.lower.data[row * order + row];
+        }
+        Ok(solution)
+    }
+}
+
+impl Matrix {
+    /// Factors a symmetric positive-definite matrix as `A = L Lᵀ`.
+    ///
+    /// Symmetry is required up to a scale-aware tolerance (`64 · ε · n · max|A|`),
+    /// because accumulated rounding in a Gram matrix such as `XᵀX` can leave
+    /// the two triangles unequal in the last bits. Positive definiteness is
+    /// checked pivot by pivot: a non-positive or non-finite pivot is reported
+    /// with its index instead of yielding a factor with a negative or NaN
+    /// diagonal. No pivoting is performed, so the factorization targets
+    /// well-conditioned Gram matrices rather than arbitrary indefinite input.
+    pub fn cholesky_decompose(&self) -> Result<CholeskyDecomposition, LinalgError> {
+        self.cholesky_decompose_inner(None)
+    }
+
+    /// Cancellable version of [`cholesky_decompose`](Self::cholesky_decompose).
+    pub fn cholesky_decompose_cancellable(
+        &self,
+        cancelled: &AtomicBool,
+    ) -> Result<CholeskyDecomposition, LinalgError> {
+        self.cholesky_decompose_inner(Some(cancelled))
+    }
+
+    fn cholesky_decompose_inner(
+        &self,
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<CholeskyDecomposition, LinalgError> {
+        check_cancellation(cancelled)?;
+        if self.rows != self.cols {
+            return Err(LinalgError::NotSquare {
+                rows: self.rows,
+                cols: self.cols,
+            });
+        }
+        self.validate_finite(cancelled)?;
+        let order = self.rows;
+        let mut scale = 0.0_f64;
+        for (index, value) in self.data.iter().enumerate() {
+            if index & 1023 == 0 {
+                check_cancellation(cancelled)?;
+            }
+            scale = scale.max(value.abs());
+        }
+        let symmetry_tolerance = 64.0 * f64::EPSILON * scale.max(1.0) * order as f64;
+        for row in 0..order {
+            for col in (row + 1)..order {
+                let difference = self.data[row * order + col] - self.data[col * order + row];
+                if difference.abs() > symmetry_tolerance {
+                    return Err(LinalgError::NotSymmetric { row, col });
+                }
+            }
+        }
+        let mut lower = Self::zeros_cancellable(order, order, cancelled)?;
+        for row in 0..order {
+            check_cancellation(cancelled)?;
+            for col in 0..=row {
+                let mut sum = self.data[row * order + col];
+                for shared in 0..col {
+                    sum -= lower.data[row * order + shared] * lower.data[col * order + shared];
+                }
+                if col == row {
+                    if sum <= 0.0 || sum.is_nan() {
+                        return Err(LinalgError::NotPositiveDefinite { pivot: row });
+                    }
+                    lower.data[row * order + col] = sum.sqrt();
+                } else {
+                    let diagonal = lower.data[col * order + col];
+                    lower.data[row * order + col] = sum / diagonal;
+                }
+            }
+        }
+        check_cancellation(cancelled)?;
+        Ok(CholeskyDecomposition { lower })
+    }
+}
+
+/// Eigenvalues and eigenvectors of a real symmetric matrix.
+///
+/// `values` is sorted in descending order and `vectors` holds the matching
+/// eigenvectors as columns, so `A v_k = λ_k v_k` and `V` is orthonormal.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EigenDecomposition {
+    pub values: Vec<f64>,
+    pub vectors: Matrix,
+}
+
+impl Matrix {
+    /// Diagonalizes a real symmetric matrix with the cyclic Jacobi method.
+    ///
+    /// Jacobi keeps the accumulated eigenvector matrix orthonormal and reduces
+    /// the off-diagonal mass quadratically, so the residual `‖Av − λv‖∞` stays
+    /// small even for clustered eigenvalues, where power iteration and
+    /// deflation lose orthogonality. Eigenvalues are returned in descending
+    /// order with their eigenvectors as matching columns.
+    ///
+    /// Symmetry is required up to the same scale-aware tolerance as
+    /// [`cholesky_decompose`](Self::cholesky_decompose), and the input is then
+    /// symmetrized exactly so a one-sided rounding difference cannot grow.
+    pub fn eigen_symmetric(&self) -> Result<EigenDecomposition, LinalgError> {
+        self.eigen_symmetric_inner(None)
+    }
+
+    /// Cancellable version of [`eigen_symmetric`](Self::eigen_symmetric). The
+    /// flag is observed between rotations, so cancellation is bounded by one
+    /// sweep of `O(n²)` work rather than by the whole decomposition.
+    pub fn eigen_symmetric_cancellable(
+        &self,
+        cancelled: &AtomicBool,
+    ) -> Result<EigenDecomposition, LinalgError> {
+        self.eigen_symmetric_inner(Some(cancelled))
+    }
+
+    fn eigen_symmetric_inner(
+        &self,
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<EigenDecomposition, LinalgError> {
+        check_cancellation(cancelled)?;
+        if self.rows != self.cols {
+            return Err(LinalgError::NotSquare {
+                rows: self.rows,
+                cols: self.cols,
+            });
+        }
+        self.validate_finite(cancelled)?;
+        let order = self.rows;
+        let mut scale = 0.0_f64;
+        for (index, value) in self.data.iter().enumerate() {
+            if index & 1023 == 0 {
+                check_cancellation(cancelled)?;
+            }
+            scale = scale.max(value.abs());
+        }
+        let symmetry_tolerance = 64.0 * f64::EPSILON * scale.max(1.0) * order as f64;
+        for row in 0..order {
+            for col in (row + 1)..order {
+                let difference = self.data[row * order + col] - self.data[col * order + row];
+                if difference.abs() > symmetry_tolerance {
+                    return Err(LinalgError::NotSymmetric { row, col });
+                }
+            }
+        }
+        let mut working = self.data.clone();
+        for row in 0..order {
+            for col in (row + 1)..order {
+                let mean = 0.5 * (working[row * order + col] + working[col * order + row]);
+                working[row * order + col] = mean;
+                working[col * order + row] = mean;
+            }
+        }
+        let mut vectors = Self::identity(order)?;
+        // A rotation is skipped once the off-diagonal entry has reached the
+        // resolution of the largest entry; sweeping further would only recycle
+        // rounding noise into the factors.
+        let threshold = f64::EPSILON * scale.max(1.0);
+        let max_sweeps = 64usize;
+        let mut sweeps_used = 0usize;
+        for sweep in 0..max_sweeps {
+            check_cancellation(cancelled)?;
+            sweeps_used = sweep + 1;
+            let mut rotated = false;
+            for pivot in 0..order {
+                for other in (pivot + 1)..order {
+                    let off_diagonal = working[pivot * order + other];
+                    if off_diagonal.abs() <= threshold {
+                        continue;
+                    }
+                    rotated = true;
+                    let gap = working[other * order + other] - working[pivot * order + pivot];
+                    let theta = gap / (2.0 * off_diagonal);
+                    let sign = if theta >= 0.0 { 1.0 } else { -1.0 };
+                    let tangent = sign / (theta.abs().hypot(1.0) + theta.abs());
+                    let cosine = 1.0 / (tangent * tangent + 1.0).sqrt();
+                    let sine = tangent * cosine;
+                    for index in 0..order {
+                        if index == pivot || index == other {
+                            continue;
+                        }
+                        if index & 1023 == 0 {
+                            check_cancellation(cancelled)?;
+                        }
+                        let left = working[index * order + pivot];
+                        let right = working[index * order + other];
+                        working[index * order + pivot] = cosine * left - sine * right;
+                        working[pivot * order + index] = working[index * order + pivot];
+                        working[index * order + other] = sine * left + cosine * right;
+                        working[other * order + index] = working[index * order + other];
+                    }
+                    working[pivot * order + pivot] -= tangent * off_diagonal;
+                    working[other * order + other] += tangent * off_diagonal;
+                    working[pivot * order + other] = 0.0;
+                    working[other * order + pivot] = 0.0;
+                    for index in 0..order {
+                        let left = vectors.data[index * order + pivot];
+                        let right = vectors.data[index * order + other];
+                        vectors.data[index * order + pivot] = cosine * left - sine * right;
+                        vectors.data[index * order + other] = sine * left + cosine * right;
+                    }
+                }
+            }
+            if !rotated {
+                break;
+            }
+        }
+        let mut largest_remaining = 0.0_f64;
+        for row in 0..order {
+            for col in (row + 1)..order {
+                largest_remaining = largest_remaining.max(working[row * order + col].abs());
+            }
+        }
+        if largest_remaining > threshold {
+            return Err(LinalgError::NotConverged {
+                sweeps: sweeps_used,
+            });
+        }
+        let mut indices = (0..order).collect::<Vec<_>>();
+        indices.sort_by(|left, right| {
+            let left_value = working[*left * order + *left];
+            let right_value = working[*right * order + *right];
+            right_value
+                .partial_cmp(&left_value)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(left.cmp(right))
+        });
+        let mut values = Vec::with_capacity(order);
+        let mut sorted_vectors = Self::zeros(order, order)?;
+        for (target, source) in indices.iter().enumerate() {
+            let source = *source;
+            values.push(working[source * order + source]);
+            for row in 0..order {
+                sorted_vectors.data[row * order + target] = vectors.data[row * order + source];
+            }
+        }
+        check_cancellation(cancelled)?;
+        Ok(EigenDecomposition {
+            values,
+            vectors: sorted_vectors,
+        })
+    }
+}
+
+/// Thin singular value decomposition of a general real matrix.
+///
+/// `A = U diag(singular_values) Vᵀ`, where `left_vectors` is `m x k` and
+/// `right_vectors` is `n x k`, both with orthonormal columns and
+/// `k = min(m, n)`. Singular values are sorted in descending order. Columns of
+/// `U` beyond the estimated numerical rank are completed from the canonical
+/// basis so that `U` stays orthonormal: for rank-deficient input the
+/// reconstruction holds up to the rank tolerance rather than exactly.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SvdDecomposition {
+    pub singular_values: Vec<f64>,
+    pub left_vectors: Matrix,
+    pub right_vectors: Matrix,
+}
+
+impl Matrix {
+    /// Computes the thin SVD with the one-sided Jacobi (Hestenes) method.
+    ///
+    /// Rotations are applied to pairs of columns until they are orthogonal; the
+    /// final column norms are the singular values and the accumulated product
+    /// of rotations spans the right singular subspace. The method keeps the
+    /// computed vectors orthonormal by construction and resolves small
+    /// singular values to high relative accuracy, which neither power iteration
+    /// nor an explicit `AᵀA` Gram matrix can promise: squaring the matrix
+    /// squares its condition number.
+    ///
+    /// A wide input (`m < n`) is decomposed through its transpose and the two
+    /// vector sets are exchanged afterwards, so the swept columns always live in
+    /// the longer space. Convergence fails with
+    /// [`LinalgError::NotConverged`] instead of returning a partial basis.
+    pub fn svd(&self) -> Result<SvdDecomposition, LinalgError> {
+        self.svd_inner(None)
+    }
+
+    /// Cancellable version of [`svd`](Self::svd). The flag is observed between
+    /// column pairs, so cancellation costs at most one sweep of work.
+    pub fn svd_cancellable(&self, cancelled: &AtomicBool) -> Result<SvdDecomposition, LinalgError> {
+        self.svd_inner(Some(cancelled))
+    }
+
+    fn svd_inner(&self, cancelled: Option<&AtomicBool>) -> Result<SvdDecomposition, LinalgError> {
+        check_cancellation(cancelled)?;
+        self.validate_finite(cancelled)?;
+        let rows = self.rows;
+        let cols = self.cols;
+        let order = rows.min(cols);
+        if order == 0 {
+            return Ok(SvdDecomposition {
+                singular_values: Vec::new(),
+                left_vectors: Self::zeros_cancellable(rows, 0, cancelled)?,
+                right_vectors: Self::zeros_cancellable(cols, 0, cancelled)?,
+            });
+        }
+        let transposed = rows < cols;
+        let work_rows = rows.max(cols);
+        let mut working = Self::zeros_cancellable(work_rows, order, cancelled)?;
+        for row in 0..rows {
+            for col in 0..cols {
+                if col & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
+                let value = self.data[row * cols + col];
+                let target = if transposed {
+                    col * order + row
+                } else {
+                    row * order + col
+                };
+                working.data[target] = value;
+            }
+        }
+        let mut rotations = Self::identity(order)?;
+        // A pair counts as orthogonal once the normalized inner product has
+        // decayed to a few ulp; rotating further would only recycle rounding
+        // noise into the factors and never terminate.
+        let orthogonality_tolerance = 8.0 * f64::EPSILON;
+        let max_sweeps = 64usize;
+        let mut converged = false;
+        for _ in 0..max_sweeps {
+            check_cancellation(cancelled)?;
+            let mut rotated = false;
+            for pivot in 0..order {
+                for other in (pivot + 1)..order {
+                    let mut first_norm = 0.0_f64;
+                    let mut second_norm = 0.0_f64;
+                    let mut cross = 0.0_f64;
+                    for index in 0..work_rows {
+                        if index & 1023 == 0 {
+                            check_cancellation(cancelled)?;
+                        }
+                        let left = working.data[index * order + pivot];
+                        let right = working.data[index * order + other];
+                        first_norm += left * left;
+                        second_norm += right * right;
+                        cross += left * right;
+                    }
+                    if first_norm <= 0.0 || second_norm <= 0.0 {
+                        continue;
+                    }
+                    let correlation = cross.abs() / (first_norm * second_norm).sqrt();
+                    if !correlation.is_finite() || correlation <= orthogonality_tolerance {
+                        continue;
+                    }
+                    rotated = true;
+                    let zeta = (second_norm - first_norm) / (2.0 * cross);
+                    let sign = if zeta >= 0.0 { 1.0 } else { -1.0 };
+                    let tangent = sign / (zeta.abs().hypot(1.0) + zeta.abs());
+                    let cosine = 1.0 / (tangent * tangent + 1.0).sqrt();
+                    let sine = tangent * cosine;
+                    for index in 0..work_rows {
+                        if index & 1023 == 0 {
+                            check_cancellation(cancelled)?;
+                        }
+                        let left = working.data[index * order + pivot];
+                        let right = working.data[index * order + other];
+                        working.data[index * order + pivot] = cosine * left - sine * right;
+                        working.data[index * order + other] = sine * left + cosine * right;
+                    }
+                    for index in 0..order {
+                        let left = rotations.data[index * order + pivot];
+                        let right = rotations.data[index * order + other];
+                        rotations.data[index * order + pivot] = cosine * left - sine * right;
+                        rotations.data[index * order + other] = sine * left + cosine * right;
+                    }
+                }
+            }
+            if !rotated {
+                converged = true;
+                break;
+            }
+        }
+        if !converged {
+            return Err(LinalgError::NotConverged { sweeps: max_sweeps });
+        }
+        let mut norms = Vec::new();
+        norms
+            .try_reserve_exact(order)
+            .map_err(|_| LinalgError::AllocationFailed)?;
+        for column in 0..order {
+            let mut norm = 0.0_f64;
+            for index in 0..work_rows {
+                if index & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
+                norm = norm.hypot(working.data[index * order + column]);
+            }
+            if !norm.is_finite() {
+                return Err(LinalgError::NonFiniteIntermediate {
+                    row: 0,
+                    col: column,
+                });
+            }
+            norms.push(norm);
+        }
+        let largest = norms.iter().copied().fold(0.0_f64, f64::max);
+        let rank_tolerance = f64::EPSILON * work_rows as f64 * largest;
+        let rank = norms
+            .iter()
+            .filter(|value| **value > rank_tolerance)
+            .count();
+        let mut indices = (0..order).collect::<Vec<_>>();
+        indices.sort_by(|left, right| {
+            let left_value = norms[*left];
+            let right_value = norms[*right];
+            right_value
+                .partial_cmp(&left_value)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(left.cmp(right))
+        });
+        let mut left_vectors = Self::zeros_cancellable(work_rows, order, cancelled)?;
+        let mut right_vectors = Self::zeros_cancellable(order, order, cancelled)?;
+        for (target, source) in indices.iter().enumerate() {
+            for row in 0..order {
+                if row & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
+                right_vectors.data[row * order + target] = rotations.data[row * order + *source];
+            }
+        }
+        for target in 0..rank {
+            let source = indices[target];
+            let norm = norms[source];
+            for row in 0..work_rows {
+                if row & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
+                left_vectors.data[row * order + target] = working.data[row * order + source] / norm;
+            }
+        }
+        for target in rank..order {
+            check_cancellation(cancelled)?;
+            let mut basis_index = 0usize;
+            let mut completed = false;
+            while basis_index < work_rows {
+                check_cancellation(cancelled)?;
+                let mut candidate = zero_vector(work_rows, cancelled)?;
+                candidate[basis_index] = 1.0;
+                basis_index += 1;
+                for column in 0..target {
+                    let mut projection = 0.0_f64;
+                    for row in 0..work_rows {
+                        if row & 1023 == 0 {
+                            check_cancellation(cancelled)?;
+                        }
+                        projection += candidate[row] * left_vectors.data[row * order + column];
+                    }
+                    for row in 0..work_rows {
+                        candidate[row] -= projection * left_vectors.data[row * order + column];
+                    }
+                }
+                let mut candidate_norm = 0.0_f64;
+                for value in candidate.iter() {
+                    candidate_norm = candidate_norm.hypot(*value);
+                }
+                // Half the unit length is the floor for a usable direction; a
+                // smaller residual means the candidate duplicates a placed
+                // column, so the next canonical vector is tried instead.
+                if candidate_norm <= 0.5 {
+                    continue;
+                }
+                for row in 0..work_rows {
+                    left_vectors.data[row * order + target] = candidate[row] / candidate_norm;
+                }
+                completed = true;
+                break;
+            }
+            if !completed {
+                // Placed columns are orthonormal up to the sweep tolerance, so
+                // the canonical basis always supplies enough directions. A
+                // shortfall means the sweeps lost orthonormality.
+                return Err(LinalgError::NotConverged { sweeps: max_sweeps });
+            }
+        }
+        let singular_values = indices
+            .iter()
+            .map(|index| norms[*index])
+            .collect::<Vec<f64>>();
+        check_cancellation(cancelled)?;
+        let (left_vectors, right_vectors) = if transposed {
+            (right_vectors, left_vectors)
+        } else {
+            (left_vectors, right_vectors)
+        };
+        Ok(SvdDecomposition {
+            singular_values,
+            left_vectors,
+            right_vectors,
+        })
+    }
+}
+
+impl Matrix {
+    /// Numerical rank measured by the singular value spectrum.
+    ///
+    /// A singular value counts as a genuine direction while it stays above
+    /// `ε · max(m, n) · σ_max`, the resolution at which entries in these units
+    /// can no longer be told apart from rounding noise. Exactly collinear
+    /// columns therefore collapse to a zero singular value, while a
+    /// perturbation only counts once it rises above that threshold.
+    pub fn rank(&self) -> Result<usize, LinalgError> {
+        self.rank_inner(None, None)
+    }
+
+    /// Numerical rank with an explicit absolute threshold: singular values at
+    /// or below `tolerance` are treated as zero, which is how a design that is
+    /// nearly singular at a chosen scale is reported as deficient.
+    ///
+    /// The threshold must be finite and non-negative; anything else is
+    /// rejected instead of silently producing a rank from NaN comparisons.
+    pub fn rank_with_tolerance(&self, tolerance: f64) -> Result<usize, LinalgError> {
+        self.rank_inner(Some(tolerance), None)
+    }
+
+    /// Cancellable version of [`rank`](Self::rank); the flag is observed by the
+    /// underlying decomposition.
+    pub fn rank_cancellable(&self, cancelled: &AtomicBool) -> Result<usize, LinalgError> {
+        self.rank_inner(None, Some(cancelled))
+    }
+
+    fn rank_inner(
+        &self,
+        tolerance: Option<f64>,
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<usize, LinalgError> {
+        check_tolerance(tolerance)?;
+        let decomposition = self.svd_inner(cancelled)?;
+        let threshold = match tolerance {
+            Some(threshold) => threshold,
+            None => {
+                let largest = decomposition
+                    .singular_values
+                    .first()
+                    .copied()
+                    .unwrap_or(0.0);
+                f64::EPSILON * self.rows.max(self.cols) as f64 * largest
+            }
+        };
+        Ok(decomposition
+            .singular_values
+            .iter()
+            .filter(|value| **value > threshold)
+            .count())
+    }
+}
+
 fn zero_vector(length: usize, cancelled: Option<&AtomicBool>) -> Result<Vec<f64>, LinalgError> {
     check_cancellation(cancelled)?;
     let mut values = Vec::new();
@@ -910,7 +1546,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{LinalgError, Matrix};
+    use super::{EigenDecomposition, LinalgError, Matrix, SvdDecomposition};
 
     fn assert_close(actual: f64, expected: f64, tolerance: f64) {
         assert!(
@@ -1174,6 +1810,558 @@ mod tests {
                     relative_error
                 );
             }
+        }
+    }
+
+    #[test]
+    fn cholesky_factors_a_certified_two_by_two_matrix_and_solves_it() {
+        // A = [[4, 2], [2, 3]] has the exact factor L = [[2, 0], [1, sqrt(2)]].
+        let matrix = Matrix::new(2, 2, vec![4.0, 2.0, 2.0, 3.0]).unwrap();
+        let cholesky = matrix.cholesky_decompose().unwrap();
+        assert_close(cholesky.lower.get(0, 0).unwrap(), 2.0, 1e-15);
+        assert_close(cholesky.lower.get(1, 0).unwrap(), 1.0, 1e-15);
+        assert_close(cholesky.lower.get(0, 1).unwrap(), 0.0, 0.0);
+        assert_close(cholesky.lower.get(1, 1).unwrap(), 2.0_f64.sqrt(), 1e-15);
+        let solution = cholesky.solve(&[6.0, 5.0]).unwrap();
+        assert_close(solution[0], 1.0, 1e-14);
+        assert_close(solution[1], 1.0, 1e-14);
+    }
+
+    #[test]
+    fn cholesky_reports_rectangular_asymmetric_and_indefinite_inputs() {
+        let rectangular = Matrix::new(2, 3, vec![0.0_f64; 6]).unwrap();
+        assert!(matches!(
+            rectangular.cholesky_decompose(),
+            Err(LinalgError::NotSquare { rows: 2, cols: 3 })
+        ));
+        let asymmetric = Matrix::new(2, 2, vec![4.0, 1.0, 2.0, 3.0]).unwrap();
+        assert!(matches!(
+            asymmetric.cholesky_decompose(),
+            Err(LinalgError::NotSymmetric { row: 0, col: 1 })
+        ));
+        // [[1, 2], [2, 1]] is symmetric but the second pivot is 1 - 4 < 0.
+        let indefinite = Matrix::new(2, 2, vec![1.0, 2.0, 2.0, 1.0]).unwrap();
+        assert!(matches!(
+            indefinite.cholesky_decompose(),
+            Err(LinalgError::NotPositiveDefinite { pivot: 1 })
+        ));
+    }
+
+    #[test]
+    fn cholesky_reconstructs_a_dominant_four_by_four_matrix() {
+        // 5I + J is symmetric positive definite; the factor is proven by
+        // reconstruction and by solving a system with a known product.
+        let order = 4;
+        let mut data = vec![1.0_f64; order * order];
+        for diagonal in 0..order {
+            data[diagonal * order + diagonal] = 5.0;
+        }
+        let matrix = Matrix::new(order, order, data).unwrap();
+        let cholesky = matrix.cholesky_decompose().unwrap();
+        for row in 0..order {
+            for col in 0..order {
+                let mut reconstructed = 0.0_f64;
+                for shared in 0..order {
+                    reconstructed += cholesky.lower.get(row, shared).unwrap()
+                        * cholesky.lower.get(col, shared).unwrap();
+                }
+                assert_close(reconstructed, matrix.get(row, col).unwrap(), 1e-13);
+            }
+        }
+        let rhs = vec![1.0_f64, 2.0, 3.0, 4.0];
+        let solution = cholesky.solve(&rhs).unwrap();
+        for (row, expected) in rhs.iter().enumerate() {
+            let mut product = 0.0_f64;
+            for (col, coefficient) in solution.iter().enumerate() {
+                product += matrix.get(row, col).unwrap() * coefficient;
+            }
+            assert_close(product, *expected, 1e-12);
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            cases: 64,
+            failure_persistence: None,
+            rng_seed: proptest::test_runner::RngSeed::Fixed(20_261_219),
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn cholesky_solves_dominant_random_gram_systems(
+            entries in prop::collection::vec(-4.0f64..4.0, 9)
+        ) {
+            // Build a lower-triangular base L0 and use A = L0 L0ᵀ + I, which is
+            // positive definite by construction, so the factorization must
+            // never reject a generated case.
+            let order = 3;
+            let base = Matrix::new(order, order, entries).unwrap();
+            let mut gram = vec![0.0_f64; order * order];
+            for row in 0..order {
+                for col in 0..order {
+                    let mut sum = 0.0_f64;
+                    for shared in 0..order {
+                        if shared <= row.min(col) {
+                            sum += base.get(row, shared).unwrap() * base.get(col, shared).unwrap();
+                        }
+                    }
+                    gram[row * order + col] = sum;
+                }
+            }
+            for diagonal in 0..order {
+                gram[diagonal * order + diagonal] += 1.0;
+            }
+            let matrix = Matrix::new(order, order, gram).unwrap();
+            let cholesky = matrix.cholesky_decompose().unwrap();
+            let rhs = vec![1.0_f64, -2.0, 3.0];
+            let solution = cholesky.solve(&rhs).unwrap();
+            for (row, expected) in rhs.iter().enumerate() {
+                let mut product = 0.0_f64;
+                for (col, coefficient) in solution.iter().enumerate() {
+                    product += matrix.get(row, col).unwrap() * coefficient;
+                }
+                prop_assert!(
+                    (product - expected).abs() <= 1e-9 * (1.0 + expected.abs()),
+                    "Cholesky solve differs at row {row}: {product} versus {expected}"
+                );
+            }
+        }
+    }
+
+    fn assert_symmetric_eigen_residual(
+        matrix: &Matrix,
+        eigen: &EigenDecomposition,
+        tolerance: f64,
+    ) {
+        let order = matrix.rows();
+        for (index, value) in eigen.values.iter().enumerate() {
+            for row in 0..order {
+                let mut product = 0.0_f64;
+                for col in 0..order {
+                    let loading = eigen.vectors.get(col, index).unwrap();
+                    product += matrix.get(row, col).unwrap() * loading;
+                }
+                let expected = value * eigen.vectors.get(row, index).unwrap();
+                let difference = (product - expected).abs();
+                assert!(
+                    difference <= tolerance,
+                    "eigen residual {difference} at ({row}, {index}) exceeds {tolerance}"
+                );
+            }
+        }
+        let gram = eigen
+            .vectors
+            .transpose()
+            .unwrap()
+            .multiply(&eigen.vectors)
+            .unwrap();
+        for row in 0..order {
+            for col in 0..order {
+                let expected = if row == col { 1.0 } else { 0.0 };
+                assert_close(gram.get(row, col).unwrap(), expected, tolerance.max(1e-15));
+            }
+        }
+    }
+
+    #[test]
+    fn eigen_symmetric_diagonalizes_a_two_by_two_matrix() {
+        // [[2, 1], [1, 2]] has eigenvalues 3 and 1 with eigenvectors along
+        // (1, 1) and (1, -1); the residual checks the sign-independent claim.
+        let matrix = Matrix::new(2, 2, vec![2.0, 1.0, 1.0, 2.0]).unwrap();
+        let eigen = matrix.eigen_symmetric().unwrap();
+        assert_close(eigen.values[0], 3.0, 1e-14);
+        assert_close(eigen.values[1], 1.0, 1e-14);
+        assert_symmetric_eigen_residual(&matrix, &eigen, 1e-12);
+    }
+
+    #[test]
+    fn eigen_symmetric_sorts_diagonal_entries_descending() {
+        let values = vec![5.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 3.0];
+        let matrix = Matrix::new(3, 3, values).unwrap();
+        let eigen = matrix.eigen_symmetric().unwrap();
+        assert_eq!(eigen.values.len(), 3);
+        assert_close(eigen.values[0], 5.0, 0.0);
+        assert_close(eigen.values[1], 3.0, 0.0);
+        assert_close(eigen.values[2], 1.0, 0.0);
+        assert_symmetric_eigen_residual(&matrix, &eigen, 0.0);
+    }
+
+    #[test]
+    fn eigen_symmetric_keeps_residual_and_trace_on_a_gram_matrix() {
+        // Gram of a fixed 4x3 design: symmetric positive semidefinite, so the
+        // eigenvalues must stay non-negative and sum to the trace.
+        let values = vec![1.0, 2.0, 0.5, 2.0, 3.0, 0.25, 0.5, 0.25, 1.5, 1.5, 1.0, 2.5];
+        let design = Matrix::new(4, 3, values).unwrap();
+        let gram = design.transpose().unwrap().multiply(&design).unwrap();
+        let eigen = gram.eigen_symmetric().unwrap();
+        assert_symmetric_eigen_residual(&gram, &eigen, 1e-10);
+        let trace = gram.get(0, 0).unwrap() + gram.get(1, 1).unwrap() + gram.get(2, 2).unwrap();
+        let total: f64 = eigen.values.iter().sum();
+        assert_close(total, trace, 1e-10);
+        assert!(
+            eigen.values[2] >= -1e-12,
+            "positive semidefinite Gram went negative"
+        );
+    }
+
+    #[test]
+    fn eigen_symmetric_rejects_rectangular_and_asymmetric_matrices() {
+        let rectangular = Matrix::new(2, 3, vec![0.0_f64; 6]).unwrap();
+        assert!(matches!(
+            rectangular.eigen_symmetric(),
+            Err(LinalgError::NotSquare { rows: 2, cols: 3 })
+        ));
+        let asymmetric = Matrix::new(2, 2, vec![4.0, 1.0, 2.0, 3.0]).unwrap();
+        assert!(matches!(
+            asymmetric.eigen_symmetric(),
+            Err(LinalgError::NotSymmetric { row: 0, col: 1 })
+        ));
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            cases: 64,
+            failure_persistence: None,
+            rng_seed: proptest::test_runner::RngSeed::Fixed(20_261_220),
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn eigen_symmetric_residuals_stay_small_for_random_symmetric_matrices(
+            entries in prop::collection::vec(-5.0f64..5.0, 9)
+        ) {
+            // Symmetrize arbitrary draws so every generated case is admissible.
+            let order = 3;
+            let mut data = vec![0.0_f64; order * order];
+            for row in 0..order {
+                for col in 0..order {
+                    let forward = entries[row * order + col];
+                    let backward = entries[col * order + row];
+                    data[row * order + col] = 0.5 * (forward + backward);
+                }
+            }
+            let matrix = Matrix::new(order, order, data).unwrap();
+            let eigen = matrix.eigen_symmetric().unwrap();
+            let tolerance = 1e-10 * (1.0 + matrix.frobenius_norm());
+            for (index, value) in eigen.values.iter().enumerate() {
+                for row in 0..order {
+                    let mut product = 0.0_f64;
+                    for col in 0..order {
+                        let loading = eigen.vectors.get(col, index).unwrap();
+                        product += matrix.get(row, col).unwrap() * loading;
+                    }
+                    let expected = value * eigen.vectors.get(row, index).unwrap();
+                    let difference = product - expected;
+                    prop_assert!(
+                        difference.abs() <= tolerance,
+                        "eigen residual {difference} at ({row}, {index})"
+                    );
+                }
+            }
+        }
+    }
+
+    fn assert_orthonormal_columns(matrix: &Matrix, tolerance: f64) {
+        let gram = matrix.transpose().unwrap().multiply(matrix).unwrap();
+        for row in 0..gram.rows() {
+            for col in 0..gram.cols() {
+                let expected = if row == col { 1.0 } else { 0.0 };
+                assert_close(gram.get(row, col).unwrap(), expected, tolerance);
+            }
+        }
+    }
+
+    fn assert_svd_reconstruction(matrix: &Matrix, svd: &SvdDecomposition, tolerance: f64) {
+        let order = svd.singular_values.len();
+        for row in 0..matrix.rows() {
+            for col in 0..matrix.cols() {
+                let mut sum = 0.0_f64;
+                for index in 0..order {
+                    sum += svd.left_vectors.get(row, index).unwrap()
+                        * svd.singular_values[index]
+                        * svd.right_vectors.get(col, index).unwrap();
+                }
+                let expected = matrix.get(row, col).unwrap();
+                let difference = (sum - expected).abs();
+                assert!(
+                    difference <= tolerance,
+                    "svd reconstruction differs by {difference} at ({row}, {col})"
+                );
+            }
+        }
+        assert_orthonormal_columns(&svd.left_vectors, tolerance);
+        assert_orthonormal_columns(&svd.right_vectors, tolerance);
+    }
+
+    #[test]
+    fn svd_recovers_singular_values_of_a_diagonal_matrix() {
+        // Orthogonal columns need no rotation, so the factors stay exact.
+        let matrix = Matrix::new(2, 2, vec![3.0, 0.0, 0.0, -2.0]).unwrap();
+        let svd = matrix.svd().unwrap();
+        assert_eq!(svd.singular_values.len(), 2);
+        assert_close(svd.singular_values[0], 3.0, 0.0);
+        assert_close(svd.singular_values[1], 2.0, 0.0);
+        assert_eq!(svd.left_vectors.rows(), 2);
+        assert_eq!(svd.left_vectors.cols(), 2);
+        assert_eq!(svd.right_vectors.rows(), 2);
+        assert_eq!(svd.right_vectors.cols(), 2);
+        assert_svd_reconstruction(&matrix, &svd, 0.0);
+    }
+
+    #[test]
+    fn svd_matches_the_closed_form_of_a_wide_matrix() {
+        // The singular values of [[1, 2, 3], [4, 5, 6]] are the square roots of
+        // the eigenvalues (91 ± √8065) / 2 of A Aᵀ.
+        let matrix = Matrix::new(2, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
+        let svd = matrix.svd().unwrap();
+        assert_eq!(svd.singular_values.len(), 2);
+        assert_close(svd.singular_values[0], 9.508032000695724, 1.0e-12);
+        assert_close(svd.singular_values[1], 0.7728696356734833, 1.0e-12);
+        assert_eq!(svd.left_vectors.rows(), 2);
+        assert_eq!(svd.left_vectors.cols(), 2);
+        assert_eq!(svd.right_vectors.rows(), 3);
+        assert_eq!(svd.right_vectors.cols(), 2);
+        assert_svd_reconstruction(&matrix, &svd, 1.0e-12);
+    }
+
+    #[test]
+    fn svd_squares_to_the_eigenvalues_of_the_gram_matrix() {
+        let values = vec![1.0, 2.0, 0.5, 2.0, 3.0, 0.25, 0.5, 0.25, 1.5, 1.5, 1.0, 2.5];
+        let design = Matrix::new(4, 3, values).unwrap();
+        let gram = design.transpose().unwrap().multiply(&design).unwrap();
+        let eigen = gram.eigen_symmetric().unwrap();
+        let svd = design.svd().unwrap();
+        assert_eq!(svd.singular_values.len(), 3);
+        for (index, value) in eigen.values.iter().enumerate() {
+            let expected = value.max(0.0).sqrt();
+            assert_close(svd.singular_values[index], expected, 1.0e-10);
+        }
+        assert_svd_reconstruction(&design, &svd, 1.0e-12);
+    }
+
+    #[test]
+    fn svd_marks_duplicated_columns_as_a_zero_singular_value() {
+        // The two columns are identical, so one rotation annihilates the
+        // second: rank one reported through an exactly zero singular value.
+        let matrix = Matrix::new(3, 2, vec![1.0, 1.0, 2.0, 2.0, 3.0, 3.0]).unwrap();
+        let svd = matrix.svd().unwrap();
+        assert_close(svd.singular_values[0], 28.0_f64.sqrt(), 1.0e-13);
+        assert_close(svd.singular_values[1], 0.0, 1.0e-15);
+        assert_svd_reconstruction(&matrix, &svd, 1.0e-13);
+    }
+
+    #[test]
+    fn svd_completes_an_orthonormal_basis_for_a_zero_matrix() {
+        // Every singular value is zero, so the whole left basis must come from
+        // the canonical completion while both factors stay orthonormal.
+        let matrix = Matrix::zeros(3, 2).unwrap();
+        let svd = matrix.svd().unwrap();
+        assert_eq!(svd.singular_values, vec![0.0, 0.0]);
+        assert_eq!(svd.left_vectors.rows(), 3);
+        assert_eq!(svd.left_vectors.cols(), 2);
+        assert_svd_reconstruction(&matrix, &svd, 0.0);
+    }
+
+    #[test]
+    fn svd_of_a_matrix_without_columns_returns_empty_factors() {
+        let matrix = Matrix::zeros(0, 3).unwrap();
+        let svd = matrix.svd().unwrap();
+        assert!(svd.singular_values.is_empty());
+        assert_eq!(svd.left_vectors.rows(), 0);
+        assert_eq!(svd.left_vectors.cols(), 0);
+        assert_eq!(svd.right_vectors.rows(), 3);
+        assert_eq!(svd.right_vectors.cols(), 0);
+    }
+
+    #[test]
+    fn svd_rejects_non_finite_entries_and_reports_cancellation() {
+        let matrix = Matrix::new(2, 2, vec![0.0, f64::NAN, 1.0, 0.0]).unwrap();
+        assert!(matches!(
+            matrix.svd(),
+            Err(LinalgError::NonFiniteInput { row: 0, col: 1 })
+        ));
+        let finite = Matrix::new(2, 2, vec![2.0, 0.0, 0.0, 1.0]).unwrap();
+        let flag = AtomicBool::new(true);
+        assert!(matches!(
+            finite.svd_cancellable(&flag),
+            Err(LinalgError::Cancelled)
+        ));
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            cases: 48,
+            failure_persistence: None,
+            rng_seed: proptest::test_runner::RngSeed::Fixed(20_261_221),
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn svd_reconstructs_random_matrices_with_orthonormal_vectors(
+            rows in 1usize..5,
+            cols in 1usize..5,
+            entries in prop::collection::vec(-3.0f64..3.0, 16)
+        ) {
+            let mut data = vec![0.0_f64; rows * cols];
+            for (index, value) in data.iter_mut().enumerate() {
+                *value = entries[index];
+            }
+            let matrix = Matrix::new(rows, cols, data).unwrap();
+            let svd = matrix.svd().unwrap();
+            let order = rows.min(cols);
+            prop_assert_eq!(svd.singular_values.len(), order);
+            prop_assert_eq!(svd.left_vectors.rows(), rows);
+            prop_assert_eq!(svd.left_vectors.cols(), order);
+            prop_assert_eq!(svd.right_vectors.rows(), cols);
+            prop_assert_eq!(svd.right_vectors.cols(), order);
+            for index in 1..order {
+                prop_assert!(
+                    svd.singular_values[index - 1] >= svd.singular_values[index],
+                    "singular values are not sorted at {index}"
+                );
+            }
+            let tolerance = 1e-11 * (1.0 + matrix.frobenius_norm());
+            for row in 0..rows {
+                for col in 0..cols {
+                    let mut sum = 0.0_f64;
+                    for index in 0..order {
+                        sum += svd.left_vectors.get(row, index).unwrap()
+                            * svd.singular_values[index]
+                            * svd.right_vectors.get(col, index).unwrap();
+                    }
+                    let expected = matrix.get(row, col).unwrap();
+                    prop_assert!(
+                        (sum - expected).abs() <= tolerance,
+                        "svd reconstruction differs at ({row}, {col})"
+                    );
+                }
+            }
+            let left_gram = svd
+                .left_vectors
+                .transpose()
+                .unwrap()
+                .multiply(&svd.left_vectors)
+                .unwrap();
+            let right_gram = svd
+                .right_vectors
+                .transpose()
+                .unwrap()
+                .multiply(&svd.right_vectors)
+                .unwrap();
+            for row in 0..order {
+                for col in 0..order {
+                    let expected = if row == col { 1.0 } else { 0.0 };
+                    prop_assert!(
+                        (left_gram.get(row, col).unwrap() - expected).abs() <= 1e-12,
+                        "left vectors are not orthonormal at ({row}, {col})"
+                    );
+                    prop_assert!(
+                        (right_gram.get(row, col).unwrap() - expected).abs() <= 1e-12,
+                        "right vectors are not orthonormal at ({row}, {col})"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn rank_collapses_exactly_collinear_columns() {
+        // The second column is exactly twice the first, so one rotation
+        // annihilates it and the spectrum reports a single direction.
+        let values = vec![1.0, 2.0, 2.0, 4.0, 3.0, 6.0, 4.0, 8.0];
+        let collinear = Matrix::new(4, 2, values).unwrap();
+        let singular = collinear.svd().unwrap().singular_values;
+        assert_close(singular[1], 0.0, 0.0);
+        assert_eq!(collinear.rank().unwrap(), 1);
+        assert_eq!(collinear.rank_with_tolerance(0.0).unwrap(), 1);
+    }
+
+    #[test]
+    fn rank_reports_near_collinearity_only_above_the_threshold() {
+        // The second column tilts away from the first by 1e-9, so both
+        // directions exist at full resolution while a coarser threshold has to
+        // report the design as deficient at that scale.
+        let values = vec![1.0, 1.0 + 1.0e-9, 2.0, 2.0 - 1.0e-9, 3.0, 3.0 + 1.0e-9];
+        let tilted = Matrix::new(3, 2, values).unwrap();
+        assert_eq!(tilted.rank().unwrap(), 2);
+        assert_eq!(tilted.rank_with_tolerance(0.0).unwrap(), 2);
+        assert_eq!(tilted.rank_with_tolerance(1.0e-6).unwrap(), 1);
+    }
+
+    #[test]
+    fn rank_ignores_zero_columns_and_empty_designs() {
+        let values = vec![1.0, 0.0, 2.0, 1.0, 0.0, 3.0, 1.0, 0.0, 4.0, 1.0, 0.0, 5.0];
+        let with_zero_column = Matrix::new(4, 3, values).unwrap();
+        assert_eq!(with_zero_column.rank().unwrap(), 2);
+        assert_eq!(Matrix::zeros(3, 4).unwrap().rank().unwrap(), 0);
+        assert_eq!(Matrix::zeros(0, 2).unwrap().rank().unwrap(), 0);
+        let single = Matrix::new(3, 1, vec![2.0, 4.0, 6.0]).unwrap();
+        assert_eq!(single.rank().unwrap(), 1);
+    }
+
+    #[test]
+    fn rank_falls_with_the_threshold_on_an_ill_conditioned_hilbert_design() {
+        // The 8x8 Hilbert matrix is the classic ill-conditioned design: every
+        // singular value is genuine, but the tail vanishes below any working
+        // threshold, which is what a collinearity check has to report.
+        let order = 8;
+        let mut data = vec![0.0_f64; order * order];
+        for row in 0..order {
+            for col in 0..order {
+                data[row * order + col] = 1.0 / (row + col + 1) as f64;
+            }
+        }
+        let design = Matrix::new(order, order, data).unwrap();
+        assert_eq!(design.rank().unwrap(), order);
+        assert_eq!(design.rank_with_tolerance(1.0e-4).unwrap(), 4);
+        assert_eq!(design.rank_with_tolerance(1.0e-7).unwrap(), 6);
+    }
+
+    #[test]
+    fn rank_rejects_invalid_thresholds_and_honors_cancellation() {
+        let design = Matrix::new(2, 2, vec![1.0, 0.0, 0.0, 2.0]).unwrap();
+        for tolerance in [-1.0, f64::NAN, f64::INFINITY] {
+            assert!(matches!(
+                design.rank_with_tolerance(tolerance),
+                Err(LinalgError::InvalidTolerance)
+            ));
+        }
+        let flag = AtomicBool::new(true);
+        assert!(matches!(
+            design.rank_cancellable(&flag),
+            Err(LinalgError::Cancelled)
+        ));
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            cases: 40,
+            failure_persistence: None,
+            rng_seed: proptest::test_runner::RngSeed::Fixed(20_261_222),
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn rank_of_a_rank_one_outer_product_stays_at_most_one(
+            left in prop::collection::vec(-4.0f64..4.0, 4),
+            right in prop::collection::vec(-4.0f64..4.0, 3)
+        ) {
+            // An outer product has rank one by construction, so only a zero
+            // direction can lower it; the negligible second singular value is
+            // the claim that matters.
+            let mut data = vec![0.0_f64; 12];
+            for row in 0..4 {
+                for col in 0..3 {
+                    data[row * 3 + col] = left[row] * right[col];
+                }
+            }
+            let matrix = Matrix::new(4, 3, data).unwrap();
+            prop_assert!(matrix.rank().unwrap() <= 1);
+            let singular = matrix.svd().unwrap().singular_values;
+            prop_assert!(
+                singular[1] <= 1e-12 * (1.0 + singular[0]),
+                "the second singular value is not negligible"
+            );
         }
     }
 }
