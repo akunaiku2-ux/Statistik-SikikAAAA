@@ -44,6 +44,10 @@ jobs:
   repository-quality:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      PR_TITLE: ${{ github.event.pull_request.title || '' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -60,45 +64,68 @@ jobs:
       - name: Install pinned editorconfig-checker
         run: go install github.com/editorconfig-checker/editorconfig-checker/v4/cmd/editorconfig-checker@v4.1.0
       - name: Validate changed paths, TODO markers, emoji, and PR metadata
-        id: quality
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_TITLE: ${{ github.event.pull_request.title || '' }}
         run: |
           set -euo pipefail
           base="$BASE_SHA"
           if [[ -z "$base" || "$base" =~ ^0+$ ]]; then base="${HEAD_SHA}^"; fi
-          title="$PR_TITLE"
           commit_message=''
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             commit_message="$(git log -1 --format=%B "$HEAD_SHA")"
           fi
           python3 scripts/check_repo_quality.py \
             --base "$base" --head "$HEAD_SHA" \
-            --title "$title" --commit-message "$commit_message"
+            --title "$PR_TITLE" --commit-message "$commit_message"
+      - name: Check EditorConfig on changed files
+        run: |
+          set -euo pipefail
+          base="$BASE_SHA"
+          if [[ -z "$base" || "$base" =~ ^0+$ ]]; then base="${HEAD_SHA}^"; fi
           mapfile -d '' -t changed < <(
             python3 scripts/check_repo_quality.py \
               --base "$base" --head "$HEAD_SHA" --list-changed --nul
           )
           present=()
-          spellcheck=()
-          markdown=()
           for path in "${changed[@]}"; do
-            [[ -f "$path" && ! -L "$path" ]] || continue
-            present+=("$path")
-            case "${path,,}" in
-              *.py|*.rs|*.kt|*.kts|*.java|*.js|*.ts|*.json|*.yml|*.yaml|*.toml|*.sh|*.gradle|*.properties)
-                spellcheck+=("$path") ;;
-            esac
-            [[ "${path,,}" == *.md ]] && markdown+=("$path")
+            [[ -f "$path" && ! -L "$path" ]] && present+=("$path")
           done
           if ((${#present[@]})); then
             "$(go env GOPATH)/bin/editorconfig-checker" "${present[@]}"
           fi
+      - name: Check spelling in changed source and configuration
+        run: |
+          set -euo pipefail
+          base="$BASE_SHA"
+          if [[ -z "$base" || "$base" =~ ^0+$ ]]; then base="${HEAD_SHA}^"; fi
+          mapfile -d '' -t changed < <(
+            python3 scripts/check_repo_quality.py \
+              --base "$base" --head "$HEAD_SHA" --list-changed --nul
+          )
+          spellcheck=()
+          for path in "${changed[@]}"; do
+            [[ -f "$path" && ! -L "$path" ]] || continue
+            case "${path,,}" in
+              *.py|*.rs|*.kt|*.kts|*.java|*.js|*.ts|*.json|*.yml|*.yaml|*.toml|*.sh|*.gradle|*.properties)
+                spellcheck+=("$path") ;;
+            esac
+          done
           if ((${#spellcheck[@]})); then
             qa/repository-quality/node_modules/.bin/typos "${spellcheck[@]}"
           fi
+      - name: Lint changed Markdown and prepare link-check input
+        id: quality
+        run: |
+          set -euo pipefail
+          base="$BASE_SHA"
+          if [[ -z "$base" || "$base" =~ ^0+$ ]]; then base="${HEAD_SHA}^"; fi
+          mapfile -d '' -t changed < <(
+            python3 scripts/check_repo_quality.py \
+              --base "$base" --head "$HEAD_SHA" --list-changed --nul
+          )
+          markdown=()
+          for path in "${changed[@]}"; do
+            [[ -f "$path" && ! -L "$path" && "${path,,}" == *.md ]] || continue
+            markdown+=("$path")
+          done
           if ((${#markdown[@]})); then
             qa/repository-quality/node_modules/.bin/markdownlint-cli2 \
               --config qa/repository-quality/.markdownlint-cli2.jsonc "${markdown[@]}"

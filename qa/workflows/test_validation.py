@@ -27,9 +27,10 @@ class WorkflowValidationTest(unittest.TestCase):
         self.assertEqual(go_setup['with']['go-version'], '1.27.5')
         editorconfig = next(step for step in steps if step.get('name') == 'Install pinned editorconfig-checker')
         self.assertIn('@v4.1.0', editorconfig['run'])
-        run = next(step['run'] for step in steps if step.get('name') == 'Validate changed paths, TODO markers, emoji, and PR metadata')
+        runs = '\\n'.join(step.get('run', '') for step in steps)
         for command in ('check_repo_quality.py', 'typos', 'editorconfig-checker', 'markdownlint-cli2'):
-            self.assertIn(command, run)
+            self.assertIn(command, runs)
+        self.assertTrue(any(step.get('name') == 'Check spelling in changed source and configuration' for step in steps))
         link_check = next(step for step in steps if step.get('name') == 'Check links in changed Markdown files')
         self.assertTrue(link_check['uses'].startswith('lycheeverse/lychee-action@'))
         self.assertIn('steps.quality.outputs.args', link_check['with']['args'])
