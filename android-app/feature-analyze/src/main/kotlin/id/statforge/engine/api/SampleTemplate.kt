@@ -37,7 +37,7 @@ fun sampleTemplateForm(sample: SampleDataset?, method: Method, dataset: DatasetI
         val primitive = value as? JsonPrimitive ?: return@any true
         when (option.type) {
             "bool" -> primitive.isString || primitive.booleanOrNull == null
-            "string" -> !primitive.isString
+            "string" -> !primitive.isString || parseOptionInput(option, primitive.content) == null
             "enum" -> value !in option.choices
             "int", "float" -> primitive.isString || parseOptionInput(option, primitive.content) == null
             else -> true

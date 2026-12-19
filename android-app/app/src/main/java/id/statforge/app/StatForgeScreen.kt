@@ -9,6 +9,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,10 +28,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -46,11 +49,14 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import id.statforge.engine.api.*
 import id.statforge.canvas.ModelSketch
 import id.statforge.datastudio.ColumnInspector
 import id.statforge.output.ResultChart
+import id.statforge.output.splitGroupDisplay
+import id.statforge.output.hasSplitGroupMetadata
 import id.statforge.output.canExportChartSvg
 import id.statforge.output.canExportChartPng
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +69,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean,
                     pureBlack: Boolean = false, onPureBlackChange: ((Boolean) -> Unit)? = null) {
@@ -105,7 +112,8 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
     }
     val workspaceStateHolder = rememberSaveableStateHolder()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 600.dp
+        val windowSizeClass = appWindowSizeClass(maxWidth)
+        val wide = windowSizeClass != AppWindowSizeClass.Compact
         Scaffold(
             topBar = {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
@@ -118,17 +126,7 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
             },
             bottomBar = {
                 if (!wide && state.connection == Connection.Ready) {
-                    NavigationBar(modifier = Modifier.testTag("navigation_bar")) {
-                        Workspace.entries.forEach { destination ->
-                            NavigationBarItem(
-                                selected = state.workspace == destination,
-                                modifier = Modifier.testTag("workspace_${destination.name}"),
-                                onClick = { controller.navigate(destination) },
-                                icon = { WorkspaceIcon(destination) },
-                                label = { Text(stringResource(destination.label())) },
-                            )
-                        }
-                    }
+                    WorkspacePillNavigation(state.workspace, controller::navigate)
                 }
             },
         ) { padding ->
@@ -147,7 +145,7 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                     }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 16.dp)) {
-                    if (state.busy) {
+                    if (state.busy && state.connection != Connection.Loading) {
                         if (state.progress == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                         else {
                             LinearProgressIndicator(progress = { state.progress / 100f }, modifier = Modifier.fillMaxWidth())
@@ -173,7 +171,15 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                         }
                     }
                     when (state.connection) {
-                        Connection.Loading -> Text(stringResource(R.string.loading))
+                        Connection.Loading -> Row(
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(Modifier.size(48.dp).testTag("engine_loading_indicator")) {
+                                LoadingIndicator(Modifier.fillMaxSize().clearAndSetSemantics { })
+                            }
+                            Text(stringResource(R.string.loading))
+                        }
                         Connection.Missing -> Column {
                             Text(stringResource(R.string.engine_missing), Modifier.testTag("engine_missing"))
                             OutlinedButton(onClick = controller::start, enabled = !state.busy, modifier = Modifier.testTag("retry_engine")) { Text(stringResource(R.string.retry_engine)) }
@@ -184,12 +190,65 @@ fun StatForgeScreen(state: WorkspaceState, controller: WorkspaceController, indo
                         }
                         Connection.Ready -> workspaceStateHolder.SaveableStateProvider(state.workspace.name) {
                             when (state.workspace) {
-                                Workspace.Data -> DataScreen(state, controller, indonesian)
+                                Workspace.Data -> DataScreen(state, controller, indonesian, splitPane = windowSizeClass == AppWindowSizeClass.Expanded)
                                 Workspace.Analyze -> AnalyzeScreen(state, controller, indonesian)
                                 Workspace.Canvas -> ModelSketch()
                                 Workspace.Output -> OutputScreen(state, controller, indonesian)
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private enum class AppWindowSizeClass { Compact, Medium, Expanded }
+
+/** Classify live available width so desktop-style resize updates layout without stale configuration reads. */
+private fun appWindowSizeClass(width: Dp): AppWindowSizeClass = when {
+    width < 600.dp -> AppWindowSizeClass.Compact
+    width < 840.dp -> AppWindowSizeClass.Medium
+    else -> AppWindowSizeClass.Expanded
+}
+
+/** Compact phone navigation rendered as a floating pill; items expose selected tab semantics and >=48dp targets. */
+@Composable
+private fun WorkspacePillNavigation(selectedWorkspace: Workspace, onNavigate: (Workspace) -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag("navigation_bar"),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 3.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            Workspace.entries.forEach { destination ->
+                val selected = selectedWorkspace == destination
+                Column(
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        .background(
+                            color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                            shape = MaterialTheme.shapes.extraLarge,
+                        )
+                        .selectable(selected = selected, role = Role.Tab, onClick = { onNavigate(destination) })
+                        .testTag("workspace_${destination.name}").padding(horizontal = 2.dp, vertical = 4.dp),
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    val contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                    androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides contentColor) {
+                        WorkspaceIcon(destination)
+                        Text(
+                            text = stringResource(destination.label()),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -245,20 +304,171 @@ private data class PendingCellEdit(val detail: DataCellDetail, val input: String
 private data class MeasureChange(val datasetId: String, val revision: Long, val column: String, val measure: String)
 private data class ColumnRename(val datasetId: String, val revision: Long, val oldName: String, val newName: String)
 private data class ColumnDrop(val datasetId: String, val revision: Long, val column: String)
+private data class RecodeTarget(val dataset: DatasetInfo, val column: DatasetColumn)
+private data class RecodeChange(val datasetId: String, val revision: Long, val source: String, val sourceType: String, val output: String,
+    val targetType: String, val rules: List<RecodeRuleInput>, val otherwise: String)
+private data class DummyTarget(val dataset: DatasetInfo, val column: String)
+private data class DummyChange(val datasetId: String, val revision: Long, val column: String, val prefix: String,
+    val dropFirst: Boolean, val includeMissing: Boolean)
+private data class ComputeChange(val datasetId: String, val revision: Long, val name: String, val expression: String)
+private data class FilterTarget(val dataset: DatasetInfo, val column: DatasetColumn)
+private data class FilterChange(val datasetId: String, val revision: Long, val column: DatasetColumn?, val comparison: String, val input: String,
+    val secondComparison: String? = null, val secondInput: String = "", val logic: String = "and", val secondColumn: DatasetColumn? = null)
+private data class SplitChange(val datasetId: String, val revision: Long, val names: List<String>)
+private data class WeightChange(val datasetId: String, val revision: Long, val column: String?)
 private data class RowSort(val datasetId: String, val revision: Long, val column: String, val direction: String)
 private data class MissingCodeAddition(val datasetId: String, val revision: Long, val column: String, val input: String)
 private data class MissingCodeRemoval(val datasetId: String, val revision: Long, val column: String, val index: Int)
 private data class ValueLabelAddition(val datasetId: String, val revision: Long, val column: String, val code: String, val label: String)
 private data class ValueLabelChange(val datasetId: String, val revision: Long, val column: String, val code: String, val label: String?)
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
+private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean, splitPane: Boolean) {
     val dataset = state.dataset
+    var showInspectorSheet by remember(dataset?.datasetId) { mutableStateOf(false) }
     val context = LocalContext.current
     var cellDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
     var editDetail by remember(dataset?.datasetId, dataset?.revision) { mutableStateOf<DataCellDetail?>(null) }
     var pendingCellEdit by remember { mutableStateOf<PendingCellEdit?>(null) }
+    var recodeSetup by remember { mutableStateOf<RecodeTarget?>(null) }
+    var pendingRecode by remember { mutableStateOf<RecodeChange?>(null) }
+    recodeSetup?.let { target ->
+        RecodeColumnDialog(target.dataset, target.column, state.busy, onDismiss = { recodeSetup = null },
+            onReview = { output, type, rules, otherwise ->
+                recodeSetup = null
+                pendingRecode = RecodeChange(target.dataset.datasetId, target.dataset.revision, target.column.name, target.column.dtype, output, type, rules, otherwise)
+            })
+    }
+    pendingRecode?.let { change ->
+        AlertDialog(onDismissRequest = { pendingRecode = null }, title = { Text(stringResource(R.string.recode_review_title)) },
+            text = { Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.recode_review_info, change.source, change.output, change.targetType))
+                change.rules.forEachIndexed { index, rule ->
+                    val from = parseRecodeValue(change.sourceType, rule.from)?.toString()
+                        ?: stringResource(R.string.recode_unknown_value)
+                    val to = if (rule.toMissing) "null" else parseRecodeValue(change.targetType, rule.to)?.toString()
+                        ?: stringResource(R.string.recode_unknown_value)
+                    Text(stringResource(R.string.recode_review_rule, index + 1, from, to))
+                }
+                Text(stringResource(if (change.otherwise == "keep") R.string.recode_review_keep else R.string.recode_review_missing))
+                Text(stringResource(R.string.recode_review_help), style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { TextButton(onClick = { pendingRecode = null; controller.recodeColumn(change.datasetId, change.revision,
+                change.source, change.output, change.targetType, change.rules, change.otherwise) }, enabled = !state.busy,
+                modifier = Modifier.testTag("confirm_recode")) { Text(stringResource(R.string.weight_apply)) } },
+            dismissButton = { TextButton(onClick = { pendingRecode = null }, modifier = Modifier.testTag("cancel_recode")) { Text(stringResource(R.string.cancel)) } })
+    }
+    var dummySetup by remember { mutableStateOf<DummyTarget?>(null) }
+    var pendingDummy by remember { mutableStateOf<DummyChange?>(null) }
+    dummySetup?.let { target ->
+        DummyColumnsDialog(target.dataset, target.column, state.busy, onDismiss = { dummySetup = null },
+            onReview = { prefix, dropFirst, includeMissing ->
+                dummySetup = null
+                pendingDummy = DummyChange(target.dataset.datasetId, target.dataset.revision, target.column, prefix, dropFirst, includeMissing)
+            })
+    }
+    pendingDummy?.let { change ->
+        AlertDialog(onDismissRequest = { pendingDummy = null }, title = { Text(stringResource(R.string.dummy_review_title)) },
+            text = { Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.dummy_review_source, change.column, change.prefix))
+                Text(stringResource(if (change.dropFirst) R.string.dummy_review_drop else R.string.dummy_review_keep))
+                Text(stringResource(if (change.includeMissing) R.string.dummy_review_missing else R.string.dummy_review_no_missing))
+                Text(stringResource(R.string.dummy_review_help), style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { TextButton(onClick = { pendingDummy = null; controller.makeDummyColumns(change.datasetId, change.revision,
+                change.column, change.prefix, change.dropFirst, change.includeMissing) }, enabled = !state.busy,
+                modifier = Modifier.testTag("confirm_dummy")) { Text(stringResource(R.string.weight_apply)) } },
+            dismissButton = { TextButton(onClick = { pendingDummy = null }, modifier = Modifier.testTag("cancel_dummy")) { Text(stringResource(R.string.cancel)) } })
+    }
+    var computeSetup by remember { mutableStateOf<DatasetInfo?>(null) }
+    var pendingCompute by remember { mutableStateOf<ComputeChange?>(null) }
+    computeSetup?.let { snapshot ->
+        ComputeColumnDialog(snapshot, state.busy, onDismiss = { computeSetup = null }, onReview = { name, expression ->
+            computeSetup = null
+            pendingCompute = ComputeChange(snapshot.datasetId, snapshot.revision, name, expression)
+        })
+    }
+    pendingCompute?.let { change ->
+        AlertDialog(onDismissRequest = { pendingCompute = null }, title = { Text(stringResource(R.string.compute_review_title)) },
+            text = { Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.compute_review_name, change.name))
+                SelectionContainer { Text(change.expression, Modifier.testTag("compute_review_expression")) }
+                Text(stringResource(R.string.compute_review_help), style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { TextButton(onClick = { pendingCompute = null; controller.computeColumn(change.datasetId, change.revision, change.name, change.expression) },
+                enabled = !state.busy, modifier = Modifier.testTag("confirm_compute")) { Text(stringResource(R.string.weight_apply)) } },
+            dismissButton = { TextButton(onClick = { pendingCompute = null }, modifier = Modifier.testTag("cancel_compute")) { Text(stringResource(R.string.cancel)) } })
+    }
+    var filterSetup by remember { mutableStateOf<FilterTarget?>(null) }
+    var pendingFilter by remember { mutableStateOf<FilterChange?>(null) }
+    filterSetup?.let { target ->
+        CaseFilterDialog(target.column, target.dataset.filterActive, state.busy, onDismiss = { filterSetup = null }, onReview = { comparison, input, secondColumn, secondComparison, secondInput, logic ->
+            filterSetup = null
+            pendingFilter = FilterChange(target.dataset.datasetId, target.dataset.revision, target.column, comparison, input, secondComparison, secondInput, logic, secondColumn)
+        }, dataset = target.dataset)
+    }
+    pendingFilter?.let { change ->
+        AlertDialog(onDismissRequest = { pendingFilter = null }, title = { Text(stringResource(R.string.filter_confirmation_title)) },
+            text = { Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                val column = change.column
+                if (column == null) Text(stringResource(R.string.filter_confirm_clear))
+                else {
+                    Text(stringResource(R.string.filter_confirm_set, column.name, stringResource(filterOperatorLabel(change.comparison))))
+                    val operation = caseFilterOperation(column, change.comparison, change.input) as? JsonObject
+                    operation?.get("value")?.let { Text(it.toString()) }
+                    change.secondComparison?.let { second ->
+                        val secondColumn = requireNotNull(change.secondColumn)
+                        Text(stringResource(if (change.logic == "and") R.string.filter_logic_and else R.string.filter_logic_or))
+                        Text(stringResource(R.string.filter_confirm_set, secondColumn.name, stringResource(filterOperatorLabel(second))))
+                        (caseFilterOperation(secondColumn, second, change.secondInput) as? JsonObject)?.get("value")?.let { Text(it.toString()) }
+                    }
+                }
+                Text(stringResource(R.string.filter_confirmation_help), style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { TextButton(onClick = {
+                pendingFilter = null
+                val column = change.column
+                val second = change.secondComparison
+                if (column != null && second != null) controller.setCaseFilterGroup(change.datasetId, change.revision, change.logic,
+                    listOf(CaseFilterCondition(column.name, change.comparison, change.input), CaseFilterCondition(requireNotNull(change.secondColumn).name, second, change.secondInput)))
+                else controller.setCaseFilter(change.datasetId, change.revision, column?.name, change.comparison, change.input)
+            }, enabled = !state.busy,
+                modifier = Modifier.testTag("confirm_filter")) { Text(stringResource(R.string.weight_apply)) } },
+            dismissButton = { TextButton(onClick = { pendingFilter = null }, modifier = Modifier.testTag("cancel_filter")) { Text(stringResource(R.string.cancel)) } })
+    }
+    var splitSetup by remember { mutableStateOf<DatasetInfo?>(null) }
+    var pendingSplit by remember { mutableStateOf<SplitChange?>(null) }
+    splitSetup?.let { snapshot ->
+        SplitGroupDialog(snapshot, state.busy, onDismiss = { splitSetup = null }, onReview = { names ->
+            splitSetup = null
+            pendingSplit = SplitChange(snapshot.datasetId, snapshot.revision, names.toList())
+        })
+    }
+    pendingSplit?.let { change ->
+        AlertDialog(onDismissRequest = { pendingSplit = null }, title = { Text(stringResource(R.string.split_confirmation_title)) },
+            text = { Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                Text(stringResource(if (change.names.isEmpty()) R.string.split_confirm_clear else R.string.split_confirm_set))
+                change.names.forEachIndexed { index, name -> Text("${index + 1}. $name") }
+                Text(stringResource(R.string.split_confirmation_help), style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { TextButton(onClick = { pendingSplit = null; controller.setSplit(change.datasetId, change.revision, change.names) },
+                enabled = !state.busy, modifier = Modifier.testTag("confirm_split")) { Text(stringResource(R.string.weight_apply)) } },
+            dismissButton = { TextButton(onClick = { pendingSplit = null }, modifier = Modifier.testTag("cancel_split")) { Text(stringResource(R.string.cancel)) } })
+    }
+    var pendingWeight by remember { mutableStateOf<WeightChange?>(null) }
+    pendingWeight?.let { change ->
+        AlertDialog(onDismissRequest = { pendingWeight = null },
+            title = { Text(stringResource(R.string.weight_confirmation_title)) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(if (change.column == null) stringResource(R.string.weight_clear_confirmation)
+                    else stringResource(R.string.weight_set_confirmation, change.column))
+                Text(stringResource(R.string.weight_explanation), style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { TextButton(onClick = { pendingWeight = null; controller.setWeight(change.datasetId, change.revision, change.column) },
+                enabled = !state.busy, modifier = Modifier.testTag("confirm_weight")) { Text(stringResource(R.string.weight_apply)) } },
+            dismissButton = { TextButton(onClick = { pendingWeight = null }, modifier = Modifier.testTag("cancel_weight")) { Text(stringResource(R.string.cancel)) } })
+    }
     pendingCellEdit?.let { change ->
         AlertDialog(
             onDismissRequest = { pendingCellEdit = null },
@@ -309,6 +519,7 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
         )
     }
     var showSamples by rememberSaveable { mutableStateOf(false) }
+    var sampleMenuOpen by rememberSaveable { mutableStateOf(false) }
     var pendingSample by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingMeasure by remember { mutableStateOf<MeasureChange?>(null) }
     var pendingRename by remember { mutableStateOf<ColumnRename?>(null) }
@@ -514,8 +725,11 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
             modifier = Modifier.testTag("cancel_dataset_csv")) { Text(stringResource(R.string.cancel)) } },
     )
     val horizontal = rememberScrollState()
-    state.inspectedColumn?.let { inspected ->
-        ColumnInspector(inspected.column, inspected.profile, controller::closeInspector,
+    if (!splitPane || showInspectorSheet) state.inspectedColumn?.let { inspected ->
+        ColumnInspector(inspected.column, inspected.profile, onDismiss = {
+            showInspectorSheet = false
+            controller.closeInspector()
+        },
             onChangeMeasure = { measure ->
                 dataset?.let { pendingMeasure = MeasureChange(it.datasetId, it.revision, inspected.column.name, measure) }
             }, busy = state.busy, existingNames = dataset?.columns?.map { it.name }.orEmpty(),
@@ -525,7 +739,15 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 dataset?.let { pendingDrop = ColumnDrop(it.datasetId, it.revision, inspected.column.name) }
             }, canDrop = (dataset?.columns?.size ?: 0) > 1, onSort = { direction ->
                 dataset?.let { pendingSort = RowSort(it.datasetId, it.revision, inspected.column.name, direction) }
-            }, canSort = dataset?.filterActive == false, onAddMissingCode = { input ->
+            }, canSort = dataset?.filterActive == false, onRecode = {
+                dataset?.let { recodeSetup = RecodeTarget(it, inspected.column) }
+            }, onMakeDummies = {
+                dataset?.let { dummySetup = DummyTarget(it, inspected.column.name) }
+            }, onSetFilter = {
+                dataset?.let { filterSetup = FilterTarget(it, inspected.column) }
+            }, onSetWeight = {
+                dataset?.let { pendingWeight = WeightChange(it.datasetId, it.revision, inspected.column.name) }
+            }, onAddMissingCode = { input ->
                 dataset?.let { pendingMissingCode = MissingCodeAddition(it.datasetId, it.revision, inspected.column.name, input) }
             }, onRemoveMissingCode = { index ->
                 dataset?.let { pendingMissingRemoval = MissingCodeRemoval(it.datasetId, it.revision, inspected.column.name, index) }
@@ -553,12 +775,53 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
         }
         requestedRow = null
     }
-    LazyColumn(state = listState, modifier = Modifier.testTag("data_list"), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
+    Row(Modifier.fillMaxSize().testTag(if (splitPane) "data_split_pane" else "data_workspace")) {
+        Box(Modifier.weight(if (splitPane) 0.64f else 1f).fillMaxHeight()) {
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag("data_list"),
+                verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item { Text(stringResource(R.string.data), style = MaterialTheme.typography.headlineSmall) }
+        item { Text(stringResource(R.string.dataset_import_limit), style = MaterialTheme.typography.bodySmall) }
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { if (dataset == null) startImport() else confirmImport = true },
-                    enabled = !state.busy, modifier = Modifier.testTag("import_data")) { Text(stringResource(R.string.import_data)) }
+                if (state.samples.isEmpty()) {
+                    OutlinedButton(onClick = { if (dataset == null) startImport() else confirmImport = true },
+                        enabled = !state.busy, modifier = Modifier.testTag("import_data")) { Text(stringResource(R.string.import_data)) }
+                } else {
+                    SplitButtonLayout(
+                        modifier = Modifier.testTag("import_sample_split_button"),
+                        leadingButton = {
+                            SplitButtonDefaults.LeadingButton(
+                                onClick = { if (dataset == null) startImport() else confirmImport = true },
+                                enabled = !state.busy,
+                                modifier = Modifier.testTag("import_data"),
+                            ) { Text(stringResource(R.string.import_data)) }
+                        },
+                        trailingButton = {
+                            Box {
+                                val menuLabel = stringResource(R.string.quick_sample_menu)
+                                SplitButtonDefaults.TrailingButton(
+                                    onClick = { sampleMenuOpen = true },
+                                    enabled = !state.busy,
+                                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                        .semantics { contentDescription = menuLabel }.testTag("sample_menu_toggle"),
+                                ) { Text("⌄", style = MaterialTheme.typography.titleLarge) }
+                                DropdownMenu(expanded = sampleMenuOpen, onDismissRequest = { sampleMenuOpen = false }) {
+                                    state.samples.forEach { sample ->
+                                        DropdownMenuItem(
+                                            text = { Text(if (indonesian) sample.titleId else sample.titleEn) },
+                                            enabled = !state.busy,
+                                            modifier = Modifier.testTag("quick_sample_${sample.id}"),
+                                            onClick = {
+                                                sampleMenuOpen = false
+                                                if (dataset == null) controller.loadSample(sample.id) else pendingSample = sample.id
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
                 if (dataset != null) OutlinedButton(onClick = {
                     exportDatasetId = dataset.datasetId
                     exportRevision = dataset.revision
@@ -584,9 +847,23 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
             item {
                 Text(dataset.name, style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.dataset_size, dataset.rowCount, dataset.columnCount))
+                DatasetScopeNotice(dataset)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = controller::undo, enabled = !state.busy && dataset.canUndo) { Text(stringResource(R.string.undo)) }
                     OutlinedButton(onClick = controller::redo, enabled = !state.busy && dataset.canRedo) { Text(stringResource(R.string.redo)) }
+                    OutlinedButton(onClick = { computeSetup = dataset }, enabled = !state.busy,
+                        modifier = Modifier.testTag("compute_column")) { Text(stringResource(R.string.compute_title)) }
+                    if (dataset.filterActive) OutlinedButton(onClick = {
+                        pendingFilter = FilterChange(dataset.datasetId, dataset.revision, null, "", "")
+                    }, enabled = !state.busy, modifier = Modifier.testTag("clear_filter")) { Text(stringResource(R.string.filter_clear)) }
+                    OutlinedButton(onClick = { splitSetup = dataset }, enabled = !state.busy,
+                        modifier = Modifier.testTag("configure_split")) { Text(stringResource(R.string.split_configure)) }
+                    if (dataset.splitColumns.isNotEmpty()) OutlinedButton(onClick = {
+                        pendingSplit = SplitChange(dataset.datasetId, dataset.revision, emptyList())
+                    }, enabled = !state.busy, modifier = Modifier.testTag("clear_split")) { Text(stringResource(R.string.split_clear)) }
+                    if (dataset.weightColumn != null && dataset.weightColumn !is JsonNull)
+                        OutlinedButton(onClick = { pendingWeight = WeightChange(dataset.datasetId, dataset.revision, null) },
+                            enabled = !state.busy, modifier = Modifier.testTag("clear_weight")) { Text(stringResource(R.string.weight_clear)) }
                 }
             }
             val sample = state.samples.firstOrNull { it.id == state.sampleId }
@@ -678,6 +955,47 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                     }
                 }
             }
+            }
+            }
+        }
+        if (splitPane) {
+            VerticalDivider(Modifier.fillMaxHeight())
+            ColumnDetailPane(state, Modifier.weight(0.36f), onOpenInspector = { showInspectorSheet = true })
+        }
+    }
+}
+
+@Composable
+private fun ColumnDetailPane(state: WorkspaceState, modifier: Modifier = Modifier, onOpenInspector: () -> Unit) {
+    val inspected = state.inspectedColumn
+    Column(modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(20.dp)
+        .testTag("column_inspector_side_pane"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.column_detail_title), style = MaterialTheme.typography.titleLarge)
+        if (inspected == null) {
+            Text(stringResource(R.string.column_detail_empty), style = MaterialTheme.typography.bodyMedium)
+        } else {
+            Text(inspected.column.label?.takeIf { it.isNotBlank() } ?: inspected.column.name,
+                style = MaterialTheme.typography.headlineSmall)
+            Text("${inspected.column.name} · ${inspected.column.dtype} · ${inspected.column.measure}",
+                style = MaterialTheme.typography.bodyMedium)
+            inspected.profile.missingCount?.let {
+                Text(stringResource(id.statforge.feature.data.studio.R.string.missing_count, it))
+            }
+            inspected.profile.uniqueCount?.let {
+                Text(stringResource(id.statforge.feature.data.studio.R.string.unique_count, it))
+            }
+            if (inspected.profile.stats.isNotEmpty()) {
+                Text(stringResource(id.statforge.feature.data.studio.R.string.statistics), style = MaterialTheme.typography.titleMedium)
+                inspected.profile.stats.forEach { (name, value) -> Text("$name: $value") }
+            }
+            if (inspected.profile.unsupportedStats || inspected.profile.unsupportedSparkline) {
+                Text(stringResource(R.string.column_detail_partial), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error)
+            }
+            OutlinedButton(onClick = onOpenInspector, enabled = !state.busy,
+                modifier = Modifier.fillMaxWidth().testTag("open_column_inspector")) {
+                Text(stringResource(R.string.column_detail_actions))
+            }
         }
     }
 }
@@ -699,7 +1017,7 @@ private fun AnalyzeScreen(state: WorkspaceState, controller: WorkspaceController
 
 private data class VariableRestoreTarget(val datasetId: String, val revision: Long, val serialized: String)
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceController, indonesian: Boolean) {
     val haptic = LocalHapticFeedback.current
@@ -759,18 +1077,27 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
     } else {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (indonesian) form.method.titleId else form.method.titleEn, style = MaterialTheme.typography.titleLarge)
+            DatasetScopeNotice(dataset)
             val description = if (indonesian) form.method.descriptionId else form.method.descriptionEn
             if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodyMedium)
             TextButton(onClick = { controller.clearMethod() }, enabled = !state.busy) { Text(stringResource(R.string.change_method)) }
             Text(stringResource(R.string.profile))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ButtonGroup(
+                overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState = menuState) },
+                modifier = Modifier.testTag("profile_group"),
+            ) {
                 form.method.profilesSupported.forEach { profile ->
-                    FilterChip(selected = profile == form.profile, onClick = {
-                        if (profile != form.profile) {
-                            controller.selectProfile(profile)
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                    }, label = { Text(profile) }, enabled = !state.busy)
+                    toggleableItem(
+                        checked = profile == form.profile,
+                        label = profile,
+                        onCheckedChange = { checked ->
+                            if (checked && profile != form.profile) {
+                                controller.selectProfile(profile)
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        },
+                        enabled = !state.busy,
+                    )
                 }
             }
             val savedDraft = remember(savedVariables) { savedVariables?.let(::decodeVariableDraft) }
@@ -839,7 +1166,8 @@ private fun ProcedureScreen(state: WorkspaceState, controller: WorkspaceControll
             val expertLabel = stringResource(R.string.expert_mode)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(expertLabel, Modifier.padding(top = 12.dp))
-                Switch(checked = expert, onCheckedChange = { expert = it }, enabled = !state.busy, modifier = Modifier.semantics { contentDescription = expertLabel })
+                Switch(checked = expert, onCheckedChange = { expert = it }, enabled = !state.busy,
+                    modifier = Modifier.semantics { contentDescription = expertLabel }.testTag("expert_mode_switch"))
             }
             Text(stringResource(R.string.defaults_used), style = MaterialTheme.typography.bodySmall)
             if (!expert && (state.invalidOptions.isNotEmpty() || state.seedInvalid)) {
@@ -989,6 +1317,7 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
     var importing by remember { mutableStateOf(false) }
     var importError by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val target = importLanguage
@@ -1052,7 +1381,11 @@ private fun ScriptConsole(state: WorkspaceState, controller: WorkspaceController
             }
         }
         if (!available) Text(stringResource(R.string.script_unavailable))
-        OutlinedButton(onClick = { if (source.isNotEmpty()) confirmImport = true else beginImport() },
+        OutlinedButton(onClick = {
+            // Do not leave the editor IME active over the replacement confirmation.
+            focusManager.clearFocus()
+            if (source.isNotEmpty()) confirmImport = true else beginImport()
+        },
             enabled = !state.busy && !importing, modifier = Modifier.testTag("import_script")) { Text(stringResource(R.string.import_script)) }
         if (importing) Text(stringResource(R.string.importing_script))
         if (importError) Text(stringResource(R.string.script_import_failed), color = MaterialTheme.colorScheme.error)
@@ -1186,6 +1519,7 @@ private fun OutputScreen(state: WorkspaceState, controller: WorkspaceController,
         items(result.warnings) { warning ->
             Column {
                 ProvenanceLabel(resultProvenance(warning.commandIndex, warning.sourceLine, warning.methodId))
+                SplitGroupLabel(warning.splitGroup)
                 Text(safeEngineMessage(if (indonesian) warning.messageId else warning.messageEn, indonesian))
             }
         }
@@ -1275,6 +1609,37 @@ private fun ReferenceCard(reference: JournalReference, indonesian: Boolean) {
 }
 
 @Composable
+private fun DatasetScopeNotice(dataset: DatasetInfo) {
+    val scope = remember(dataset) { datasetScope(dataset) }
+    if (!scope.filterActive && !scope.weightActive && !scope.splitActive) return
+    Column(Modifier.testTag("dataset_scope_notice"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(stringResource(R.string.dataset_scope_title), style = MaterialTheme.typography.labelLarge)
+        if (scope.filterActive) Text(stringResource(R.string.dataset_scope_filter), style = MaterialTheme.typography.bodySmall)
+        if (scope.weightActive) Text(scope.weightName?.let { stringResource(R.string.dataset_scope_weight, it) }
+            ?: stringResource(R.string.dataset_scope_weight_unknown), style = MaterialTheme.typography.bodySmall)
+        if (scope.splitActive) {
+            Text(stringResource(R.string.dataset_scope_split), style = MaterialTheme.typography.bodySmall)
+            scope.splitNames.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+            if (scope.splitIncomplete) Text(stringResource(R.string.dataset_scope_split_unknown), style = MaterialTheme.typography.bodySmall)
+        }
+        Text(stringResource(R.string.dataset_scope_raw), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun SplitGroupLabel(value: kotlinx.serialization.json.JsonElement?) {
+    val group = remember(value) { splitGroupDisplay(value) } ?: return
+    Column(Modifier.testTag("split_group_context")) {
+        val index = group.index
+        Text(if (index == null) stringResource(R.string.split_group_unknown)
+            else stringResource(R.string.split_group_index, index), style = MaterialTheme.typography.labelMedium)
+        group.keys.forEach { (name, value) -> Text("$name = $value", style = MaterialTheme.typography.bodySmall) }
+        if (group.incomplete) Text(stringResource(R.string.split_group_incomplete), color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
 private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: (String) -> Unit, onExport: (String) -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     val kind = cellText(block["type"])
@@ -1295,6 +1660,9 @@ private fun ResultBlock(block: JsonObject, busy: Boolean, onChartExport: (String
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("result_toggle_$blockId")) { Text(stringResource(if (expanded) R.string.collapse_result else R.string.expand_result)) }
         }
+        SplitGroupLabel(block["split_group"])
+        if (hasSplitGroupMetadata(block) && kind in setOf("table", "chart"))
+            Text(stringResource(R.string.split_group_export_unavailable), style = MaterialTheme.typography.bodySmall)
         if (expanded) ProvenanceLabel(resultProvenance(block["command_index"], block["source_line"], block["method_id"]))
         if (expanded) when (kind) {
             "text" -> Text(cellText(block["markdown"]))

@@ -15,7 +15,7 @@ private fun canExportSvgChart(block: JsonObject, chart: ChartData): Boolean {
     fun safeLabel(value: String) = value.length <= MAX_SVG_LABEL_LENGTH && value.none {
         it.isISOControl() || Character.isSurrogate(it) || it == '\uFFFE' || it == '\uFFFF'
     }
-    return !chart.hasUnsupportedSeries && !chart.hasAnnotations && !chart.hasInvalidCoordinates && chart.bounds != null &&
+    return !hasSplitGroupMetadata(block) && !chart.hasUnsupportedSeries && !chart.hasAnnotations && !chart.hasInvalidCoordinates && chart.bounds != null &&
         chart.series.size <= MAX_SVG_SERIES && chart.series.fold(0L) { count, series -> count + series.points.size } <= MAX_SVG_POINTS &&
         safeLabel(title) && safeLabel(chart.xLabel) && safeLabel(chart.yLabel) && chart.series.all { safeLabel(it.name) }
 }

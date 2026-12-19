@@ -32,6 +32,20 @@ class SampleTemplateTest {
         assertNull(sampleTemplateForm(sample("[$template]"), method, dataset.copy(columns = dataset.columns.map { it.copy(measure = "nominal") })))
     }
 
+    @Test fun stringTemplateOptionsObeyTheSameLimitsAsManualInput() {
+        val stringMethod = method.copy(options = listOf(method.options.single().copy(type = "string")))
+        fun withOption(value: String) = sample("[$template]").let { input ->
+            val array = input.quickTemplates as kotlinx.serialization.json.JsonArray
+            val entry = array.single() as kotlinx.serialization.json.JsonObject
+            input.copy(quickTemplates = kotlinx.serialization.json.JsonArray(listOf(
+                kotlinx.serialization.json.JsonObject(entry + ("options" to kotlinx.serialization.json.JsonObject(mapOf("flag" to JsonPrimitive(value)))))
+            )))
+        }
+        assertNotNull(sampleTemplateForm(withOption("valid"), stringMethod, dataset))
+        assertNull(sampleTemplateForm(withOption("x".repeat(MAX_OPTION_INPUT_CHARS + 1)), stringMethod, dataset))
+        assertNull(sampleTemplateForm(withOption("\uD800"), stringMethod, dataset))
+    }
+
     @Test fun malformedOptionalExtensionDoesNotBreakCatalog() {
         val input = """[{"id":"s","title_id":"S","title_en":"S","description_id":"","description_en":"","suitable_for":["m"],"quick_templates":{"future":true}}]"""
         val samples = ContractJson.samples(input)

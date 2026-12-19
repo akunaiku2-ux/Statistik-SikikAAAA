@@ -17,7 +17,7 @@ fun canExportChartPng(block: JsonObject): Boolean {
     val chart = parseChart(block)
     val title = (block["title"] as? JsonPrimitive)?.content.orEmpty()
     fun safeLabel(text: String) = text.length <= 80 && text.none { it.isISOControl() || Character.isSurrogate(it) }
-    return !chart.hasUnsupportedSeries && !chart.hasAnnotations && !chart.hasInvalidCoordinates && chart.bounds != null &&
+    return !hasSplitGroupMetadata(block) && !chart.hasUnsupportedSeries && !chart.hasAnnotations && !chart.hasInvalidCoordinates && chart.bounds != null &&
         chart.series.size <= 6 && canDrawInteractiveChart(chart) &&
         safeLabel(title) && safeLabel(chart.xLabel) && safeLabel(chart.yLabel) && chart.series.all { safeLabel(it.name) }
 }
