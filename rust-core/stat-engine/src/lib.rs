@@ -13,6 +13,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use stat_data::{Column, ColumnData, DataError, Dataset, Value, MAX_FREQUENCY_WEIGHT_TOTAL};
 use stat_linalg::{LinalgError, Matrix};
 
+mod anderson_darling;
+mod brown_forsythe;
 mod cochran_q;
 mod cohens_kappa;
 mod frequencies;
@@ -22,6 +24,8 @@ mod mantel_haenszel;
 mod mcnemar;
 mod registry;
 
+use anderson_darling::run_anderson_darling;
+use brown_forsythe::run_brown_forsythe;
 use cochran_q::run_cochran_q;
 use cohens_kappa::run_cohens_kappa;
 use frequencies::run_frequencies;
@@ -33,9 +37,10 @@ pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodPriority,
     MethodReferenceDescriptor, MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID,
-    BARTLETT_ID, COCHRAN_Q_ID, COHENS_KAPPA_ID, CRONBACH_ALPHA_ID, CROSSTABS_ASSOCIATION_ID,
-    DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_FREQUENCIES_ID, DESCRIPTIVES_SUMMARY_ID, KENDALL_ID,
-    LEVENE_ID, LILLIEFORS_ID, MANN_WHITNEY_ID, MANTEL_HAENSZEL_ID, MCNEMAR_ID, OLS_ID,
+    ANDERSON_DARLING_ID, BARTLETT_ID, BROWN_FORSYTHE_ID, COCHRAN_Q_ID, COHENS_KAPPA_ID,
+    CRONBACH_ALPHA_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
+    DESCRIPTIVES_FREQUENCIES_ID, DESCRIPTIVES_SUMMARY_ID, KENDALL_ID, LEVENE_ID, LILLIEFORS_ID,
+    MANN_WHITNEY_ID, MANTEL_HAENSZEL_ID, MCNEMAR_ID, OLS_ID,
     PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID, TTEST_INDEPENDENT_ID,
     TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID, WILCOXON_ID,
 };
@@ -2195,6 +2200,12 @@ fn run_method_inner(
         ),
         DESCRIPTIVES_FREQUENCIES_ID => run_frequencies(dataset, request, cancelled)?,
         LILLIEFORS_ID => run_lilliefors(dataset, request, &options_effective, cancelled)?,
+        ANDERSON_DARLING_ID => {
+            run_anderson_darling(dataset, request, &options_effective, cancelled)?
+        }
+        BROWN_FORSYTHE_ID => {
+            run_brown_forsythe(dataset, request, &options_effective, cancelled)?
+        }
         MCNEMAR_ID => run_mcnemar(dataset, request, &options_effective, cancelled)?,
         COCHRAN_Q_ID => run_cochran_q(dataset, request, &options_effective, cancelled)?,
         MANTEL_HAENSZEL_ID => run_mantel_haenszel(dataset, request, &options_effective, cancelled)?,

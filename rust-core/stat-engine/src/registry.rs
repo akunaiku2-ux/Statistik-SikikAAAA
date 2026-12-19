@@ -7,6 +7,8 @@ pub const DESCRIPTIVES_SUMMARY_ID: &str = "general.descriptives.summary";
 pub const DESCRIPTIVES_EXPLORE_ID: &str = "general.descriptives.explore";
 pub const DESCRIPTIVES_FREQUENCIES_ID: &str = "general.descriptives.frequencies";
 pub const LILLIEFORS_ID: &str = "general.assumptions.ks_lilliefors";
+pub const ANDERSON_DARLING_ID: &str = "general.assumptions.anderson_darling";
+pub const BROWN_FORSYTHE_ID: &str = "general.assumptions.brown_forsythe";
 pub const MCNEMAR_ID: &str = "general.crosstabs.mcnemar";
 pub const COCHRAN_Q_ID: &str = "general.crosstabs.cochran_q";
 pub const MANTEL_HAENSZEL_ID: &str = "general.crosstabs.mantel_haenszel";
@@ -655,6 +657,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let is_explore = method_id == DESCRIPTIVES_EXPLORE_ID;
     let is_frequencies = method_id == DESCRIPTIVES_FREQUENCIES_ID;
     let is_lilliefors = method_id == LILLIEFORS_ID;
+    let is_anderson_darling = method_id == ANDERSON_DARLING_ID;
+    let is_brown_forsythe = method_id == BROWN_FORSYTHE_ID;
     let is_mcnemar = method_id == MCNEMAR_ID;
     let is_cochran_q = method_id == COCHRAN_Q_ID;
     let is_mantel_haenszel = method_id == MANTEL_HAENSZEL_ID;
@@ -680,6 +684,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         || is_explore
         || is_frequencies
         || is_lilliefors
+        || is_anderson_darling
+        || is_brown_forsythe
         || is_mcnemar
         || is_cochran_q
         || is_mantel_haenszel
@@ -710,6 +716,10 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Distribusi frekuensi".to_owned()
     } else if is_lilliefors {
         "Uji normalitas Kolmogorov–Smirnov–Lilliefors".to_owned()
+    } else if is_anderson_darling {
+        "Uji normalitas Anderson-Darling".to_owned()
+    } else if is_brown_forsythe {
+        "Uji Brown-Forsythe kesamaan varians".to_owned()
     } else if is_mcnemar {
         "Uji McNemar pasangan biner".to_owned()
     } else if is_mantel_haenszel {
@@ -763,6 +773,10 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Tabel frekuensi satu-arah per variabel dengan frekuensi berbobot kasus, persen keseluruhan dan valid, label nilai, serta persen kumulatif untuk variabel berurutan.".to_owned()
     } else if is_lilliefors {
         "Uji Kolmogorov–Smirnov untuk normalitas dengan rerata dan simpangan baku sampel yang diestimasi; p-value dikalibrasi dengan kuantil Monte Carlo Lilliefors.".to_owned()
+    } else if is_anderson_darling {
+        "Uji kecocokan normalitas Anderson-Darling dengan parameter normal diestimasi dari sampel dan aproksimasi p-value Stephens.".to_owned()
+    } else if is_brown_forsythe {
+        "Uji homogenitas varians Brown-Forsythe menggunakan deviasi absolut dari median setiap kelompok dan statistik F.".to_owned()
     } else if is_mcnemar {
         "Uji marginal-homogeneity dua pengukuran biner berpasangan, dengan opsi binomial eksak atau pendekatan chi-kuadrat ber-koreksi kontinuitas.".to_owned()
     } else if is_cochran_q {
@@ -813,6 +827,10 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "One-way frequency tables per variable with case-weighted counts, overall and valid percentages, value labels, and cumulative percentages for ordered measurements.".to_owned()
     } else if is_lilliefors {
         "Kolmogorov–Smirnov normality test with the sample mean and standard deviation estimated from the data; p-values use Monte Carlo Lilliefors critical-value calibration.".to_owned()
+    } else if is_anderson_darling {
+        "Anderson-Darling goodness-of-fit test for normality with estimated normal parameters and Stephens' approximate p-values.".to_owned()
+    } else if is_brown_forsythe {
+        "Brown-Forsythe homogeneity-of-variance test using absolute deviations from each group median and an F statistic.".to_owned()
     } else if is_mcnemar {
         "Tests marginal homogeneity between two paired binary measurements using an exact conditional binomial test or a one-degree-of-freedom chi-square approximation.".to_owned()
     } else if is_mantel_haenszel {
@@ -889,6 +907,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         || is_explore
         || is_shapiro_wilk
         || is_lilliefors
+        || is_anderson_darling
         || is_ttest_one_sample
     {
         vec![numeric_slot("variables", "Variabel", "Variables", 1, 64)]
@@ -913,7 +932,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
             categorical_slot("factor_a", "Faktor A", "Factor A"),
             categorical_slot("factor_b", "Faktor B", "Factor B"),
         ]
-    } else if is_levene {
+    } else if is_levene || is_brown_forsythe {
         vec![
             numeric_slot("variables", "Variabel", "Variables", 1, 64),
             categorical_slot("groups", "Kelompok", "Groups"),
@@ -1258,6 +1277,15 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
             label_id: "Penanganan nilai hilang".to_owned(),
             label_en: "Missing-value action".to_owned(),
         }]
+    } else if is_brown_forsythe || is_anderson_darling {
+        vec![MethodOptionDescriptor {
+            key: "na_action".to_owned(),
+            kind: MethodOptionKind::String,
+            default: MethodOptionValue::String("omit".to_owned()),
+            advanced: false,
+            label_id: "Penanganan nilai hilang".to_owned(),
+            label_en: "Missing-value action".to_owned(),
+        }]
     } else if is_levene {
         vec![
             MethodOptionDescriptor {
@@ -1399,6 +1427,37 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                     verified: true,
                 },
             ]
+        } else if is_anderson_darling {
+            vec![
+                MethodReferenceDescriptor {
+                    id: "anderson-darling-1952".to_owned(),
+                    citation_text: "Anderson, T. W., & Darling, D. A. (1952). Asymptotic theory of certain goodness of fit criteria based on stochastic processes. The Annals of Mathematical Statistics, 23(2), 193–212.".to_owned(),
+                    doi: Some("10.1214/aoms/1177729437".to_owned()),
+                    url: Some("https://doi.org/10.1214/aoms/1177729437".to_owned()),
+                    why_id: "Dasar statistik kuadrat Anderson-Darling dari fungsi distribusi empiris dengan pembobotan ekor.".to_owned(),
+                    why_en: "Foundational distribution theory for the tail-weighted Anderson-Darling empirical-distribution statistic.".to_owned(),
+                    verified: false,
+                },
+                MethodReferenceDescriptor {
+                    id: "stephens-1974-anderson-darling".to_owned(),
+                    citation_text: "Stephens, M. A. (1974). EDF statistics for goodness of fit and some comparisons. Journal of the American Statistical Association, 69(347), 730–737.".to_owned(),
+                    doi: Some("10.1080/01621459.1974.10480196".to_owned()),
+                    url: Some("https://doi.org/10.1080/01621459.1974.10480196".to_owned()),
+                    why_id: "Koreksi statistik dan aproksimasi p-value untuk distribusi normal dengan parameter diestimasi.".to_owned(),
+                    why_en: "Reference for the finite-sample correction and piecewise p-value approximation used for estimated normal parameters.".to_owned(),
+                    verified: false,
+                },
+            ]
+        } else if is_brown_forsythe {
+            vec![MethodReferenceDescriptor {
+                id: "brown-forsythe-1974".to_owned(),
+                citation_text: "Brown, M. B., & Forsythe, A. B. (1974). Robust tests for the equality of variances. Journal of the American Statistical Association, 69(346), 364–367.".to_owned(),
+                doi: Some("10.1080/01621459.1974.10482955".to_owned()),
+                url: Some("https://doi.org/10.1080/01621459.1974.10482955".to_owned()),
+                why_id: "Rujukan utama uji robust kesamaan varians berbasis deviasi absolut terhadap median kelompok.".to_owned(),
+                why_en: "Primary source for the robust equality-of-variances test based on absolute deviations from group medians.".to_owned(),
+                verified: false,
+            }]
         } else if is_mcnemar {
             vec![
                 MethodReferenceDescriptor {
@@ -1826,7 +1885,8 @@ fn humanize(value: &str) -> String {
 mod tests {
     use super::{
         method_catalog, method_descriptor, method_ids, MethodPriority, MethodStatus,
-        ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID, COCHRAN_Q_ID, COHENS_KAPPA_ID,
+        ANDERSON_DARLING_ID, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID, BROWN_FORSYTHE_ID,
+        COCHRAN_Q_ID, COHENS_KAPPA_ID,
         CRONBACH_ALPHA_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
         DESCRIPTIVES_FREQUENCIES_ID, KENDALL_ID, LEVENE_ID, LILLIEFORS_ID, MANN_WHITNEY_ID,
         MANTEL_HAENSZEL_ID, MCNEMAR_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID,
@@ -1947,6 +2007,46 @@ mod tests {
             .references
             .iter()
             .all(|reference| reference.verified));
+    }
+
+    #[test]
+    fn anderson_darling_catalog_descriptor_exposes_numeric_role_and_documented_approximations() {
+        let descriptor = method_descriptor(ANDERSON_DARLING_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.priority, MethodPriority::P1);
+        assert_eq!(descriptor.slots.len(), 1);
+        assert_eq!(descriptor.slots[0].key, "variables");
+        assert_eq!(descriptor.slots[0].measures, vec![super::Measure::Scale]);
+        assert_eq!(descriptor.options.len(), 1);
+        assert_eq!(descriptor.options[0].key, "na_action");
+        assert_eq!(descriptor.references.len(), 2);
+        assert_eq!(
+            descriptor.references[0].doi.as_deref(),
+            Some("10.1214/aoms/1177729437")
+        );
+        assert_eq!(
+            descriptor.references[1].doi.as_deref(),
+            Some("10.1080/01621459.1974.10480196")
+        );
+        assert!(descriptor.references.iter().all(|reference| !reference.verified));
+    }
+
+    #[test]
+    fn brown_forsythe_catalog_descriptor_exposes_grouped_numeric_role() {
+        let descriptor = method_descriptor(BROWN_FORSYTHE_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.priority, MethodPriority::P1);
+        assert_eq!(descriptor.slots.len(), 2);
+        assert_eq!(descriptor.slots[0].key, "variables");
+        assert_eq!(descriptor.slots[1].key, "groups");
+        assert_eq!(descriptor.options.len(), 1);
+        assert_eq!(descriptor.options[0].key, "na_action");
+        assert_eq!(descriptor.references.len(), 1);
+        assert_eq!(
+            descriptor.references[0].doi.as_deref(),
+            Some("10.1080/01621459.1974.10482955")
+        );
+        assert!(!descriptor.references[0].verified);
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 Source of truth: A.8 in `docs/agents/core/MASTER_PROMPT.md`; IDs and priorities are cross-checked against the Rust registry. `[x]` means an executable engine path is registered and implementation code exists, **not** that SOP completion or latest Rust verification is established. McNemar, Cochran Q, Mantel–Haenszel, and Cohen kappa have engine code and tests authored; Rust formatting/build/tests must run in GitHub Actions, not locally.
 
-**Progress: 25/283 implementation paths present; 258/283 planned.** Priorities: 122 P1, 161 P2. C-002 remains `IN_PROGRESS`.
+**Progress: 27/283 implementation paths present; 256/283 planned.** Priorities: 122 P1, 161 P2. `[x]` here still denotes an engine/catalog path exists, not 100% SOP verification; root `PROGRESS.md` is the strict completion tracker. C-002 remains `IN_PROGRESS`.
 
 ## P1
 
@@ -135,8 +135,8 @@ Source of truth: A.8 in `docs/agents/core/MASTER_PROMPT.md`; IDs and priorities 
 - [x] `general.crosstabs.cochran_q` — engine and unit tests written; compile/test pending.
 - [x] `general.crosstabs.mantel_haenszel` — engine, descriptor, CMH dispatch, and known-answer unit test authored; Rust compile/test pending.
 - [x] `general.crosstabs.cohens_kappa` — nominal Cohen kappa, optional ordinal linear/quadratic weighting, descriptor, dispatch, and tests authored; GitHub verification pending.
-- [ ] `general.assumptions.anderson_darling` — planned.
-- [ ] `general.assumptions.brown_forsythe` — planned.
+- [x] `general.assumptions.anderson_darling` — dedicated engine module, Stephens normality statistic/p-value approximation, public dispatch, descriptor, multi-DGP integration test, and deterministic saved datasets added; hosted validation pending.
+- [x] `general.assumptions.brown_forsythe` — dedicated method module using the existing median-centered Levene engine path, public dispatch, descriptor, multi-DGP integration test, and deterministic saved datasets added; hosted validation pending.
 - [ ] `general.assumptions.mauchly_sphericity` — planned.
 - [ ] `general.assumptions.box_m` — planned.
 - [ ] `general.assumptions.mahalanobis_outliers` — planned.
