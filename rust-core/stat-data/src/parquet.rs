@@ -1,8 +1,10 @@
 use std::fs::File;
-use std::io::{Cursor, Read, Seek};
+use std::io::Cursor;
 
 use parquet2::compression::CompressionOptions;
-use parquet2::deserialize::{BinaryPageState, BooleanPageState, DefLevelsDecoder, HybridEncoded, NativePageState};
+use parquet2::deserialize::{
+    BinaryPageState, BooleanPageState, DefLevelsDecoder, HybridEncoded, NativePageState,
+};
 use parquet2::encoding::bitpacked;
 use parquet2::encoding::hybrid_rle::{encode_bool, BitmapIter};
 use parquet2::encoding::Encoding;
@@ -42,7 +44,9 @@ impl Dataset {
             .map(|(index, field)| {
                 parquet_column(
                     field,
-                    type_hints.as_ref().and_then(|hints| hints.get(index).copied()),
+                    type_hints
+                        .as_ref()
+                        .and_then(|hints| hints.get(index).copied()),
                 )
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -103,7 +107,9 @@ impl Dataset {
             .columns()
             .iter()
             .zip(schema.columns())
-            .map(|(column, descriptor)| column_page(column.data(), &options, &descriptor.descriptor))
+            .map(|(column, descriptor)| {
+                column_page(column.data(), &options, &descriptor.descriptor)
+            })
             .collect::<Result<Vec<_>, _>>()?;
         let columns = pages.into_iter().map(|page| {
             let compressor = Compressor::new_from_vec(
@@ -257,14 +263,17 @@ fn optional_buffers<T: NativeType>(values: &[Option<T>]) -> ParquetResult<(Vec<u
     let mut validity = Cursor::new(vec![0; 4]);
     validity.set_position(4);
     let mut observed = Vec::new();
-    encode_bool(&mut validity, values.iter().map(|value| {
-        if let Some(value) = value {
-            observed.extend_from_slice(value.to_le_bytes().as_ref());
-            true
-        } else {
-            false
-        }
-    }))?;
+    encode_bool(
+        &mut validity,
+        values.iter().map(|value| {
+            if let Some(value) = value {
+                observed.extend_from_slice(value.to_le_bytes().as_ref());
+                true
+            } else {
+                false
+            }
+        }),
+    )?;
     let mut validity = validity.into_inner();
     let length = u32::try_from(validity.len() - 4)
         .map_err(|_| ParquetError::InvalidParameter("definition levels exceed u32".to_owned()))?;
@@ -290,15 +299,18 @@ fn binary_page(
     let mut validity = Cursor::new(vec![0; 4]);
     validity.set_position(4);
     let mut observed = Vec::new();
-    encode_bool(&mut validity, values.iter().map(|value| {
-        if let Some(value) = value {
-            observed.extend_from_slice(&(value.len() as u32).to_le_bytes());
-            observed.extend_from_slice(value.as_bytes());
-            true
-        } else {
-            false
-        }
-    }))?;
+    encode_bool(
+        &mut validity,
+        values.iter().map(|value| {
+            if let Some(value) = value {
+                observed.extend_from_slice(&(value.len() as u32).to_le_bytes());
+                observed.extend_from_slice(value.as_bytes());
+                true
+            } else {
+                false
+            }
+        }),
+    )?;
     let mut buffer = validity.into_inner();
     let length = u32::try_from(buffer.len() - 4)
         .map_err(|_| ParquetError::InvalidParameter("definition levels exceed u32".to_owned()))?;
@@ -376,11 +388,19 @@ fn append_primitive<T: NativeType>(
 fn append_binary(target: &mut Vec<Option<String>>, page: &DataPage) -> ParquetResult<()> {
     match BinaryPageState::<Vec<Vec<u8>>>::try_new(page, None)? {
         BinaryPageState::Optional(validity, values) => {
-            let decoded = decode_optional(validity, values.map(|value| value.map(str_from_bytes)))?;
-            target.extend(decoded.into_iter().map(|value| value.transpose()).collect::<Result<Vec<_>, _>>()?);
+            target.extend(decode_optional(
+                validity,
+                values.map(|value| value.and_then(str_from_bytes)),
+            )?);
         }
         BinaryPageState::Required(values) => {
-            target.extend(values.map(|value| value.map(str_from_bytes)).collect::<Result<Vec<_>, _>>()?.into_iter().map(Some));
+            target.extend(
+                values
+                    .map(|value| value.and_then(str_from_bytes))
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into_iter()
+                    .map(Some),
+            );
         }
         BinaryPageState::RequiredDictionary(_) | BinaryPageState::OptionalDictionary(_, _) => {
             return Err(ParquetError::FeatureNotSupported(
@@ -415,7 +435,7 @@ fn decode_optional<T: Clone, I: Iterator<Item = ParquetResult<T>>>(
                     for valid in BitmapIter::new(bitmap, 0, length) {
                         output.push(if valid { values.next().transpose()? } else { None });
                     }
-                    Ok(())
+                    Ok::<(), ParquetError>(())
                 }
                 HybridEncoded::Repeated(valid, length) => {
                     for _ in 0..length {
