@@ -56,3 +56,8 @@
 - Revisited P-003 external blockers; repo-setting mutation remains previously evidenced HTTP 403 and GPL-3.0 relicensing remains rights-holder blocked by issue #220. P-005 is recorded DONE on PR #226; exact hosted checks passed.
 - Audit of current `ci-guard.yml`: workflow/YAML tests, ownership tests, repository size/common credential patterns exist; required B.9 typo, editorconfig, Markdown/link, banned-file/TODO/emoji, Conventional Commit title and `Agent:` trailer checks are incomplete.
 - Plan: add deterministic repository-quality scanning + regression tests, integrate independently pinned lint tools into Guard with narrow config/scope, exercise commit and PR metadata from event/environment without token exposure, validate in Actions at exact SHA. Preserve cross-agent ownership boundaries and avoid unrelated worktree changes.
+
+## 2026-12-19 — P-006 hosted link-check diagnostic
+
+- Exact head `8636f2cd5e4425aac16417a55066c5b5e90fb17a`: Guard/actionlint/ownership, quick oracle subset, and Rust passed; repository-quality progressed through static policy, EditorConfig, spelling, and Markdown lint, then failed Lychee. The surfaced hosted annotation in check run `50448713846` reported 12 successful unique links and 2 missing local files, both references in `docs/blockers/platform.md` resolving incorrectly to `docs/blockers/progress/platform-exact-source-audit.md`.
+- Corrected both links to `../progress/platform-exact-source-audit.md`; this is a PLATFORM-owned file. Re-run the exact-head hosted quality job before claiming P-006 acceptance.
