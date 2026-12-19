@@ -32,6 +32,8 @@ pub const PARTIAL_CORR_ID: &str = "general.corr.partial";
 pub const CRONBACH_ALPHA_ID: &str = "general.reliability.cronbach_alpha";
 pub const MANN_WHITNEY_ID: &str = "general.nonpar.mann_whitney";
 pub const WILCOXON_ID: &str = "general.nonpar.wilcoxon";
+pub const POSTHOC_TUKEY_ID: &str = "general.posthoc.tukey";
+pub const POSTHOC_BONFERRONI_ID: &str = "general.posthoc.bonferroni";
 
 const METHOD_IDS: &[&str] = &[
     "general.descriptives.summary",
@@ -684,6 +686,9 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let is_cronbach_alpha = method_id == CRONBACH_ALPHA_ID;
     let is_mann_whitney = method_id == MANN_WHITNEY_ID;
     let is_wilcoxon = method_id == WILCOXON_ID;
+    let is_tukey = method_id == POSTHOC_TUKEY_ID;
+    let is_bonferroni = method_id == POSTHOC_BONFERRONI_ID;
+    let is_posthoc = is_tukey || is_bonferroni;
     let implemented = is_descriptives
         || is_explore
         || is_frequencies
@@ -712,7 +717,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         || is_partial_corr
         || is_cronbach_alpha
         || is_mann_whitney
-        || is_wilcoxon;
+        || is_wilcoxon
+        || is_posthoc;
     let title_en = humanize(&method);
     let title_id = if is_descriptives {
         "Ringkasan deskriptif".to_owned()
@@ -751,7 +757,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else if is_anova_oneway {
         "ANOVA satu arah".to_owned()
     } else if is_anova_twoway {
-        "ANOVA faktorial dua arah".to_owned()
+        "ANOVA dua arah".to_owned()
     } else if is_ancova {
         "Analisis kovarians".to_owned()
     } else if is_manova {
@@ -772,6 +778,10 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Uji Mann–Whitney".to_owned()
     } else if is_wilcoxon {
         "Uji signed-rank Wilcoxon".to_owned()
+    } else if is_tukey {
+        "Perbandingan berpasangan Tukey".to_owned()
+    } else if is_bonferroni {
+        "Perbandingan berpasangan Bonferroni".to_owned()
     } else {
         format!("Metode {}", title_en)
     };
@@ -808,11 +818,11 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else if is_anova_oneway {
         "Menguji kesamaan rerata beberapa kelompok independen dengan ANOVA satu arah, tabel SS/df/MS, statistik F, p-value, dan eta kuadrat.".to_owned()
     } else if is_anova_twoway {
-        "ANOVA faktorial dua arah dengan efek faktor A, faktor B, dan interaksi; versi ini mensyaratkan desain sel lengkap dan seimbang.".to_owned()
+        "ANOVA dua arah dengan efek kelompok A, kelompok B, dan interaksi; versi ini mensyaratkan desain sel lengkap dan seimbang.".to_owned()
     } else if is_ancova {
-        "Menguji efek faktor kategorikal setelah penyesuaian kovariat skala dengan model linear berslope bersama, uji F parsial, koefisien, dan rerata tersesuaikan.".to_owned()
+        "Menguji efek kelompok kategorikal setelah penyesuaian kovariat skala dengan model linear berslope bersama, uji F parsial, koefisien, dan rerata tersesuaikan.".to_owned()
     } else if is_manova {
-        "Menguji kesamaan vektor rerata beberapa respons skala antar kelompok dengan statistik Pillai–Bartlett dan aproksimasi F Rao.".to_owned()
+        "Menguji kesamaan nilai rerata multivariat antar kelompok dengan statistik Pillai–Bartlett dan aproksimasi F Rao.".to_owned()
     } else if is_ols {
         "Estimasi koefisien OLS ber-rank penuh, statistik kecocokan, dan galat baku klasik koefisien; nilai-p, interval kepercayaan, dan kovarians robust belum tersedia.".to_owned()
     } else if is_pearson {
@@ -827,6 +837,10 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Membandingkan dua sampel independen menggunakan jumlah peringkat Mann–Whitney dengan pendekatan normal dan koreksi ties.".to_owned()
     } else if is_wilcoxon {
         "Menguji pergeseran berpasangan menggunakan jumlah peringkat bertanda, mengabaikan selisih nol, dan pendekatan normal terkoreksi ties.".to_owned()
+    } else if is_tukey {
+        "Seluruh perbandingan pasangan rerata menggunakan distribusi studentized-range Tukey-Kramer dan varians dalam-kelompok gabungan.".to_owned()
+    } else if is_bonferroni {
+        "Perbandingan pasangan rerata dengan uji t varians gabungan dan koreksi Bonferroni untuk seluruh pasangan.".to_owned()
     } else if is_cronbach_alpha {
         "Mengukur konsistensi internal beberapa item dengan alfa Cronbach mentah atau terstandar."
             .to_owned()
@@ -889,6 +903,10 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Compares two independent samples using the Mann–Whitney rank sum with a tie-corrected normal approximation.".to_owned()
     } else if is_wilcoxon {
         "Tests paired shifts using the signed-rank sum, discarding zero differences and using a tie-corrected normal approximation.".to_owned()
+    } else if is_tukey {
+        "All pairwise mean comparisons using the Tukey-Kramer studentized-range procedure and pooled within-group variance.".to_owned()
+    } else if is_bonferroni {
+        "Pooled-variance pairwise t comparisons with Bonferroni familywise-error adjustment across all pairs.".to_owned()
     } else if is_cronbach_alpha {
         "Measures internal consistency across items using raw or standardized Cronbach's alpha."
             .to_owned()
@@ -939,7 +957,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
             numeric_slot("first", "Pengukuran pertama", "First measurement", 1, 1),
             numeric_slot("second", "Pengukuran kedua", "Second measurement", 1, 1),
         ]
-    } else if is_anova_oneway {
+    } else if is_anova_oneway || is_posthoc {
         vec![
             numeric_slot("dependent", "Variabel dependen", "Dependent variable", 1, 1),
             categorical_slot("group", "Kelompok", "Group"),
@@ -947,8 +965,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else if is_anova_twoway {
         vec![
             numeric_slot("dependent", "Variabel dependen", "Dependent variable", 1, 1),
-            categorical_slot("factor_a", "Faktor A", "Factor A"),
-            categorical_slot("factor_b", "Faktor B", "Factor B"),
+            categorical_slot("factor_a", "Kelompok A", "Factor A"),
+            categorical_slot("factor_b", "Kelompok B", "Factor B"),
         ]
     } else if is_ancova {
         vec![
@@ -1192,6 +1210,25 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 key: "na_action".to_owned(),
                 kind: MethodOptionKind::String,
                 default: MethodOptionValue::String("fail".to_owned()),
+                advanced: false,
+                label_id: "Penanganan nilai hilang".to_owned(),
+                label_en: "Missing-value action".to_owned(),
+            },
+        ]
+    } else if is_posthoc {
+        vec![
+            MethodOptionDescriptor {
+                key: "alpha".to_owned(),
+                kind: MethodOptionKind::Float,
+                default: MethodOptionValue::Number(0.05),
+                advanced: false,
+                label_id: "Taraf signifikansi keluarga".to_owned(),
+                label_en: "Familywise significance level".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "na_action".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("omit".to_owned()),
                 advanced: false,
                 label_id: "Penanganan nilai hilang".to_owned(),
                 label_en: "Missing-value action".to_owned(),
@@ -1468,7 +1505,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                     citation_text: "statsmodels Developers. Lilliefors normal critical-value tables generated from 10,000,000 simulations; BSD 3-Clause.".to_owned(),
                     doi: None,
                     url: Some("https://github.com/statsmodels/statsmodels/blob/main/statsmodels/stats/_lilliefors_critical_values.py".to_owned()),
-                    why_id: "Sumber data kuantil Monte Carlo teratribusi untuk tabel p-value terbatas; implementasi dan interpolasi ditulis ulang secara independen.".to_owned(),
+                    why_id: "Sumber data kuantil Monte Carlo teratribusi untuk tabel p-value terbatas; perhitungan dan interpolasi ditulis ulang secara independen.".to_owned(),
                     why_en: "Attributed Monte Carlo quantiles for bounded p-value interpolation; the implementation and interpolation are independently written.".to_owned(),
                     verified: true,
                 },
@@ -1683,7 +1720,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                     citation_text: "Brown, M. B., & Forsythe, A. B. (1974). Robust tests for the equality of variances. Journal of the American Statistical Association, 69(346), 364–367.".to_owned(),
                     doi: None,
                     url: None,
-                    why_id: "Rujukan varian Brown–Forsythe yang berpusat pada median kelompok.".to_owned(),
+                    why_id: "Rujukan uji Brown–Forsythe yang berpusat pada median kelompok.".to_owned(),
                     why_en: "Reference for the median-centered Brown–Forsythe variant.".to_owned(),
                     verified: false,
                 },
@@ -1749,6 +1786,13 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                     verified: true,
                 },
             ]
+        } else if is_tukey {
+            vec![
+                MethodReferenceDescriptor { id: "tukey-1949".to_owned(), citation_text: "Tukey, J. W. (1949). Comparing individual means in the analysis of variance. Biometrics, 5(2), 99–114.".to_owned(), doi: Some("10.2307/3001913".to_owned()), url: Some("https://doi.org/10.2307/3001913".to_owned()), why_id: "Dasar pengendalian familywise error dan rentang studentized untuk semua perbandingan rerata.".to_owned(), why_en: "Foundation for familywise error control and studentized-range inference across all mean comparisons.".to_owned(), verified: true },
+                MethodReferenceDescriptor { id: "kramer-1956".to_owned(), citation_text: "Kramer, C. Y. (1956). Extension of multiple range tests to group means with unequal numbers of replications. Biometrics, 12(3), 307–310.".to_owned(), doi: Some("10.2307/3001469".to_owned()), url: Some("https://doi.org/10.2307/3001469".to_owned()), why_id: "Rujukan perluasan Tukey untuk ukuran sampel antarkelompok berbeda.".to_owned(), why_en: "Reference for extending Tukey comparisons to unequal group sample sizes.".to_owned(), verified: true },
+            ]
+        } else if is_bonferroni {
+            vec![MethodReferenceDescriptor { id: "dunn-1961".to_owned(), citation_text: "Dunn, O. J. (1961). Multiple comparisons among means. Journal of the American Statistical Association, 56(293), 52–64.".to_owned(), doi: Some("10.1080/01621459.1961.10482090".to_owned()), url: Some("https://doi.org/10.1080/01621459.1961.10482090".to_owned()), why_id: "Menurunkan batas Bonferroni untuk interval simultan pada keluarga kontras yang ditetapkan; prosedur ini memakai m uji t dua sisi dan m kali nilai-p mentah.".to_owned(), why_en: "Derives Bonferroni bounds for simultaneous intervals over a prespecified contrast family; this implementation uses m two-sided pooled t tests and caps m times each raw p-value at one.".to_owned(), verified: true }]
         } else if is_anova_twoway {
             vec![MethodReferenceDescriptor {
                 id: "fisher-1935-design-experiments".to_owned(),
@@ -1756,7 +1800,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                     .to_owned(),
                 doi: None,
                 url: None,
-                why_id: "Rujukan desain faktorial dan analisis efek utama serta interaksi."
+                why_id: "Rujukan rancangan dua arah dan analisis efek utama serta interaksi."
                     .to_owned(),
                 why_en:
                     "Reference for factorial designs and analysis of main and interaction effects."

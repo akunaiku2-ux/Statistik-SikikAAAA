@@ -5,8 +5,8 @@
 ## Ringkasan
 
 - **Selesai 100% terverifikasi: 1 / 283.** ANCOVA memenuhi acceptance per-metode; MANOVA tetap `[ ]` karena dua rujukan historisnya belum memiliki EID Scopus first-party terverifikasi.
-- **Jalur implementasi engine yang terdaftar: 29 / 283.** Keberadaan kode tidak otomatis berarti selesai 100%.
-- **Batch dua ID yang ditangani:** implementasi ANCOVA dan MANOVA sudah ada dan merged; status ketat batch **1/2 diterima** (ANCOVA selesai, MANOVA menunggu bukti Scopus untuk Wilks dan Pillai). Tidak ada metode ketiga yang dimulai.
+- **Jalur implementasi engine yang terdaftar: 31 / 283.** Keberadaan kode tidak otomatis berarti selesai 100%.
+- **Batch dua ID aktif:** Tukey dan Bonferroni memiliki implementasi engine, tests, DGP, dan catatan literatur; status ketat **0/2 diterima** sampai hosted checks lulus dan PR di-merge. Tidak ada metode ketiga yang dimulai.
 - **Audit enam referensi:** **4/6 EID first-party terverifikasi** — ANCOVA 3/3; MANOVA 1/3. Wilks (1932) dan Pillai (1955) tetap belum terverifikasi; ini bukan bukti bahwa keduanya tidak ada di Scopus. Sesuai instruksi pengguna, tidak ada pencarian lanjutan dilakukan.
 - **Branch aktif:** `arena/b4574895-statistik-sikikaaaa` (dikunci Arena). Implementasi ANCOVA/MANOVA dan pengujian Rust telah merged; Rust, quick-oracle, ownership, guard, actionlint, dan repository-quality checks lulus pada PR #249. Pembaruan evidence Scopus terkait juga tercatat pada PR #257/#258.
 - Repository memakai `rust-core/stat-engine` sebagai crate metode; tidak ada direktori `stat-methods`. Modul, file test, dan dataset terpisah per metode.
@@ -17,7 +17,7 @@
 
 Dari dua ID pada batch, ANCOVA memenuhi seluruh bukti acceptance per-metode. Checkmark ini tidak mengubah hitungan audit enam DOI yang masih 4/6.
 
-## 2. Batch dua ID yang ditangani — implementasi selesai; penerimaan ketat 1/2
+## 2. Batch ANCOVA/MANOVA sebelumnya — penerimaan ketat 1/2
 
 | ID | Implementasi | Test / dataset | Literatur / Scopus | CI / PR / status |
 |---|---|---|---|---|
@@ -28,12 +28,21 @@ Pencarian Scopus untuk Wilks dan Pillai dihentikan sesuai arahan pengguna; catat
 
 Kedua ID memiliki dispatch, registry descriptors, dataset sintetis empat skenario (baseline, efek heterogen/nonlinier, heavy-tailed, dan edge/missing), serta integration tests terpisah. CI hosted pada PR #249 melaporkan Rust checks (format, Clippy, workspace tests), quick PR oracle, ownership, guard, actionlint, dan repository-quality sebagai PASS; PR telah merged.
 
-## 3. Antrean metode mendatang
+## 3. Batch aktif — Tukey dan Bonferroni (implementasi selesai; penerimaan ketat 0/2)
 
-Urutan antrean mengikuti A.8. Dua ID tepat setelah batch aktif ditandai `NEXT`; jangan mulai sebelum batch aktif diterima dan ditutup.
+| ID | Implementasi | Test / dataset | Literatur dan formula | CI / PR / status |
+|---|---|---|---|---|
+| `general.posthoc.tukey` | `rust-core/stat-engine/src/posthoc/tukey.rs`; dispatch/validasi bersama pada `src/posthoc/mod.rs` | `rust-core/stat-engine/tests/posthoc/tukey_test.rs`; `tests/synthetic_data/posthoc/tukey/` (baseline, heterogeneous/nonlinear, heavy-tailed/heteroskedastic, edge/missing; `ground_truth.json`) | Tukey 1949; Kramer 1956; Hayter 1984. Studentized range/Tukey–Kramer; independence, approximate within-group normality, and common variance; unequal n supported, heteroskedasticity is not. Notes: `docs/literature/posthoc-tukey.md`. | PR #261 open. Rust and compile-test pass on the last completed run. Hosted Rust and compile-test pass. The quick-oracle lockfile has been refreshed from the current CORE dependency graph; CI revalidation is pending. Repository-quality bare-URL lint findings in the literature notes are fixed. Ownership still rejects root `PROGRESS.md`: base policy assigns it to platform, while this PR is `for:core`; strict completion is blocked until that policy conflict is resolved. Not strictly complete. |
+| `general.posthoc.bonferroni` | `rust-core/stat-engine/src/posthoc/bonferroni.rs`; dispatch/validasi bersama pada `src/posthoc/mod.rs` | `rust-core/stat-engine/tests/posthoc/bonferroni_test.rs`; `tests/synthetic_data/posthoc/bonferroni/` (same four DGP and ground truth) | Dunn 1961. Two-sided pooled t tests; adjusted p=`min(1,m*p)` and simultaneous t intervals with alpha/(2m); common variance assumptions remain and are not repaired by Bonferroni. Notes: `docs/literature/posthoc-bonferroni.md`. | PR #261 open. Rust and compile-test pass on the last completed run. Hosted Rust and compile-test pass. The quick-oracle lockfile has been refreshed from the current CORE dependency graph; CI revalidation is pending. Repository-quality bare-URL lint findings in the literature notes are fixed. Ownership still rejects root `PROGRESS.md`: base policy assigns it to platform, while this PR is `for:core`; strict completion is blocked until that policy conflict is resolved. Not strictly complete. |
 
-- `[ ] NEXT` `general.posthoc.tukey`
-- `[ ] NEXT` `general.posthoc.bonferroni`
+Local Cargo is unavailable (`cargo: command not found`). DGP truth checks, Rust formatter/parser check, and `git diff --check` passed locally. No completion checkmarks have been added; the current core PR has not passed all hosted checks or merged.
+
+## 4. Antrean metode mendatang
+
+Urutan antrean mengikuti A.8. Dua ID berikutnya ditandai `NEXT`; jangan mulai sebelum batch aktif diterima dan ditutup.
+
+- `[ ] NEXT` `general.posthoc.games_howell`
+- `[ ] NEXT` `general.posthoc.scheffe`
 
 ### Daftar seluruh ID A.8 (urut kanonis)
 
@@ -67,10 +76,10 @@ Status `[ ]` berarti belum terverifikasi selesai 100%; label implementasi hanya 
 - [ ] `general.anova.welch_oneway` — belum diimplementasikan / belum diaudit.
 - [ ] `general.anova.repeated_measures` — belum diimplementasikan / belum diaudit.
 - [ ] `general.anova.mixed_design` — belum diimplementasikan / belum diaudit.
-- [ ] `general.posthoc.tukey` — **NEXT — setelah batch aktif ditutup**.
-- [ ] `general.posthoc.bonferroni` — **NEXT — setelah batch aktif ditutup**.
-- [ ] `general.posthoc.games_howell` — belum diimplementasikan / belum diaudit.
-- [ ] `general.posthoc.scheffe` — belum diimplementasikan / belum diaudit.
+- [ ] `general.posthoc.tukey` — engine/test/DGP/literature tersedia; penerimaan strict menunggu hosted CI dan PR merge.
+- [ ] `general.posthoc.bonferroni` — engine/test/DGP/literature tersedia; penerimaan strict menunggu hosted CI dan PR merge.
+- [ ] `general.posthoc.games_howell` — **NEXT — setelah batch aktif ditutup**.
+- [ ] `general.posthoc.scheffe` — **NEXT — setelah batch aktif ditutup**.
 - [ ] `general.posthoc.dunnett` — belum diimplementasikan / belum diaudit.
 - [ ] `general.posthoc.dunn` — belum diimplementasikan / belum diaudit.
 - [ ] `general.posthoc.holm` — belum diimplementasikan / belum diaudit.
