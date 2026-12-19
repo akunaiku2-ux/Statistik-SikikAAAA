@@ -40,9 +40,9 @@ pub use registry::{
     ANOVA_TWOWAY_ID, BARTLETT_ID, BROWN_FORSYTHE_ID, COCHRAN_Q_ID, COHENS_KAPPA_ID,
     CRONBACH_ALPHA_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
     DESCRIPTIVES_FREQUENCIES_ID, DESCRIPTIVES_SUMMARY_ID, KENDALL_ID, LEVENE_ID, LILLIEFORS_ID,
-    MANN_WHITNEY_ID, MANTEL_HAENSZEL_ID, MCNEMAR_ID, OLS_ID,
-    PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID, TTEST_INDEPENDENT_ID,
-    TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID, WILCOXON_ID,
+    MANN_WHITNEY_ID, MANTEL_HAENSZEL_ID, MCNEMAR_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID,
+    SHAPIRO_WILK_ID, SPEARMAN_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
+    WILCOXON_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -2203,9 +2203,7 @@ fn run_method_inner(
         ANDERSON_DARLING_ID => {
             run_anderson_darling(dataset, request, &options_effective, cancelled)?
         }
-        BROWN_FORSYTHE_ID => {
-            run_brown_forsythe(dataset, request, &options_effective, cancelled)?
-        }
+        BROWN_FORSYTHE_ID => run_brown_forsythe(dataset, request, &options_effective, cancelled)?,
         MCNEMAR_ID => run_mcnemar(dataset, request, &options_effective, cancelled)?,
         COCHRAN_Q_ID => run_cochran_q(dataset, request, &options_effective, cancelled)?,
         MANTEL_HAENSZEL_ID => run_mantel_haenszel(dataset, request, &options_effective, cancelled)?,

@@ -1886,11 +1886,11 @@ mod tests {
     use super::{
         method_catalog, method_descriptor, method_ids, MethodPriority, MethodStatus,
         ANDERSON_DARLING_ID, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID, BROWN_FORSYTHE_ID,
-        COCHRAN_Q_ID, COHENS_KAPPA_ID,
-        CRONBACH_ALPHA_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
-        DESCRIPTIVES_FREQUENCIES_ID, KENDALL_ID, LEVENE_ID, LILLIEFORS_ID, MANN_WHITNEY_ID,
-        MANTEL_HAENSZEL_ID, MCNEMAR_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID,
-        SPEARMAN_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID, WILCOXON_ID,
+        COCHRAN_Q_ID, COHENS_KAPPA_ID, CRONBACH_ALPHA_ID, CROSSTABS_ASSOCIATION_ID,
+        DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_FREQUENCIES_ID, KENDALL_ID, LEVENE_ID, LILLIEFORS_ID,
+        MANN_WHITNEY_ID, MANTEL_HAENSZEL_ID, MCNEMAR_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID,
+        SHAPIRO_WILK_ID, SPEARMAN_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
+        WILCOXON_ID,
     };
 
     #[test]
@@ -2028,7 +2028,10 @@ mod tests {
             descriptor.references[1].doi.as_deref(),
             Some("10.1080/01621459.1974.10480196")
         );
-        assert!(descriptor.references.iter().all(|reference| !reference.verified));
+        assert!(descriptor
+            .references
+            .iter()
+            .all(|reference| !reference.verified));
     }
 
     #[test]

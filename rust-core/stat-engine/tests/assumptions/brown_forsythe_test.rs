@@ -162,7 +162,7 @@ fn brown_forsythe_respects_na_fail_and_rejects_degenerate_group_designs() {
     );
     assert!(run_method(&incomplete, &fail_request).is_err());
 
-    let degenerate = dataset(vec![(0, Some(1.0)), (0, Some(1.0)), (1, Some(2.0))]);
+    let degenerate = dataset(vec![(0, Some(1.0)), (0, Some(2.0)), (0, Some(3.0))]);
     let mut request = MethodRequest::new(
         BROWN_FORSYTHE_ID,
         degenerate.dataset_id(),
