@@ -55,10 +55,10 @@ jobs:
         with:
           go-version: '1.25'
           cache: false
-      - name: Install pinned quality tools
-        run: |
-          npm ci --prefix qa/repository-quality
-          go install github.com/editorconfig-checker/editorconfig-checker/v4/cmd/editorconfig-checker@v4.1.0
+      - name: Install pinned Node quality tools
+        run: npm ci --prefix qa/repository-quality
+      - name: Install pinned editorconfig-checker
+        run: go install github.com/editorconfig-checker/editorconfig-checker/v4/cmd/editorconfig-checker@v4.1.0
       - name: Validate changed paths, TODO markers, emoji, and PR metadata
         id: quality
         env:

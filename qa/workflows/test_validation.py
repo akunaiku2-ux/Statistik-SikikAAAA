@@ -21,8 +21,10 @@ class WorkflowValidationTest(unittest.TestCase):
         self.assertEqual(job['timeout-minutes'], '15')
         steps = job['steps']
         self.assertTrue(any(step.get('uses', '').startswith('actions/setup-node@') for step in steps))
-        install = next(step for step in steps if step.get('name') == 'Install pinned quality tools')
+        install = next(step for step in steps if step.get('name') == 'Install pinned Node quality tools')
         self.assertIn('npm ci --prefix qa/repository-quality', install['run'])
+        editorconfig = next(step for step in steps if step.get('name') == 'Install pinned editorconfig-checker')
+        self.assertIn('@v4.1.0', editorconfig['run'])
         run = next(step['run'] for step in steps if step.get('name') == 'Validate changed paths, TODO markers, emoji, and PR metadata')
         for command in ('check_repo_quality.py', 'typos', 'editorconfig-checker', 'markdownlint-cli2'):
             self.assertIn(command, run)
