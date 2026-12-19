@@ -18,7 +18,7 @@ Legenda bukti: **[berkas]** = dapat diperiksa langsung di repo; **[run]** = hasi
 | A.7.7 sample tertanam | `stat-ffi/src/samples.rs`, `assets/samples/*.csv` | [berkas] 4 dari 6 ID (dan 7 quick template); 2 ID tambahan → `C-007.1` |
 | A.9 larangan GPL/pustaka terlarang | tidak ada dependency selain `uniffi =0.33.0` dan `proptest =1.12.0` (dev) | [berkas] manifest kelima crate; [run] cargo-deny terekam sebagian di `docs/blockers/core.md` |
 | B.4 struktur workspace | lima crate dengan nama tetap | [berkas] `rust-core/Cargo.toml` |
-| B.5 fondasi numerik | `stat-linalg` QR + least squares + pengaman rank; `Job` pembatalan kooperatif | [berkas] `qr_decompose*`, `solve_least_squares*`, ADR `CORE-0001`; Cholesky/SVD/eigen belum → `C-003` |
+| B.5 fondasi numerik | `stat-linalg` QR + least squares + Cholesky + pengaman rank; `Job` pembatalan kooperatif | [berkas] `qr_decompose*`, `solve_least_squares*`, `cholesky_decompose*` (+ `CholeskyDecomposition::solve`), ADR `CORE-0001`; [run] exact-target `dd3dbf6`: Rust run [`50447163735`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50447163735) lulus format/Clippy/tests/NIST. SVD dan eigen belum → `C-003.2`, `C-003.3` |
 | B.6 mesin data | `stat-data` + whitelist `dataset_apply` + history | [berkas] 13 operasi; ADR `CORE-0002`–`CORE-0017`; [run] gates terekam; codec Parquet/XLSX/SAV/DTA belum → `C-004`, `C-005` |
 | B.6 sample dataset | lihat A.7.7 | [berkas] 4 ID |
 | B.8 metode A.8 | — | Dialihkan ke agen A.8 (ADR `CORE-0018`); status metode tidak diklaim oleh sesi ini |
