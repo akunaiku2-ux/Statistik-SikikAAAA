@@ -1095,7 +1095,10 @@ class WorkspaceUiTest {
                 compose.onNodeWithTag("workspace_${workspace.name}").performClick()
                 compose.waitUntil(5_000) { controller.state.value.workspace == workspace }
                 when (workspace) {
-                    Workspace.Data -> compose.onNodeWithTag("data_row_id_0").performScrollTo().assertExists()
+                    Workspace.Data -> {
+                        compose.onNodeWithTag("data_list").performScrollToNode(hasTestTag("data_cell_0_0"))
+                        compose.onNodeWithTag("data_cell_0_0").assertExists()
+                    }
                     Workspace.Analyze -> compose.onNodeWithTag("run_analysis").assertExists()
                     Workspace.Canvas -> {
                         compose.onNodeWithTag("add_construct").assertExists()
