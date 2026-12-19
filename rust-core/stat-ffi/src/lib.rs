@@ -5017,7 +5017,7 @@ mod tests {
             .get("git_sha")
             .and_then(JsonValue::as_str)
             .expect("engine_info.git_sha is a string");
-        assert_eq!(reported_sha, option_env!("GIT_SHA").unwrap_or("unknown"));
+        assert_eq!(reported_sha, super::SOURCE_SHA);
 
         let output = std::process::Command::new("git")
             .args(["rev-parse", "--verify", "HEAD^{commit}"])
