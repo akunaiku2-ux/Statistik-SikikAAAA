@@ -18,8 +18,8 @@ Belum ada entri yang boleh dicentang `[x]` pada standar ketat ini. Sebanyak 29 c
 
 | ID | Implementasi | Test / dataset | Literatur | CI / PR |
 |---|---|---|---|---|
-| `general.anova.ancova` | `rust-core/stat-engine/src/anova/ancova.rs` | `rust-core/stat-engine/tests/anova/ancova_test.rs`; `rust-core/stat-engine/tests/synthetic_data/anova/ancova/` (4 DGP + ground truth) | DOI sitasi diperiksa; indeks Scopus **belum diverifikasi** | Fixture oracle dan extractor tersedia; menunggu hasil hosted CI. |
-| `general.anova.manova` | `rust-core/stat-engine/src/anova/manova.rs` | `rust-core/stat-engine/tests/anova/manova_test.rs`; `rust-core/stat-engine/tests/synthetic_data/anova/manova/` (4 DGP + ground truth) | DOI sitasi diperiksa; indeks Scopus **belum diverifikasi** | Fixture oracle dan extractor tersedia; menunggu hasil hosted CI. |
+| `general.anova.ancova` | `rust-core/stat-engine/src/anova/ancova.rs` | `rust-core/stat-engine/tests/anova/ancova_test.rs`; `rust-core/stat-engine/tests/synthetic_data/anova/ancova/` (4 DGP + ground truth) | DOI sitasi diperiksa; indeks Scopus **belum diverifikasi** | Hosted Rust dan quick oracle lulus pada SHA sebelumnya; ownership check gagal dan menunggu verifikasi ulang. |
+| `general.anova.manova` | `rust-core/stat-engine/src/anova/manova.rs` | `rust-core/stat-engine/tests/anova/manova_test.rs`; `rust-core/stat-engine/tests/synthetic_data/anova/manova/` (4 DGP + ground truth) | DOI sitasi diperiksa; indeks Scopus **belum diverifikasi** | Hosted Rust dan quick oracle lulus pada SHA sebelumnya; ownership check gagal dan menunggu verifikasi ulang. |
 
 Kedua ID telah memiliki dispatch, registry descriptors, dataset deterministik multi-DGP (baseline, heterogen/nonlinier, heavy-tailed, edge/missing), dan pengujian integrasi. Jangan ubah status menjadi `[x]` sampai semua check wajib hijau, isu fixture/cross-agent terselesaikan oleh pemilik jalurnya, dan PR merge selesai.
 
