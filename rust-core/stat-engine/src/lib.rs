@@ -8038,8 +8038,9 @@ mod tests {
         fit_frequency_weighted_ols, fit_frequency_weighted_ols_cancellable, fit_ols,
         fit_ols_cancellable, run_method, summarize_column, summarize_column_frequency_weighted,
         summarize_numeric, summarize_numeric_cancellable, CompatibilityProfile, EngineError,
-        MethodOptionValue, MethodRequest, ResultBlock, SemModelSpecification,
-        COCHRAN_Q_ID, COHENS_KAPPA_ID, DESCRIPTIVES_FREQUENCIES_ID, LILLIEFORS_ID, MANTEL_HAENSZEL_ID, MCNEMAR_ID,
+        MethodOptionValue, MethodRequest, ResultBlock, SemModelSpecification, COCHRAN_Q_ID,
+        COHENS_KAPPA_ID, DESCRIPTIVES_FREQUENCIES_ID, LILLIEFORS_ID, MANTEL_HAENSZEL_ID,
+        MCNEMAR_ID,
     };
     use stat_data::{Column, ColumnData, Dataset, DatasetHistory, DatasetOperation, Value};
     use stat_linalg::{LinalgError, Matrix};
@@ -9384,11 +9385,8 @@ mod tests {
                 (actual, expected) => assert_eq!(actual, expected),
             }
         }
-        let mut unsupported_weighting = MethodRequest::new(
-            LILLIEFORS_ID,
-            "weighted",
-            CompatibilityProfile::Neutral,
-        );
+        let mut unsupported_weighting =
+            MethodRequest::new(LILLIEFORS_ID, "weighted", CompatibilityProfile::Neutral);
         unsupported_weighting
             .roles
             .insert("variables".to_owned(), vec!["y".to_owned()]);
@@ -9687,9 +9685,48 @@ mod tests {
             "Paired binary data",
             8,
             vec![
-                Column::new("before", ColumnData::Bool(vec![Some(false), Some(false), Some(false), Some(false), Some(true), Some(true), Some(true), Some(true)])).unwrap(),
-                Column::new("after", ColumnData::Bool(vec![Some(false), Some(true), Some(true), Some(false), Some(false), Some(false), Some(true), Some(true)])).unwrap(),
-                Column::new("followup", ColumnData::Bool(vec![Some(false), Some(false), Some(true), Some(true), Some(false), Some(true), Some(false), Some(true)])).unwrap(),
+                Column::new(
+                    "before",
+                    ColumnData::Bool(vec![
+                        Some(false),
+                        Some(false),
+                        Some(false),
+                        Some(false),
+                        Some(true),
+                        Some(true),
+                        Some(true),
+                        Some(true),
+                    ]),
+                )
+                .unwrap(),
+                Column::new(
+                    "after",
+                    ColumnData::Bool(vec![
+                        Some(false),
+                        Some(true),
+                        Some(true),
+                        Some(false),
+                        Some(false),
+                        Some(false),
+                        Some(true),
+                        Some(true),
+                    ]),
+                )
+                .unwrap(),
+                Column::new(
+                    "followup",
+                    ColumnData::Bool(vec![
+                        Some(false),
+                        Some(false),
+                        Some(true),
+                        Some(true),
+                        Some(false),
+                        Some(true),
+                        Some(false),
+                        Some(true),
+                    ]),
+                )
+                .unwrap(),
             ],
         )
         .unwrap();
