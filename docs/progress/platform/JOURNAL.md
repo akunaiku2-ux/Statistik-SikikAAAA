@@ -49,3 +49,10 @@
 - Queried exact-head PR #226 at `2a6ac4edcc84ef29bf4675ca89d299f64fbfb9cd`; Rust/quick subset passed but actionlint failed. `gh run watch` became available after API access recovered; logs download still returned EOF. Local actionlint without ShellCheck integration was clean, so installed ShellCheck from npm temporarily and reran the workflow lint. This exposed `.github/workflows/dev-android.yml` summary line `echo '- Ref: \`refs/heads/main\`'` as ShellCheck SC2016. Replaced it with plain `refs/heads/main` (no shell expansion needed).
 - Local lint with actionlint and ShellCheck passed. Committed/pushed only the targeted workflow change as `b30e3e31d981d4d4d519e399e42b7f7b37e808fa` (`fix(platform): resolve shellcheck workflow lint`, trailer `Agent: PLATFORM`); branch push advanced from `2a6ac4e` without force.
 - Hosted exact-head checks all passed: Guard/actionlint/ownership `50446697002`, Quick PR oracle subset `50446697018`, Rust `50446697023`. `gh pr checks 226` confirmed actionlint, guard, ownership, quick-pr-subset, and rust all PASS. PR #226 is OPEN, non-draft, role-labelled `for:platform`, merge state CLEAN. P-005 acceptance criteria are satisfied; no claim that PR is merged.
+
+
+## 2026-12-19 — P-006 start: repository quality guard
+
+- Revisited P-003 external blockers; repo-setting mutation remains previously evidenced HTTP 403 and GPL-3.0 relicensing remains rights-holder blocked by issue #220. P-005 is recorded DONE on PR #226; exact hosted checks passed.
+- Audit of current `ci-guard.yml`: workflow/YAML tests, ownership tests, repository size/common credential patterns exist; required B.9 typo, editorconfig, Markdown/link, banned-file/TODO/emoji, Conventional Commit title and `Agent:` trailer checks are incomplete.
+- Plan: add deterministic repository-quality scanning + regression tests, integrate independently pinned lint tools into Guard with narrow config/scope, exercise commit and PR metadata from event/environment without token exposure, validate in Actions at exact SHA. Preserve cross-agent ownership boundaries and avoid unrelated worktree changes.
