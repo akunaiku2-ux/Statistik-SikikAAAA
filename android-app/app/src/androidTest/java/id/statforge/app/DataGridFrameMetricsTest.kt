@@ -88,12 +88,13 @@ class DataGridFrameMetricsTest {
                 WorkspaceState(connection = Connection.Ready, dataset = dataset, rows = rows),
             )
             val runtime = Runtime.getRuntime()
-            val javaHeapBefore = runtime.totalMemory() - runtime.freeMemory()
-            val nativeHeapBefore = Debug.getNativeHeapAllocatedSize()
             compose.setContent {
                 StatForgeTheme { StatForgeScreen(state.value, controller, indonesian = false) }
             }
             compose.onNodeWithTag("data_list").performScrollToNode(hasTestTag("data_cell_0_49"))
+            compose.waitForIdle()
+            val javaHeapBefore = runtime.totalMemory() - runtime.freeMemory()
+            val nativeHeapBefore = Debug.getNativeHeapAllocatedSize()
             activity.window.addOnFrameMetricsAvailableListener(listener, Handler(handlerThread.looper))
             listenerAttached = true
             repeat(4) {

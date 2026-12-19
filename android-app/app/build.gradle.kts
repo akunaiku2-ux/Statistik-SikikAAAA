@@ -59,6 +59,10 @@ dependencies {
 // this finalizer reads logcat even if the test runner uninstalls the app afterward.
 val reportGridFrameMetrics = tasks.register("reportGridFrameMetrics") {
     doLast {
+        val requestedFilter = System.getenv("ANDROID_TEST_FILTER").orEmpty()
+        if (requestedFilter.isNotEmpty() && "DataGridFrameMetricsTest" !in requestedFilter) {
+            return@doLast
+        }
         val adbResult = providers.exec {
             commandLine("adb", "logcat", "-d", "-s", "StatForgeGridMetrics:I")
             isIgnoreExitValue = true
