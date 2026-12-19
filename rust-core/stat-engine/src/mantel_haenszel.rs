@@ -86,12 +86,25 @@ pub(super) fn run_mantel_haenszel(
     let mut tables = vec![[0_u64; 4]; strata_levels.len()];
     let mut effective_n = 0_u64;
     for i in 0..dataset.row_count() {
-        if i & 255 == 0 { check_cancelled(cancelled)?; }
+        if i & 255 == 0 {
+            check_cancelled(cancelled)?;
+        }
         let weight = match weights.as_ref() {
-            Some(w) => match w[i] { Some(0) => continue, Some(n) => n, None => { dropped += 1; continue; } },
+            Some(w) => match w[i] {
+                Some(0) => continue,
+                Some(n) => n,
+                None => {
+                    dropped += 1;
+                    continue;
+                }
+            },
             None => 1,
         };
-        let (Some(r), Some(c), Some(s)) = (category_at(row_column, i), category_at(col_column, i), category_at(strata_column, i)) else {
+        let (Some(r), Some(c), Some(s)) = (
+            category_at(row_column, i),
+            category_at(col_column, i),
+            category_at(strata_column, i),
+        ) else {
             dropped += 1;
             continue;
         };
@@ -99,17 +112,27 @@ pub(super) fn run_mantel_haenszel(
         let ci = level_index(&col_levels, &c)?;
         let si = level_index(&strata_levels, &s)?;
         let index = ri * 2 + ci;
-        tables[si][index] = tables[si][index].checked_add(weight)
+        tables[si][index] = tables[si][index]
+            .checked_add(weight)
             .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
-            .ok_or_else(|| EngineError::InvalidRequest("stratum cell count exceeds supported count".to_owned()))?;
-        effective_n = effective_n.checked_add(weight)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest("stratum cell count exceeds supported count".to_owned())
+            })?;
+        effective_n = effective_n
+            .checked_add(weight)
             .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
-            .ok_or_else(|| EngineError::InvalidRequest("effective N exceeds supported count".to_owned()))?;
+            .ok_or_else(|| {
+                EngineError::InvalidRequest("effective N exceeds supported count".to_owned())
+            })?;
     }
     if na_action == "fail" && dropped > 0 {
-        return Err(EngineError::InvalidRequest(format!("{dropped} incomplete or unusable cases found; use na_action=omit to exclude them")));
+        return Err(EngineError::InvalidRequest(format!(
+            "{dropped} incomplete or unusable cases found; use na_action=omit to exclude them"
+        )));
     }
-    if effective_n == 0 { return Err(EngineError::EmptySample); }
+    if effective_n == 0 {
+        return Err(EngineError::EmptySample);
+    }
 
     let mut score = 0.0;
     let mut variance = 0.0;
