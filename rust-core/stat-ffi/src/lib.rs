@@ -3044,10 +3044,8 @@ fn validation_issue(
         Some((slot, column)) => (slot, column),
         None => (None, None),
     };
-    let issues = vec![ValidationIssue::error(
-        code, message_id, message_en, slot, column,
-    )
-    .to_value()];
+    let issues =
+        vec![ValidationIssue::error(code, message_id, message_en, slot, column).to_value()];
     object(vec![
         ("ok", JsonValue::Boolean(false)),
         ("issues", JsonValue::Array(issues)),
@@ -10406,25 +10404,26 @@ mod tests {
             issues[0].get("slot").and_then(JsonValue::as_str),
             Some("nope")
         );
-        assert_eq!(issues[0].get("severity").and_then(JsonValue::as_str), Some("error"));
+        assert_eq!(
+            issues[0].get("severity").and_then(JsonValue::as_str),
+            Some("error")
+        );
         assert_eq!(
             issues[1].get("slot").and_then(JsonValue::as_str),
             Some("predictors")
         );
         assert!(matches!(issues[2].get("slot"), Some(JsonValue::Null)));
-        assert!(issues
-            .iter()
-            .all(|issue| issue.get("code").and_then(JsonValue::as_str) == Some("E_INVALID_REQUEST")));
+        assert!(issues.iter().all(
+            |issue| issue.get("code").and_then(JsonValue::as_str) == Some("E_INVALID_REQUEST")
+        ));
     }
 
     #[test]
     fn validation_warns_about_missing_and_constant_variables_without_failing() {
         let session = new_session();
         session.register_dataset(guard_dataset()).unwrap();
-        let response = parse_json(
-            &session.validate_request(&ols_guard_request(&["constant", "gappy"])),
-        )
-        .unwrap();
+        let request = ols_guard_request(&["constant", "gappy"]);
+        let response = parse_json(&session.validate_request(&request)).unwrap();
         assert_eq!(
             response.get("ok").and_then(JsonValue::as_bool),
             Some(true),
@@ -10460,8 +10459,8 @@ mod tests {
     fn validation_rejects_a_fully_missing_variable_without_a_repair() {
         let session = new_session();
         session.register_dataset(guard_dataset()).unwrap();
-        let response =
-            parse_json(&session.validate_request(&ols_guard_request(&["empty"]))).unwrap();
+        let request = ols_guard_request(&["empty"]);
+        let response = parse_json(&session.validate_request(&request)).unwrap();
         assert_eq!(response.get("ok").and_then(JsonValue::as_bool), Some(false));
         let issue = validation_issue_for_column(&response, "empty");
         assert_eq!(
@@ -10479,7 +10478,8 @@ mod tests {
     fn validation_offers_a_measurement_change_for_a_nominal_numeric_column() {
         let session = new_session();
         session.register_dataset(guard_dataset()).unwrap();
-        let response = parse_json(&session.validate_request(&ols_guard_request(&["code"]))).unwrap();
+        let request = ols_guard_request(&["code"]);
+        let response = parse_json(&session.validate_request(&request)).unwrap();
         assert_eq!(response.get("ok").and_then(JsonValue::as_bool), Some(false));
         let issue = validation_issue_for_column(&response, "code");
         assert_eq!(fix_action_id(issue), Some("change_measure"));
@@ -10502,8 +10502,8 @@ mod tests {
     fn validation_treats_user_missing_values_as_missing() {
         let session = new_session();
         session.register_dataset(guard_dataset()).unwrap();
-        let response =
-            parse_json(&session.validate_request(&ols_guard_request(&["user_missing"]))).unwrap();
+        let request = ols_guard_request(&["user_missing"]);
+        let response = parse_json(&session.validate_request(&request)).unwrap();
         assert_eq!(response.get("ok").and_then(JsonValue::as_bool), Some(true));
         let issue = validation_issue_for_column(&response, "user_missing");
         assert_eq!(fix_action_id(issue), Some("drop_missing_rows"));
