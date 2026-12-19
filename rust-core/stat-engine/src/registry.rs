@@ -21,6 +21,7 @@ pub const KENDALL_ID: &str = "general.corr.kendall_tau_b";
 pub const PARTIAL_CORR_ID: &str = "general.corr.partial";
 pub const CRONBACH_ALPHA_ID: &str = "general.reliability.cronbach_alpha";
 pub const MANN_WHITNEY_ID: &str = "general.nonpar.mann_whitney";
+pub const WILCOXON_ID: &str = "general.nonpar.wilcoxon";
 
 const METHOD_IDS: &[&str] = &[
     "general.descriptives.summary",
@@ -311,6 +312,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let is_partial_corr = method_id == PARTIAL_CORR_ID;
     let is_cronbach_alpha = method_id == CRONBACH_ALPHA_ID;
     let is_mann_whitney = method_id == MANN_WHITNEY_ID;
+    let is_wilcoxon = method_id == WILCOXON_ID;
     let implemented = is_descriptives
         || is_explore
         || is_crosstabs
@@ -328,7 +330,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         || is_kendall
         || is_partial_corr
         || is_cronbach_alpha
-        || is_mann_whitney;
+        || is_mann_whitney
+        || is_wilcoxon;
     let title_en = humanize(&method);
     let title_id = if is_descriptives {
         "Ringkasan deskriptif".to_owned()
@@ -366,6 +369,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Alfa Cronbach".to_owned()
     } else if is_mann_whitney {
         "Uji Mann–Whitney".to_owned()
+    } else if is_wilcoxon {
+        "Uji signed-rank Wilcoxon".to_owned()
     } else {
         format!("Metode {}", title_en)
     };
@@ -403,6 +408,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Korelasi Pearson antara residual dua variabel setelah masing-masing diregresikan pada satu atau lebih variabel kontrol.".to_owned()
     } else if is_mann_whitney {
         "Membandingkan dua sampel independen menggunakan jumlah peringkat Mann–Whitney dengan pendekatan normal dan koreksi ties.".to_owned()
+    } else if is_wilcoxon {
+        "Menguji pergeseran berpasangan menggunakan jumlah peringkat bertanda, mengabaikan selisih nol, dan pendekatan normal terkoreksi ties.".to_owned()
     } else if is_cronbach_alpha {
         "Mengukur konsistensi internal beberapa item dengan alfa Cronbach mentah atau terstandar."
             .to_owned()
@@ -443,6 +450,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Pearson correlation between two variables after linearly controlling for one or more covariates.".to_owned()
     } else if is_mann_whitney {
         "Compares two independent samples using the Mann–Whitney rank sum with a tie-corrected normal approximation.".to_owned()
+    } else if is_wilcoxon {
+        "Tests paired shifts using the signed-rank sum, discarding zero differences and using a tie-corrected normal approximation.".to_owned()
     } else if is_cronbach_alpha {
         "Measures internal consistency across items using raw or standardized Cronbach's alpha."
             .to_owned()
@@ -492,6 +501,11 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
             numeric_slot("group_a", "Kelompok A", "Group A", 1, 1),
             numeric_slot("group_b", "Kelompok B", "Group B", 1, 1),
         ]
+    } else if is_wilcoxon {
+        vec![
+            numeric_slot("first", "Pengukuran pertama", "First measurement", 1, 1),
+            numeric_slot("second", "Pengukuran kedua", "Second measurement", 1, 1),
+        ]
     } else if is_cronbach_alpha {
         vec![numeric_slot("items", "Item", "Items", 2, 64)]
     } else if is_partial_corr {
@@ -515,7 +529,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else {
         Vec::new()
     };
-    let options = if is_spearman || is_kendall || is_mann_whitney {
+    let options = if is_spearman || is_kendall || is_mann_whitney || is_wilcoxon {
         vec![
             MethodOptionDescriptor {
                 key: "exact".to_owned(),
@@ -934,6 +948,16 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 why_en: "Reference for analysis of variance as a method for comparing group means.".to_owned(),
                 verified: false,
             }]
+        } else if is_wilcoxon {
+            vec![MethodReferenceDescriptor {
+                id: "wilcoxon-1945".to_owned(),
+                citation_text: "Wilcoxon, F. (1945). Individual comparisons by ranking methods. Biometrics Bulletin, 1(6), 80–83.".to_owned(),
+                doi: None,
+                url: None,
+                why_id: "Rujukan uji signed-rank untuk perbedaan berpasangan.".to_owned(),
+                why_en: "Reference for the signed-rank test for paired differences.".to_owned(),
+                verified: false,
+            }]
         } else if is_mann_whitney {
             vec![MethodReferenceDescriptor {
                 id: "mann-whitney-1947".to_owned(),
@@ -1090,7 +1114,7 @@ mod tests {
         ANOVA_TWOWAY_ID, BARTLETT_ID, CRONBACH_ALPHA_ID, CROSSTABS_ASSOCIATION_ID,
         DESCRIPTIVES_EXPLORE_ID, KENDALL_ID, LEVENE_ID, MANN_WHITNEY_ID, OLS_ID, PARTIAL_CORR_ID,
         PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID,
-        TTEST_PAIRED_ID,
+        TTEST_PAIRED_ID, WILCOXON_ID,
     };
 
     #[test]
@@ -1302,6 +1326,21 @@ mod tests {
         assert_eq!(descriptor.slots.len(), 2);
         assert_eq!(descriptor.slots[0].key, "group_a");
         assert_eq!(descriptor.slots[1].key, "group_b");
+        assert_eq!(descriptor.options.len(), 4);
+        assert_eq!(descriptor.options[0].key, "exact");
+        assert_eq!(descriptor.options[1].key, "continuity");
+        assert_eq!(descriptor.options[2].key, "alternative");
+        assert_eq!(descriptor.options[3].key, "na_action");
+        assert_eq!(descriptor.references.len(), 1);
+    }
+
+    #[test]
+    fn wilcoxon_catalog_descriptor_exposes_paired_roles_and_rank_options() {
+        let descriptor = method_descriptor(WILCOXON_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.slots.len(), 2);
+        assert_eq!(descriptor.slots[0].key, "first");
+        assert_eq!(descriptor.slots[1].key, "second");
         assert_eq!(descriptor.options.len(), 4);
         assert_eq!(descriptor.options[0].key, "exact");
         assert_eq!(descriptor.options[1].key, "continuity");

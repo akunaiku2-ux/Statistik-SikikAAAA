@@ -20,7 +20,7 @@ pub use registry::{
     MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID, CRONBACH_ALPHA_ID,
     CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, KENDALL_ID,
     LEVENE_ID, MANN_WHITNEY_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID,
-    TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
+    TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID, WILCOXON_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -2185,6 +2185,7 @@ fn run_method_inner(
         }
         CRONBACH_ALPHA_ID => run_cronbach_alpha(dataset, request, &options_effective, cancelled)?,
         MANN_WHITNEY_ID => run_mann_whitney(dataset, request, &options_effective, cancelled)?,
+        WILCOXON_ID => run_wilcoxon_signed_rank(dataset, request, &options_effective, cancelled)?,
         SHAPIRO_WILK_ID => run_shapiro_wilk(dataset, request, &options_effective, cancelled)?,
         LEVENE_ID => run_levene(dataset, request, &options_effective, cancelled)?,
         BARTLETT_ID => run_bartlett(dataset, request, &options_effective, cancelled)?,
@@ -2479,7 +2480,8 @@ fn validate_method_request(
                     }
                 }
             }
-            if (request.method_id == SPEARMAN_ID || request.method_id == MANN_WHITNEY_ID)
+            if (request.method_id == SPEARMAN_ID || request.method_id == MANN_WHITNEY_ID
+                    || request.method_id == WILCOXON_ID)
                 && option.key == "alternative"
             {
                 match value {
@@ -2494,7 +2496,8 @@ fn validate_method_request(
                     }
                 }
             }
-            if (request.method_id == SPEARMAN_ID || request.method_id == MANN_WHITNEY_ID)
+            if (request.method_id == SPEARMAN_ID || request.method_id == MANN_WHITNEY_ID
+                    || request.method_id == WILCOXON_ID)
                 && option.key == "exact"
             {
                 match value {
@@ -2507,7 +2510,8 @@ fn validate_method_request(
                     }
                 }
             }
-            if (request.method_id == SPEARMAN_ID || request.method_id == MANN_WHITNEY_ID)
+            if (request.method_id == SPEARMAN_ID || request.method_id == MANN_WHITNEY_ID
+                    || request.method_id == WILCOXON_ID)
                 && option.key == "continuity"
             {
                 match value {
@@ -2587,6 +2591,16 @@ fn validate_method_request(
                 }
             }
             if request.method_id == PARTIAL_CORR_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == WILCOXON_ID && option.key == "na_action" {
                 match value {
                     MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
                     _ => {
@@ -3607,6 +3621,235 @@ fn run_mann_whitney(
             ]],
             notes: vec![
                 "W is the group A rank sum minus n_A(n_A+1)/2. Inference uses the asymptotic normal approximation with tie correction (exact=false, continuity=false).".to_owned(),
+                format!("Alternative: {alternative}."),
+            ],
+        })],
+        warnings,
+    ))
+}
+
+fn run_wilcoxon_signed_rank(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let first_name = request
+        .roles
+        .get("first")
+        .and_then(|values| values.first())
+        .ok_or_else(|| EngineError::InvalidRequest("first role is missing".to_owned()))?;
+    let second_name = request
+        .roles
+        .get("second")
+        .and_then(|values| values.first())
+        .ok_or_else(|| EngineError::InvalidRequest("second role is missing".to_owned()))?;
+    if first_name == second_name {
+        return Err(EngineError::InvalidRequest(
+            "first and second must refer to different columns".to_owned(),
+        ));
+    }
+    let first = dataset
+        .column(first_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(first_name.clone()))?;
+    let second = dataset
+        .column(second_name)
+        .ok_or_else(|| EngineError::ColumnNotFound(second_name.clone()))?;
+    if first.data().len() != second.data().len() {
+        return Err(EngineError::InvalidRequest(
+            "Wilcoxon paired variables must have the same number of rows".to_owned(),
+        ));
+    }
+    let alternative = match options_effective.get("alternative") {
+        Some(MethodOptionValue::String(value))
+            if value == "two.sided" || value == "less" || value == "greater" =>
+        {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "alternative must be two.sided, less, or greater".to_owned(),
+            ));
+        }
+    };
+    if !matches!(
+        options_effective.get("exact"),
+        Some(MethodOptionValue::Boolean(false))
+    ) {
+        return Err(EngineError::InvalidRequest(
+            "Wilcoxon signed-rank currently supports only asymptotic exact=false".to_owned(),
+        ));
+    }
+    if !matches!(
+        options_effective.get("continuity"),
+        Some(MethodOptionValue::Boolean(false))
+    ) {
+        return Err(EngineError::InvalidRequest(
+            "Wilcoxon signed-rank currently supports continuity=false only".to_owned(),
+        ));
+    }
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let row_count = first.data().len();
+    let mut signed_differences = Vec::new();
+    let mut weights = Vec::new();
+    signed_differences
+        .try_reserve_exact(row_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    weights
+        .try_reserve_exact(row_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut missing_pairs = 0_usize;
+    let mut zero_weight = 0_u64;
+    for row in 0..row_count {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(row_weights) => match row_weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing_pairs = missing_pairs.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        let (Some(first_value), Some(second_value)) =
+            (numeric_value_at(first, row)?, numeric_value_at(second, row)?)
+        else {
+            missing_pairs = missing_pairs.saturating_add(1);
+            continue;
+        };
+        let difference = first_value - second_value;
+        if !difference.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: row });
+        }
+        if difference == 0.0 {
+            zero_weight = zero_weight.checked_add(weight).ok_or_else(|| {
+                EngineError::InvalidRequest("Wilcoxon zero-difference frequency overflow".to_owned())
+            })?;
+            continue;
+        }
+        signed_differences.push(difference);
+        weights.push(weight);
+    }
+    if na_action == "fail" && missing_pairs > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "paired variables have {missing_pairs} incomplete cases; use na_action=omit to exclude them"
+        )));
+    }
+    let n = weights
+        .iter()
+        .try_fold(0_u64, |total, weight| total.checked_add(*weight))
+        .filter(|n| *n > 0 && *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+        .ok_or_else(|| {
+            EngineError::InvalidRequest(
+                "Wilcoxon signed-rank requires positive effective nonzero differences".to_owned(),
+            )
+        })?;
+    let absolute_differences = signed_differences
+        .iter()
+        .map(|difference| difference.abs())
+        .collect::<Vec<_>>();
+    let ranks = weighted_midranks(&absolute_differences, &weights, cancelled)?;
+    let mut positive_rank_sum = 0.0;
+    for (index, rank) in ranks.iter().enumerate() {
+        if signed_differences[index] > 0.0 {
+            positive_rank_sum += rank * weights[index] as f64;
+        }
+    }
+    let mut ordered = Vec::new();
+    ordered
+        .try_reserve_exact(absolute_differences.len())
+        .map_err(|_| EngineError::AllocationFailed)?;
+    ordered.extend(
+        absolute_differences
+            .iter()
+            .copied()
+            .zip(weights.iter().copied()),
+    );
+    sort_frequency_values_cancellable(&mut ordered, cancelled)?;
+    let mut tie_correction = 0.0;
+    let mut start = 0;
+    while start < ordered.len() {
+        check_cancelled(cancelled)?;
+        let mut end = start + 1;
+        let mut tied_weight = ordered[start].1;
+        while end < ordered.len() && ordered[end].0 == ordered[start].0 {
+            tied_weight = tied_weight.checked_add(ordered[end].1).ok_or_else(|| {
+                EngineError::InvalidRequest("Wilcoxon tie frequency overflow".to_owned())
+            })?;
+            end += 1;
+        }
+        let tied = tied_weight as f64;
+        tie_correction += tied * tied * tied - tied;
+        start = end;
+    }
+    let n_f = n as f64;
+    let variance = n_f * (n_f + 1.0) * (2.0 * n_f + 1.0) / 24.0 - tie_correction / 48.0;
+    if !variance.is_finite() || variance <= 0.0 || !positive_rank_sum.is_finite() {
+        return Err(EngineError::InvalidRequest(
+            "Wilcoxon signed-rank normal approximation is undefined for these pairs".to_owned(),
+        ));
+    }
+    let statistic = positive_rank_sum;
+    let z = (statistic - n_f * (n_f + 1.0) * 0.25) / variance.sqrt();
+    let p_value = match alternative {
+        "two.sided" => (2.0 * standard_normal_survival(z.abs())?).clamp(0.0, 1.0),
+        "less" => standard_normal_survival(-z)?,
+        "greater" => standard_normal_survival(z)?,
+        _ => unreachable!(),
+    };
+    if !z.is_finite() || !p_value.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let n = usize::try_from(n).map_err(|_| {
+        EngineError::InvalidRequest("Wilcoxon sample size exceeds result-table range".to_owned())
+    })?;
+    let zero_differences = usize::try_from(zero_weight).map_err(|_| {
+        EngineError::InvalidRequest("Wilcoxon zero-difference count exceeds result-table range".to_owned())
+    })?;
+    let missing_total = missing_pairs;
+    let warnings = if missing_total > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!("{missing_total} pasangan tidak lengkap dikeluarkan dari uji Wilcoxon."),
+            message_en: format!("{missing_total} incomplete pairs were omitted from the Wilcoxon test."),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "nonpar.wilcoxon".to_owned(),
+            title: "Wilcoxon Signed-Rank Test".to_owned(),
+            columns: vec![
+                table_column("statistic", "V", "num", 8),
+                table_column("p_value", "p-value", "p", 8),
+                table_column("n", "N", "int", 0),
+                table_column("zero_differences", "Zero differences", "int", 0),
+            ],
+            rows: vec![vec![
+                TableCell::Number(Some(statistic)),
+                TableCell::Number(Some(p_value)),
+                TableCell::Integer(n),
+                TableCell::Integer(zero_differences),
+            ]],
+            notes: vec![
+                "V is the sum of positive signed ranks. Zero differences are discarded; inference uses the tie-corrected asymptotic normal approximation (exact=false, continuity=false).".to_owned(),
                 format!("Alternative: {alternative}."),
             ],
         })],
@@ -8037,6 +8280,58 @@ mod tests {
             assert_close(number_cell(&table.rows[0][0]), expected_rho, 1.0e-10);
             assert_close(number_cell(&table.rows[0][1]), expected_statistic, 1.0e-10);
             assert_close(number_cell(&table.rows[0][3]), expected_p, 1.0e-10);
+        }
+    }
+
+    #[test]
+    fn wilcoxon_signed_rank_matches_saved_oracle_fixtures() {
+        let base_first = [4.0, 5.0, 6.0, 8.0, 10.0, 11.0, 13.0, 14.0];
+        let base_second = [2.0, 3.0, 5.0, 6.0, 6.0, 7.0, 9.0, 11.0];
+        for case in 1..=12 {
+            let first = base_first
+                .iter()
+                .map(|value| Some(*value + case as f64 / 10.0))
+                .collect();
+            let second = base_second
+                .iter()
+                .map(|value| Some(*value + case as f64 / 20.0))
+                .collect();
+            let dataset_id = format!("wilcoxon-fixture-{case}");
+            let dataset = Dataset::new(
+                dataset_id.clone(),
+                "Wilcoxon signed-rank oracle fixture",
+                8,
+                vec![
+                    Column::new("a", ColumnData::F64(first)).unwrap(),
+                    Column::new("b", ColumnData::F64(second)).unwrap(),
+                ],
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::WILCOXON_ID,
+                dataset_id,
+                CompatibilityProfile::Neutral,
+            );
+            request.roles.insert("first".into(), vec!["a".into()]);
+            request.roles.insert("second".into(), vec!["b".into()]);
+            request
+                .options
+                .insert("exact".into(), MethodOptionValue::Boolean(false));
+            request
+                .options
+                .insert("continuity".into(), MethodOptionValue::Boolean(false));
+            request.options.insert(
+                "alternative".into(),
+                MethodOptionValue::String("two.sided".to_owned()),
+            );
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("Wilcoxon signed-rank output should be a table");
+            };
+            assert_eq!(table.id, "nonpar.wilcoxon");
+            assert_close(number_cell(&table.rows[0][0]), 36.0, 1.0e-12);
+            assert_close(number_cell(&table.rows[0][1]), 0.011209733383895193, 1.0e-10);
+            assert_eq!(table.rows[0][2], super::TableCell::Integer(8));
         }
     }
 
