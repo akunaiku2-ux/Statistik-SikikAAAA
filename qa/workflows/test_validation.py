@@ -28,8 +28,9 @@ class WorkflowValidationTest(unittest.TestCase):
         editorconfig = next(step for step in steps if step.get('name') == 'Install pinned editorconfig-checker')
         self.assertIn('@v4.1.0', editorconfig['run'])
         runs = '\\n'.join(step.get('run', '') for step in steps)
-        for command in ('check_repo_quality.py', 'typos', 'editorconfig-checker', 'markdownlint-cli2'):
+        for command in ('check_repo_quality.py', 'typos --config .github/typos.toml', 'editorconfig-checker', 'markdownlint-cli2'):
             self.assertIn(command, runs)
+        self.assertTrue((root / '.github/typos.toml').is_file())
         self.assertTrue(any(step.get('name') == 'Check spelling in changed source and configuration' for step in steps))
         spelling_report = next(step for step in steps if step.get('name') == 'Surface spelling diagnostics')
         self.assertIn("steps.typos.outcome == 'failure'", spelling_report['if'])

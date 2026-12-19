@@ -1,3 +1,0 @@
-# Oracle fixture directories use `ttest` in canonical method IDs and fixture names.
-[default.extend-words]
-ttest = "ttest"

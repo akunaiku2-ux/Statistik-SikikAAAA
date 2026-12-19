@@ -47,16 +47,26 @@ jobs:
       - name: Run frequency and crosstab association oracle fixtures
         run: |
           probe="$PWD/qa/engine-probe/target/debug/statforge-catalog-probe"
-          python3 qa/engine-probe/check_method_fixtures.py "$probe" \
+          if ! python3 qa/engine-probe/check_method_fixtures.py "$probe" \
             "$PWD/tools/oracle_r/fixtures/general.descriptives.frequencies" \
             --method general.descriptives.frequencies --cases frequency_01.json \
             --catalog "$RUNNER_TEMP/oracle-catalog.json" \
-            --output "$RUNNER_TEMP/frequency-report.json"
-          python3 qa/engine-probe/check_method_fixtures.py "$probe" \
+            --output "$RUNNER_TEMP/frequency-report.json" > "$RUNNER_TEMP/frequency-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/frequency-check.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/frequency-check.log" CORE-frequency-oracle
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/frequency-check.log"
+          if ! python3 qa/engine-probe/check_method_fixtures.py "$probe" \
             "$PWD/tools/oracle_r/fixtures/general.crosstabs.association" \
             --method general.crosstabs.association --cases association_01.json \
             --catalog "$RUNNER_TEMP/oracle-catalog.json" \
-            --output "$RUNNER_TEMP/association-report.json"
+            --output "$RUNNER_TEMP/association-report.json" > "$RUNNER_TEMP/association-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/association-check.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/association-check.log" CORE-association-oracle
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/association-check.log"
       - name: Run explore oracle when the real catalog implements it
         if: ${{ always() && !cancelled() }}
         run: |

@@ -1,0 +1,3 @@
+# Canonical method IDs use the abbreviation `ttest`, not the English word "test".
+[default.extend-words]
+ttest = "ttest"
