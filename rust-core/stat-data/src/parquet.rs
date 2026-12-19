@@ -12,7 +12,8 @@ use parquet2::error::{Error as ParquetError, Result as ParquetResult};
 use parquet2::metadata::{Descriptor, KeyValue, SchemaDescriptor};
 use parquet2::page::{DataPage, DataPageHeader, DataPageHeaderV1, Page};
 use parquet2::read::{get_page_iterator, read_metadata, BasicDecompressor};
-use parquet2::schema::types::{ParquetType, PhysicalType};
+use parquet2::schema::types::{ParquetType, PhysicalType, PrimitiveLogicalType, TimeUnit};
+use parquet2::schema::Repetition;
 use parquet2::types::NativeType;
 use parquet2::write::{
     Compressor, DynIter, DynStreamingIterator, FileWriter, Version, WriteOptions,
@@ -91,13 +92,8 @@ impl Dataset {
         let fields = self
             .columns()
             .iter()
-            .map(|column| {
-                ParquetType::from_physical(
-                    column.name().to_owned(),
-                    parquet_physical_type(column.data()),
-                )
-            })
-            .collect::<Vec<_>>();
+            .map(|column| parquet_field(column.name(), column.data()))
+            .collect::<Result<Vec<_>, _>>()?;
         let schema = SchemaDescriptor::new("statforge".to_owned(), fields);
         let options = WriteOptions {
             write_statistics: false,
@@ -137,14 +133,33 @@ impl Dataset {
     }
 }
 
-fn parquet_physical_type(data: &ColumnData) -> PhysicalType {
-    match data {
-        ColumnData::F64(_) => PhysicalType::Double,
-        ColumnData::I64(_) | ColumnData::DateTime(_) => PhysicalType::Int64,
-        ColumnData::Str(_) => PhysicalType::ByteArray,
-        ColumnData::Bool(_) => PhysicalType::Boolean,
-        ColumnData::Date(_) => PhysicalType::Int32,
-    }
+fn parquet_field(name: &str, data: &ColumnData) -> Result<ParquetType, DataError> {
+    let (physical, logical) = match data {
+        ColumnData::F64(_) => (PhysicalType::Double, None),
+        ColumnData::I64(_) => (PhysicalType::Int64, None),
+        ColumnData::Str(_) => (
+            PhysicalType::ByteArray,
+            Some(PrimitiveLogicalType::String),
+        ),
+        ColumnData::Bool(_) => (PhysicalType::Boolean, None),
+        ColumnData::Date(_) => (PhysicalType::Int32, Some(PrimitiveLogicalType::Date)),
+        ColumnData::DateTime(_) => (
+            PhysicalType::Int64,
+            Some(PrimitiveLogicalType::Timestamp {
+                unit: TimeUnit::Milliseconds,
+                is_adjusted_to_utc: true,
+            }),
+        ),
+    };
+    ParquetType::try_from_primitive(
+        name.to_owned(),
+        physical,
+        Repetition::Optional,
+        None,
+        logical,
+        None,
+    )
+    .map_err(parquet_error)
 }
 
 fn storage_type_name(data: &ColumnData) -> &'static str {
@@ -207,35 +222,47 @@ fn parquet_column(
             reason: format!("nested column is not supported: {}", field.name()),
         });
     };
-    let data = match (hint, primitive.physical_type) {
-        (Some("f64"), PhysicalType::Double) | (None, PhysicalType::Double) => {
+    let data = match (hint, primitive.physical_type, primitive.logical_type) {
+        (Some("f64"), PhysicalType::Double, _) | (None, PhysicalType::Double, None) => {
             ColumnData::F64(Vec::new())
         }
-        (Some("i64"), PhysicalType::Int64) | (None, PhysicalType::Int64) => {
+        (Some("i64"), PhysicalType::Int64, _) | (None, PhysicalType::Int64, None) => {
             ColumnData::I64(Vec::new())
         }
-        (Some("str"), PhysicalType::ByteArray) | (None, PhysicalType::ByteArray) => {
+        (Some("str"), PhysicalType::ByteArray, _)
+        | (None, PhysicalType::ByteArray, Some(PrimitiveLogicalType::String)) => {
             ColumnData::Str(Vec::new())
         }
-        (Some("bool"), PhysicalType::Boolean) | (None, PhysicalType::Boolean) => {
+        (Some("bool"), PhysicalType::Boolean, _) | (None, PhysicalType::Boolean, None) => {
             ColumnData::Bool(Vec::new())
         }
-        (Some("date"), PhysicalType::Int32) | (None, PhysicalType::Int32) => {
+        (Some("date"), PhysicalType::Int32, _)
+        | (None, PhysicalType::Int32, Some(PrimitiveLogicalType::Date)) => {
             ColumnData::Date(Vec::new())
         }
-        (Some("datetime"), PhysicalType::Int64) => ColumnData::DateTime(Vec::new()),
-        (Some(expected), actual) => {
+        (Some("datetime"), PhysicalType::Int64, _)
+        | (
+            None,
+            PhysicalType::Int64,
+            Some(PrimitiveLogicalType::Timestamp {
+                unit: TimeUnit::Milliseconds,
+                ..
+            }),
+        ) => ColumnData::DateTime(Vec::new()),
+        (Some(expected), actual, logical) => {
             return Err(DataError::TabularCodec {
                 format: "parquet",
                 reason: format!(
-                    "storage type {expected} is incompatible with physical type {actual:?}"
+                    "storage type {expected} is incompatible with physical type {actual:?} and logical type {logical:?}"
                 ),
             });
         }
-        (None, unsupported) => {
+        (None, unsupported, logical) => {
             return Err(DataError::TabularCodec {
                 format: "parquet",
-                reason: format!("unsupported physical type: {unsupported:?}"),
+                reason: format!(
+                    "unsupported physical type {unsupported:?} with logical type {logical:?}"
+                ),
             });
         }
     };
@@ -534,6 +561,27 @@ mod tests {
         .unwrap();
         let path = temporary_parquet_path("round-trip");
         fs::write(&path, source.to_parquet_bytes().unwrap()).unwrap();
+        let mut encoded = File::open(&path).unwrap();
+        let metadata = read_metadata(&mut encoded).unwrap();
+        let fields = metadata.schema().fields();
+        assert!(matches!(
+            fields[2],
+            ParquetType::PrimitiveType(ref primitive)
+                if primitive.logical_type == Some(PrimitiveLogicalType::String)
+        ));
+        assert!(matches!(
+            fields[4],
+            ParquetType::PrimitiveType(ref primitive)
+                if primitive.logical_type == Some(PrimitiveLogicalType::Date)
+        ));
+        assert!(matches!(
+            fields[5],
+            ParquetType::PrimitiveType(ref primitive)
+                if primitive.logical_type == Some(PrimitiveLogicalType::Timestamp {
+                    unit: TimeUnit::Milliseconds,
+                    is_adjusted_to_utc: true,
+                })
+        ));
 
         let restored = Dataset::from_parquet_file("restored", "Restored", &path).unwrap();
         fs::remove_file(path).unwrap();
