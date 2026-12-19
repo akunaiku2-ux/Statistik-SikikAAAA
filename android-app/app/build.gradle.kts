@@ -1,3 +1,5 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -50,4 +52,32 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+}
+
+// Surface the focused grid diagnostic in the hosted job summary/annotations, not only in
+// the downloadable Android test artifact. The instrumentation test writes this file only
+// after collecting a complete sample; the finalizer reads it from the debuggable test app.
+val reportGridFrameMetrics = tasks.register("reportGridFrameMetrics") {
+    doLast {
+        val adbResult = providers.exec {
+            commandLine(
+                "adb", "shell", "run-as", "id.statforge.app", "cat",
+                "files/statforge-grid-frame-metrics.txt",
+            )
+            isIgnoreExitValue = true
+        }
+        val metricsLine = adbResult.standardOutput.asText.get().trim()
+        if (adbResult.result.get().exitValue == 0 && metricsLine.startsWith("STATFORGE_GRID_FRAME_METRICS ")) {
+            logger.lifecycle("::notice title=Data grid frame metrics::$metricsLine")
+            System.getenv("GITHUB_STEP_SUMMARY")?.let { summaryPath ->
+                File(summaryPath).appendText("### Data grid frame metrics\n\n`$metricsLine`\n\n")
+            }
+        } else {
+            logger.lifecycle("Grid frame metrics sidecar unavailable (focused metrics test may not have run).")
+        }
+    }
+}
+
+tasks.matching { it.name == "connectedDebugAndroidTest" }.configureEach {
+    finalizedBy(reportGridFrameMetrics)
 }

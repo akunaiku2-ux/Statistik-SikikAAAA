@@ -25,6 +25,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 
@@ -39,6 +40,7 @@ class DataGridFrameMetricsTest {
         val droppedFrameReports = java.util.concurrent.atomic.AtomicInteger()
         val handlerThread = HandlerThread("statforge-grid-frame-metrics").apply { start() }
         val activity = compose.activity
+        val metricsFile = File(activity.filesDir, "statforge-grid-frame-metrics.txt").apply { delete() }
         val listener = Window.OnFrameMetricsAvailableListener { _, metrics, droppedReports ->
             metrics.getMetric(FrameMetrics.TOTAL_DURATION)
                 .takeIf { it > 0L }
@@ -125,7 +127,7 @@ class DataGridFrameMetricsTest {
             val frameTimestampSource = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "vsync" else "callback"
             val javaHeapAfter = runtime.totalMemory() - runtime.freeMemory()
             val nativeHeapAfter = Debug.getNativeHeapAllocatedSize()
-            println(
+            val metricsLine =
                 "STATFORGE_GRID_FRAME_METRICS samples=${sortedDurations.size} " +
                     "configured_refresh_hz=$configuredRefreshHz frame_timestamp_source=$frameTimestampSource " +
                     "estimated_median_frame_hz=$estimatedMedianHz " +
@@ -133,8 +135,9 @@ class DataGridFrameMetricsTest {
                     "total_duration_p50_ms=$durationP50Millis total_duration_p95_ms=$durationP95Millis " +
                     "total_duration_max_ms=$durationMaxMillis dropped_frame_reports=${droppedFrameReports.get()} " +
                     "java_heap_delta_bytes=${javaHeapAfter - javaHeapBefore} " +
-                    "native_heap_delta_bytes=${nativeHeapAfter - nativeHeapBefore}",
-            )
+                    "native_heap_delta_bytes=${nativeHeapAfter - nativeHeapBefore}"
+            metricsFile.writeText("$metricsLine\n")
+            println(metricsLine)
         } finally {
             if (listenerAttached) activity.window.removeOnFrameMetricsAvailableListener(listener)
             handlerThread.quitSafely()
