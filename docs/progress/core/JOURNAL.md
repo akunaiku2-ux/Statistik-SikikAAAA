@@ -20,3 +20,7 @@ Entries are append-only. Timestamps and hosted evidence identify the observed sn
 - Appended the bounded evidence and ownership handoff to `docs/blockers/core.md`. Issue #218 is open with `for:platform`; CORE does not own the QA/workflow/fixture paths and has not changed the check semantics. This is not an external-blocked status; C-002 remains the only active ledger task.
 - Re-read incoming APP and PLATFORM request notes at the task boundary; the model/project and native bridge requests remain represented by open Issues #55/#22, and other notes are historical or documented in later CORE work. No cross-agent request was modified.
 - Prompt file validation remains unchanged and `git diff --check` passes for this documentation update.
+
+## 2026-12-18 — current branch checkpoint
+
+- Updated the traceability note to distinguish the engine-source SHA, the tested docs-only repeat SHA, and latest docs-only branch head. Latest pushed HEAD is `f7f5d8289d0723a0d8d3ff5961166484028a751c` before this checkpoint entry. The latest observed automated check rollup remains the exact engine-source checks recorded above; the final docs-only push has no newly reported PR checks (`gh pr checks 208`: no checks reported), not a new green test result.
