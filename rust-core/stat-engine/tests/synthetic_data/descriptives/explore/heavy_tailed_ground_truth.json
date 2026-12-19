@@ -1,0 +1,7 @@
+{
+  "distribution": "1.5 * t(df=5)",
+  "missing_n": 0,
+  "population_mean": 0.0,
+  "population_variance": 3.75,
+  "valid_n": 1000
+}

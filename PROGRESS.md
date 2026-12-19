@@ -1,23 +1,35 @@
 # Statistik Methods Progress
 
-## Ringkasan
+## Ringkasan Progres
 
-- Katalog canonical: **283 ID** (disalin dari A.8 / `docs/progress/core/method-checklist.md`).
-- **0 / 283 selesai 100%** menurut kriteria batch ini: file mesin terpisah, multi-DGP dan dataset-ground-truth, referensi yang sudah diverifikasi, seluruh CI hijau, PR merged.
-- Audit sebelumnya menemukan 25 jalur engine bertanda `[x]` di checklist A.8; checklist itu sendiri mendefinisikan `[x]` hanya sebagai kode/entry engine ada, bukan SOP/statistical validation 100%. Karena itu tidak dihitung selesai 100% di sini.
-- Dua ID batch yang dipilih berurutan: `general.assumptions.anderson_darling`, `general.assumptions.brown_forsythe`. Implementasi, tes multi-DGP, fixture deterministik dan ground truth sudah ada di branch Arena. CI Rust integration/core-contract terakhir lulus, tetapi coverage oracle gagal; QA R diperluas untuk seluruh katalog implemented dan menunggu validasi hosted baru. Belum boleh dihitung selesai sampai semua gerbang CI dan merge lolos.
-- Struktur repository aktual: crate mesin ada di `rust-core/stat-engine` (bukan crate `stat-methods`); tes integrasi dan data berada di `rust-core/stat-engine/tests/` agar tetap memakai public engine API.
-- Scopus indexing untuk sitasi baru **belum diverifikasi**; jangan menandainya verified.
+- Katalog canonical: **283 ID** (A.8 / `docs/progress/core/method-checklist.md`).
+- **0 / 283 selesai 100%**. Metode hanya dapat ditandai selesai setelah file terisolasi, multi-DGP, dataset dan ground truth, referensi tervalidasi, CI hijau, dan PR merged.
+- Repositori menggunakan crate `rust-core/stat-engine` (tidak memiliki crate `stat-methods`); implementasi dua metode yang dipilih diisolasi dalam modul crate tersebut. Tes integrasi berada di `rust-core/stat-engine/tests/` agar memvalidasi public engine API.
+- Cabang kerja adalah PR #208 yang masih terbuka dan saat ini dilaporkan GitHub `CONFLICTING` terhadap `main`. Jangan menandai progres selesai atau mengklaim merge.
+- Pemeriksaan hosted untuk batch QA sebelumnya (Anderson–Darling dan Brown–Forsythe) kini lulus pada head `912e8c9`, tetapi tetap belum dihitung selesai karena PR belum merged. Scopus indexing sitasi pada daftar ini belum diverifikasi secara independen; reference descriptor tidak menyatakan verified.
 
-## Metode pada batch saat ini
+## Bagian 1 — ID yang Selesai 100%
 
-- [ ] `general.assumptions.anderson_darling` — IMPLEMENTED IN BRANCH, menunggu validasi penuh; code: rust-core/stat-engine/src/anderson_darling.rs; tests: rust-core/stat-engine/tests/assumptions/anderson_darling_test.rs; data: rust-core/stat-engine/tests/synthetic_data/assumptions/anderson_darling/
-- [ ] `general.assumptions.brown_forsythe` — IMPLEMENTED IN BRANCH, menunggu validasi penuh; code: rust-core/stat-engine/src/brown_forsythe.rs; tests: rust-core/stat-engine/tests/assumptions/brown_forsythe_test.rs; data: rust-core/stat-engine/tests/synthetic_data/assumptions/brown_forsythe/
+Belum ada. `[x]`: **0 metode**.
 
-## NEXT setelah batch ini benar-benar lolos dan merged
+## Bagian 2 — Dua ID pada Batch Saat Ini
 
-- `general.assumptions.mauchly_sphericity` — NEXT 1 (tetap `[ ]`).
-- `general.assumptions.box_m` — NEXT 2 (tetap `[ ]`).
+Dipilih sebagai dua ID `[ ]` pertama dalam urutan canonical:
+
+- [ ] `general.descriptives.summary` — implementasi engine dipisahkan ke `rust-core/stat-engine/src/descriptives/summary.rs`; tes terisolasi `rust-core/stat-engine/tests/descriptives/summary_test.rs`; aset `rust-core/stat-engine/tests/synthetic_data/descriptives/summary/`; referensi kuantil Hyndman–Fan (1996) dan koreksi bentuk Joanes–Gill (1998), indexing Scopus belum diverifikasi.
+- [ ] `general.descriptives.explore` — implementasi engine dipisahkan ke `rust-core/stat-engine/src/descriptives/explore.rs`; tes terisolasi `rust-core/stat-engine/tests/descriptives/explore_test.rs`; aset `rust-core/stat-engine/tests/synthetic_data/descriptives/explore/`; referensi plot probabilitas Wilk–Gnanadesikan (1968), indexing Scopus belum diverifikasi.
+
+Kode sebelumnya untuk dua ID tersebut sudah ada inline dalam `lib.rs`; sesi ini memindahkan jalur eksekusi ke modul khusus dan menambahkan DGP/asset/test terisolasi, tanpa mengubah rumus ataupun output kontrak.
+
+## Bagian 3 — Antrean Mendatang
+
+- [ ] `general.descriptives.frequencies` — **NEXT 1**.
+- [ ] `general.crosstabs.association` — **NEXT 2**.
+
+## Status batch QA terdahulu (belum dihitung selesai)
+
+- [ ] `general.assumptions.anderson_darling` — engine/test/data terpisah telah ada di branch; coverage hosted melewati gate terbaru, tetapi belum merged.
+- [ ] `general.assumptions.brown_forsythe` — engine/test/data terpisah telah ada di branch; coverage hosted melewati gate terbaru, tetapi belum merged.
 
 ## Daftar canonical A.8 (status `[x]` hanya bila seluruh SOP 100% terpenuhi)
 

@@ -1367,15 +1367,26 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         slots,
         options,
         references: if is_descriptives {
-            vec![MethodReferenceDescriptor {
-                id: "joanes-gill-1998".to_owned(),
-                citation_text: "Joanes, D. N., & Gill, C. A. (1998). Comparing measures of sample skewness and kurtosis. Journal of the Royal Statistical Society: Series D (The Statistician), 47(1), 183–189.".to_owned(),
-                doi: None,
-                url: None,
-                why_id: "Dasar pilihan koreksi bias untuk skewness dan kurtosis sampel.".to_owned(),
-                why_en: "Basis for the bias corrections used for sample skewness and kurtosis.".to_owned(),
-                verified: false,
-            }]
+            vec![
+                MethodReferenceDescriptor {
+                    id: "hyndman-fan-1996".to_owned(),
+                    citation_text: "Hyndman, R. J., & Fan, Y. (1996). Sample quantiles in statistical packages. The American Statistician, 50(4), 361–365.".to_owned(),
+                    doi: Some("10.1080/00031305.1996.10473566".to_owned()),
+                    url: Some("https://doi.org/10.1080/00031305.1996.10473566".to_owned()),
+                    why_id: "Rujukan definisi kuantil tipe 7 yang digunakan pada ringkasan.".to_owned(),
+                    why_en: "Reference for the type-7 sample quantile convention used in the summary.".to_owned(),
+                    verified: false,
+                },
+                MethodReferenceDescriptor {
+                    id: "joanes-gill-1998".to_owned(),
+                    citation_text: "Joanes, D. N., & Gill, C. A. (1998). Comparing measures of sample skewness and kurtosis. Journal of the Royal Statistical Society: Series D (The Statistician), 47(1), 183–189.".to_owned(),
+                    doi: None,
+                    url: None,
+                    why_id: "Dasar pilihan koreksi bias untuk skewness dan kurtosis sampel.".to_owned(),
+                    why_en: "Basis for the bias corrections used for sample skewness and kurtosis.".to_owned(),
+                    verified: false,
+                },
+            ]
         } else if is_frequencies {
             vec![
                 MethodReferenceDescriptor {

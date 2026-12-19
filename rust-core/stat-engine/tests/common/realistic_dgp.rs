@@ -70,6 +70,41 @@ pub fn anderson_darling_values(scenario: Scenario) -> Vec<Option<f64>> {
         .collect()
 }
 
+/// Seeded numeric samples for the summary and exploratory-descriptives methods.
+///
+/// Each scenario has at least 500 stored rows. The edge scenario deliberately
+/// has only 18 observed values to exercise small-effective-sample behavior.
+pub fn descriptive_values(scenario: Scenario) -> Vec<Option<f64>> {
+    let (seed, rows) = match scenario {
+        Scenario::Baseline => (0xD5_2026_0001, 1_000),
+        Scenario::Heterogeneous => (0xD5_2026_0002, 1_000),
+        Scenario::HeavyTailed => (0xD5_2026_0003, 1_000),
+        Scenario::EdgeMissing => (0xD5_2026_0004, 500),
+    };
+    let mut rng = Rng::new(seed);
+    (0..rows)
+        .map(|index| match scenario {
+            Scenario::Baseline => Some(2.0 + 3.0 * rng.normal()),
+            Scenario::Heterogeneous => {
+                let latent = rng.normal();
+                let contamination = if rng.uniform_open() < 0.08 { 4.0 } else { 1.0 };
+                Some(contamination * (0.45 * latent).exp())
+            }
+            Scenario::HeavyTailed => {
+                let chi_square = (0..5).map(|_| rng.normal().powi(2)).sum::<f64>();
+                Some(1.5 * rng.normal() / (chi_square / 5.0).sqrt())
+            }
+            Scenario::EdgeMissing => {
+                if index >= 482 {
+                    Some(((index - 482) / 2) as f64 - 4.0)
+                } else {
+                    None
+                }
+            }
+        })
+        .collect()
+}
+
 /// Returns (group code, value) rows for location-robust variance testing.
 pub fn brown_forsythe_rows(scenario: Scenario) -> Vec<(i64, Option<f64>)> {
     let mut rng = Rng::new(match scenario {
