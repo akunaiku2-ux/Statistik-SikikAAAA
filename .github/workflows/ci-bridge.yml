@@ -135,6 +135,7 @@ jobs:
           cat "$RUNNER_TEMP/android-native.log"
           if [[ "$status" -ne 0 ]]; then
             python3 ../scripts/summarize_build_error.py "$RUNNER_TEMP/android-native.log" ANDROID-NATIVE
+            grep -E '(^|: )(fatal )?error:|undefined reference|No such file' "$RUNNER_TEMP/android-native.log" | head -20 | while IFS= read -r line; do echo "::error title=ANDROID-COMPILER::$line"; done || true
             exit "$status"
           fi
           bash ../scripts/verify_elf_alignment.sh "$RUNNER_TEMP/android-libs/arm64-v8a/libstatforge.so"
