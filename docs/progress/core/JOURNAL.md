@@ -54,3 +54,9 @@ Hanya ditambah di akhir. Satu entri per unit kerja, berisi tindakan, keputusan, 
 **Loopumpan balik CI (koreksi catatan sebelumnya).** Anotasi `check-runs/<id>/annotations` ternyata memuat keluaran `scripts/summarize_rust_check.py` **dan** `summarize_rustfmt.py`; keduanya mencetak `::error::`. Jadi kegagalan `clippy` dan `test` juga terbaca, bukan hanya `rustfmt`. Yang tetap tidak tersedia hanya log mentah. Praktiknya: `actions/runs/<id>/jobs` untuk status per langkah, `check-runs/<id>/annotations` untuk isi diagnostik.
 
 **Bukti hosted.** Target immutable `dd3dbf6061240a6a2518583cf56ace554bec25ec`. Rust run [`50447163735`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50447163735): `Check formatting`, `Run clippy` (`-D warnings`), `Test workspace`, dan `Compare linear algebra to NIST datasets` semuanya `success`. Contract/schema run [`50447163725`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50447163725) lulus. Sebelas check non-skipped hijau pada kepala PR.
+
+## 2026-12-19 — Batas tugas: sinkronisasi `main` dan antrean baru
+
+`origin/main` bergerak selama sesi: PR #227 (dokumen charter) dan #228 (guard A.7.5) di-squash ke `8b30b8f`, lalu PR #99 milik jalur APP masuk sebagai merge commit `f5f6d96`. Rebase biasa mencoba memutar ulang commit guard yang sudah di-squash sehingga bentrok di `stat-ffi/src/lib.rs`; penyelesaiannya `git reset --hard origin/main` lalu `cherry-pick` hanya tiga commit yang benar-benar baru (Cholesky dan dokumennya), tanpa menulis ulang riwayat `main` dan tanpa menyentuh jalur APP/PLATFORM.
+
+Pada batas tugas ini dipindai Issue terbuka berlabel `for:core` dan `docs/requests/from-*/`. Hasil pemetaan ke LEDGER: #190 (provenance `git_sha`) → C-055, #22 (bukti ABI untuk PLATFORM) → C-056, #158 (bootstrap 5.000 replikasi) → C-057 `BLOCKED_EXTERNAL` karena bergantung pada kode metode A.8. #197, #191, dan #55 tidak menambah tugas baru di luar yang sudah tercatat.
