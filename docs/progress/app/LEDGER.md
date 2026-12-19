@@ -1,6 +1,6 @@
 # APP Work Ledger
 
-Charter source: `docs/agents/app/MASTER_PROMPT.md` (CHARTER v2.0.0). Tugas yang DONE memiliki implementasi dan bukti yang tercatat di repo/main/CI; A-013 adalah satu-satunya tugas aktif. PR #99 tetap terbuka, sehingga status ini tidak menyatakan full APP DoD atau merge gate selesai.
+Charter source: `docs/agents/app/MASTER_PROMPT.md` (CHARTER v2.0.0). Tugas DONE memiliki implementasi, bukti CI, dan status PR yang tercatat; A-014 adalah satu-satunya tugas aktif. A-013 selesai dan PR #99 telah digabung; ini tidak menyatakan full A2 atau APP DoD selesai.
 
 | ID | Tugas | Kriteria khusus | Status | Bukti / catatan audit |
 |---|---|---|---|---|
@@ -16,8 +16,8 @@ Charter source: `docs/agents/app/MASTER_PROMPT.md` (CHARTER v2.0.0). Tugas yang 
 | A-010 | `engine-api` | Antarmuka A.7.2, model + parser JSON bertipe (toleran field tak dikenal), pemeta galat manusiawi, `EngineGatewayLoader`; tes terhadap fixture JSON. | DONE | `android-app/engine-api`; contract/parser and tests; hosted CI in progress docs. |
 | A-011 | `core-designsystem` | `MaterialExpressiveTheme`, tipografi `tnum`, warna dinamis + akademik, AMOLED, komponen dasar. | DONE | `android-app/core-designsystem`; hosted Android build evidence in progress docs. |
 | A-012 | `core-common` | Formatter angka APA, dispatcher, helper i18n (`values-in`/`values`). | DONE | `android-app/core-common`; unit-test and Android CI evidence in progress docs. |
-| A-013 | Shell aplikasi | Activity edge-to-edge, navigasi adaptif (pill/`FloatingToolbar` vs rail + split-pane), Predictive Back, layar "mesin belum terpasang". | IN_PROGRESS | Exact-target run `50438383398` at `1ff645571d49d68f3c89235e949adbd757d3f628`: Android integration, debug release-flow, package audit, and x86_64 hardware-KVM instrumentation passed; 100 XML records passed / 0 failure / 0 error / 0 skipped. Independent native smoke was not requested. PR #99 remains OPEN because ownership/guard fail on charter-owned nested APP prompt/progress paths omitted from PLATFORM's base policy; see PLATFORM issue #224. Do not advance to A-014 or claim A-013 DONE until the PR path is resolved and merged. |
-| A-014 | Walking skeleton E2E | Sample → metode → Run → hasil, dengan fake pada tes; 4 workspace dapat dinavigasi dengan konten nyata; PR pertama kecil lebih awal bila memungkinkan. | TODO | Walking-skeleton tests and historical exact instrumentation evidence in `docs/progress/app-traceability.md`. |
+| A-013 | Shell aplikasi | Activity edge-to-edge, navigasi adaptif (pill/`FloatingToolbar` vs rail + split-pane), Predictive Back, layar "mesin belum terpasang". | DONE | Source commit `1ff645571d49d68f3c89235e949adbd757d3f628`: exact-target run `50438383398` passed Android integration, debug release-flow, APK audit, and x86_64 hardware-KVM instrumentation (100 XML records passed, 0 failure/error/skipped). PR head `88f32b7f5f7c34bbb654d18c24d9939283d20165` also passed Android, guard, ownership, and runtime-license checks in runs `50446843045`/`50446843055`; `native-engine` was skipped and is not claimed. PR #99 merged as `f5f6d964465eb9b43da2c4a253b78998a0172629`. A2/APP DoD remain incomplete. |
+| A-014 | Walking skeleton E2E | Sample → metode → Run → hasil, dengan fake pada tes; 4 workspace dapat dinavigasi dengan konten nyata; PR pertama kecil lebih awal bila memungkinkan. | IN_PROGRESS | Prior tests and UI flows exist, but acceptance is being audited now in serial order. Verify sample-to-first-result behavior, fake isolation, real content/navigation across all four workspaces, and exact hosted evidence before DONE. |
 | A-015 | Data Studio: grid | Virtualisasi, paging berjendela, header/kolom tersemat. | TODO | `WindowPaging.kt`, `ColumnWindow.kt`, grid UI/controller tests and hosted instrumentation evidence exist; bounded paging evidence is in progress docs. |
 | A-016 | Data Studio: inspector | `ModalBottomSheet`, sparkline, missing, ubah Measure. | TODO | `ColumnInspector.kt` and inspector UI tests exist; evidence in exact suite run `50435783055`. Acceptance not formally closed. |
 | A-017 | Data Studio: operasi | Compute/Recode/Filter/Split/Weight/labels/user-missing + Undo/Redo. | TODO | Exact real-JNI set_measure → undo → redo test passed in run `50435783055`; preserved as existing evidence, not active until preceding tasks close. PR #99 remains open. |
@@ -47,7 +47,7 @@ Charter source: `docs/agents/app/MASTER_PROMPT.md` (CHARTER v2.0.0). Tugas yang 
 
 ## Serialisasi dan batas klaim
 
-- Hanya A-013 berstatus `IN_PROGRESS`; A-014–A-040 tetap `TODO` sampai acceptance serial sebelumnya ditutup.
+- Hanya A-014 berstatus `IN_PROGRESS`; A-015–A-040 tetap `TODO` sampai acceptance serial sebelumnya ditutup.
 - A-018 dicatat TODO karena bukti SAF terpilih hanya membuktikan round-trip CSV, bukan seluruh format yang diminta.
 - Bukti A-017 di emulator x86_64 hardware-KVM tidak setara perangkat ARM64 fisik, dan tidak menutup seluruh operasi Data Studio.
 - A-038 sampai A-040 tidak boleh dimulai sebelum tugas sebelumnya ditutup dan DoD ditinjau; dua Completion Audit dan `FINAL_REPORT.md` belum dikerjakan.
