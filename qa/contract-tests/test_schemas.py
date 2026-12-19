@@ -96,6 +96,36 @@ class SchemaTests(unittest.TestCase):
         self.assertTrue(valid('result', result))
         self.assertTrue(valid('result', {**result, 'blocks': [{'type': 'future_plot', 'id': 'x', 'opaque': {'future': True}}]}))
 
+    def test_all_charter_result_block_shapes_and_reference_metadata(self):
+        result = {'contract': '1.0', 'method_id': 'sem.pls.pls_sem', 'profile': 'smartpls', 'seed': 4,
+                  'engine_version': '1.2.3', 'options_effective': {'bootstrap': 500},
+                  'warnings': [{'code': 'W_NOTE', 'message_id': 'catatan', 'message_en': 'note'}],
+                  'references': [{'id': 'r1', 'citation_text': 'Example', 'doi': None, 'url': None,
+                                  'why_id': 'alasan', 'why_en': 'reason', 'verified': False}],
+                  'blocks': [
+                      {'type': 'table', 'id': 't', 'title': 'Results',
+                       'columns': [{'key': 'estimate', 'label': 'Estimate', 'align': 'right',
+                                    'format': 'num', 'decimals': 3}],
+                       'rows': [[1.2], [None]], 'notes': ['Null means unavailable']},
+                      {'type': 'chart', 'id': 'c', 'chart_kind': 'generic', 'title': 'Chart',
+                       'x_axis': {'label': 'x'}, 'y_axis': {'label': 'y'},
+                       'series': [{'name': 's', 'kind': 'band', 'x': ['A', 'B'], 'y': [1.0, None],
+                                   'lo': [0.8, None], 'hi': [1.2, None]}], 'annotations': []},
+                      {'type': 'text', 'id': 'txt', 'markdown': 'Interpretation'},
+                      {'type': 'model_result', 'id': 'm', 'node_stats': {'A': {'r2': 0.7, 'q2': None}},
+                       'edge_stats': {'A->B': {'beta': 0.4, 'se': 0.1, 't': 4.0, 'p': 0.01,
+                                               'ci_lo': 0.2, 'ci_hi': 0.6, 'f2': 0.12}}, 'flags': {}}]}
+        self.assertTrue(valid('result', result))
+        malformed = json.loads(json.dumps(result))
+        malformed['blocks'][0]['columns'][0]['format'] = 'binary'
+        self.assertFalse(valid('result', malformed))
+        malformed = json.loads(json.dumps(result))
+        malformed['blocks'][1]['series'][0]['lo'][0] = 'not-a-number'
+        self.assertFalse(valid('result', malformed))
+        malformed = json.loads(json.dumps(result))
+        malformed['references'][0]['verified'] = 'yes'
+        self.assertFalse(valid('result', malformed))
+
     def test_request_spatial_weights_are_typed_and_forward_compatible(self):
         request = {'contract': '1.0', 'method_id': 'spatial.model', 'dataset_id': 'd', 'profile': 'neutral',
                    'roles': {}, 'options': {}, 'seed': 0,

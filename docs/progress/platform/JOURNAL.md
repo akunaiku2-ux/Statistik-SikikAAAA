@@ -129,3 +129,9 @@
 
 - Expanded Charter A.7.3 request checks for all five profile enum values and unsigned-64-bit seed boundary (0 and 2^64−1 accepted; negative, float, and overflow rejected); validation issue coverage includes error/warning/info severities and nullable fix. Focused schema tests now 11/11 and all `qa/contract-tests` tests 58/58 pass locally.
 - The bounded diagnostic annotation on exact hosted head `ef4e01981354457cf76a88bee4b897ccd4e21285` exposed the separate failing `Validate real engine catalog` check: 162 of 283 Charter A.8 IDs are absent (catalog source count 121). This is a CORE-owned registry/catalog contract issue, not a defect in the A.7.3–A.7.6 self-validation step. No CORE paths were changed and the fail-closed check was not weakened. Recorded at CORE reconciliation issue #197 and PR #237. P-008 remains IN_PROGRESS until the ownership-correct A.8 scope is resolved and exact-head CI is green.
+
+
+## 2026-12-19 — P-008 result-shape coverage and CORE follow-up
+
+- Further mapped Charter A.7.3 result shapes to regression tests for all four defined block types (table, chart band, text, model_result), warning and reference metadata, nullable chart bounds, invalid table format/bound values/reference booleans. Focused schema suite 12/12 and full contract suite 59/59 pass locally.
+- Opened targeted CORE issue #246 (label `for:core`, `contract`) with hosted reproduction, exact SHA/run, no-false-implementation rule, and acceptance criteria; linked existing reconciliation evidence at #197. The real catalog check remains failing by 162 of 283 Charter IDs. No cross-owned code touched and no check weakened.

@@ -30,7 +30,7 @@ Ringkasan terbaru dari entri bertanggal (up to 500 characters): Initial audit: e
 Rincian ledger agen:
 - Tugas: DONE: 6; IN_PROGRESS: 1; BLOCKED_EXTERNAL: 1; belum dimulai: 24; total: 32.
 - Aktif/terblokir: P-003 Pengaturan repo, label, templat, berkas akar [BLOCKED_EXTERNAL]; P-008 Skema kontrak [IN_PROGRESS]
-Entri terbaru: 2026-12-19 — P-008 deeper request boundaries and hosted blocker details
+Entri terbaru: 2026-12-19 — P-008 result-shape coverage and CORE follow-up
 
 ## Katalog
 
@@ -44,7 +44,8 @@ Laporan pembanding mesin aktual tidak tersedia.
 
 ## Issue terbuka
 
-- for:core: 5 (maksimum 100 issue terbaru diperiksa)
+- for:core: 6 (maksimum 100 issue terbaru diperiksa)
+  - [\[CORE\] Reconcile engine catalog with Charter A.8 (162 missing IDs)](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/246)
   - [\[CORE\] AGEN-1 master-prompt reconciliation — GitHub evidence 2026-12-18](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/197)
   - [\[AMEND\] Document additive dataset_info UniFFI surface](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/191)
   - [\[CORE\] Provide bootstrap implementation and 5000-replicate performance evidence](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/158)
