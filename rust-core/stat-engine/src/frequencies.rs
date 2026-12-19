@@ -124,9 +124,9 @@ fn build_frequency_table(
     for (value, weight) in observed {
         if let Some((previous, count)) = categories.last_mut() {
             if *previous == value {
-                *count = count
-                    .checked_add(weight)
-                    .ok_or_else(|| EngineError::InvalidRequest("category frequency overflow".to_owned()))?;
+                *count = count.checked_add(weight).ok_or_else(|| {
+                    EngineError::InvalidRequest("category frequency overflow".to_owned())
+                })?;
                 continue;
             }
         }
@@ -135,20 +135,26 @@ fn build_frequency_table(
 
     let ordered = column.measure() != Measure::Nominal;
     let mut rows = Vec::new();
-    rows.try_reserve_exact(categories.len().saturating_add(if missing > 0 { 1 } else { 0 }))
-        .map_err(|_| EngineError::AllocationFailed)?;
+    rows.try_reserve_exact(
+        categories
+            .len()
+            .saturating_add(if missing > 0 { 1 } else { 0 }),
+    )
+    .map_err(|_| EngineError::AllocationFailed)?;
     let mut cumulative = 0_u64;
     for (value, frequency) in categories {
         check_cancelled(cancelled)?;
-        cumulative = cumulative
-            .checked_add(frequency)
-            .ok_or_else(|| EngineError::InvalidRequest("cumulative frequency overflow".to_owned()))?;
+        cumulative = cumulative.checked_add(frequency).ok_or_else(|| {
+            EngineError::InvalidRequest("cumulative frequency overflow".to_owned())
+        })?;
         rows.push(vec![
             TableCell::Text(display_value(column, &value)),
             TableCell::Integer(count_as_usize(frequency)?),
             TableCell::Number(Some(percentage(frequency, denominator))),
             TableCell::Number((valid_total > 0).then(|| percentage(frequency, valid_total))),
-            TableCell::Number((ordered && valid_total > 0).then(|| percentage(cumulative, valid_total))),
+            TableCell::Number(
+                (ordered && valid_total > 0).then(|| percentage(cumulative, valid_total)),
+            ),
         ]);
     }
     if missing > 0 {
@@ -341,7 +347,9 @@ fn percentage(numerator: u64, denominator: u64) -> f64 {
 
 fn count_as_usize(count: u64) -> Result<usize, EngineError> {
     usize::try_from(count).map_err(|_| {
-        EngineError::InvalidRequest("frequency count exceeds this platform's integer range".to_owned())
+        EngineError::InvalidRequest(
+            "frequency count exceeds this platform's integer range".to_owned(),
+        )
     })
 }
 
@@ -349,11 +357,11 @@ fn count_as_usize(count: u64) -> Result<usize, EngineError> {
 mod tests {
     use std::collections::BTreeMap;
 
-    use stat_data::{Column, ColumnData, Dataset, DatasetHistory, DatasetOperation, Measure, Value};
-
-    use crate::{
-        CompatibilityProfile, MethodRequest, ResultBlock, TableCell,
+    use stat_data::{
+        Column, ColumnData, Dataset, DatasetHistory, DatasetOperation, Measure, Value,
     };
+
+    use crate::{CompatibilityProfile, MethodRequest, ResultBlock, TableCell};
 
     use super::run_frequencies;
 
