@@ -13,3 +13,8 @@ Append-only record for the APP charter v2.0.0 migration and current serial work.
 
 - Re-read B.9 in order against actual shell source. Although pill/rail navigation, predictive back, and the missing-engine screen exist, `rg` found no split-pane implementation. Consequently A-013 is the only `IN_PROGRESS` task; A-014 onward are TODO in the serial ledger, with their existing code and test evidence retained as notes rather than advanced statuses. The recent A-017 JNI measure-history pass remains valid evidence but does not make A-017 the active task until prerequisites close.
 - Current source: PR #99 head `f27642ec359c5eee0fc247c317c53940a83a6e37`; branch and PR status remain as supplied. No branch switch, new branch, or PR merge is attempted.
+
+## 2026-12-19 — A-013 implementation plan
+
+- Acceptance focus: preserve compact phone pill navigation, use the existing rail from medium width onward, and add a real list/detail split only at expanded width (>=840dp). In Data Studio, a selected column becomes a persistent inspector pane beside the virtualized grid; medium/compact widths keep the existing modal sheet. Width classification is derived from live Compose constraints so resize changes presentation without stale Activity configuration.
+- Test first: extend the instrumented adaptive-screen coverage to exercise a selected column at expanded width, assert the side pane, then resize compact and assert the sheet path. Keep existing navigation target-size and selection assertions. Run the full Android check and exact-target x86_64 instrumentation via GitHub Actions before marking A-013 complete.
