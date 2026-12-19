@@ -123,9 +123,7 @@ pub(super) fn run_mcnemar(
         cells[index] = cells[index]
             .checked_add(weight)
             .filter(|count| *count <= stat_data::MAX_FREQUENCY_WEIGHT_TOTAL)
-            .ok_or_else(|| {
-                EngineError::InvalidRequest("paired cell count overflow".to_owned())
-            })?;
+            .ok_or_else(|| EngineError::InvalidRequest("paired cell count overflow".to_owned()))?;
         effective_n = effective_n
             .checked_add(weight)
             .filter(|count| *count <= stat_data::MAX_FREQUENCY_WEIGHT_TOTAL)
@@ -215,8 +213,16 @@ pub(super) fn run_mcnemar(
             ],
         ],
         notes: vec![
-            format!("{dropped} incomplete cases omitted; usable frequency weights are treated as replicated matched pairs."),
-            format!("Discordant pairs: {}/{} in the first-to-second category direction and {}/{} in the reverse direction.", cells[1], cells[0] + cells[1], cells[2], cells[2] + cells[3]),
+            format!(
+                "{dropped} incomplete cases omitted; usable frequency weights are treated as replicated matched pairs."
+            ),
+            format!(
+                "Discordant pairs: {}/{} in the first-to-second category direction and {}/{} in the reverse direction.",
+                cells[1],
+                cells[0] + cells[1],
+                cells[2],
+                cells[2] + cells[3]
+            ),
         ],
     };
     let result = TableBlock {
@@ -241,11 +247,23 @@ pub(super) fn run_mcnemar(
             TableCell::Text(test_label),
         ]],
         notes: vec![
-            format!("Test compares the two discordant cells; concordant pairs do not affect the statistic. First category is {}; second category is {}.", category_label(first, &levels[0]), category_label(first, &levels[1])),
+            format!(
+                "Test compares the two discordant cells; concordant pairs do not affect the statistic. First category is {}; second category is {}.",
+                category_label(first, &levels[0]),
+                category_label(first, &levels[1])
+            ),
             if exact {
-                "The exact two-sided binomial p-value conditions on the total discordant-pair count; the statistic column reports the smaller directional discordant count.".to_owned()
+                "The exact two-sided binomial p-value conditions on the total discordant-pair count; the statistic column reports the smaller directional discordant count."
+                    .to_owned()
             } else {
-                format!("The chi-square approximation uses 1 degree of freedom{}.", if continuity { " and the continuity correction" } else { " without continuity correction" })
+                format!(
+                    "The chi-square approximation uses 1 degree of freedom{}.",
+                    if continuity {
+                        " and the continuity correction"
+                    } else {
+                        " without continuity correction"
+                    }
+                )
             },
         ],
     };
@@ -260,8 +278,12 @@ pub(super) fn run_mcnemar(
     if !exact && discordant < 25 {
         warnings.push(ResultWarning {
             code: "W_SMALL_DISCORDANT_SAMPLE".to_owned(),
-            message_id: format!("Hanya {discordant} pasangan tidak selaras; pendekatan chi-kuadrat dapat kurang akurat."),
-            message_en: format!("Only {discordant} pairs are discordant; the chi-square approximation may be inaccurate."),
+            message_id: format!(
+                "Hanya {discordant} pasangan tidak selaras; pendekatan chi-kuadrat dapat kurang akurat."
+            ),
+            message_en: format!(
+                "Only {discordant} pairs are discordant; the chi-square approximation may be inaccurate."
+            ),
         });
     }
     check_cancelled(cancelled)?;
@@ -386,8 +408,12 @@ mod tests {
             dataset.dataset_id(),
             CompatibilityProfile::Neutral,
         );
-        request.roles.insert("first".to_owned(), vec!["before".to_owned()]);
-        request.roles.insert("second".to_owned(), vec!["after".to_owned()]);
+        request
+            .roles
+            .insert("first".to_owned(), vec!["before".to_owned()]);
+        request
+            .roles
+            .insert("second".to_owned(), vec!["after".to_owned()]);
         request
     }
 
@@ -395,7 +421,7 @@ mod tests {
         let before = vec![
             false, false, false, false, // 0 -> 0: 4
             false, false, false, false, false, // 0 -> 1: 5
-            true, // 1 -> 0: 1
+            true,  // 1 -> 0: 1
             true, true, // 1 -> 1: 2
         ];
         let after = vec![
@@ -406,8 +432,16 @@ mod tests {
             "McNemar known-answer table",
             before.len(),
             vec![
-                Column::new("before", ColumnData::Bool(before.into_iter().map(Some).collect())).unwrap(),
-                Column::new("after", ColumnData::Bool(after.into_iter().map(Some).collect())).unwrap(),
+                Column::new(
+                    "before",
+                    ColumnData::Bool(before.into_iter().map(Some).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "after",
+                    ColumnData::Bool(after.into_iter().map(Some).collect()),
+                )
+                .unwrap(),
             ],
         )
         .unwrap()
@@ -464,8 +498,13 @@ mod tests {
             panic!("McNemar result must be a table");
         };
         assert_eq!(test.rows[0][3], TableCell::Number(Some(1.5)));
-        assert!(matches!(test.rows[0][5], TableCell::Number(Some(p)) if (p - 0.22067136191984682).abs() < 1.0e-12));
-        assert_eq!(test.rows[0][6], TableCell::Text("Chi-square with continuity correction".to_owned()));
+        assert!(
+            matches!(test.rows[0][5], TableCell::Number(Some(p)) if (p - 0.22067136191984682).abs() < 1.0e-12)
+        );
+        assert_eq!(
+            test.rows[0][6],
+            TableCell::Text("Chi-square with continuity correction".to_owned())
+        );
     }
 
     #[test]
@@ -488,16 +527,34 @@ mod tests {
             "Weighted pairs",
             expanded.len(),
             vec![
-                Column::new("before", ColumnData::Bool(expanded.iter().map(|pair| Some(pair.0)).collect())).unwrap(),
-                Column::new("after", ColumnData::Bool(expanded.iter().map(|pair| Some(pair.1)).collect())).unwrap(),
+                Column::new(
+                    "before",
+                    ColumnData::Bool(expanded.iter().map(|pair| Some(pair.0)).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "after",
+                    ColumnData::Bool(expanded.iter().map(|pair| Some(pair.1)).collect()),
+                )
+                .unwrap(),
                 Column::new("weight", ColumnData::I64(vec![Some(2); expanded.len()])).unwrap(),
             ],
         )
         .unwrap();
         let mut history = DatasetHistory::new(weighted);
-        history.apply(DatasetOperation::SetWeightColumn { column: Some("weight".to_owned()) }).unwrap();
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("weight".to_owned()),
+            })
+            .unwrap();
         let weighted = history.current_dataset();
-        let (weighted_blocks, _) = run_mcnemar(weighted, &request(weighted), &options(true, false, "omit"), None).unwrap();
+        let (weighted_blocks, _) = run_mcnemar(
+            weighted,
+            &request(weighted),
+            &options(true, false, "omit"),
+            None,
+        )
+        .unwrap();
         let expanded_pairs = expanded
             .iter()
             .flat_map(|pair| [*pair, *pair])
@@ -507,12 +564,27 @@ mod tests {
             "Expanded pairs",
             expanded_pairs.len(),
             vec![
-                Column::new("before", ColumnData::Bool(expanded_pairs.iter().map(|pair| Some(pair.0)).collect())).unwrap(),
-                Column::new("after", ColumnData::Bool(expanded_pairs.iter().map(|pair| Some(pair.1)).collect())).unwrap(),
+                Column::new(
+                    "before",
+                    ColumnData::Bool(expanded_pairs.iter().map(|pair| Some(pair.0)).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "after",
+                    ColumnData::Bool(expanded_pairs.iter().map(|pair| Some(pair.1)).collect()),
+                )
+                .unwrap(),
             ],
         )
         .unwrap();
-        let expanded_blocks = run_mcnemar(&expanded_dataset, &request(&expanded_dataset), &options(true, false, "omit"), None).unwrap().0;
+        let expanded_blocks = run_mcnemar(
+            &expanded_dataset,
+            &request(&expanded_dataset),
+            &options(true, false, "omit"),
+            None,
+        )
+        .unwrap()
+        .0;
         assert_eq!(weighted_blocks[0], expanded_blocks[0]);
         assert_eq!(weighted_blocks[1], expanded_blocks[1]);
 
@@ -521,28 +593,59 @@ mod tests {
             "Incomplete pairs",
             4,
             vec![
-                Column::new("before", ColumnData::Bool(vec![Some(false), Some(false), Some(true), None])).unwrap(),
-                Column::new("after", ColumnData::Bool(vec![Some(false), Some(true), Some(false), Some(true)])).unwrap(),
+                Column::new(
+                    "before",
+                    ColumnData::Bool(vec![Some(false), Some(false), Some(true), None]),
+                )
+                .unwrap(),
+                Column::new(
+                    "after",
+                    ColumnData::Bool(vec![Some(false), Some(true), Some(false), Some(true)]),
+                )
+                .unwrap(),
             ],
         )
         .unwrap();
-        assert!(run_mcnemar(&incomplete, &request(&incomplete), &options(true, false, "fail"), None).is_err());
+        assert!(run_mcnemar(
+            &incomplete,
+            &request(&incomplete),
+            &options(true, false, "fail"),
+            None
+        )
+        .is_err());
     }
 
     #[test]
     fn mcnemar_is_cancellable_and_rejects_nonbinary_inputs() {
         let dataset = known_pairs();
         let cancelled = std::sync::atomic::AtomicBool::new(true);
-        assert!(run_mcnemar(&dataset, &request(&dataset), &options(true, false, "omit"), Some(&cancelled)).is_err());
+        assert!(run_mcnemar(
+            &dataset,
+            &request(&dataset),
+            &options(true, false, "omit"),
+            Some(&cancelled)
+        )
+        .is_err());
         let multi = Dataset::new(
             "mcnemar.nonbinary",
             "Nonbinary",
             3,
             vec![
-                Column::new("before", ColumnData::I64(vec![Some(1), Some(2), Some(3)])).unwrap().with_measure(stat_data::Measure::Nominal),
-                Column::new("after", ColumnData::I64(vec![Some(1), Some(2), Some(3)])).unwrap().with_measure(stat_data::Measure::Nominal),
+                Column::new("before", ColumnData::I64(vec![Some(1), Some(2), Some(3)]))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Nominal),
+                Column::new("after", ColumnData::I64(vec![Some(1), Some(2), Some(3)]))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Nominal),
             ],
-        ).unwrap();
-        assert!(run_mcnemar(&multi, &request(&multi), &options(true, false, "omit"), None).is_err());
+        )
+        .unwrap();
+        assert!(run_mcnemar(
+            &multi,
+            &request(&multi),
+            &options(true, false, "omit"),
+            None
+        )
+        .is_err());
     }
 }
