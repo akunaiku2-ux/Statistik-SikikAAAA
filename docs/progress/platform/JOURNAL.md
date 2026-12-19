@@ -123,3 +123,9 @@
 
 - PR #237 initial exact head `9bd71918c2d9842850ec07b1fb797da86c5f7c41`: Guard/actionlint/ownership/repository-quality (`50451490866`), Rust (`50451490931`), and script-contract (`50451490881`) passed; `schema` in `ci-contract` failed specifically at `Validate real engine catalog` (exit 1). The preceding schema self-test step completed, but no detailed output was surfaced. `gh api` hit rate limits and Actions logs were inaccessible; the GitHub job annotation was generic.
 - This may be an actual CORE catalog/schema mismatch independent of the new request/result schemas; do not speculate or edit CORE-owned files. Added bounded diagnostic annotation to the real catalog checker workflow step and a workflow test so the next exact-head run exposes checker details. P-008 remains IN_PROGRESS until resolved.
+
+
+## 2026-12-19 — P-008 deeper request boundaries and hosted blocker details
+
+- Expanded Charter A.7.3 request checks for all five profile enum values and unsigned-64-bit seed boundary (0 and 2^64−1 accepted; negative, float, and overflow rejected); validation issue coverage includes error/warning/info severities and nullable fix. Focused schema tests now 11/11 and all `qa/contract-tests` tests 58/58 pass locally.
+- The bounded diagnostic annotation on exact hosted head `ef4e01981354457cf76a88bee4b897ccd4e21285` exposed the separate failing `Validate real engine catalog` check: 162 of 283 Charter A.8 IDs are absent (catalog source count 121). This is a CORE-owned registry/catalog contract issue, not a defect in the A.7.3–A.7.6 self-validation step. No CORE paths were changed and the fail-closed check was not weakened. Recorded at CORE reconciliation issue #197 and PR #237. P-008 remains IN_PROGRESS until the ownership-correct A.8 scope is resolved and exact-head CI is green.

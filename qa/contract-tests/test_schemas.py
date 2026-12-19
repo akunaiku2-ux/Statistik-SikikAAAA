@@ -44,11 +44,22 @@ class SchemaTests(unittest.TestCase):
         self.assertFalse(valid('rows-window', {**window, 'offset': -1}))
         self.assertFalse(valid('rows-window', {**window, 'columns': [{**window['columns'][0], 'user_missing_flags': [False, 0]}]}))
 
+    def test_request_profile_and_seed_u64_boundaries(self):
+        request = {'contract': '1.0', 'method_id': 'general.reg.ols', 'dataset_id': 'd', 'profile': 'neutral',
+                   'roles': {}, 'options': {}, 'seed': 0}
+        for profile in ('neutral', 'spss', 'stata', 'eviews', 'smartpls'):
+            self.assertTrue(valid('request', {**request, 'profile': profile}))
+        self.assertTrue(valid('request', {**request, 'seed': 18446744073709551615}))
+        for seed in (-1, 1.5, 18446744073709551616):
+            self.assertFalse(valid('request', {**request, 'seed': seed}))
+
     def test_validate_issues_and_additive_error_codes(self):
         issue = {'severity': 'warning', 'slot': 'predictors', 'column': 'x', 'code': 'W_FUTURE',
                  'message_id': 'peringatan', 'message_en': 'warning',
                  'fix': {'action_id': 'change_measure', 'label_id': 'Ubah', 'label_en': 'Change', 'payload': {}}}
         self.assertTrue(valid('validate-result', {'ok': True, 'issues': [issue], 'future_field': 1}))
+        self.assertTrue(valid('validate-result', {'ok': True, 'issues': [{**issue, 'severity': 'error', 'fix': None}]}))
+        self.assertTrue(valid('validate-result', {'ok': True, 'issues': [{**issue, 'severity': 'info', 'fix': None}]}))
         self.assertFalse(valid('validate-result', {'ok': True, 'issues': [{**issue, 'severity': 'fatal'}]}))
         error = {'code': 'E_FUTURE_ADDITIVE', 'message_id': 'galat', 'message_en': 'error',
                  'suggested_actions': [], 'details': {}, 'technical': 'internal only'}

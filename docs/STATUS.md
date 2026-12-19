@@ -30,7 +30,7 @@ Ringkasan terbaru dari entri bertanggal (up to 500 characters): Initial audit: e
 Rincian ledger agen:
 - Tugas: DONE: 6; IN_PROGRESS: 1; BLOCKED_EXTERNAL: 1; belum dimulai: 24; total: 32.
 - Aktif/terblokir: P-003 Pengaturan repo, label, templat, berkas akar [BLOCKED_EXTERNAL]; P-008 Skema kontrak [IN_PROGRESS]
-Entri terbaru: 2026-12-19 — P-008 hosted contract catalog failure
+Entri terbaru: 2026-12-19 — P-008 deeper request boundaries and hosted blocker details
 
 ## Katalog
 
@@ -41,22 +41,20 @@ Static fallback, not runtime-probe evidence; source SHA-256 `registry.rs`: `fa89
 ## Oracle
 
 Laporan pembanding mesin aktual tidak tersedia.
-Workflow oracle terakhir yang dibaca: run [50448937574](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50448937574) (success) pada SHA `3968ec85a75c912048dcfbf7437881395d0602b1`.
-Ringkasan anotasi harness: Rust fixture harness counts: 18 methods, 180 not_implemented, 36 pass; planned cases are not numerical passes.
-Berkas coverage method-level tidak tersedia untuk dibaca; angka harness tidak menggantikan laporan oracle per metode.
 
 ## Issue terbuka
 
-- for:core: 6 (maksimum 100 issue terbaru diperiksa)
+- for:core: 5 (maksimum 100 issue terbaru diperiksa)
   - [\[CORE\] AGEN-1 master-prompt reconciliation — GitHub evidence 2026-12-18](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/197)
   - [\[AMEND\] Document additive dataset_info UniFFI surface](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/191)
-  - [\[CORE\] Define engine_info git_sha provenance for exact builds](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/190)
   - [\[CORE\] Provide bootstrap implementation and 5000-replicate performance evidence](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/158)
   - [\[APP→CORE\] Contract and capability for model/project interoperability](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/55)
   - [\[CORE\] Expose tested UniFFI ABI for Android native bridge](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/22)
 - for:app: 1 (maksimum 100 issue terbaru diperiksa)
   - [\[AMEND\] Document additive dataset_info UniFFI surface](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/191)
-- for:platform: 6 (maksimum 100 issue terbaru diperiksa)
+- for:platform: 8 (maksimum 100 issue terbaru diperiksa)
+  - [\[PLATFORM\] typos gate has no policy for Indonesian source strings](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/242)
+  - [\[PLATFORM\] Contract catalog check is red because Charter A.8 now lists 283 IDs and the registry has 121](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/239)
   - [\[PLATFORM\] Reconcile the agent commit trailer format between charter and repository-quality](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/233)
   - [\[PLATFORM\] Align ownership gate with charter-owned APP progress directories](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/224)
   - [PLATFORM P-003 blocked: verify authority before changing repository license](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/220)
