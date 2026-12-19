@@ -137,10 +137,7 @@ fn parquet_field(name: &str, data: &ColumnData) -> Result<ParquetType, DataError
     let (physical, logical) = match data {
         ColumnData::F64(_) => (PhysicalType::Double, None),
         ColumnData::I64(_) => (PhysicalType::Int64, None),
-        ColumnData::Str(_) => (
-            PhysicalType::ByteArray,
-            Some(PrimitiveLogicalType::String),
-        ),
+        ColumnData::Str(_) => (PhysicalType::ByteArray, Some(PrimitiveLogicalType::String)),
         ColumnData::Bool(_) => (PhysicalType::Boolean, None),
         ColumnData::Date(_) => (PhysicalType::Int32, Some(PrimitiveLogicalType::Date)),
         ColumnData::DateTime(_) => (
