@@ -86,11 +86,11 @@ berumur pendek. `workflow_dispatch` telah berhasil terhadap branch PLATFORM di
 sesi ini, tetapi ketersediaan workflow/izin GitHub bisa berubah; jangan
 menganggap workflow sudah berada di default branch sebelum PR digabung.
 
-### Snapshot status dari CI oracle
+## Snapshot status dari CI oracle
 
 Job oracle mengunggah `engine-status.md` jika katalog dan laporan cakupan tersedia, dengan SHA run yang diberikan CI. Katalog dan laporan diperiksa konsistensinya; angka `pass` pada laporan baru dihitung per **metode**, bukan jumlah fixture. `planned` bukan kelulusan numerik. Snapshot PR menggunakan tree yang diperiksa workflow (dapat berupa merge commit), bukan otomatis main terbaru; asal/sha tetap perlu diverifikasi. Issue tidak diambil di job ini. Tanpa masukan, generator status lokal tetap menyatakan data tidak tersedia.
 
-### Diagnostik native E2E
+## Diagnostik native E2E
 
 Dispatch `Native Android end-to-end` dapat mengaktifkan `allow_temporary_lock`
 untuk mencoba E2E meski lock CORE belum diadopsi. Ini menghasilkan lockfile
@@ -108,7 +108,7 @@ ini tidak menjalankan suite UI APP dan tidak mengklaim approval rilis. KVM tetap
 diperlukan secara default; fallback software hanya opt-in diagnostik. Bila
 emulator gagal boot atau hasil tes tidak ada, bukti JNI tidak ada.
 
-### Menjalankan ulang oracle R secara manual
+## Menjalankan ulang oracle R secara manual
 
 Gunakan `gh workflow run ci-oracle.yml --ref main` untuk regenerasi fixture R dan membandingkan facade pada tree main yang ditunjuk saat dispatch. Full oracle juga berjalan pada jadwal mingguan; PR memakai quick subset otomatis dan tidak menggantikan run full. Pemicu manual memiliki grup concurrency berbeda dari push/schedule sehingga tidak membatalkan pemeriksaan otomatis; tulis SHA dan URL run dalam catatan. Job pembuat issue otomatis tetap hanya berjalan pada kegagalan push main, sehingga hasil dispatch/schedule perlu dilaporkan secara eksplisit. Planned bukan pass numerik.
 
