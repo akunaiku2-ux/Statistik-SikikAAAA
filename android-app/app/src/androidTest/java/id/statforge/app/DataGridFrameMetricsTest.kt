@@ -48,7 +48,10 @@ import java.util.concurrent.TimeUnit
 class DataGridFrameMetricsTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private fun swipeGridInRealtime(activity: ComponentActivity, up: Boolean) {
+    private data class FrameSample(val vsyncNanos: Long, val durationNanos: Long)
+    private data class GestureWindow(val startNanos: Long, val endNanos: Long)
+
+    private fun swipeGridInRealtime(activity: ComponentActivity, up: Boolean): GestureWindow {
         val bounds = compose.onNodeWithTag("data_list").fetchSemanticsNode().boundsInRoot
         val rootLocation = IntArray(2)
         activity.window.decorView.getLocationOnScreen(rootLocation)
@@ -70,6 +73,7 @@ class DataGridFrameMetricsTest {
             }
         }
 
+        val gestureStartNanos = System.nanoTime()
         send(MotionEvent.ACTION_DOWN, startY, downTime)
         repeat(30) { index ->
             val targetEventTime = downTime + (index + 1) * 16L
@@ -82,23 +86,25 @@ class DataGridFrameMetricsTest {
         val remainingDelay = upEventTime - SystemClock.uptimeMillis()
         if (remainingDelay > 0L) SystemClock.sleep(remainingDelay)
         send(MotionEvent.ACTION_UP, endY, upEventTime)
-        SystemClock.sleep(150L)
+        return GestureWindow(gestureStartNanos, System.nanoTime())
     }
 
     @Test fun reportsFrameTimingForPlainTableControl() {
-        val durationsNanos = CopyOnWriteArrayList<Long>()
-        val timestampsNanos = CopyOnWriteArrayList<Long>()
+        val frameSamples = CopyOnWriteArrayList<FrameSample>()
+        val gestureWindows = CopyOnWriteArrayList<GestureWindow>()
         val droppedReports = java.util.concurrent.atomic.AtomicInteger()
         val handlerThread = HandlerThread("statforge-grid-control-metrics").apply { start() }
         val activity = compose.activity
         val listener = Window.OnFrameMetricsAvailableListener { _, metrics, dropped ->
-            metrics.getMetric(FrameMetrics.TOTAL_DURATION).takeIf { it > 0L }?.let(durationsNanos::add)
-            val timestamp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP).takeIf { it > 0L } ?: System.nanoTime()
-            } else {
-                System.nanoTime()
+            val duration = metrics.getMetric(FrameMetrics.TOTAL_DURATION).takeIf { it > 0L }
+            if (duration != null) {
+                val timestamp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP).takeIf { it > 0L } ?: System.nanoTime()
+                } else {
+                    System.nanoTime()
+                }
+                frameSamples.add(FrameSample(timestamp, duration))
             }
-            timestampsNanos.add(timestamp)
             if (dropped > 0) droppedReports.addAndGet(dropped)
         }
         var listenerAttached = false
@@ -127,19 +133,27 @@ class DataGridFrameMetricsTest {
             activity.window.addOnFrameMetricsAvailableListener(listener, Handler(handlerThread.looper))
             listenerAttached = true
             repeat(4) {
-                swipeGridInRealtime(activity, up = true)
-                swipeGridInRealtime(activity, up = false)
+                gestureWindows += swipeGridInRealtime(activity, up = true)
+                gestureWindows += swipeGridInRealtime(activity, up = false)
             }
             compose.waitForIdle()
             Thread.sleep(250)
 
-            val sortedDurations = durationsNanos.sorted()
-            val sortedTimestamps = timestampsNanos.sorted()
-            val intervals = sortedTimestamps.zipWithNext { previous, next -> next - previous }
-                .filter { it > 0L }
-                .sorted()
+            val activeFrameSamples = frameSamples.filter { sample ->
+                gestureWindows.any { sample.vsyncNanos in it.startNanos..it.endNanos }
+            }
+            val sortedDurations = activeFrameSamples.map { it.durationNanos }.sorted()
+            val intervals = gestureWindows.flatMap { window ->
+                activeFrameSamples.asSequence()
+                    .map { it.vsyncNanos }
+                    .filter { it in window.startNanos..window.endNanos }
+                    .sorted()
+                    .zipWithNext { previous, next -> next - previous }
+                    .filter { it > 0L }
+                    .toList()
+            }.sorted()
             assertTrue("Expected timing samples from the plain table control", sortedDurations.size >= 10)
-            assertTrue("Expected timestamp intervals from the plain table control", intervals.size >= 5)
+            assertTrue("Expected active-gesture timestamp intervals from the plain table control", intervals.size >= 5)
             val durationP50Millis = sortedDurations[sortedDurations.size / 2] / 1_000_000.0
             val durationP95Millis = sortedDurations[((sortedDurations.size - 1) * 95) / 100] / 1_000_000.0
             val durationMaxMillis = sortedDurations.last() / 1_000_000.0
@@ -152,14 +166,18 @@ class DataGridFrameMetricsTest {
             } else {
                 activity.windowManager.defaultDisplay.refreshRate
             }
+            val frameBudgetNanos = if (configuredRefreshHz > 0f) (1_000_000_000.0 / configuredRefreshHz).toLong() else 16_666_667L
+            val overBudgetFrames = sortedDurations.count { it > frameBudgetNanos }
+            val overDoubleBudgetFrames = sortedDurations.count { it > frameBudgetNanos * 2 }
             val javaHeapAfter = runtime.totalMemory() - runtime.freeMemory()
             val nativeHeapAfter = Debug.getNativeHeapAllocatedSize()
             val metricsLine =
-                "STATFORGE_GRID_CONTROL_METRICS samples=${sortedDurations.size} " +
+                "STATFORGE_GRID_CONTROL_METRICS samples=${sortedDurations.size} active_intervals=${intervals.size} " +
                     "scroll_driver=ui_automation_60hz_nominal configured_refresh_hz=$configuredRefreshHz " +
-                    "estimated_median_frame_hz=$estimatedMedianHz frame_interval_p95_ms=$intervalP95Millis " +
-                    "total_duration_p50_ms=$durationP50Millis total_duration_p95_ms=$durationP95Millis " +
-                    "total_duration_max_ms=$durationMaxMillis dropped_frame_reports=${droppedReports.get()} " +
+                    "active_gesture_median_vsync_hz=$estimatedMedianHz active_gesture_interval_p95_ms=$intervalP95Millis " +
+                    "frame_budget_ms=${frameBudgetNanos / 1_000_000.0} over_budget_frames=$overBudgetFrames " +
+                    "over_2x_budget_frames=$overDoubleBudgetFrames total_duration_p50_ms=$durationP50Millis " +
+                    "total_duration_p95_ms=$durationP95Millis total_duration_max_ms=$durationMaxMillis dropped_frame_reports=${droppedReports.get()} " +
                     "java_heap_delta_bytes=${javaHeapAfter - javaHeapBefore} " +
                     "native_heap_delta_bytes=${nativeHeapAfter - nativeHeapBefore}"
             Log.i("StatForgeGridMetrics", metricsLine)
@@ -172,21 +190,21 @@ class DataGridFrameMetricsTest {
     }
 
     @Test fun reportsFrameTimingForAWindowedGridScroll() {
-        val frameDurationsNanos = CopyOnWriteArrayList<Long>()
-        val frameTimestampsNanos = CopyOnWriteArrayList<Long>()
+        val frameSamples = CopyOnWriteArrayList<FrameSample>()
+        val gestureWindows = CopyOnWriteArrayList<GestureWindow>()
         val droppedFrameReports = java.util.concurrent.atomic.AtomicInteger()
         val handlerThread = HandlerThread("statforge-grid-frame-metrics").apply { start() }
         val activity = compose.activity
         val listener = Window.OnFrameMetricsAvailableListener { _, metrics, droppedReports ->
-            metrics.getMetric(FrameMetrics.TOTAL_DURATION)
-                .takeIf { it > 0L }
-                ?.let(frameDurationsNanos::add)
-            val frameTimestampNanos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP).takeIf { it > 0L } ?: System.nanoTime()
-            } else {
-                System.nanoTime()
+            val duration = metrics.getMetric(FrameMetrics.TOTAL_DURATION).takeIf { it > 0L }
+            if (duration != null) {
+                val frameTimestampNanos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP).takeIf { it > 0L } ?: System.nanoTime()
+                } else {
+                    System.nanoTime()
+                }
+                frameSamples.add(FrameSample(frameTimestampNanos, duration))
             }
-            frameTimestampsNanos.add(frameTimestampNanos)
             if (droppedReports > 0) droppedFrameReports.addAndGet(droppedReports)
         }
         val controller = WorkspaceController(false) { null }
@@ -235,20 +253,28 @@ class DataGridFrameMetricsTest {
             activity.window.addOnFrameMetricsAvailableListener(listener, Handler(handlerThread.looper))
             listenerAttached = true
             repeat(4) {
-                swipeGridInRealtime(activity, up = true)
-                swipeGridInRealtime(activity, up = false)
+                gestureWindows += swipeGridInRealtime(activity, up = true)
+                gestureWindows += swipeGridInRealtime(activity, up = false)
             }
             compose.waitForIdle()
             // Give Window's asynchronous frame-metrics callback time to deliver its queue.
             Thread.sleep(250)
 
-            val sortedDurations = frameDurationsNanos.sorted()
-            val sortedTimestamps = frameTimestampsNanos.sorted()
-            val frameIntervals = sortedTimestamps.zipWithNext { previous, next -> next - previous }
-                .filter { it > 0L }
-                .sorted()
+            val activeFrameSamples = frameSamples.filter { sample ->
+                gestureWindows.any { sample.vsyncNanos in it.startNanos..it.endNanos }
+            }
+            val sortedDurations = activeFrameSamples.map { it.durationNanos }.sorted()
+            val frameIntervals = gestureWindows.flatMap { window ->
+                activeFrameSamples.asSequence()
+                    .map { it.vsyncNanos }
+                    .filter { it in window.startNanos..window.endNanos }
+                    .sorted()
+                    .zipWithNext { previous, next -> next - previous }
+                    .filter { it > 0L }
+                    .toList()
+            }.sorted()
             assertTrue("Expected frame timing samples from the Data grid", sortedDurations.size >= 10)
-            assertTrue("Expected consecutive frame timestamps from the Data grid", frameIntervals.size >= 5)
+            assertTrue("Expected active-gesture frame timestamp intervals from the Data grid", frameIntervals.size >= 5)
             val durationP50Millis = sortedDurations[sortedDurations.size / 2] / 1_000_000.0
             val durationP95Millis = sortedDurations[((sortedDurations.size - 1) * 95) / 100] / 1_000_000.0
             val durationMaxMillis = sortedDurations.last() / 1_000_000.0
@@ -262,14 +288,18 @@ class DataGridFrameMetricsTest {
                 activity.windowManager.defaultDisplay.refreshRate
             }
             val frameTimestampSource = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "vsync" else "callback"
+            val frameBudgetNanos = if (configuredRefreshHz > 0f) (1_000_000_000.0 / configuredRefreshHz).toLong() else 16_666_667L
+            val overBudgetFrames = sortedDurations.count { it > frameBudgetNanos }
+            val overDoubleBudgetFrames = sortedDurations.count { it > frameBudgetNanos * 2 }
             val javaHeapAfter = runtime.totalMemory() - runtime.freeMemory()
             val nativeHeapAfter = Debug.getNativeHeapAllocatedSize()
             val metricsLine =
-                "STATFORGE_GRID_FRAME_METRICS samples=${sortedDurations.size} scroll_driver=ui_automation_60hz_nominal " +
-                    "configured_refresh_hz=$configuredRefreshHz frame_timestamp_source=$frameTimestampSource " +
-                    "estimated_median_frame_hz=$estimatedMedianHz " +
-                    "frame_interval_p95_ms=$intervalP95Millis " +
-                    "total_duration_p50_ms=$durationP50Millis total_duration_p95_ms=$durationP95Millis " +
+                "STATFORGE_GRID_FRAME_METRICS samples=${sortedDurations.size} active_intervals=${frameIntervals.size} " +
+                    "scroll_driver=ui_automation_60hz_nominal configured_refresh_hz=$configuredRefreshHz frame_timestamp_source=$frameTimestampSource " +
+                    "active_gesture_median_vsync_hz=$estimatedMedianHz active_gesture_interval_p95_ms=$intervalP95Millis " +
+                    "frame_budget_ms=${frameBudgetNanos / 1_000_000.0} over_budget_frames=$overBudgetFrames " +
+                    "over_2x_budget_frames=$overDoubleBudgetFrames total_duration_p50_ms=$durationP50Millis " +
+                    "total_duration_p95_ms=$durationP95Millis " +
                     "total_duration_max_ms=$durationMaxMillis dropped_frame_reports=${droppedFrameReports.get()} " +
                     "java_heap_delta_bytes=${javaHeapAfter - javaHeapBefore} " +
                     "native_heap_delta_bytes=${nativeHeapAfter - nativeHeapBefore}"
