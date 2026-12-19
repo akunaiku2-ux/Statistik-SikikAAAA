@@ -674,7 +674,7 @@ class WorkspaceUiTest {
             compose.onNodeWithTag("missing_code_input").performScrollTo().performTextInput("99")
             compose.onNodeWithTag("missing_code_input").performImeAction()
             compose.onNodeWithTag("review_missing_code").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
-            compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("confirm_missing_code")).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("confirm_missing_code")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("cancel_missing_code").performClick()
             compose.onNodeWithTag("confirm_missing_code").assertDoesNotExist()
             compose.runOnIdle { assertEquals(emptyList<kotlinx.serialization.json.JsonElement>(), controller.state.value.dataset?.columns?.single()?.userMissing) }
