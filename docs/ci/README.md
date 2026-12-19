@@ -5,9 +5,21 @@ komponen belum ada **bukan** bukti build lulus. Lihat `docs/progress/platform.md
 dan `docs/blockers/platform.md` untuk bukti dan keterbatasan terkini.
 
 - **Guard** (`ci-guard.yml`): validasi YAML/invarian pemicu, actionlint,
-  tes ownership/ELF/diagnostik dan pemindaian sederhana ukuran/kredensial.
-  Job PR mengambil peta dan skrip kepemilikan dari base; definisi workflow PR
-  masih dapat diubah, sehingga bukan batas keamanan penuh tanpa ruleset tepercaya.
+  tes ownership/ELF/diagnostik, pemindaian ukuran/kredensial, dan job kualitas
+  repo. Pemeriksaan kualitas fail-closed untuk nama/path terlarang di seluruh
+  indeks, emoji dan marker `TODO:`/`FIXME:` tanpa referensi issue pada berkas
+  yang berubah, Conventional Commit PR title, serta trailer `Agent:` pada HEAD
+  PR commit. Pada berkas berubah, typos memeriksa sumber/kode dan konfigurasi,
+  editorconfig-checker memeriksa berkas teks, markdownlint-cli2 memeriksa
+  Markdown, dan lychee memeriksa tautan di Markdown yang berubah. Lint Markdown
+  mempertahankan pemeriksaan isi, tautan, dan aturan struktural; aturan panjang
+  baris serta format heading/list/fence/table historis dikecualikan agar prompt
+  dan traceability yang dibekukan tidak perlu diubah. Berkas Bahasa Indonesia
+  tidak masuk kamus bahasa Inggris typos; kode dan konfigurasi tetap diperiksa.
+  Versi npm dikunci di `qa/repository-quality/package-lock.json`, versi Go
+  editorconfig-checker dipatok ke `v4.1.0`, dan action lychee dipatok ke SHA. Job PR mengambil peta dan skrip kepemilikan dari base;
+  definisi workflow PR masih dapat diubah, sehingga bukan batas keamanan penuh
+  tanpa ruleset tepercaya.
 - **Rust** (`ci-rust.yml`): jika workspace ada, toolchain stable, cache
   `Swatinem/rust-cache@v2`, fmt, clippy, test, NIST, pemeriksa metadata SPDX dan
   `cargo-deny`; hasil langkah independen tetap dilaporkan meski fmt gagal.

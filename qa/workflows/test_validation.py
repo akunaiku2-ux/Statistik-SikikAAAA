@@ -13,6 +13,24 @@ class WorkflowValidationTest(unittest.TestCase):
         for path in (Path(__file__).resolve().parents[2] / '.github/workflows').glob('*.yml'):
             module.validate(path)
 
+    def test_repository_quality_guard_is_incremental_and_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        path = root / '.github/workflows/ci-guard.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        job = data['jobs']['repository-quality']
+        self.assertEqual(job['timeout-minutes'], '15')
+        steps = job['steps']
+        self.assertTrue(any(step.get('uses', '').startswith('actions/setup-node@') for step in steps))
+        install = next(step for step in steps if step.get('name') == 'Install pinned quality tools')
+        self.assertIn('npm ci --prefix qa/repository-quality', install['run'])
+        run = next(step['run'] for step in steps if step.get('name') == 'Validate changed paths, TODO markers, emoji, and PR metadata')
+        for command in ('check_repo_quality.py', 'typos', 'editorconfig-checker', 'markdownlint-cli2'):
+            self.assertIn(command, run)
+        link_check = next(step for step in steps if step.get('name') == 'Check links in changed Markdown files')
+        self.assertTrue(link_check['uses'].startswith('lycheeverse/lychee-action@'))
+        self.assertIn('steps.quality.outputs.args', link_check['with']['args'])
+        self.assertTrue((root / 'qa/repository-quality/package-lock.json').is_file())
+
     def test_performance_is_not_triggered_by_pull_requests(self):
         path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-performance.yml'
         data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)

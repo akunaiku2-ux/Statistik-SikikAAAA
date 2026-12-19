@@ -31,7 +31,7 @@ jobs:
         run: |
           python3 -m unittest discover -s qa/android-results -v
           python3 -m unittest discover -s qa/emulator -v
-      - name: Test ownership rules
+      - name: Test ownership and repository-quality rules
         run: python3 -m unittest discover -s qa/guard -p 'test_*.py' -v
       - name: Test bridge readiness checks
         run: python3 -m unittest discover -s qa/bridge -v
@@ -41,6 +41,81 @@ jobs:
         run: python3 -m unittest discover -s qa/elf -v
       - name: Check tracked file sizes and common credential formats
         run: python3 scripts/check_repository.py
+  repository-quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25'
+          cache: false
+      - name: Install pinned quality tools
+        run: |
+          npm ci --prefix qa/repository-quality
+          go install github.com/editorconfig-checker/editorconfig-checker/v4/cmd/editorconfig-checker@v4.1.0
+      - name: Validate changed paths, TODO markers, emoji, and PR metadata
+        id: quality
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title || '' }}
+        run: |
+          set -euo pipefail
+          base="$BASE_SHA"
+          if [[ -z "$base" || "$base" =~ ^0+$ ]]; then base="${HEAD_SHA}^"; fi
+          title="$PR_TITLE"
+          commit_message=''
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            commit_message="$(git log -1 --format=%B "$HEAD_SHA")"
+          fi
+          python3 scripts/check_repo_quality.py \
+            --base "$base" --head "$HEAD_SHA" \
+            --title "$title" --commit-message "$commit_message"
+          mapfile -d '' -t changed < <(
+            python3 scripts/check_repo_quality.py \
+              --base "$base" --head "$HEAD_SHA" --list-changed --nul
+          )
+          present=()
+          spellcheck=()
+          markdown=()
+          for path in "${changed[@]}"; do
+            [[ -f "$path" && ! -L "$path" ]] || continue
+            present+=("$path")
+            case "${path,,}" in
+              *.py|*.rs|*.kt|*.kts|*.java|*.js|*.ts|*.json|*.yml|*.yaml|*.toml|*.sh|*.gradle|*.properties)
+                spellcheck+=("$path") ;;
+            esac
+            [[ "${path,,}" == *.md ]] && markdown+=("$path")
+          done
+          if ((${#present[@]})); then
+            "$(go env GOPATH)/bin/editorconfig-checker" "${present[@]}"
+          fi
+          if ((${#spellcheck[@]})); then
+            qa/repository-quality/node_modules/.bin/typos "${spellcheck[@]}"
+          fi
+          if ((${#markdown[@]})); then
+            qa/repository-quality/node_modules/.bin/markdownlint-cli2 \
+              --config qa/repository-quality/.markdownlint-cli2.jsonc "${markdown[@]}"
+            args='--no-progress --accept 200,206,429 --'
+            for path in "${markdown[@]}"; do args+=" '$path'"; done
+            printf 'args=%s\n' "$args" >> "$GITHUB_OUTPUT"
+            echo 'has-markdown=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'has-markdown=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check links in changed Markdown files
+        if: steps.quality.outputs.has-markdown == 'true'
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8
+        with:
+          args: ${{ steps.quality.outputs.args }}
+          output: ${{ runner.temp }}/lychee/report.md
+          failIfEmpty: false
   ownership:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
