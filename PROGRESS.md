@@ -7,7 +7,7 @@
 - **Selesai 100% terverifikasi: 0 / 283.** Belum ada metode yang memenuhi dan memiliki bukti lengkap pada tracker ketat ini.
 - **Jalur implementasi engine yang terdaftar: 29 / 283.** Keberadaan kode tidak dipromosikan menjadi selesai 100% tanpa bukti SOP.
 - **Batch aktif (tepat 2 ID):** `general.anova.ancova` dan `general.anova.manova`.
-- **Branch aktif:** `arena/b4574895-statistik-sikikaaaa` (branch dikunci oleh Arena). **Status PR:** #249 (oracle) dan #251 (bukti cakupan pustaka) merged pada 2026-12-19. Hosted checks PR #251 lulus pada SHA `19e7ac0`. Bukti Scopus yang tersedia masih pada tingkat cakupan jurnal/tahun; pemeriksaan rekaman artikel untuk tiap DOI dan audit completion tetap tertunda.
+- **Branch aktif:** `arena/b4574895-statistik-sikikaaaa` (branch dikunci oleh Arena). PR #249 (oracle), #251 (cakupan sumber), #253 (hambatan lookup), dan #255 (matriks enam DOI) merged; PR tracker #252 dan #254 juga merged pada 2026-12-19. Checks PR dokumentasi terkait lulus. Cakupan sumber Scopus bukan verifikasi rekaman artikel; direct status keenam DOI masih terbuka.
 - Repository memakai `rust-core/stat-engine` sebagai crate metode; tidak ada direktori `stat-methods`. Struktur modul, test, dan data per-metode sudah dipisahkan di crate yang ada.
 
 ## 1. Metode selesai 100%
@@ -21,9 +21,11 @@ Belum ada entri yang boleh dicentang `[x]` pada standar ketat ini. Sebanyak 29 c
 | `general.anova.ancova` | `rust-core/stat-engine/src/anova/ancova.rs` | `rust-core/stat-engine/tests/anova/ancova_test.rs`; `rust-core/stat-engine/tests/synthetic_data/anova/ancova/` (4 DGP + ground truth) | DOI referensi dan cakupan jurnal/tahun Scopus diperiksa; rekaman dokumen Scopus per DOI **belum diverifikasi** | Hosted Rust, quick oracle, ownership, guard, actionlint, dan repository-quality lulus pada PR #249; catatan cakupan Scopus tingkat jurnal/tahun lulus checks dan PR #251 merged. Rekaman Scopus individual belum diverifikasi; strict completion masih tertunda. |
 | `general.anova.manova` | `rust-core/stat-engine/src/anova/manova.rs` | `rust-core/stat-engine/tests/anova/manova_test.rs`; `rust-core/stat-engine/tests/synthetic_data/anova/manova/` (4 DGP + ground truth) | DOI referensi dan cakupan jurnal/tahun Scopus diperiksa; rekaman dokumen Scopus per DOI **belum diverifikasi** | Hosted Rust, quick oracle, ownership, guard, actionlint, dan repository-quality lulus pada PR #249; catatan cakupan Scopus tingkat jurnal/tahun lulus checks dan PR #251 merged. Rekaman Scopus individual belum diverifikasi; strict completion masih tertunda. |
 
-Pemeriksaan lanjutan yang masih terbuka: temukan/verifikasi rekaman artikel langsung Scopus untuk keenam DOI (tiga ANCOVA, tiga MANOVA); bukti cakupan jurnal/tahun pada PR #251 tidak menggantikannya.
+Pemeriksaan lanjutan yang masih terbuka: peroleh/verifikasi rekaman artikel Scopus individual untuk keenam DOI (tiga ANCOVA, tiga MANOVA); cakupan jurnal/tahun pada PR #251 dan matriks DOI di PR #255 tidak menggantikannya.
 
-Percobaan akses langsung Scopus Preview pada 2026-12-19 untuk keenam DOI mengalihkan ke halaman masuk Elsevier sebelum hasil dokumen/EID tampil. Ini hambatan akses, bukan bukti bahwa artikel tidak ada di Scopus; seluruh enam status artikel individual tetap belum terverifikasi.
+Ringkasan source-level: tiga tahun terbit merupakan kandidat cakupan jurnal (Miller & Chapman 2001, Gao et al. 2024, Olson 1974). Tiga referensi lain tidak mendapat dukungan source/year dari pemeriksaan yang ditemukan (Cochran 1957 berada pada gap cakupan Biometrics; tahun Wilks 1932 tidak tercantum pada source profile Biometrika; pencarian ISSN Annals of Mathematical Statistics menghasilkan nol baris). Ini bukan kesimpulan ada/tidaknya rekaman artikel individual.
+
+Percobaan Scopus Preview langsung pada keenam DOI per 2026-12-19 semuanya dialihkan ke halaman sign-in Elsevier sebelum hasil dokumen/EID tampil. Tidak ada EID yang berhasil diverifikasi (0/6); hambatan akses ini bukan bukti bahwa artikel tidak ada di Scopus.
 
 Kedua ID telah memiliki dispatch, registry descriptors, dataset deterministik multi-DGP (baseline, heterogen/nonlinier, heavy-tailed, edge/missing), dan pengujian integrasi. Jangan ubah status menjadi `[x]` sampai semua check wajib hijau, isu fixture/cross-agent terselesaikan oleh pemilik jalurnya, dan PR merge selesai.
 
