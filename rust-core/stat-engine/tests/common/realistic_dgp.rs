@@ -277,8 +277,14 @@ pub fn ancova_rows(scenario: Scenario) -> Vec<AncovaRow> {
                 Scenario::Heterogeneous => 0.55 + 0.22 * group as f64,
                 _ => 0.72,
             };
-            let outcome = 2.0 + effect + slope * x
-                + if matches!(scenario, Scenario::Heterogeneous) { 0.06 * x * x } else { 0.0 }
+            let outcome = 2.0
+                + effect
+                + slope * x
+                + if matches!(scenario, Scenario::Heterogeneous) {
+                    0.06 * x * x
+                } else {
+                    0.0
+                }
                 + error;
             AncovaRow {
                 group,
@@ -338,7 +344,11 @@ pub fn manova_rows(scenario: Scenario) -> Vec<ManovaRow> {
                 Scenario::EdgeMissing => (0.4 * group as f64, 0.4 * group as f64),
             };
             let first = mean1
-                + if matches!(scenario, Scenario::HeavyTailed) { 0.8 } else { 1.0 } * e1;
+                + if matches!(scenario, Scenario::HeavyTailed) {
+                    0.8
+                } else {
+                    1.0
+                } * e1;
             let second = if matches!(scenario, Scenario::EdgeMissing) {
                 mean2 + 0.999 * (first - mean1) + 0.015 * e2
             } else {

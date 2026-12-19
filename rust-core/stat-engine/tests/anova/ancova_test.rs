@@ -13,18 +13,30 @@ fn dataset(rows: &[AncovaRow]) -> Dataset {
         "Seeded ANCOVA DGP",
         n,
         vec![
-            Column::new("group", ColumnData::I64(rows.iter().map(|r| Some(r.group)).collect()))
-                .unwrap()
-                .with_measure(Measure::Nominal),
-            Column::new("x", ColumnData::F64(rows.iter().map(|r| Some(r.x)).collect()))
-                .unwrap()
-                .with_measure(Measure::Scale),
-            Column::new("duplicate_x", ColumnData::F64(rows.iter().map(|r| Some(r.duplicate_x)).collect()))
-                .unwrap()
-                .with_measure(Measure::Scale),
-            Column::new("outcome", ColumnData::F64(rows.iter().map(|r| r.outcome).collect()))
-                .unwrap()
-                .with_measure(Measure::Scale),
+            Column::new(
+                "group",
+                ColumnData::I64(rows.iter().map(|r| Some(r.group)).collect()),
+            )
+            .unwrap()
+            .with_measure(Measure::Nominal),
+            Column::new(
+                "x",
+                ColumnData::F64(rows.iter().map(|r| Some(r.x)).collect()),
+            )
+            .unwrap()
+            .with_measure(Measure::Scale),
+            Column::new(
+                "duplicate_x",
+                ColumnData::F64(rows.iter().map(|r| Some(r.duplicate_x)).collect()),
+            )
+            .unwrap()
+            .with_measure(Measure::Scale),
+            Column::new(
+                "outcome",
+                ColumnData::F64(rows.iter().map(|r| r.outcome).collect()),
+            )
+            .unwrap()
+            .with_measure(Measure::Scale),
         ],
     )
     .unwrap()
@@ -36,8 +48,12 @@ fn request(data: &Dataset, covariates: &[&str], na_action: &str) -> MethodReques
         data.dataset_id(),
         CompatibilityProfile::Neutral,
     );
-    request.roles.insert("dependent".to_owned(), vec!["outcome".to_owned()]);
-    request.roles.insert("group".to_owned(), vec!["group".to_owned()]);
+    request
+        .roles
+        .insert("dependent".to_owned(), vec!["outcome".to_owned()]);
+    request
+        .roles
+        .insert("group".to_owned(), vec!["group".to_owned()]);
     request.roles.insert(
         "covariates".to_owned(),
         covariates.iter().map(|name| (*name).to_owned()).collect(),
@@ -50,14 +66,22 @@ fn request(data: &Dataset, covariates: &[&str], na_action: &str) -> MethodReques
 }
 
 fn table<'a>(result: &'a stat_engine::MethodResult, id: &str) -> &'a TableBlock {
-    result.blocks.iter().find_map(|block| match block {
-        ResultBlock::Table(table) if table.id == id => Some(table),
-        _ => None,
-    }).unwrap_or_else(|| panic!("missing table {id}"))
+    result
+        .blocks
+        .iter()
+        .find_map(|block| match block {
+            ResultBlock::Table(table) if table.id == id => Some(table),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("missing table {id}"))
 }
 
 fn numeric(table: &TableBlock, row: usize, key: &str) -> f64 {
-    let col = table.columns.iter().position(|column| column.key == key).unwrap();
+    let col = table
+        .columns
+        .iter()
+        .position(|column| column.key == key)
+        .unwrap();
     match &table.rows[row][col] {
         TableCell::Number(Some(value)) => *value,
         TableCell::Integer(value) => *value as f64,
@@ -70,13 +94,20 @@ fn assert_saved_matches(generated: &[AncovaRow], csv: &str) {
     assert_eq!(lines.len(), generated.len() + 1);
     for (index, (line, expected)) in lines.iter().skip(1).zip(generated).enumerate() {
         let fields: Vec<_> = line.split(',').collect();
-        assert_eq!(fields[0].parse::<i64>().unwrap(), expected.group, "group row {}", index + 1);
+        assert_eq!(
+            fields[0].parse::<i64>().unwrap(),
+            expected.group,
+            "group row {}",
+            index + 1
+        );
         for (field, value) in [(fields[1], expected.x), (fields[2], expected.duplicate_x)] {
             assert!((field.parse::<f64>().unwrap() - value).abs() < 2e-14);
         }
         match (fields[3].is_empty(), expected.outcome) {
             (true, None) => {}
-            (false, Some(value)) => assert!((fields[3].parse::<f64>().unwrap() - value).abs() < 2e-14),
+            (false, Some(value)) => {
+                assert!((fields[3].parse::<f64>().unwrap() - value).abs() < 2e-14)
+            }
             _ => panic!("saved missingness differs at row {}", index + 1),
         }
     }
@@ -85,10 +116,22 @@ fn assert_saved_matches(generated: &[AncovaRow], csv: &str) {
 #[test]
 fn four_seeded_dgps_match_saved_truth_and_run_complete_ancova_outputs() {
     let cases = [
-        (Scenario::Baseline, include_str!("../synthetic_data/anova/ancova/baseline.csv")),
-        (Scenario::Heterogeneous, include_str!("../synthetic_data/anova/ancova/heterogeneous.csv")),
-        (Scenario::HeavyTailed, include_str!("../synthetic_data/anova/ancova/heavy_tailed.csv")),
-        (Scenario::EdgeMissing, include_str!("../synthetic_data/anova/ancova/edge_missing.csv")),
+        (
+            Scenario::Baseline,
+            include_str!("../synthetic_data/anova/ancova/baseline.csv"),
+        ),
+        (
+            Scenario::Heterogeneous,
+            include_str!("../synthetic_data/anova/ancova/heterogeneous.csv"),
+        ),
+        (
+            Scenario::HeavyTailed,
+            include_str!("../synthetic_data/anova/ancova/heavy_tailed.csv"),
+        ),
+        (
+            Scenario::EdgeMissing,
+            include_str!("../synthetic_data/anova/ancova/edge_missing.csv"),
+        ),
     ];
     for (scenario, asset) in cases {
         let generated = ancova_rows(scenario);
@@ -109,13 +152,17 @@ fn four_seeded_dgps_match_saved_truth_and_run_complete_ancova_outputs() {
         assert_eq!(slopes.rows.len(), 1);
         assert_eq!(adjusted.rows.len(), 3);
         assert!(coefficients.rows.len() >= 3);
-        assert!(result.blocks.iter().flat_map(|block| match block {
-            ResultBlock::Table(table) => table.rows.iter().flatten().collect::<Vec<_>>(),
-            _ => Vec::new(),
-        }).all(|cell| match cell {
-            TableCell::Number(Some(value)) => value.is_finite(),
-            _ => true,
-        }));
+        assert!(result
+            .blocks
+            .iter()
+            .flat_map(|block| match block {
+                ResultBlock::Table(table) => table.rows.iter().flatten().collect::<Vec<_>>(),
+                _ => Vec::new(),
+            })
+            .all(|cell| match cell {
+                TableCell::Number(Some(value)) => value.is_finite(),
+                _ => true,
+            }));
         assert!((0.0..=1.0).contains(&numeric(effect, 0, "p_value")));
         assert!((0.0..=1.0).contains(&numeric(slopes, 0, "p_value")));
         if matches!(scenario, Scenario::Baseline) {
@@ -136,6 +183,12 @@ fn ancova_rejects_exactly_collinear_covariates_and_catalogs_reference_model() {
     assert!(run_method(&data, &request(&data, &["x", "duplicate_x"], "fail")).is_err());
     let descriptor = method_descriptor(ANOVA_ANCOVA_ID).unwrap();
     assert_eq!(descriptor.status, stat_engine::MethodStatus::Implemented);
-    assert!(descriptor.references.iter().any(|reference| reference.id == "cochran-1957-ancova" && reference.verified));
-    assert!(descriptor.references.iter().any(|reference| reference.id == "miller-chapman-2001-ancova" && reference.verified));
+    assert!(descriptor
+        .references
+        .iter()
+        .any(|reference| reference.id == "cochran-1957-ancova" && reference.verified));
+    assert!(descriptor
+        .references
+        .iter()
+        .any(|reference| reference.id == "miller-chapman-2001-ancova" && reference.verified));
 }

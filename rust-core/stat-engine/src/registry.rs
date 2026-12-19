@@ -958,7 +958,13 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         ]
     } else if is_manova {
         vec![
-            numeric_slot("dependents", "Variabel dependen", "Dependent variables", 2, 64),
+            numeric_slot(
+                "dependents",
+                "Variabel dependen",
+                "Dependent variables",
+                2,
+                64,
+            ),
             categorical_slot("group", "Kelompok", "Group"),
         ]
     } else if is_levene || is_brown_forsythe {
