@@ -63,6 +63,7 @@ pub enum LinalgError {
     SizeOverflow,
     AllocationFailed,
     Cancelled,
+    InvalidTolerance,
 }
 
 impl Display for LinalgError {
@@ -127,6 +128,7 @@ impl Display for LinalgError {
             Self::SizeOverflow => f.write_str("matrix dimensions overflow addressable size"),
             Self::AllocationFailed => f.write_str("unable to allocate matrix storage"),
             Self::Cancelled => f.write_str("operation was cancelled"),
+            Self::InvalidTolerance => f.write_str("rank tolerance must be finite and non-negative"),
         }
     }
 }
@@ -887,6 +889,15 @@ fn check_cancellation(cancelled: Option<&AtomicBool>) -> Result<(), LinalgError>
     }
 }
 
+fn check_tolerance(tolerance: Option<f64>) -> Result<(), LinalgError> {
+    let rejected = tolerance.is_some_and(|threshold| !threshold.is_finite() || threshold < 0.0);
+    if rejected {
+        Err(LinalgError::InvalidTolerance)
+    } else {
+        Ok(())
+    }
+}
+
 fn compensated_add(
     sum: &mut f64,
     compensation: &mut f64,
@@ -1455,6 +1466,60 @@ impl Matrix {
             left_vectors,
             right_vectors,
         })
+    }
+}
+
+impl Matrix {
+    /// Numerical rank measured by the singular value spectrum.
+    ///
+    /// A singular value counts as a genuine direction while it stays above
+    /// `ε · max(m, n) · σ_max`, the resolution at which entries in these units
+    /// can no longer be told apart from rounding noise. Exactly collinear
+    /// columns therefore collapse to a zero singular value, while a
+    /// perturbation only counts once it rises above that threshold.
+    pub fn rank(&self) -> Result<usize, LinalgError> {
+        self.rank_inner(None, None)
+    }
+
+    /// Numerical rank with an explicit absolute threshold: singular values at
+    /// or below `tolerance` are treated as zero, which is how a design that is
+    /// nearly singular at a chosen scale is reported as deficient.
+    ///
+    /// The threshold must be finite and non-negative; anything else is
+    /// rejected instead of silently producing a rank from NaN comparisons.
+    pub fn rank_with_tolerance(&self, tolerance: f64) -> Result<usize, LinalgError> {
+        self.rank_inner(Some(tolerance), None)
+    }
+
+    /// Cancellable version of [`rank`](Self::rank); the flag is observed by the
+    /// underlying decomposition.
+    pub fn rank_cancellable(&self, cancelled: &AtomicBool) -> Result<usize, LinalgError> {
+        self.rank_inner(None, Some(cancelled))
+    }
+
+    fn rank_inner(
+        &self,
+        tolerance: Option<f64>,
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<usize, LinalgError> {
+        check_tolerance(tolerance)?;
+        let decomposition = self.svd_inner(cancelled)?;
+        let threshold = match tolerance {
+            Some(threshold) => threshold,
+            None => {
+                let largest = decomposition
+                    .singular_values
+                    .first()
+                    .copied()
+                    .unwrap_or(0.0);
+                f64::EPSILON * self.rows.max(self.cols) as f64 * largest
+            }
+        };
+        Ok(decomposition
+            .singular_values
+            .iter()
+            .filter(|value| **value > threshold)
+            .count())
     }
 }
 
@@ -2196,6 +2261,107 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn rank_collapses_exactly_collinear_columns() {
+        // The second column is exactly twice the first, so one rotation
+        // annihilates it and the spectrum reports a single direction.
+        let values = vec![1.0, 2.0, 2.0, 4.0, 3.0, 6.0, 4.0, 8.0];
+        let collinear = Matrix::new(4, 2, values).unwrap();
+        let singular = collinear.svd().unwrap().singular_values;
+        assert_close(singular[1], 0.0, 0.0);
+        assert_eq!(collinear.rank().unwrap(), 1);
+        assert_eq!(collinear.rank_with_tolerance(0.0).unwrap(), 1);
+    }
+
+    #[test]
+    fn rank_reports_near_collinearity_only_above_the_threshold() {
+        // The second column tilts away from the first by 1e-9, so both
+        // directions exist at full resolution while a coarser threshold has to
+        // report the design as deficient at that scale.
+        let values = vec![1.0, 1.0 + 1.0e-9, 2.0, 2.0 - 1.0e-9, 3.0, 3.0 + 1.0e-9];
+        let tilted = Matrix::new(3, 2, values).unwrap();
+        assert_eq!(tilted.rank().unwrap(), 2);
+        assert_eq!(tilted.rank_with_tolerance(0.0).unwrap(), 2);
+        assert_eq!(tilted.rank_with_tolerance(1.0e-6).unwrap(), 1);
+    }
+
+    #[test]
+    fn rank_ignores_zero_columns_and_empty_designs() {
+        let values = vec![1.0, 0.0, 2.0, 1.0, 0.0, 3.0, 1.0, 0.0, 4.0, 1.0, 0.0, 5.0];
+        let with_zero_column = Matrix::new(4, 3, values).unwrap();
+        assert_eq!(with_zero_column.rank().unwrap(), 2);
+        assert_eq!(Matrix::zeros(3, 4).unwrap().rank().unwrap(), 0);
+        assert_eq!(Matrix::zeros(0, 2).unwrap().rank().unwrap(), 0);
+        let single = Matrix::new(3, 1, vec![2.0, 4.0, 6.0]).unwrap();
+        assert_eq!(single.rank().unwrap(), 1);
+    }
+
+    #[test]
+    fn rank_falls_with_the_threshold_on_an_ill_conditioned_hilbert_design() {
+        // The 8x8 Hilbert matrix is the classic ill-conditioned design: every
+        // singular value is genuine, but the tail vanishes below any working
+        // threshold, which is what a collinearity check has to report.
+        let order = 8;
+        let mut data = vec![0.0_f64; order * order];
+        for row in 0..order {
+            for col in 0..order {
+                data[row * order + col] = 1.0 / (row + col + 1) as f64;
+            }
+        }
+        let design = Matrix::new(order, order, data).unwrap();
+        assert_eq!(design.rank().unwrap(), order);
+        assert_eq!(design.rank_with_tolerance(1.0e-4).unwrap(), 4);
+        assert_eq!(design.rank_with_tolerance(1.0e-7).unwrap(), 6);
+    }
+
+    #[test]
+    fn rank_rejects_invalid_thresholds_and_honors_cancellation() {
+        let design = Matrix::new(2, 2, vec![1.0, 0.0, 0.0, 2.0]).unwrap();
+        for tolerance in [-1.0, f64::NAN, f64::INFINITY] {
+            assert!(matches!(
+                design.rank_with_tolerance(tolerance),
+                Err(LinalgError::InvalidTolerance)
+            ));
+        }
+        let flag = AtomicBool::new(true);
+        assert!(matches!(
+            design.rank_cancellable(&flag),
+            Err(LinalgError::Cancelled)
+        ));
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            cases: 40,
+            failure_persistence: None,
+            rng_seed: proptest::test_runner::RngSeed::Fixed(20_261_222),
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn rank_of_a_rank_one_outer_product_stays_at_most_one(
+            left in prop::collection::vec(-4.0f64..4.0, 4),
+            right in prop::collection::vec(-4.0f64..4.0, 3)
+        ) {
+            // An outer product has rank one by construction, so only a zero
+            // direction can lower it; the negligible second singular value is
+            // the claim that matters.
+            let mut data = vec![0.0_f64; 12];
+            for row in 0..4 {
+                for col in 0..3 {
+                    data[row * 3 + col] = left[row] * right[col];
+                }
+            }
+            let matrix = Matrix::new(4, 3, data).unwrap();
+            prop_assert!(matrix.rank().unwrap() <= 1);
+            let singular = matrix.svd().unwrap().singular_values;
+            prop_assert!(
+                singular[1] <= 1e-12 * (1.0 + singular[0]),
+                "the second singular value is not negligible"
+            );
         }
     }
 }
