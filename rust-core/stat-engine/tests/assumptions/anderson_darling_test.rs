@@ -41,7 +41,10 @@ fn assert_asset_matches(values: &[Option<f64>], asset: &str) {
                 let observed = observed.parse::<f64>().unwrap();
                 assert!((observed - expected).abs() < 1e-12);
             }
-            _ => panic!("saved DGP row {} does not match deterministic generator", index + 1),
+            _ => panic!(
+                "saved DGP row {} does not match deterministic generator",
+                index + 1
+            ),
         }
     }
 }

@@ -102,7 +102,10 @@ fn four_seeded_dgps_validate_location_robust_variance_inference_and_missing_poli
     let baseline = analyze(&dataset(baseline_rows));
     let (n, missing, _, baseline_p) = result_cells(&baseline);
     assert_eq!((n, missing), (1_200, 0));
-    assert!(baseline_p > 0.001, "equal-variance location-shift p={baseline_p}");
+    assert!(
+        baseline_p > 0.001,
+        "equal-variance location-shift p={baseline_p}"
+    );
 
     let unequal_rows = brown_forsythe_rows(Scenario::Heterogeneous);
     assert_asset_matches(
