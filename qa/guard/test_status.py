@@ -13,7 +13,7 @@ class StatusTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             output = status.render(Path(tmp))
         self.assertIn('Progress belum tersedia', output)
-        self.assertIn('Katalog mesin aktual tidak tersedia', output)
+        self.assertIn('Katalog runtime dari probe tidak tersedia', output)
         self.assertIn('Laporan pembanding mesin aktual tidak tersedia', output)
 
     def test_counts_and_labels(self):
@@ -73,6 +73,13 @@ class StatusTest(unittest.TestCase):
             self.assertIn('SHA sumber yang diberikan pemanggil', output)
             self.assertIn('a' * 40, output)
             with self.assertRaises(ValueError): status.render(Path(tmp), source_sha='HEAD')
+
+    def test_static_registry_count_is_labelled_as_non_runtime_fallback(self):
+        root = Path(__file__).resolve().parents[2]
+        implemented, planned, total, fingerprint = status.registry_source_counts(
+            root / 'rust-core/stat-engine/src/registry.rs')
+        self.assertEqual((implemented, planned, total), (3, 118, 121))
+        self.assertEqual(len(fingerprint), 64)
 
     def test_oracle_run_annotation_is_reported_without_overclaiming_per_method_results(self):
         evidence = {'run_id': 50448937574, 'head_sha': '3968ec85a75c912048dcfbf7437881395d0602b1',

@@ -91,3 +91,8 @@
 ## 2026-12-19 — P-007 spelling-check failure isolation
 
 - Exact head `ac79392378f9556e48842de3617c398aa001e228` passed Guard/actionlint/ownership/Rust, but repository-quality failed at the spell-check step (exit 2); GitHub annotations did not contain the tool output and raw log retrieval returned EOF. Local binary install is blocked by the sandbox certificate chain; do not infer a specific typo. Added a bounded failure annotation in `ci-guard` that surfaces the captured typos output and a workflow regression assertion. Next hosted rerun will expose exact dictionary findings; task remains IN_PROGRESS.
+
+
+## 2026-12-19 — P-007 canonical registry source counts
+
+- Direct runtime catalog and coverage artifacts remain inaccessible (hosted artifact download EOF; local Rust/Cargo unavailable). To still satisfy the status-count requirement without inference from sample fixtures, added a fail-closed parser for the canonical `METHOD_IDS` and exact `method_catalog()` implementation classification in `rust-core/stat-engine/src/registry.rs`. It accepts only the validated current three-ID dispatch expression; if source logic changes, the fallback fails closed. Current source-derived count is 3 implemented / 118 planned / 121 total, with SHA-256 `fa8914c3001fb2b2f579f89d2ac707e26e53e973d00f1dedd440d02665bd7ca5`. Generated STATUS explicitly labels this static source fallback as not a runtime probe. Regression test validates counts and fingerprint size. `qa/guard`: 31 passed. Hosted workflow still needed on the updated exact PR head.

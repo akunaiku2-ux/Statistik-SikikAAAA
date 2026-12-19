@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build a status snapshot from repository progress and optional machine outputs."""
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -68,6 +69,31 @@ def catalog_counts(catalog):
     return sum(m['status'] == 'implemented' for m in methods), sum(m['status'] == 'planned' for m in methods), len(methods)
 
 
+def registry_source_counts(source):
+    """Count the current catalog factory only when its status logic matches its source.
+
+    This is an explicitly static fallback, never represented as a runtime probe.
+    """
+    text = source.read_text(encoding='utf-8')
+    ids_block = re.search(r'const METHOD_IDS:\s*&\[&str\]\s*=\s*&\[(.*?)\n\];', text, re.S)
+    if not ids_block:
+        raise ValueError('canonical registry ID block not found')
+    ids = re.findall(r'"([^"\n]+)"', ids_block.group(1))
+    if not ids or len(set(ids)) != len(ids):
+        raise ValueError('canonical registry IDs are empty or duplicated')
+    constants = []
+    for name in ('DESCRIPTIVES_SUMMARY_ID', 'DESCRIPTIVES_EXPLORE_ID', 'OLS_ID'):
+        match = re.search(rf'const {name}:\s*&str\s*=\s*"([^"]+)"\s*;', text)
+        if not match:
+            raise ValueError(f'catalog implementation ID constant missing: {name}')
+        constants.append(match.group(1))
+    if len(set(constants)) != len(constants) or not set(constants).issubset(ids):
+        raise ValueError('implemented registry IDs do not match canonical IDs')
+    if not re.search(r'let implemented = is_descriptives \|\| is_explore \|\| is_ols;', text):
+        raise ValueError('registry implementation classification changed; runtime catalog required')
+    return len(constants), len(ids) - len(constants), len(ids), hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
 def oracle_summary(oracle):
     statuses = ('pass', 'fail', 'not_implemented', 'not_run')
     if not isinstance(oracle, dict):
@@ -124,7 +150,16 @@ def render(root, catalog=None, oracle=None, issues=None, source_sha=None, oracle
         output.append('')
     output.extend(['## Katalog', ''])
     if catalog is None:
-        output.append('Katalog mesin aktual tidak tersedia.')
+        output.append('Katalog runtime dari probe tidak tersedia.')
+        registry = root / 'rust-core/stat-engine/src/registry.rs'
+        if registry.is_file():
+            try:
+                implemented, planned, total, fingerprint = registry_source_counts(registry)
+            except (OSError, ValueError) as exc:
+                output.append(f'Hitungan dari sumber registri juga tidak tersedia: {exc}.')
+            else:
+                output.append(f'Sumber registri: {total} metode; implemented: {implemented}; planned: {planned}.')
+                output.append(f'Fallback statis, bukan hasil probe runtime; SHA-256 sumber `registry.rs`: `{fingerprint}`.')
     else:
         implemented, planned, total = catalog_counts(catalog)
         output.append(f'Metode implemented: {implemented}; planned: {planned}; total: {total}.')
