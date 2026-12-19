@@ -5414,7 +5414,7 @@ mod tests {
                 &session
                     .ffi_dataset_open(
                         input_path.to_string_lossy().into_owned(),
-                        "parquet".to_owned(),
+                        "sav".to_owned(),
                         "{}".to_owned(),
                     )
                     .unwrap_err()
@@ -5584,11 +5584,7 @@ mod tests {
             Some(false)
         );
         for error in [
-            session.ffi_dataset_save(
-                "d1".to_owned(),
-                "out.sav".to_owned(),
-                "sav".to_owned(),
-            ),
+            session.ffi_dataset_save("d1".to_owned(), "out.sav".to_owned(), "sav".to_owned()),
             session.ffi_model_import("model.wf1".to_owned(), "wf1".to_owned()),
         ] {
             assert_eq!(
@@ -11218,9 +11214,7 @@ mod tests {
     fn unfinished_codecs_transformations_and_samples_return_explicit_errors() {
         let session = new_session();
         session.register_dataset(demo_dataset()).unwrap();
-        let error = session
-            .dataset_open("data.sav", "sav", "{}")
-            .unwrap_err();
+        let error = session.dataset_open("data.sav", "sav", "{}").unwrap_err();
         assert_eq!(
             parse_json(&error.error_json)
                 .unwrap()

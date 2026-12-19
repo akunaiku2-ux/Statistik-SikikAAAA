@@ -1,9 +1,7 @@
 use std::fs::File;
 use std::io::Cursor;
 
-use arrow2::array::{
-    Array, BooleanArray, PrimitiveArray, Utf8Array,
-};
+use arrow2::array::{Array, BooleanArray, PrimitiveArray, Utf8Array};
 use arrow2::chunk::Chunk;
 use arrow2::datatypes::{DataType as ArrowDataType, Field, Schema, TimeUnit};
 use arrow2::io::parquet::read::{infer_schema, read_metadata, FileReader};
@@ -90,17 +88,15 @@ impl Dataset {
             .iter()
             .map(|field| transverse(&field.data_type, |_| Encoding::Plain))
             .collect();
-        let row_groups = RowGroupIterator::try_new(
-            std::iter::once(Ok(chunk)),
-            &schema,
-            options,
-            encodings,
-        )
-        .map_err(parquet_error)?;
-        let mut writer = FileWriter::try_new(Cursor::new(Vec::new()), schema, options)
-            .map_err(parquet_error)?;
+        let row_groups =
+            RowGroupIterator::try_new(std::iter::once(Ok(chunk)), &schema, options, encodings)
+                .map_err(parquet_error)?;
+        let mut writer =
+            FileWriter::try_new(Cursor::new(Vec::new()), schema, options).map_err(parquet_error)?;
         for row_group in row_groups {
-            writer.write(row_group.map_err(parquet_error)?).map_err(parquet_error)?;
+            writer
+                .write(row_group.map_err(parquet_error)?)
+                .map_err(parquet_error)?;
         }
         writer.end(None).map_err(parquet_error)?;
         Ok(writer.into_inner().into_inner())
@@ -169,10 +165,7 @@ fn append_array(storage: &mut ColumnData, array: &dyn Array) -> Result<(), DataE
     }
 }
 
-fn append_primitive<T>(
-    values: &mut Vec<Option<T>>,
-    array: &dyn Array,
-) -> Result<(), DataError>
+fn append_primitive<T>(values: &mut Vec<Option<T>>, array: &dyn Array) -> Result<(), DataError>
 where
     T: arrow2::types::NativeType,
 {
