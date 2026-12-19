@@ -7,8 +7,8 @@ license = "GPL-3.0-only"
 [dependencies]
 calamine = { version = "=0.40.0", default-features = false }
 parquet2 = { version = "=0.17.1", default-features = false, features = ["snappy"] }
-mksigma-dta = { version = "=0.2.0", default-features = false }
-mksigma-sav = { version = "=0.2.0", default-features = false }
+mksigma-dta = { git = "https://github.com/morrisonkuhlsen/mksigma", rev = "6a762231f17675520ad5fd2c58047b53261b1d40", default-features = false }
+mksigma-sav = { git = "https://github.com/morrisonkuhlsen/mksigma", rev = "6a762231f17675520ad5fd2c58047b53261b1d40", default-features = false }
 rust_xlsxwriter = { version = "=0.106.0", default-features = false }
 
 [dev-dependencies]
