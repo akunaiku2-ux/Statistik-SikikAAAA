@@ -259,21 +259,32 @@ pub(super) fn run_cohens_kappa(
         });
     }
     check_cancelled(cancelled)?;
-    Ok((vec![ResultBlock::Table(counts_block), ResultBlock::Table(summary_block)], warnings))
+    Ok((
+        vec![
+            ResultBlock::Table(counts_block),
+            ResultBlock::Table(summary_block),
+        ],
+        warnings,
+    ))
 }
 
 fn one_role<'a>(request: &'a MethodRequest, key: &str) -> Result<&'a str, EngineError> {
-    let values = request.roles.get(key).ok_or_else(|| {
-        EngineError::InvalidRequest(format!("required role {key} is missing"))
-    })?;
+    let values = request
+        .roles
+        .get(key)
+        .ok_or_else(|| EngineError::InvalidRequest(format!("required role {key} is missing")))?;
     if values.len() != 1 {
-        return Err(EngineError::InvalidRequest(format!("role {key} requires exactly one column")));
+        return Err(EngineError::InvalidRequest(format!(
+            "role {key} requires exactly one column"
+        )));
     }
     Ok(values[0].as_str())
 }
 
 fn categorical_column<'a>(dataset: &'a Dataset, name: &str) -> Result<&'a Column, EngineError> {
-    let column = dataset.column(name).ok_or_else(|| EngineError::ColumnNotFound(name.to_owned()))?;
+    let column = dataset
+        .column(name)
+        .ok_or_else(|| EngineError::ColumnNotFound(name.to_owned()))?;
     if !matches!(column.measure(), Measure::Nominal | Measure::Ordinal) {
         return Err(EngineError::InvalidRequest(format!(
             "Cohen's kappa requires nominal or ordinal ratings; {name} is {:?}",
@@ -284,7 +295,10 @@ fn categorical_column<'a>(dataset: &'a Dataset, name: &str) -> Result<&'a Column
 }
 
 fn add_level(levels: &mut Vec<Value>, value: Value) -> Result<(), EngineError> {
-    if levels.iter().any(|level| category_cmp(level, &value).is_eq()) {
+    if levels
+        .iter()
+        .any(|level| category_cmp(level, &value).is_eq())
+    {
         return Ok(());
     }
     if levels.len() >= MAX_CATEGORIES {
@@ -292,7 +306,9 @@ fn add_level(levels: &mut Vec<Value>, value: Value) -> Result<(), EngineError> {
             "Cohen's kappa supports at most {MAX_CATEGORIES} categories"
         )));
     }
-    levels.try_reserve(1).map_err(|_| EngineError::AllocationFailed)?;
+    levels
+        .try_reserve(1)
+        .map_err(|_| EngineError::AllocationFailed)?;
     levels.push(value);
     Ok(())
 }

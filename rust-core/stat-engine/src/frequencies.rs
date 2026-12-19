@@ -90,12 +90,12 @@ fn build_frequency_table(
             .as_ref()
             .is_some_and(|value| column.user_missing().contains(value));
         if value.is_none() || is_user_missing {
-            missing = missing
-                .checked_add(weight)
-                .ok_or_else(|| EngineError::InvalidRequest("missing frequency overflow".to_owned()))?;
-            denominator = denominator
-                .checked_add(weight)
-                .ok_or_else(|| EngineError::InvalidRequest("total frequency overflow".to_owned()))?;
+            missing = missing.checked_add(weight).ok_or_else(|| {
+                EngineError::InvalidRequest("missing frequency overflow".to_owned())
+            })?;
+            denominator = denominator.checked_add(weight).ok_or_else(|| {
+                EngineError::InvalidRequest("total frequency overflow".to_owned())
+            })?;
             continue;
         }
         let Some(value) = value else {
