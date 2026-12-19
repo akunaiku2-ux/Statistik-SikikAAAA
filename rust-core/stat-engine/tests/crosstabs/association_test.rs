@@ -214,8 +214,14 @@ fn four_seeded_contingency_dgps_match_cell_truth_and_association_inference() {
             }
             Scenario::EdgeMissing => {
                 assert_eq!(valid_n, 8);
-                assert_eq!(result.warnings.len(), 1);
-                assert_eq!(result.warnings[0].code, "W_LISTWISE_DELETION");
+                assert_eq!(result.warnings.len(), 2);
+                let warning_codes = result
+                    .warnings
+                    .iter()
+                    .map(|warning| warning.code.as_str())
+                    .collect::<Vec<_>>();
+                assert!(warning_codes.contains(&"W_LISTWISE_DELETION"));
+                assert!(warning_codes.contains(&"W_CHI_SQUARE_EXPECTED_LT5"));
                 assert!(pearson.is_finite() && p_value.is_finite());
             }
         }
