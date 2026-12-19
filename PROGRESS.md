@@ -23,6 +23,8 @@ Belum ada entri yang boleh dicentang `[x]` pada standar ketat ini. Sebanyak 29 c
 
 Pemeriksaan lanjutan yang masih terbuka: temukan/verifikasi rekaman artikel langsung Scopus untuk keenam DOI (tiga ANCOVA, tiga MANOVA); bukti cakupan jurnal/tahun pada PR #251 tidak menggantikannya.
 
+Percobaan akses langsung Scopus Preview pada 2026-12-19 untuk keenam DOI mengalihkan ke halaman masuk Elsevier sebelum hasil dokumen/EID tampil. Ini hambatan akses, bukan bukti bahwa artikel tidak ada di Scopus; seluruh enam status artikel individual tetap belum terverifikasi.
+
 Kedua ID telah memiliki dispatch, registry descriptors, dataset deterministik multi-DGP (baseline, heterogen/nonlinier, heavy-tailed, edge/missing), dan pengujian integrasi. Jangan ubah status menjadi `[x]` sampai semua check wajib hijau, isu fixture/cross-agent terselesaikan oleh pemilik jalurnya, dan PR merge selesai.
 
 ## 3. Antrean metode mendatang
