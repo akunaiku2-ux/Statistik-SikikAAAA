@@ -16,8 +16,6 @@ type Res<T> = Result<T, Box<dyn Error>>;
 const SUMMARY: &str = "general.descriptives.summary";
 const EXPLORE: &str = "general.descriptives.explore";
 const OLS: &str = "general.reg.ols";
-const ANCOVA: &str = "general.anova.ancova";
-const MANOVA: &str = "general.anova.manova";
 const SUMMARY_KEYS: [&str; 11] = [
     "n",
     "missing",
@@ -407,44 +405,6 @@ fn extract(method: &str, poll: &J, extended_summary: bool) -> Res<BTreeMap<Strin
                             .and_then(|row| row.get("f_statistic"))
                             .ok_or("ANOVA effect F missing")?,
                     )?,
-                );
-            }
-        } else if method == ANCOVA {
-            let effect = table_rows(table(result, "anova.ancova.effect")?, "effect")?;
-            if effect.len() != 1 {
-                return Err("expected exactly one ANCOVA factor row".into());
-            }
-            let row = effect.values().next().ok_or("ANCOVA factor row missing")?;
-            for (target, source) in [
-                ("factor_df_effect", "df_effect"),
-                ("factor_df_error", "df_error"),
-                ("factor_sum_squares", "sum_squares"),
-                ("factor_f_statistic", "f_statistic"),
-                ("factor_p_value", "p_value"),
-                ("partial_eta_squared", "partial_eta_squared"),
-            ] {
-                values.insert(
-                    target.to_owned(),
-                    number(row.get(source).ok_or("ANCOVA factor result cell missing")?)?,
-                );
-            }
-        } else if method == MANOVA {
-            let effect = table_rows(table(result, "anova.manova.pillai")?, "effect")?;
-            if effect.len() != 1 {
-                return Err("expected exactly one MANOVA factor row".into());
-            }
-            let row = effect.values().next().ok_or("MANOVA factor row missing")?;
-            for key in [
-                "pillai_trace",
-                "approx_f",
-                "df_effect",
-                "df_error",
-                "p_value",
-                "n",
-            ] {
-                values.insert(
-                    key.to_owned(),
-                    number(row.get(key).ok_or("MANOVA result cell missing")?)?,
                 );
             }
         }

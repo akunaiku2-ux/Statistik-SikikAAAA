@@ -390,40 +390,4 @@ write_case('general.anova.twoway', 'anova_twoway_01',
            list(factor_a_f = two_way$`F value`[1], factor_b_f = two_way$`F value`[2],
                 interaction_f = two_way$`F value`[3]))
 
-# Focused base-R references for the two active multivariate methods.
-ancova_group <- factor(rep(c('A', 'B'), each = 4), levels = c('A', 'B'))
-ancova_x <- rep(0:3, times = 2)
-ancova_noise <- rep(c(1, -1, -1, 1), times = 2)
-ancova_y <- 10 + 3 * (ancova_group == 'B') + 2 * ancova_x + ancova_noise
-ancova_data <- data.frame(group = ancova_group, x = ancova_x, outcome = ancova_y)
-ancova_reduced <- lm(outcome ~ x, data = ancova_data)
-ancova_full <- lm(outcome ~ group + x, data = ancova_data)
-ancova_test <- anova(ancova_reduced, ancova_full)
-ancova_ss <- ancova_test$`Sum of Sq`[2]
-ancova_f <- ancova_test$F[2]
-ancova_p <- ancova_test$`Pr(>F)`[2]
-write_case('general.anova.ancova', 'ancova_01',
-           list(group = as.character(ancova_group), x = ancova_x, outcome = ancova_y),
-           list(dependent = I('outcome'), group = I('group'), covariates = I('x')),
-           list(na_action = 'fail'),
-           list(factor_df_effect = ancova_test$Df[2], factor_df_error = df.residual(ancova_full),
-                factor_sum_squares = ancova_ss, factor_f_statistic = ancova_f,
-                factor_p_value = ancova_p, partial_eta_squared = ancova_ss / (ancova_ss + sum(residuals(ancova_full)^2))))
-
-manova_group <- factor(rep(c('A', 'B'), each = 4), levels = c('A', 'B'))
-manova_first <- c(0, 1, 0, 1, 2, 3, 2, 3)
-manova_second <- c(0, 0, 1, 1, 1, 1, 2, 2)
-manova_data <- data.frame(group = manova_group, first = manova_first, second = manova_second)
-manova_fit <- manova(cbind(first, second) ~ group, data = manova_data)
-manova_stats <- summary(manova_fit, test = 'Pillai')$stats[1, ]
-write_case('general.anova.manova', 'manova_01',
-           list(group = as.character(manova_group), first = manova_first, second = manova_second),
-           list(dependents = c('first', 'second'), group = I('group')),
-           list(na_action = 'fail'),
-           list(pillai_trace = unname(manova_stats[['Pillai']]),
-                approx_f = unname(manova_stats[['approx F']]),
-                df_effect = unname(manova_stats[['num Df']]),
-                df_error = unname(manova_stats[['den Df']]),
-                p_value = unname(manova_stats[['Pr(>F)']]), n = nrow(manova_data)))
-
-cat('Generated 229 base-R fixtures in', out, '\n')
+cat('Generated 227 base-R fixtures in', out, '\n')

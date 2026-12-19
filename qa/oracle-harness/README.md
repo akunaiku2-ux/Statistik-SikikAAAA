@@ -20,7 +20,7 @@ JNI/perangkat dan cakupan seluruh statistik NIST tetap belum terbukti.
 ## Harness Rust aktual
 
 `cargo run --locked --manifest-path qa/oracle-harness/Cargo.toml -- tools/oracle_r/fixtures REPORT.json REPORT.md`
-menjalankan seluruh fixture melalui facade `stat-ffi` Rust (`run_method` + `poll`) dengan dataset numerik/teks. Extractor membandingkan kolom numerik tabel hasil terhadap field R yang disebut eksplisit pada fixture, dengan pemetaan per tabel untuk OLS, deskriptif, frekuensi, asosiasi crosstabs, ANOVA dua arah, ANCOVA, dan MANOVA. Setiap metode berstatus `implemented` wajib memiliki fixture serta comparator lengkap yang lulus; tidak ada status lolos hanya karena terdaftar.
+menjalankan seluruh fixture melalui facade `stat-ffi` Rust (`run_method` + `poll`) dengan dataset numerik/teks. Extractor membandingkan kolom numerik tabel hasil terhadap field R yang disebut eksplisit pada fixture, dengan pemetaan per tabel untuk OLS, deskriptif, frekuensi, asosiasi crosstabs, dan ANOVA dua arah. Setiap metode berstatus `implemented` wajib memiliki fixture serta comparator lengkap yang lulus; tidak ada status lolos hanya karena terdaftar.
 Untuk fixture metode `planned`, harness mengirim request minimal tersendiri dan
 mensyaratkan job gagal dengan `E_METHOD_NOT_IMPLEMENTED`: ini **bukan** validasi
 opsi atau nilai fixture planned dan bukan numerical pass. Hasil menyimpan kasus,
@@ -28,11 +28,11 @@ selisih, toleransi dan ringkasan per metode; CI menguji ulang kecocokan laporan
 dengan katalog dan daftar fixture. Run `50033976661` (sebelum lockfile harness
 di-adopsi) menghasilkan 24 pass numerik, 96 not-implemented, 10 metode; run
 `50034379597` memverifikasi hasil sama dengan `--locked` dan 45 dependensi
-registry harness sesuai lock CORE. Perluasan coverage 229 fixture kini memberi
+registry harness sesuai lock CORE. Perluasan coverage 227 fixture kini memberi
 referensi untuk setiap metode katalog `implemented`; fixture PCA dan
 Kruskal–Wallis tetap `planned`, bukan numeric pass. Laporan coverage diturunkan
 hanya setelah verifikasi exact set fixture, hasil mesin, dan status katalog.
-Fixture ANCOVA/MANOVA kini memiliki extractor; validasi numerik hosted tetap wajib. Ini host facade, bukan JNI/perangkat atau semua profil.
+Ini host facade, bukan JNI/perangkat atau semua profil.
 
 Pada push main saja, jika harness menghasilkan selisih numerik yang terverifikasi,
 job berizin issue menyiapkan contoh fixture, request, nilai R/Rust dan toleransi,

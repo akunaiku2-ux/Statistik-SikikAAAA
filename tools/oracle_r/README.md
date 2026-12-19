@@ -1,6 +1,6 @@
 # Oracle R (pengembangan saja)
 
-`Rscript tools/oracle_r/generate.R OUTPUT_DIRECTORY` menghasilkan 229 kasus deterministik: ringkasan dan eksplorasi deskriptif, distribusi frekuensi, OLS dengan intersep, uji t satu sampel/Welch/berpasangan, korelasi Pearson/Spearman/Kendall/parsial, Shapiro–Wilk, Lilliefors, Anderson–Darling, Levene, Brown–Forsythe, Bartlett, McNemar, Cochran Q, Mantel–Haenszel, Cohen kappa, asosiasi crosstabs, ANOVA satu dan dua arah, ANCOVA satu faktor, MANOVA satu faktor (Pillai), Mann–Whitney, Wilcoxon, Kruskal–Wallis, alpha Cronbach, serta PCA. Hanya memerlukan R dan paket `stats` bawaan; serializer JSON khusus menolak nilai tak hingga atau tipe yang tidak didukung. Data dimasukkan lengkap sebagai kolom, bersama sesi R, seed, referensi dan toleransi. Jangan masukkan R atau paketnya ke APK.
+`Rscript tools/oracle_r/generate.R OUTPUT_DIRECTORY` menghasilkan 227 kasus deterministik: ringkasan dan eksplorasi deskriptif, distribusi frekuensi, OLS dengan intersep, uji t satu sampel/Welch/berpasangan, korelasi Pearson/Spearman/Kendall/parsial, Shapiro–Wilk, Lilliefors, Anderson–Darling, Levene, Brown–Forsythe, Bartlett, McNemar, Cochran Q, Mantel–Haenszel, Cohen kappa, asosiasi crosstabs, ANOVA satu dan dua arah, Mann–Whitney, Wilcoxon, Kruskal–Wallis, alpha Cronbach, serta PCA. Hanya memerlukan R dan paket `stats` bawaan; serializer JSON khusus menolak nilai tak hingga atau tipe yang tidak didukung. Data dimasukkan lengkap sebagai kolom, bersama sesi R, seed, referensi dan toleransi. Jangan masukkan R atau paketnya ke APK.
 
 Fixture belum merupakan bukti kesesuaian mesin. Nama slot/opsi dan nama hasil adalah **usulan pengujian**, bukan jaminan semantik kontrak (Charter belum menentukan slot, opsi, atau struktur tabel per metode). Sebelum perbandingan, adaptor harus membuka kolom sebagai dataset mesin, mengganti `dataset_id` dengan ID nyata, mencocokkan katalog, serta memetakan tabel hasil ke field `expected`; jangan membandingkan nilai yang tidak memiliki arti identik. Hanya profil neutral dan kasus deterministik saat ini. Referensi untuk profil SPSS/Stata/EViews/SmartPLS, bootstrap dan metode lain belum tersedia. Salinan NIST StRD Longley, Norris dan NoInt1 serta verifikasi sumber primer dijelaskan di `nist/README.md`. Tidak ada klaim cakupan seluruh registri atau hasil mesin.
 
@@ -57,9 +57,12 @@ push main, pembuat issue memeriksa ulang expected/toleransi terhadap fixture;
 uji mutasi sintetis tidak membuat issue sungguhan. Kesalahan struktural tidak
 diklaim sebagai regresi numerik; pembuatan issue aktual belum pernah diuji.
 
-Snapshot branch menambah 13 fixture untuk metode implemented yang sebelumnya
-belum memiliki referensi tersimpan, termasuk ANCOVA dan MANOVA. Generator
-menghasilkan 229 fixture dan menghitung referensi dua metode ini dengan base R.
-Fixture ANCOVA/MANOVA pada perubahan ini menyimpan nilai closed-form untuk
-desain seimbang; regenerasi hosted memverifikasi ulang nilai tersebut. Jangan
-tandai lulus sampai oracle Rust hosted membandingkan semua field pada SHA PR.
+Snapshot branch saat ini menambah 11 kasus R deterministik untuk metode
+implemented yang sebelumnya belum memiliki fixture (frekuensi, Lilliefors,
+Anderson–Darling, Levene, Brown–Forsythe, McNemar, Cochran Q,
+Mantel–Haenszel, Cohen kappa, asosiasi crosstabs, dan ANOVA dua arah), sehingga
+generator menghasilkan 227 fixture. Nilai dan dataset disimpan berdasarkan
+fungsi R independen; validasi lokal webR 0.6.1/R 4.6.0 mereproduksi seluruh 227
+snapshot dan validator Python lulus. Perbandingan terhadap engine Rust masih
+menunggu CI; jangan anggap lulus sampai report hosted memverifikasi semua
+metode implemented.
