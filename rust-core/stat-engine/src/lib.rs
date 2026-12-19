@@ -36,8 +36,8 @@ use mcnemar::run_mcnemar;
 pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodPriority,
-    MethodReferenceDescriptor, MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID,
-    ANDERSON_DARLING_ID, BARTLETT_ID, BROWN_FORSYTHE_ID, COCHRAN_Q_ID, COHENS_KAPPA_ID,
+    MethodReferenceDescriptor, MethodSlot, MethodStatus, ANDERSON_DARLING_ID, ANOVA_ONEWAY_ID,
+    ANOVA_TWOWAY_ID, BARTLETT_ID, BROWN_FORSYTHE_ID, COCHRAN_Q_ID, COHENS_KAPPA_ID,
     CRONBACH_ALPHA_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
     DESCRIPTIVES_FREQUENCIES_ID, DESCRIPTIVES_SUMMARY_ID, KENDALL_ID, LEVENE_ID, LILLIEFORS_ID,
     MANN_WHITNEY_ID, MANTEL_HAENSZEL_ID, MCNEMAR_ID, OLS_ID,

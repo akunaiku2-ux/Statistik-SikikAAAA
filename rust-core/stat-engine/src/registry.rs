@@ -2013,7 +2013,7 @@ mod tests {
     fn anderson_darling_catalog_descriptor_exposes_numeric_role_and_documented_approximations() {
         let descriptor = method_descriptor(ANDERSON_DARLING_ID).unwrap();
         assert_eq!(descriptor.status, MethodStatus::Implemented);
-        assert_eq!(descriptor.priority, MethodPriority::P1);
+        assert_eq!(descriptor.priority, MethodPriority::P2);
         assert_eq!(descriptor.slots.len(), 1);
         assert_eq!(descriptor.slots[0].key, "variables");
         assert_eq!(descriptor.slots[0].measures, vec![super::Measure::Scale]);
@@ -2035,7 +2035,7 @@ mod tests {
     fn brown_forsythe_catalog_descriptor_exposes_grouped_numeric_role() {
         let descriptor = method_descriptor(BROWN_FORSYTHE_ID).unwrap();
         assert_eq!(descriptor.status, MethodStatus::Implemented);
-        assert_eq!(descriptor.priority, MethodPriority::P1);
+        assert_eq!(descriptor.priority, MethodPriority::P2);
         assert_eq!(descriptor.slots.len(), 2);
         assert_eq!(descriptor.slots[0].key, "variables");
         assert_eq!(descriptor.slots[1].key, "groups");

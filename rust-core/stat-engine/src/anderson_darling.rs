@@ -125,7 +125,10 @@ fn anderson_darling_normal_statistic(
     cancelled: Option<&AtomicBool>,
 ) -> Result<f64, EngineError> {
     sort_f64_cancellable(sample, cancelled)?;
-    let scale = sample.iter().map(|value| value.abs()).fold(0.0_f64, f64::max);
+    let scale = sample
+        .iter()
+        .map(|value| value.abs())
+        .fold(0.0_f64, f64::max);
     if scale == 0.0 || !scale.is_finite() {
         return Err(EngineError::InvalidRequest(
             "Anderson-Darling is undefined for a constant sample".to_owned(),
@@ -176,9 +179,8 @@ fn anderson_darling_normal_statistic(
         }
         let lower_log_cdf = log_standard_normal_survival(-z[index])?;
         let upper_log_survival = log_standard_normal_survival(z[n - 1 - index])?;
-        let term = (2 * index + 1) as f64 / n_f64
-            * (lower_log_cdf + upper_log_survival)
-            - sum_correction;
+        let term =
+            (2 * index + 1) as f64 / n_f64 * (lower_log_cdf + upper_log_survival) - sum_correction;
         let next = weighted_log_sum + term;
         sum_correction = (next - weighted_log_sum) - term;
         weighted_log_sum = next;
@@ -200,8 +202,8 @@ fn log_standard_normal_survival(z: f64) -> Result<f64, EngineError> {
         let mills = 1.0 - inverse_square + 3.0 * inverse_square.powi(2)
             - 15.0 * inverse_square.powi(3)
             + 105.0 * inverse_square.powi(4);
-        let log_tail = -0.5 * z * z - 0.5 * (2.0 * std::f64::consts::PI).ln() - z.ln()
-            + mills.ln();
+        let log_tail =
+            -0.5 * z * z - 0.5 * (2.0 * std::f64::consts::PI).ln() - z.ln() + mills.ln();
         return log_tail
             .is_finite()
             .then_some(log_tail)
