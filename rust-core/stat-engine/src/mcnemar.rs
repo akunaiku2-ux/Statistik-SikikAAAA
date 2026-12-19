@@ -509,9 +509,8 @@ mod tests {
     #[test]
     fn mcnemar_is_cancellable_and_rejects_nonbinary_inputs() {
         let dataset = known_pairs();
-        let mut cancelled = std::sync::atomic::AtomicBool::new(true);
+        let cancelled = std::sync::atomic::AtomicBool::new(true);
         assert!(run_mcnemar(&dataset, &request(&dataset), &options(true, false, "omit"), Some(&cancelled)).is_err());
-        cancelled.store(false, std::sync::atomic::Ordering::Relaxed);
         let multi = Dataset::new(
             "mcnemar.nonbinary",
             "Nonbinary",

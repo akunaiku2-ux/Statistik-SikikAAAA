@@ -321,15 +321,15 @@ mod tests {
             })
             .unwrap();
         let weighted = history.current_dataset();
-        let (request, options) = request(weighted);
-        assert!(run_lilliefors(weighted, &request, &options, None).is_err());
+        let (weighted_request, weighted_options) = request(weighted);
+        assert!(run_lilliefors(weighted, &weighted_request, &weighted_options, None).is_err());
     }
 
     #[test]
     fn lilliefors_returns_cooperative_cancellation_without_partial_result() {
         let dataset = dataset(vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0)]);
         let (request, options) = request(&dataset);
-        let mut cancelled = std::sync::atomic::AtomicBool::new(false);
+        let cancelled = std::sync::atomic::AtomicBool::new(false);
         cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
         assert!(run_lilliefors(&dataset, &request, &options, Some(&cancelled)).is_err());
     }
@@ -337,10 +337,10 @@ mod tests {
     #[test]
     fn lilliefors_rejects_constant_or_too_small_samples() {
         let constant = dataset(vec![Some(2.0), Some(2.0), Some(2.0), Some(2.0)]);
-        let (request, options) = request(&constant);
-        assert!(run_lilliefors(&constant, &request, &options, None).is_err());
+        let (constant_request, constant_options) = request(&constant);
+        assert!(run_lilliefors(&constant, &constant_request, &constant_options, None).is_err());
         let small = dataset(vec![Some(1.0), Some(2.0), Some(3.0)]);
-        let (request, options) = request(&small);
-        assert!(run_lilliefors(&small, &request, &options, None).is_err());
+        let (small_request, small_options) = request(&small);
+        assert!(run_lilliefors(&small, &small_request, &small_options, None).is_err());
     }
 }

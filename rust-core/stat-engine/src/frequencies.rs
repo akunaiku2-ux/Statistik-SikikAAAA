@@ -309,8 +309,6 @@ fn compare_values(left: &Value, right: &Value) -> Ordering {
         (_, Value::Bool(_)) => Ordering::Greater,
         (Value::Date(_), _) => Ordering::Less,
         (_, Value::Date(_)) => Ordering::Greater,
-        (Value::DateTime(_), _) => Ordering::Greater,
-        (_, Value::DateTime(_)) => Ordering::Less,
     }
 }
 
@@ -484,7 +482,7 @@ mod tests {
             vec![Column::new("x", ColumnData::I64(vec![Some(1)])).unwrap()],
         )
         .unwrap();
-        let mut cancelled = std::sync::atomic::AtomicBool::new(false);
+        let cancelled = std::sync::atomic::AtomicBool::new(false);
         cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
         assert!(run_frequencies(
             &dataset,
