@@ -23,6 +23,8 @@ class WorkflowValidationTest(unittest.TestCase):
         self.assertTrue(any(step.get('uses', '').startswith('actions/setup-node@') for step in steps))
         install = next(step for step in steps if step.get('name') == 'Install pinned Node quality tools')
         self.assertIn('npm ci --prefix qa/repository-quality', install['run'])
+        go_setup = next(step for step in steps if step.get('uses') == 'actions/setup-go@v6')
+        self.assertEqual(go_setup['with']['go-version'], '1.27.5')
         editorconfig = next(step for step in steps if step.get('name') == 'Install pinned editorconfig-checker')
         self.assertIn('@v4.1.0', editorconfig['run'])
         run = next(step['run'] for step in steps if step.get('name') == 'Validate changed paths, TODO markers, emoji, and PR metadata')
