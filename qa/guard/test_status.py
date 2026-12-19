@@ -112,3 +112,4 @@ class StatusTest(unittest.TestCase):
         self.assertIn('IN_PROGRESS: 1', text)
         self.assertIn('BLOCKED_EXTERNAL: 1', text)
         self.assertIn('P-002', text)
+        self.assertNotIn('TODO', text)

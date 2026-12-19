@@ -8,7 +8,7 @@ Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
 Ringkasan progres dari entri bertanggal terbaru (maks. 500 karakter): Melanjutkan secara berurutan setelah summary: `general.descriptives.explore` sekarang memiliki dispatch engine neutral, role numerik `variables`, tabel summary, histogram equal-width dengan opsi `histogram_bins` tervalidasi (1–64, default 8), serta chart normal Q-Q dengan referensi garis kuartil. Chart block v1 kini menjadi bagian `ResultBlock` dan diserialisasi oleh FFI; output grafik menolak nilai antara non-finite, memvalidasi jumlah bin histogram hingga 64 dan membatasi plot Q-Q hingga...
 Rincian ledger agen:
-- Tugas: DONE: 6; IN_PROGRESS: 0; BLOCKED_EXTERNAL: 31; TODO: 16; total: 53.
+- Tugas: DONE: 6; IN_PROGRESS: 0; BLOCKED_EXTERNAL: 31; belum dimulai: 16; total: 53.
 - Aktif/terblokir: C-002.1 Entri katalog P2 (±161 ID) [BLOCKED_EXTERNAL]; C-006.1 Operasi `impute*` (P2) [BLOCKED_EXTERNAL]; C-008 Metode P1: deskriptif, asumsi, crosstabs [BLOCKED_EXTERNAL]; C-009 Metode P1: t-test & nonparametrik [BLOCKED_EXTERNAL]
 Entri terbaru: 2026-12-19 — Batas tugas: sinkronisasi `main` dan antrean baru
 
@@ -18,7 +18,7 @@ Entri terbaru: 2026-12-19 — Batas tugas: sinkronisasi `main` dan antrean baru
 
 Ringkasan progres dari entri bertanggal terbaru (maks. 500 karakter): - Fase aktif: A2 Data Studio, satu kebutuhan pada satu waktu. Subbagian grid paging untuk dataset sintetis 100.001×30 diperiksa: `jumpToLargeDatasetRowShowsRequestedRowWithBoundedWindow` mencari baris 99.999 dengan request terbatas 50 baris × 10 kolom; `WindowPagingTest.largeWideDatasetRequestsOnlyBoundedRowAndColumnWindows` menguji batas dan halaman. Exact target code `981b45a` menjalankan full instrumentation 50289710643 (97/0/0/0 XML records, x86_64 hardware-KVM); nama test paging tidak...
 Rincian ledger agen:
-- Tugas: DONE: 12; IN_PROGRESS: 1; BLOCKED_EXTERNAL: 0; TODO: 27; total: 40.
+- Tugas: DONE: 12; IN_PROGRESS: 1; BLOCKED_EXTERNAL: 0; belum dimulai: 27; total: 40.
 - Aktif/terblokir: A-013 Shell aplikasi [IN_PROGRESS]
 Entri terbaru: 2026-12-16 — A-013 hosted verification and policy mismatch
 
@@ -28,9 +28,9 @@ Entri terbaru: 2026-12-16 — A-013 hosted verification and policy mismatch
 
 Ringkasan progres dari entri bertanggal terbaru (maks. 500 karakter): PR #226 merged as `3968ec85a75c912048dcfbf7437881395d0602b1`. Exact final tested head `879c3d49e5bc4370e1a98cd9f89613c36c951009` passed hosted Guard/actionlint/ownership + repository-quality run `50448827737`, quick subset `50448827731`, and Rust `50448827728`. P-006 marked DONE. At the boundary, issue #220 remains OPEN; read-only repo settings match prior observed values after the recorded HTTP 403 write denial; GPL relicensing still has no documented rights-holder authorization. P-007 is...
 Rincian ledger agen:
-- Tugas: DONE: 5; IN_PROGRESS: 1; BLOCKED_EXTERNAL: 1; TODO: 25; total: 32.
+- Tugas: DONE: 5; IN_PROGRESS: 1; BLOCKED_EXTERNAL: 1; belum dimulai: 25; total: 32.
 - Aktif/terblokir: P-003 Pengaturan repo, label, templat, berkas akar [BLOCKED_EXTERNAL]; P-007 Charter/README/status [IN_PROGRESS]
-Entri terbaru: 2026-12-19 — P-007 synchronized with latest main
+Entri terbaru: 2026-12-19 — P-007 hosted policy failure diagnosed
 
 ## Katalog
 

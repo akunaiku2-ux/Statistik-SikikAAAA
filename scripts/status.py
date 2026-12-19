@@ -39,7 +39,9 @@ def summarize_progress(text):
             excerpt = excerpt[:497].rsplit(' ', 1)[0] + '...'
         return ['Ringkasan progres dari entri bertanggal terbaru (maks. 500 karakter): ' + excerpt]
     counts = {state: sum(row[2] == state for row in rows) for state in statuses}
-    summary = ['Tugas: ' + '; '.join(f'{state}: {counts[state]}' for state in statuses) + f'; total: {len(rows)}.']
+    labels = {'DONE': 'DONE', 'IN_PROGRESS': 'IN_PROGRESS',
+              'BLOCKED_EXTERNAL': 'BLOCKED_EXTERNAL', 'TODO': 'belum dimulai'}
+    summary = ['Tugas: ' + '; '.join(f'{labels[state]}: {counts[state]}' for state in statuses) + f'; total: {len(rows)}.']
     active = [f'{identity} {title} [{state}]' for identity, title, state in rows if state in ('IN_PROGRESS', 'BLOCKED_EXTERNAL')]
     if active:
         summary.append('Aktif/terblokir: ' + '; '.join(active[:4]))

@@ -81,3 +81,8 @@
 
 - `origin/main` advanced well beyond the P-006 branch base. Merged current remote main normally (no rebase/force push) to preserve branch identity and ensure a future PR contains only the P-007 delta. Resolved CORE-owned `docs/progress/core.md` and `core-traceability.md` by taking main's versions; retained PLATFORM-owned ledger/journal/progress updates. All three persisted agent prompts now verify byte-identical Charter A v2 against `docs/CHARTER.md`.
 - After synchronization: 30 guard tests and 31 workflow tests passed; 17 workflow YAML validations passed; Markdown lint and local relative-link checking passed for changed docs; README relative-link targets exist; `git diff --check` clean. Generated status refreshed from current ledgers, issue list, and exact latest readable oracle run metadata. P-007 still IN_PROGRESS pending hosted CI on the exact PR head and remaining README/build-content audit.
+
+
+## 2026-12-19 — P-007 hosted policy failure diagnosed
+
+- PR #234 exact head `2f1ab71be4dde0caa213eeb02e99ae48b57123e0`: ownership, Guard, actionlint, and Rust passed; repository-quality failed in its changed-path/marker step. Hosted raw logs returned EOF; annotation alone was generic. Reproduced with the exact base/head and PR title using `scripts/check_repo_quality.py`: generated `docs/STATUS.md` rendered task-state count label `TODO`, which is itself caught as an unreferenced TODO marker on three agent summaries. Changed only display label to `belum dimulai` while retaining correct source LEDGER state, and added a regression assertion. Await exact-head hosted rerun.
