@@ -1,0 +1,40 @@
+name: Feature request
+description: Propose a scoped, testable improvement
+labels: [enhancement]
+body:
+  - type: input
+    id: task
+    attributes:
+      label: Ledger task or contract ID
+    validations:
+      required: true
+  - type: dropdown
+    id: owner
+    attributes:
+      label: Owning area
+      options:
+        - CORE
+        - APP
+        - PLATFORM
+        - Cross-agent
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and expected outcome
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence and acceptance criteria
+      description: Cite exact commit/run/fixture where applicable; define observable completion criteria.
+    validations:
+      required: true
+  - type: textarea
+    id: risks
+    attributes:
+      label: Risks, alternatives, and dependencies
+    validations:
+      required: true

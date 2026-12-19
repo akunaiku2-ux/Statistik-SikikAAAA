@@ -1,0 +1,48 @@
+name: Bug report
+description: Report a reproducible defect with evidence
+labels: [bug]
+body:
+  - type: input
+    id: task
+    attributes:
+      label: Task or method ID
+      description: Ledger task, contract method ID, or "not applicable".
+    validations:
+      required: true
+  - type: dropdown
+    id: owner
+    attributes:
+      label: Owning area
+      options:
+        - CORE
+        - APP
+        - PLATFORM
+        - Cross-agent
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction and environment
+      description: Include exact commit SHA, commands, fixtures, and relevant run links.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence and impact
+      description: Distinguish pass, failure, skip, timeout, and unavailable evidence.
+    validations:
+      required: true
+  - type: textarea
+    id: risks
+    attributes:
+      label: Risks or cross-agent dependencies
+    validations:
+      required: true
