@@ -257,15 +257,25 @@ mod tests {
         Dataset::new("lilliefors.test", "Lilliefors test data", n, vec![column]).unwrap()
     }
 
-    fn request(dataset: &Dataset) -> (MethodRequest, std::collections::BTreeMap<String, MethodOptionValue>) {
+    fn request(
+        dataset: &Dataset,
+    ) -> (
+        MethodRequest,
+        std::collections::BTreeMap<String, MethodOptionValue>,
+    ) {
         let mut request = MethodRequest::new(
             "general.assumptions.ks_lilliefors",
             dataset.dataset_id(),
             CompatibilityProfile::Neutral,
         );
-        request.roles.insert("variables".to_owned(), vec!["x".to_owned()]);
+        request
+            .roles
+            .insert("variables".to_owned(), vec!["x".to_owned()]);
         let mut options = std::collections::BTreeMap::new();
-        options.insert("na_action".to_owned(), MethodOptionValue::String("omit".to_owned()));
+        options.insert(
+            "na_action".to_owned(),
+            MethodOptionValue::String("omit".to_owned()),
+        );
         (request, options)
     }
 
@@ -282,7 +292,10 @@ mod tests {
     #[test]
     fn lilliefors_statistic_is_invariant_to_positive_affine_rescaling() {
         let first = vec![-2.0, -1.0, -0.5, 0.2, 0.7, 1.4, 2.8, 3.1];
-        let transformed = first.iter().map(|value| value * 1.0e8 + 1.0e9).collect::<Vec<_>>();
+        let transformed = first
+            .iter()
+            .map(|value| value * 1.0e8 + 1.0e9)
+            .collect::<Vec<_>>();
         let mut first = first;
         let mut transformed = transformed;
         let d1 = lilliefors_statistic(&mut first, None).unwrap();
@@ -292,7 +305,14 @@ mod tests {
 
     #[test]
     fn lilliefors_dispatch_reports_missing_cases_and_result_shape() {
-        let dataset = dataset(vec![Some(-1.0), Some(-0.2), None, Some(0.4), Some(1.3), Some(2.1)]);
+        let dataset = dataset(vec![
+            Some(-1.0),
+            Some(-0.2),
+            None,
+            Some(0.4),
+            Some(1.3),
+            Some(2.1),
+        ]);
         let (request, options) = request(&dataset);
         let (blocks, warnings) = run_lilliefors(&dataset, &request, &options, None).unwrap();
         assert_eq!(warnings.len(), 1);
@@ -301,14 +321,19 @@ mod tests {
         };
         assert_eq!(table.rows[0][1], TableCell::Integer(5));
         assert_eq!(table.rows[0][2], TableCell::Integer(1));
-        assert!(matches!(table.rows[0][4], TableCell::Number(Some(value)) if (0.0..=1.0).contains(&value)));
+        assert!(
+            matches!(table.rows[0][4], TableCell::Number(Some(value)) if (0.0..=1.0).contains(&value))
+        );
     }
 
     #[test]
     fn lilliefors_fail_policy_and_active_frequency_weights_are_rejected() {
         let missing = dataset(vec![Some(1.0), Some(2.0), None, Some(4.0), Some(5.0)]);
         let (missing_request, mut options) = request(&missing);
-        options.insert("na_action".to_owned(), MethodOptionValue::String("fail".to_owned()));
+        options.insert(
+            "na_action".to_owned(),
+            MethodOptionValue::String("fail".to_owned()),
+        );
         assert!(run_lilliefors(&missing, &missing_request, &options, None).is_err());
 
         let values = Column::new(
@@ -316,9 +341,18 @@ mod tests {
             ColumnData::F64(vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0)]),
         )
         .unwrap();
-        let weights = Column::new("w", ColumnData::I64(vec![Some(1), Some(2), Some(1), Some(1)]))
-            .unwrap();
-        let weighted = Dataset::new("lilliefors.weighted", "Weighted", 4, vec![values, weights]).unwrap();
+        let weights = Column::new(
+            "w",
+            ColumnData::I64(vec![Some(1), Some(2), Some(1), Some(1)]),
+        )
+        .unwrap();
+        let weighted = Dataset::new(
+            "lilliefors.weighted",
+            "Weighted",
+            4,
+            vec![values, weights],
+        )
+        .unwrap();
         let mut history = DatasetHistory::new(weighted);
         history
             .apply(DatasetOperation::SetWeightColumn {
