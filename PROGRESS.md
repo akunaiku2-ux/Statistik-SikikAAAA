@@ -7,7 +7,7 @@
 - **Selesai 100% terverifikasi: 0 / 283.** Belum ada metode yang memenuhi dan memiliki bukti lengkap pada tracker ketat ini.
 - **Jalur implementasi engine yang terdaftar: 29 / 283.** Keberadaan kode tidak dipromosikan menjadi selesai 100% tanpa bukti SOP.
 - **Batch aktif (tepat 2 ID):** `general.anova.ancova` dan `general.anova.manova`.
-- **Branch aktif:** `arena/b4574895-statistik-sikikaaaa` (branch dikunci oleh Arena). **Status PR:** #249 merged (2026-12-19); hosted checks pada SHA `8d113cc` lulus. Metode tetap belum selesai karena verifikasi indeks Scopus dan audit completion masih tertunda.
+- **Branch aktif:** `arena/b4574895-statistik-sikikaaaa` (branch dikunci oleh Arena). **Status PR:** #249 (oracle) dan #251 (bukti cakupan pustaka) merged pada 2026-12-19. Hosted checks PR #251 lulus pada SHA `19e7ac0`. Bukti Scopus yang tersedia masih pada tingkat cakupan jurnal/tahun; pemeriksaan rekaman artikel untuk tiap DOI dan audit completion tetap tertunda.
 - Repository memakai `rust-core/stat-engine` sebagai crate metode; tidak ada direktori `stat-methods`. Struktur modul, test, dan data per-metode sudah dipisahkan di crate yang ada.
 
 ## 1. Metode selesai 100%
@@ -18,8 +18,10 @@ Belum ada entri yang boleh dicentang `[x]` pada standar ketat ini. Sebanyak 29 c
 
 | ID | Implementasi | Test / dataset | Literatur | CI / PR |
 |---|---|---|---|---|
-| `general.anova.ancova` | `rust-core/stat-engine/src/anova/ancova.rs` | `rust-core/stat-engine/tests/anova/ancova_test.rs`; `rust-core/stat-engine/tests/synthetic_data/anova/ancova/` (4 DGP + ground truth) | DOI sitasi diperiksa; indeks Scopus **belum diverifikasi** | Hosted Rust, quick oracle, ownership, guard, actionlint, dan repository-quality lulus pada SHA `8d113cc`; PR #249 merged. Indeks Scopus belum diverifikasi; strict completion masih tertunda. |
-| `general.anova.manova` | `rust-core/stat-engine/src/anova/manova.rs` | `rust-core/stat-engine/tests/anova/manova_test.rs`; `rust-core/stat-engine/tests/synthetic_data/anova/manova/` (4 DGP + ground truth) | DOI sitasi diperiksa; indeks Scopus **belum diverifikasi** | Hosted Rust, quick oracle, ownership, guard, actionlint, dan repository-quality lulus pada SHA `8d113cc`; PR #249 merged. Indeks Scopus belum diverifikasi; strict completion masih tertunda. |
+| `general.anova.ancova` | `rust-core/stat-engine/src/anova/ancova.rs` | `rust-core/stat-engine/tests/anova/ancova_test.rs`; `rust-core/stat-engine/tests/synthetic_data/anova/ancova/` (4 DGP + ground truth) | DOI referensi dan cakupan jurnal/tahun Scopus diperiksa; rekaman dokumen Scopus per DOI **belum diverifikasi** | Hosted Rust, quick oracle, ownership, guard, actionlint, dan repository-quality lulus pada PR #249; catatan cakupan Scopus tingkat jurnal/tahun lulus checks dan PR #251 merged. Rekaman Scopus individual belum diverifikasi; strict completion masih tertunda. |
+| `general.anova.manova` | `rust-core/stat-engine/src/anova/manova.rs` | `rust-core/stat-engine/tests/anova/manova_test.rs`; `rust-core/stat-engine/tests/synthetic_data/anova/manova/` (4 DGP + ground truth) | DOI referensi dan cakupan jurnal/tahun Scopus diperiksa; rekaman dokumen Scopus per DOI **belum diverifikasi** | Hosted Rust, quick oracle, ownership, guard, actionlint, dan repository-quality lulus pada PR #249; catatan cakupan Scopus tingkat jurnal/tahun lulus checks dan PR #251 merged. Rekaman Scopus individual belum diverifikasi; strict completion masih tertunda. |
+
+Pemeriksaan lanjutan yang masih terbuka: temukan/verifikasi rekaman artikel langsung Scopus untuk keenam DOI (tiga ANCOVA, tiga MANOVA); bukti cakupan jurnal/tahun pada PR #251 tidak menggantikannya.
 
 Kedua ID telah memiliki dispatch, registry descriptors, dataset deterministik multi-DGP (baseline, heterogen/nonlinier, heavy-tailed, edge/missing), dan pengujian integrasi. Jangan ubah status menjadi `[x]` sampai semua check wajib hijau, isu fixture/cross-agent terselesaikan oleh pemilik jalurnya, dan PR merge selesai.
 
