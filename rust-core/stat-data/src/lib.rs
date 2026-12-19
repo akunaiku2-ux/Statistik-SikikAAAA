@@ -3332,7 +3332,10 @@ impl Display for DataError {
                 f.write_str("delimited input or output must contain at least one column")
             }
             Self::NoTabularColumns { format } => {
-                write!(f, "{format} input or output must contain at least one column")
+                write!(
+                    f,
+                    "{format} input or output must contain at least one column"
+                )
             }
             Self::TabularCodec { format, reason } => {
                 write!(f, "{format} codec failed: {reason}")

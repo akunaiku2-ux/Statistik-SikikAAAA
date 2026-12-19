@@ -68,11 +68,15 @@ impl Dataset {
             return Err(DataError::NoTabularColumns { format: "xlsx" });
         }
         let mut workbook = Workbook::new();
-        let worksheet = workbook.add_worksheet().set_name("Data").map_err(xlsx_write_error)?;
+        let worksheet = workbook
+            .add_worksheet()
+            .set_name("Data")
+            .map_err(xlsx_write_error)?;
         let date_format = Format::new().set_num_format("yyyy-mm-dd");
         let datetime_format = Format::new().set_num_format("yyyy-mm-dd hh:mm:ss.000");
         for (column_index, column) in self.columns().iter().enumerate() {
-            let column_index = u16::try_from(column_index).map_err(|_| DataError::TooManyColumns)?;
+            let column_index =
+                u16::try_from(column_index).map_err(|_| DataError::TooManyColumns)?;
             worksheet
                 .write_string(0, column_index, column.name())
                 .map_err(xlsx_write_error)?;
@@ -82,9 +86,11 @@ impl Dataset {
                     continue;
                 };
                 match value {
-                    crate::Value::F64(value) => worksheet
-                        .write_number(target_row, column_index, value)
-                        .map_err(xlsx_write_error)?,
+                    crate::Value::F64(value) => {
+                        worksheet
+                            .write_number(target_row, column_index, value)
+                            .map_err(xlsx_write_error)?;
+                    }
                     crate::Value::I64(value) => {
                         if value.unsigned_abs() > 9_007_199_254_740_992 {
                             return Err(DataError::TabularCodec {
@@ -98,12 +104,16 @@ impl Dataset {
                             .write_number(target_row, column_index, value as f64)
                             .map_err(xlsx_write_error)?;
                     }
-                    crate::Value::Str(value) => worksheet
-                        .write_string(target_row, column_index, &value)
-                        .map_err(xlsx_write_error)?,
-                    crate::Value::Bool(value) => worksheet
-                        .write_boolean(target_row, column_index, value)
-                        .map_err(xlsx_write_error)?,
+                    crate::Value::Str(value) => {
+                        worksheet
+                            .write_string(target_row, column_index, &value)
+                            .map_err(xlsx_write_error)?;
+                    }
+                    crate::Value::Bool(value) => {
+                        worksheet
+                            .write_boolean(target_row, column_index, value)
+                            .map_err(xlsx_write_error)?;
+                    }
                     crate::Value::Date(days) => {
                         let datetime = ExcelDateTime::from_serial_datetime(
                             f64::from(days) + EXCEL_UNIX_EPOCH_DAYS,
@@ -119,10 +129,10 @@ impl Dataset {
                             .map_err(xlsx_write_error)?;
                     }
                     crate::Value::DateTime(milliseconds) => {
-                        let serial = milliseconds as f64 / MILLIS_PER_DAY as f64
-                            + EXCEL_UNIX_EPOCH_DAYS;
-                        let datetime =
-                            ExcelDateTime::from_serial_datetime(serial).map_err(xlsx_write_error)?;
+                        let serial =
+                            milliseconds as f64 / MILLIS_PER_DAY as f64 + EXCEL_UNIX_EPOCH_DAYS;
+                        let datetime = ExcelDateTime::from_serial_datetime(serial)
+                            .map_err(xlsx_write_error)?;
                         worksheet
                             .write_datetime_with_format(
                                 target_row,
@@ -236,7 +246,7 @@ fn xlsx_cell_type(cell: &Data) -> Result<InferredType, DataError> {
 }
 
 fn merge_xlsx_types(left: InferredType, right: InferredType) -> InferredType {
-    use InferredType::{Bool, Date, DateTime, Empty, F64, I64, Str};
+    use InferredType::{Bool, Date, DateTime, Empty, Str, F64, I64};
     match (left, right) {
         (Empty, kind) | (kind, Empty) => kind,
         (I64, I64) => I64,
@@ -257,8 +267,7 @@ fn xlsx_string(cell: &Data) -> Result<Option<String>, DataError> {
         Data::Float(value) if value.is_finite() => Some(value.to_string()),
         Data::Bool(value) => Some(value.to_string()),
         Data::DateTime(value) if !value.is_duration() => {
-            let (year, month, day, hour, minute, second, millisecond) =
-                value.to_ymd_hms_milli();
+            let (year, month, day, hour, minute, second, millisecond) = value.to_ymd_hms_milli();
             Some(format!(
                 "{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{millisecond:03}"
             ))
