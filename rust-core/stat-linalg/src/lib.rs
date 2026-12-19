@@ -38,6 +38,17 @@ pub enum LinalgError {
         column: usize,
         estimated_rank: usize,
     },
+    NotSquare {
+        rows: usize,
+        cols: usize,
+    },
+    NotSymmetric {
+        row: usize,
+        col: usize,
+    },
+    NotPositiveDefinite {
+        pivot: usize,
+    },
     NonFiniteInput {
         row: usize,
         col: usize,
@@ -85,6 +96,18 @@ impl Display for LinalgError {
             } => write!(
                 f,
                 "matrix is rank deficient at column {column}; estimated rank is {estimated_rank}"
+            ),
+            Self::NotSquare { rows, cols } => write!(
+                f,
+                "Cholesky factorization needs a square matrix but received {rows}x{cols}"
+            ),
+            Self::NotSymmetric { row, col } => write!(
+                f,
+                "Cholesky needs a symmetric matrix but ({row}, {col}) is asymmetric"
+            ),
+            Self::NotPositiveDefinite { pivot } => write!(
+                f,
+                "matrix is not positive definite: pivot {pivot} is not strictly positive"
             ),
             Self::NonFiniteInput { row, col } => {
                 write!(f, "matrix input at ({row}, {col}) is not finite")
@@ -887,6 +910,131 @@ pub struct QrDecomposition {
     pub r: Matrix,
 }
 
+/// Lower-triangular Cholesky factor of a symmetric positive-definite matrix.
+///
+/// `A = L Lᵀ` with `L` lower triangular. Keeping the factor (rather than the
+/// inverse) lets variance and covariance computations use forward and backward
+/// substitution, which is both cheaper and numerically safer than forming an
+/// inverse explicitly.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CholeskyDecomposition {
+    pub lower: Matrix,
+}
+
+impl CholeskyDecomposition {
+    /// Solves `A x = b` through forward substitution on `L` and backward
+    /// substitution on `Lᵀ`.
+    ///
+    /// The triangular solves never form an inverse and never square the
+    /// condition number beyond what a triangular substitution already costs.
+    pub fn solve(&self, rhs: &[f64]) -> Result<Vec<f64>, LinalgError> {
+        let order = self.lower.rows;
+        if rhs.len() != order {
+            return Err(LinalgError::VectorLengthMismatch {
+                expected: order,
+                actual: rhs.len(),
+            });
+        }
+        for (row, value) in rhs.iter().enumerate() {
+            if !value.is_finite() {
+                return Err(LinalgError::NonFiniteInput { row, col: 0 });
+            }
+        }
+        let mut intermediate = vec![0.0_f64; order];
+        for row in 0..order {
+            let mut sum = rhs[row];
+            for col in 0..row {
+                sum -= self.lower.data[row * order + col] * intermediate[col];
+            }
+            intermediate[row] = sum / self.lower.data[row * order + row];
+        }
+        let mut solution = vec![0.0_f64; order];
+        for row in (0..order).rev() {
+            let mut sum = intermediate[row];
+            for col in (row + 1)..order {
+                sum -= self.lower.data[col * order + row] * solution[col];
+            }
+            solution[row] = sum / self.lower.data[row * order + row];
+        }
+        Ok(solution)
+    }
+}
+
+impl Matrix {
+    /// Factors a symmetric positive-definite matrix as `A = L Lᵀ`.
+    ///
+    /// Symmetry is required up to a scale-aware tolerance (`64 · ε · n · max|A|`),
+    /// because accumulated rounding in a Gram matrix such as `XᵀX` can leave
+    /// the two triangles unequal in the last bits. Positive definiteness is
+    /// checked pivot by pivot: a non-positive or non-finite pivot is reported
+    /// with its index instead of yielding a factor with a negative or NaN
+    /// diagonal. No pivoting is performed, so the factorization targets
+    /// well-conditioned Gram matrices rather than arbitrary indefinite input.
+    pub fn cholesky_decompose(&self) -> Result<CholeskyDecomposition, LinalgError> {
+        self.cholesky_decompose_inner(None)
+    }
+
+    /// Cancellable version of [`cholesky_decompose`](Self::cholesky_decompose).
+    pub fn cholesky_decompose_cancellable(
+        &self,
+        cancelled: &AtomicBool,
+    ) -> Result<CholeskyDecomposition, LinalgError> {
+        self.cholesky_decompose_inner(Some(cancelled))
+    }
+
+    fn cholesky_decompose_inner(
+        &self,
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<CholeskyDecomposition, LinalgError> {
+        check_cancellation(cancelled)?;
+        if self.rows != self.cols {
+            return Err(LinalgError::NotSquare {
+                rows: self.rows,
+                cols: self.cols,
+            });
+        }
+        self.validate_finite(cancelled)?;
+        let order = self.rows;
+        let mut scale = 0.0_f64;
+        for (index, value) in self.data.iter().enumerate() {
+            if index & 1023 == 0 {
+                check_cancellation(cancelled)?;
+            }
+            scale = scale.max(value.abs());
+        }
+        let symmetry_tolerance = 64.0 * f64::EPSILON * scale.max(1.0) * order as f64;
+        for row in 0..order {
+            for col in (row + 1)..order {
+                let difference = self.data[row * order + col] - self.data[col * order + row];
+                if difference.abs() > symmetry_tolerance {
+                    return Err(LinalgError::NotSymmetric { row, col });
+                }
+            }
+        }
+        let mut lower = Self::zeros_cancellable(order, order, cancelled)?;
+        for row in 0..order {
+            check_cancellation(cancelled)?;
+            for col in 0..=row {
+                let mut sum = self.data[row * order + col];
+                for shared in 0..col {
+                    sum -= lower.data[row * order + shared] * lower.data[col * order + shared];
+                }
+                if col == row {
+                    if sum <= 0.0 || sum.is_nan() {
+                        return Err(LinalgError::NotPositiveDefinite { pivot: row });
+                    }
+                    lower.data[row * order + col] = sum.sqrt();
+                } else {
+                    let diagonal = lower.data[col * order + col];
+                    lower.data[row * order + col] = sum / diagonal;
+                }
+            }
+        }
+        check_cancellation(cancelled)?;
+        Ok(CholeskyDecomposition { lower })
+    }
+}
+
 fn zero_vector(length: usize, cancelled: Option<&AtomicBool>) -> Result<Vec<f64>, LinalgError> {
     check_cancellation(cancelled)?;
     let mut values = Vec::new();
@@ -1172,6 +1320,121 @@ mod tests {
                     actual[column],
                     expected,
                     relative_error
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn cholesky_factors_a_certified_two_by_two_matrix_and_solves_it() {
+        // A = [[4, 2], [2, 3]] has the exact factor L = [[2, 0], [1, sqrt(2)]].
+        let matrix = Matrix::new(2, 2, vec![4.0, 2.0, 2.0, 3.0]).unwrap();
+        let cholesky = matrix.cholesky_decompose().unwrap();
+        assert_close(cholesky.lower.get(0, 0).unwrap(), 2.0, 1e-15);
+        assert_close(cholesky.lower.get(1, 0).unwrap(), 1.0, 1e-15);
+        assert_close(cholesky.lower.get(0, 1).unwrap(), 0.0, 0.0);
+        assert_close(cholesky.lower.get(1, 1).unwrap(), 2.0_f64.sqrt(), 1e-15);
+        let solution = cholesky.solve(&[6.0, 5.0]).unwrap();
+        assert_close(solution[0], 1.0, 1e-14);
+        assert_close(solution[1], 1.0, 1e-14);
+    }
+
+    #[test]
+    fn cholesky_reports_rectangular_asymmetric_and_indefinite_inputs() {
+        let rectangular = Matrix::new(2, 3, vec![0.0_f64; 6]).unwrap();
+        assert!(matches!(
+            rectangular.cholesky_decompose(),
+            Err(LinalgError::NotSquare { rows: 2, cols: 3 })
+        ));
+        let asymmetric = Matrix::new(2, 2, vec![4.0, 1.0, 2.0, 3.0]).unwrap();
+        assert!(matches!(
+            asymmetric.cholesky_decompose(),
+            Err(LinalgError::NotSymmetric { row: 0, col: 1 })
+        ));
+        // [[1, 2], [2, 1]] is symmetric but the second pivot is 1 - 4 < 0.
+        let indefinite = Matrix::new(2, 2, vec![1.0, 2.0, 2.0, 1.0]).unwrap();
+        assert!(matches!(
+            indefinite.cholesky_decompose(),
+            Err(LinalgError::NotPositiveDefinite { pivot: 1 })
+        ));
+    }
+
+    #[test]
+    fn cholesky_reconstructs_a_dominant_four_by_four_matrix() {
+        // 5I + J is symmetric positive definite; the factor is proven by
+        // reconstruction and by solving a system with a known product.
+        let order = 4;
+        let mut data = vec![1.0_f64; order * order];
+        for diagonal in 0..order {
+            data[diagonal * order + diagonal] = 5.0;
+        }
+        let matrix = Matrix::new(order, order, data).unwrap();
+        let cholesky = matrix.cholesky_decompose().unwrap();
+        for row in 0..order {
+            for col in 0..order {
+                let mut reconstructed = 0.0_f64;
+                for shared in 0..order {
+                    reconstructed += cholesky.lower.get(row, shared).unwrap()
+                        * cholesky.lower.get(col, shared).unwrap();
+                }
+                assert_close(reconstructed, matrix.get(row, col).unwrap(), 1e-13);
+            }
+        }
+        let rhs = vec![1.0_f64, 2.0, 3.0, 4.0];
+        let solution = cholesky.solve(&rhs).unwrap();
+        for (row, expected) in rhs.iter().enumerate() {
+            let mut product = 0.0_f64;
+            for (col, coefficient) in solution.iter().enumerate() {
+                product += matrix.get(row, col).unwrap() * coefficient;
+            }
+            assert_close(product, *expected, 1e-12);
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            cases: 64,
+            failure_persistence: None,
+            rng_seed: proptest::test_runner::RngSeed::Fixed(20_261_219),
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn cholesky_solves_dominant_random_gram_systems(
+            entries in prop::collection::vec(-4.0f64..4.0, 9)
+        ) {
+            // Build a lower-triangular base L0 and use A = L0 L0ᵀ + I, which is
+            // positive definite by construction, so the factorization must
+            // never reject a generated case.
+            let order = 3;
+            let base = Matrix::new(order, order, entries).unwrap();
+            let mut gram = vec![0.0_f64; order * order];
+            for row in 0..order {
+                for col in 0..order {
+                    let mut sum = 0.0_f64;
+                    for shared in 0..order {
+                        if shared <= row.min(col) {
+                            sum += base.get(row, shared).unwrap() * base.get(col, shared).unwrap();
+                        }
+                    }
+                    gram[row * order + col] = sum;
+                }
+            }
+            for diagonal in 0..order {
+                gram[diagonal * order + diagonal] += 1.0;
+            }
+            let matrix = Matrix::new(order, order, gram).unwrap();
+            let cholesky = matrix.cholesky_decompose().unwrap();
+            let rhs = vec![1.0_f64, -2.0, 3.0];
+            let solution = cholesky.solve(&rhs).unwrap();
+            for (row, expected) in rhs.iter().enumerate() {
+                let mut product = 0.0_f64;
+                for (col, coefficient) in solution.iter().enumerate() {
+                    product += matrix.get(row, col).unwrap() * coefficient;
+                }
+                prop_assert!(
+                    (product - expected).abs() <= 1e-9 * (1.0 + expected.abs()),
+                    "Cholesky solve differs at row {row}: {product} versus {expected}"
                 );
             }
         }
