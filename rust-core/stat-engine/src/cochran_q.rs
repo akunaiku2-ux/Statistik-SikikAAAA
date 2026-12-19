@@ -479,10 +479,9 @@ mod tests {
             two_dataset.dataset_id(),
             CompatibilityProfile::Neutral,
         );
-        two_request.roles.insert(
-            "variables".to_owned(),
-            vec!["A".to_owned(), "B".to_owned()],
-        );
+        two_request
+            .roles
+            .insert("variables".to_owned(), vec!["A".to_owned(), "B".to_owned()]);
         assert!(run_cochran_q(&two_dataset, &two_request, &options("omit"), None).is_err());
     }
 
@@ -495,17 +494,38 @@ mod tests {
             vec![
                 Column::new(
                     "A",
-                    ColumnData::Bool(vec![Some(false), Some(true), Some(false), Some(true), Some(false), None]),
+                    ColumnData::Bool(vec![
+                        Some(false),
+                        Some(true),
+                        Some(false),
+                        Some(true),
+                        Some(false),
+                        None,
+                    ]),
                 )
                 .unwrap(),
                 Column::new(
                     "B",
-                    ColumnData::Bool(vec![Some(false), Some(false), Some(true), Some(true), Some(true), Some(true)]),
+                    ColumnData::Bool(vec![
+                        Some(false),
+                        Some(false),
+                        Some(true),
+                        Some(true),
+                        Some(true),
+                        Some(true),
+                    ]),
                 )
                 .unwrap(),
                 Column::new(
                     "C",
-                    ColumnData::Bool(vec![Some(false), Some(true), Some(true), Some(false), Some(true), Some(false)]),
+                    ColumnData::Bool(vec![
+                        Some(false),
+                        Some(true),
+                        Some(true),
+                        Some(false),
+                        Some(true),
+                        Some(false),
+                    ]),
                 )
                 .unwrap(),
             ],
@@ -513,11 +533,9 @@ mod tests {
         .unwrap();
         let (blocks, warnings) =
             run_cochran_q(&dataset, &request(&dataset), &options("omit"), None).unwrap();
-        assert!(
-            warnings
-                .iter()
-                .any(|warning| warning.code == "W_LISTWISE_DELETION")
-        );
+        assert!(warnings
+            .iter()
+            .any(|warning| warning.code == "W_LISTWISE_DELETION"));
         assert!(warnings
             .iter()
             .any(|warning| warning.code == "W_SMALL_SAMPLE_Q_APPROXIMATION"));
@@ -531,7 +549,10 @@ mod tests {
 
     #[test]
     fn cochran_q_rejects_no_within_subject_variation_and_supports_cancellation() {
-        let constant = dataset("cochran.constant", &[(false, false, false), (true, true, true)]);
+        let constant = dataset(
+            "cochran.constant",
+            &[(false, false, false), (true, true, true)],
+        );
         assert!(run_cochran_q(&constant, &request(&constant), &options("omit"), None).is_err());
         let cancelled = std::sync::atomic::AtomicBool::new(true);
         assert!(run_cochran_q(
