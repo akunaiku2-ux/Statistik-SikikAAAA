@@ -34,7 +34,10 @@ pub(super) fn run_cohens_kappa(
     }
     let weighting = match options.get("weighting") {
         Some(MethodOptionValue::String(value))
-            if value == "none" || value == "linear" || value == "quadratic" => value.as_str(),
+            if value == "none" || value == "linear" || value == "quadratic" =>
+        {
+            value.as_str()
+        }
         _ => {
             return Err(EngineError::InvalidRequest(
                 "weighting must be none, linear, or quadratic".to_owned(),
@@ -45,7 +48,8 @@ pub(super) fn run_cohens_kappa(
         && (first.measure() != Measure::Ordinal || second.measure() != Measure::Ordinal)
     {
         return Err(EngineError::InvalidRequest(
-            "linear and quadratic weighted kappa require both rating variables to be ordinal".to_owned(),
+            "linear and quadratic weighted kappa require both rating variables to be ordinal"
+                .to_owned(),
         ));
     }
     if weighting != "none" && first.data_type() == DataType::Str {
@@ -54,7 +58,9 @@ pub(super) fn run_cohens_kappa(
         ));
     }
     let na_action = match options.get("na_action") {
-        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => value.as_str(),
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
         _ => {
             return Err(EngineError::InvalidRequest(
                 "na_action must be either fail or omit".to_owned(),
@@ -68,7 +74,8 @@ pub(super) fn run_cohens_kappa(
         if row & 1023 == 0 {
             check_cancelled(cancelled)?;
         }
-        if matches!(weights.as_ref(), Some(w) if !matches!(w.get(row).copied().flatten(), Some(n) if n > 0)) {
+        if matches!(weights.as_ref(), Some(w) if !matches!(w.get(row).copied().flatten(), Some(n) if n > 0))
+        {
             continue;
         }
         let (Some(a), Some(b)) = (category_at(first, row), category_at(second, row)) else {
@@ -80,14 +87,17 @@ pub(super) fn run_cohens_kappa(
     levels.sort_by(category_cmp);
     if levels.len() < 2 {
         return Err(EngineError::InvalidRequest(
-            "Cohen's kappa requires at least two observed categories in complete rating pairs".to_owned(),
+            "Cohen's kappa requires at least two observed categories in complete rating pairs"
+                .to_owned(),
         ));
     }
     let cell_count = levels
         .len()
         .checked_mul(levels.len())
         .filter(|count| *count <= MAX_CATEGORIES * MAX_CATEGORIES)
-        .ok_or_else(|| EngineError::InvalidRequest("kappa table exceeds the 4096-cell limit".to_owned()))?;
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("kappa table exceeds the 4096-cell limit".to_owned())
+        })?;
     let mut counts = vec![0_u64; cell_count];
     let mut total = 0_u64;
     let mut dropped = 0_usize;
@@ -118,7 +128,9 @@ pub(super) fn run_cohens_kappa(
         counts[index] = counts[index]
             .checked_add(weight)
             .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
-            .ok_or_else(|| EngineError::InvalidRequest("kappa cell count exceeds supported count".to_owned()))?;
+            .ok_or_else(|| {
+                EngineError::InvalidRequest("kappa cell count exceeds supported count".to_owned())
+            })?;
         total = total
             .checked_add(weight)
             .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
