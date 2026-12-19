@@ -18,7 +18,8 @@ pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
     MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID,
-    CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, KENDALL_ID,
+    CROSSTABS_ASSOCIATION_ID, CRONBACH_ALPHA_ID, DESCRIPTIVES_EXPLORE_ID,
+    DESCRIPTIVES_SUMMARY_ID, KENDALL_ID,
     LEVENE_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID,
     TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
 };
@@ -2183,6 +2184,9 @@ fn run_method_inner(
         PARTIAL_CORR_ID => {
             run_partial_correlation(dataset, request, &options_effective, cancelled)?
         }
+        CRONBACH_ALPHA_ID => {
+            run_cronbach_alpha(dataset, request, &options_effective, cancelled)?
+        }
         SHAPIRO_WILK_ID => run_shapiro_wilk(dataset, request, &options_effective, cancelled)?,
         LEVENE_ID => run_levene(dataset, request, &options_effective, cancelled)?,
         BARTLETT_ID => run_bartlett(dataset, request, &options_effective, cancelled)?,
@@ -2541,6 +2545,16 @@ fn validate_method_request(
                     _ => {
                         return Err(EngineError::InvalidRequest(
                             "Kendall currently supports continuity=false only".to_owned(),
+                        ));
+                    }
+                }
+            }
+            if request.method_id == CRONBACH_ALPHA_ID && option.key == "na_action" {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
                         ));
                     }
                 }
@@ -3952,6 +3966,248 @@ fn run_kendall_correlation(
             notes: vec![
                 "Kendall tau-b corrects for ties; z uses the tie-adjusted asymptotic variance (exact=false, continuity=false).".to_owned(),
                 format!("Alternative: {alternative}."),
+            ],
+        })],
+        warnings,
+    ))
+}
+
+fn run_cronbach_alpha(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
+    let item_names = request.roles.get("items").ok_or_else(|| {
+        EngineError::InvalidRequest("required role items is missing".to_owned())
+    })?;
+    if !(2..=64).contains(&item_names.len()) {
+        return Err(EngineError::InvalidRequest(
+            "Cronbach's alpha requires between 2 and 64 items".to_owned(),
+        ));
+    }
+    for index in 0..item_names.len() {
+        if item_names[..index].contains(&item_names[index]) {
+            return Err(EngineError::InvalidRequest(
+                "Cronbach's alpha item names must be distinct".to_owned(),
+            ));
+        }
+    }
+    let standardized = match options_effective.get("standardized") {
+        Some(MethodOptionValue::Boolean(value)) => *value,
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "standardized must be a Boolean".to_owned(),
+            ));
+        }
+    };
+    let na_action = match options_effective.get("na_action") {
+        Some(MethodOptionValue::String(value)) if value == "fail" || value == "omit" => {
+            value.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
+    };
+    let item_columns = item_names
+        .iter()
+        .map(|name| {
+            dataset
+                .column(name)
+                .ok_or_else(|| EngineError::ColumnNotFound(name.clone()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let row_count = item_columns[0].data().len();
+    if item_columns
+        .iter()
+        .any(|column| column.data().len() != row_count)
+    {
+        return Err(EngineError::InvalidRequest(
+            "Cronbach's alpha items must have matching row counts".to_owned(),
+        ));
+    }
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let item_count = item_columns.len();
+    let mut means = Vec::new();
+    let mut sums_of_squares = Vec::new();
+    let mut row_values = Vec::new();
+    means
+        .try_reserve_exact(item_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    sums_of_squares
+        .try_reserve_exact(item_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    row_values
+        .try_reserve_exact(item_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    means.resize(item_count, 0.0);
+    sums_of_squares.resize(item_count, 0.0);
+    let mut next_means = Vec::new();
+    next_means
+        .try_reserve_exact(item_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    next_means.resize(item_count, 0.0);
+    let mut covariance = Vec::new();
+    if standardized {
+        let covariance_size = item_count
+            .checked_mul(item_count)
+            .ok_or(EngineError::AllocationFailed)?;
+        covariance
+            .try_reserve_exact(covariance_size)
+            .map_err(|_| EngineError::AllocationFailed)?;
+        covariance.resize(covariance_size, 0.0);
+    }
+    let mut effective_n = 0_u64;
+    let mut missing_rows = 0_usize;
+    let mut mean_total = 0.0;
+    let mut sum_squares_total = 0.0;
+    for row in 0..row_count {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let weight = match frequency_weights.as_deref() {
+            Some(weights) => match weights[row] {
+                Some(weight) => weight,
+                None => {
+                    missing_rows = missing_rows.saturating_add(1);
+                    continue;
+                }
+            },
+            None => 1,
+        };
+        if weight == 0 {
+            continue;
+        }
+        row_values.clear();
+        let mut complete = true;
+        for column in &item_columns {
+            match numeric_value_at(column, row)? {
+                Some(value) => row_values.push(value),
+                None => {
+                    complete = false;
+                    break;
+                }
+            }
+        }
+        if !complete {
+            missing_rows = missing_rows.saturating_add(1);
+            continue;
+        }
+        let next_n = effective_n
+            .checked_add(weight)
+            .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
+            .ok_or_else(|| {
+                EngineError::InvalidRequest(
+                    "effective Cronbach sample size exceeds supported count".to_owned(),
+                )
+            })?;
+        let weight_f = weight as f64;
+        let next_n_f = next_n as f64;
+        let mut total_score = 0.0;
+        for (index, value) in row_values.iter().copied().enumerate() {
+            total_score += value;
+            let delta = value - means[index];
+            next_means[index] = means[index] + delta * weight_f / next_n_f;
+            sums_of_squares[index] += weight_f * delta * (value - next_means[index]);
+        }
+        if !total_score.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: row });
+        }
+        if standardized {
+            for left in 0..item_count {
+                let delta_left = row_values[left] - means[left];
+                for right in left..item_count {
+                    covariance[left * item_count + right] += weight_f
+                        * delta_left
+                        * (row_values[right] - next_means[right]);
+                }
+            }
+        }
+        let delta_total = total_score - mean_total;
+        let next_mean_total = mean_total + delta_total * weight_f / next_n_f;
+        sum_squares_total += weight_f * delta_total * (total_score - next_mean_total);
+        means.copy_from_slice(&next_means);
+        mean_total = next_mean_total;
+        effective_n = next_n;
+    }
+    if na_action == "fail" && missing_rows > 0 {
+        return Err(EngineError::InvalidRequest(format!(
+            "Cronbach's alpha items have {missing_rows} incomplete cases; use na_action=omit to exclude them"
+        )));
+    }
+    if effective_n < 2 {
+        return Err(EngineError::InvalidRequest(format!(
+            "Cronbach's alpha requires at least 2 complete observations; found {effective_n}"
+        )));
+    }
+    let item_variances = sums_of_squares
+        .iter()
+        .map(|sum| *sum / (effective_n - 1) as f64)
+        .collect::<Vec<_>>();
+    let total_variance = sum_squares_total / (effective_n - 1) as f64;
+    if !total_variance.is_finite() || total_variance <= 0.0 {
+        return Err(EngineError::InvalidRequest(
+            "Cronbach's alpha is undefined when the total score has zero variance".to_owned(),
+        ));
+    }
+    let alpha = if standardized {
+        if item_variances.iter().any(|variance| !variance.is_finite() || *variance <= 0.0) {
+            return Err(EngineError::InvalidRequest(
+                "standardized Cronbach's alpha is undefined for a constant item".to_owned(),
+            ));
+        }
+        let mut correlation_sum = 0.0;
+        for left in 0..item_count {
+            for right in left + 1..item_count {
+                correlation_sum += covariance[left * item_count + right]
+                    / (sums_of_squares[left] * sums_of_squares[right]).sqrt();
+            }
+        }
+        let pair_count = (item_count * (item_count - 1) / 2) as f64;
+        let mean_correlation = correlation_sum / pair_count;
+        item_count as f64 * mean_correlation
+            / (1.0 + (item_count - 1) as f64 * mean_correlation)
+    } else {
+        let item_variance_sum = item_variances.iter().sum::<f64>();
+        item_count as f64 / (item_count - 1) as f64
+            * (1.0 - item_variance_sum / total_variance)
+    };
+    if !alpha.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate { index: 0 });
+    }
+    let n = usize::try_from(effective_n).map_err(|_| {
+        EngineError::InvalidRequest(
+            "Cronbach sample size exceeds the result-table integer range".to_owned(),
+        )
+    })?;
+    let warnings = if missing_rows > 0 {
+        vec![ResultWarning {
+            code: "W_LISTWISE_DELETION".to_owned(),
+            message_id: format!("{missing_rows} baris tidak lengkap dikeluarkan dari alfa Cronbach."),
+            message_en: format!("{missing_rows} incomplete rows were omitted from Cronbach's alpha."),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok((
+        vec![ResultBlock::Table(TableBlock {
+            id: "reliability.cronbach_alpha".to_owned(),
+            title: "Cronbach's Alpha".to_owned(),
+            columns: vec![
+                table_column("alpha", "Cronbach's alpha", "num", 8),
+                table_column("n", "N", "int", 0),
+                table_column("n_items", "Items", "int", 0),
+            ],
+            rows: vec![vec![
+                TableCell::Number(Some(alpha)),
+                TableCell::Integer(n),
+                TableCell::Integer(item_count),
+            ]],
+            notes: vec![
+                format!("Alpha type: {}.", if standardized { "standardized" } else { "raw" }),
+                "Cronbach's alpha is computed on the common complete-case sample.".to_owned(),
             ],
         })],
         warnings,
@@ -7547,6 +7803,170 @@ mod tests {
             assert_close(number_cell(&table.rows[0][1]), expected_statistic, 1.0e-10);
             assert_close(number_cell(&table.rows[0][3]), expected_p, 1.0e-10);
         }
+    }
+
+    #[test]
+    fn cronbach_alpha_matches_saved_oracle_fixtures() {
+        let base_items = [
+            [1.0, 2.0, 3.0, 2.0, 4.0, 3.0, 5.0, 4.0, 2.0, 5.0, 3.0, 4.0],
+            [2.0, 1.0, 3.0, 3.0, 5.0, 4.0, 4.0, 5.0, 2.0, 4.0, 3.0, 5.0],
+            [1.0, 3.0, 2.0, 4.0, 3.0, 5.0, 4.0, 5.0, 1.0, 4.0, 2.0, 3.0],
+        ];
+        let item2_noise = [0.0, 1.0, -1.0, 0.0, 2.0, -2.0, 1.0, 0.0, -1.0, 2.0, -2.0, 1.0];
+        let item3_noise = [1.0, 0.0, 1.0, -1.0, 0.0, -1.0, 2.0, -2.0, 1.0, 0.0, -1.0, 1.0];
+        let expected = [
+            0.8158703705562862,
+            0.821386101439934,
+            0.826554163796268,
+            0.8313690123933001,
+            0.8358264186773703,
+            0.839923469387755,
+            0.8436585538284505,
+            0.8470313403046231,
+            0.8500427423847955,
+            0.8526948757830695,
+            0.8549910067663377,
+            0.8569354930779622,
+        ];
+        for case in 1..=12 {
+            let mut item_columns = Vec::new();
+            for item in 0..3 {
+                let mut values = Vec::new();
+                for row in 0..12 {
+                    let value = match item {
+                        0 => base_items[item][row] + case as f64 / 100.0,
+                        1 => {
+                            base_items[item][row]
+                                + (case as f64 - 6.0) / 30.0 * item2_noise[row]
+                        }
+                        _ => {
+                            base_items[item][row]
+                                + (case as f64 - 6.0) / 45.0 * item3_noise[row]
+                        }
+                    };
+                    values.push(Some(value));
+                }
+                item_columns.push(
+                    Column::new(format!("item{}", item + 1), ColumnData::F64(values)).unwrap(),
+                );
+            }
+            let dataset_id = format!("cronbach-fixture-{case}");
+            let dataset = Dataset::new(
+                dataset_id.clone(),
+                "Cronbach alpha oracle fixture",
+                12,
+                item_columns,
+            )
+            .unwrap();
+            let mut request = MethodRequest::new(
+                super::CRONBACH_ALPHA_ID,
+                dataset_id,
+                CompatibilityProfile::Neutral,
+            );
+            request.roles.insert(
+                "items".into(),
+                vec!["item1".into(), "item2".into(), "item3".into()],
+            );
+            let result = run_method(&dataset, &request).unwrap();
+            let ResultBlock::Table(table) = &result.blocks[0] else {
+                panic!("Cronbach alpha output should be a table");
+            };
+            assert_eq!(table.id, "reliability.cronbach_alpha");
+            assert_close(number_cell(&table.rows[0][0]), expected[case - 1], 1.0e-10);
+            assert_eq!(table.rows[0][1], super::TableCell::Integer(12));
+            assert_eq!(table.rows[0][2], super::TableCell::Integer(3));
+        }
+    }
+
+    #[test]
+    fn cronbach_alpha_frequency_weights_match_replication_and_standardized_mode() {
+        let items = [
+            [1.0, 2.0, 3.0, 2.0, 4.0, 5.0],
+            [2.0, 1.0, 3.0, 4.0, 3.0, 5.0],
+            [1.0, 3.0, 2.0, 4.0, 5.0, 4.0],
+        ];
+        let frequency = [1_i64, 2, 1, 2, 1, 1];
+        let mut columns = Vec::new();
+        for (index, values) in items.iter().enumerate() {
+            columns.push(
+                Column::new(
+                    format!("item{}", index + 1),
+                    ColumnData::F64(values.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+            );
+        }
+        columns.push(
+            Column::new(
+                "frequency",
+                ColumnData::I64(frequency.iter().copied().map(Some).collect()),
+            )
+            .unwrap(),
+        );
+        let raw = Dataset::new(
+            "alpha-weighted",
+            "Weighted Cronbach alpha data",
+            frequency.len(),
+            columns,
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("frequency".into()),
+            })
+            .unwrap();
+        let mut weighted_request = MethodRequest::new(
+            super::CRONBACH_ALPHA_ID,
+            "alpha-weighted",
+            CompatibilityProfile::Neutral,
+        );
+        weighted_request.roles.insert(
+            "items".into(),
+            vec!["item1".into(), "item2".into(), "item3".into()],
+        );
+        weighted_request.options.insert(
+            "standardized".into(),
+            MethodOptionValue::Boolean(true),
+        );
+        let weighted = run_method(history.current_dataset(), &weighted_request).unwrap();
+        let ResultBlock::Table(weighted_table) = &weighted.blocks[0] else {
+            panic!("Cronbach alpha output should be a table");
+        };
+        assert_eq!(weighted_table.rows[0][1], super::TableCell::Integer(8));
+
+        let mut expanded_columns = Vec::new();
+        for (index, values) in items.iter().enumerate() {
+            let mut expanded = Vec::new();
+            for (row, value) in values.iter().copied().enumerate() {
+                for _ in 0..frequency[row] {
+                    expanded.push(Some(value));
+                }
+            }
+            expanded_columns.push(
+                Column::new(format!("item{}", index + 1), ColumnData::F64(expanded)).unwrap(),
+            );
+        }
+        let expanded_id = "alpha-expanded";
+        let expanded_rows = frequency.iter().map(|value| *value as usize).sum();
+        let expanded_dataset = Dataset::new(
+            expanded_id,
+            "Replicated Cronbach alpha data",
+            expanded_rows,
+            expanded_columns,
+        )
+        .unwrap();
+        let mut expanded_request = weighted_request.clone();
+        expanded_request.dataset_id = expanded_id.to_owned();
+        let replicated = run_method(&expanded_dataset, &expanded_request).unwrap();
+        let ResultBlock::Table(replicated_table) = &replicated.blocks[0] else {
+            panic!("Cronbach alpha output should be a table");
+        };
+        assert_close(
+            number_cell(&weighted_table.rows[0][0]),
+            number_cell(&replicated_table.rows[0][0]),
+            1.0e-12,
+        );
     }
 
     #[test]

@@ -19,6 +19,7 @@ pub const PEARSON_ID: &str = "general.corr.pearson";
 pub const SPEARMAN_ID: &str = "general.corr.spearman";
 pub const KENDALL_ID: &str = "general.corr.kendall_tau_b";
 pub const PARTIAL_CORR_ID: &str = "general.corr.partial";
+pub const CRONBACH_ALPHA_ID: &str = "general.reliability.cronbach_alpha";
 
 const METHOD_IDS: &[&str] = &[
     "general.descriptives.summary",
@@ -307,6 +308,7 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     let is_spearman = method_id == SPEARMAN_ID;
     let is_kendall = method_id == KENDALL_ID;
     let is_partial_corr = method_id == PARTIAL_CORR_ID;
+    let is_cronbach_alpha = method_id == CRONBACH_ALPHA_ID;
     let implemented = is_descriptives
         || is_explore
         || is_crosstabs
@@ -322,7 +324,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         || is_pearson
         || is_spearman
         || is_kendall
-        || is_partial_corr;
+        || is_partial_corr
+        || is_cronbach_alpha;
     let title_en = humanize(&method);
     let title_id = if is_descriptives {
         "Ringkasan deskriptif".to_owned()
@@ -356,6 +359,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Korelasi Kendall tau-b".to_owned()
     } else if is_partial_corr {
         "Korelasi parsial Pearson".to_owned()
+    } else if is_cronbach_alpha {
+        "Alfa Cronbach".to_owned()
     } else {
         format!("Metode {}", title_en)
     };
@@ -391,6 +396,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Korelasi Kendall tau-b dengan koreksi ties, varians asimtotik dan uji normal satu atau dua sisi.".to_owned()
     } else if is_partial_corr {
         "Korelasi Pearson antara residual dua variabel setelah masing-masing diregresikan pada satu atau lebih variabel kontrol.".to_owned()
+    } else if is_cronbach_alpha {
+        "Mengukur konsistensi internal beberapa item dengan alfa Cronbach mentah atau terstandar.".to_owned()
     } else {
         "Metode tercatat dalam registri dan belum tersedia.".to_owned()
     };
@@ -426,6 +433,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
         "Kendall tau-b correlation with tie correction, asymptotic variance, and one- or two-sided normal inference.".to_owned()
     } else if is_partial_corr {
         "Pearson correlation between two variables after linearly controlling for one or more covariates.".to_owned()
+    } else if is_cronbach_alpha {
+        "Measures internal consistency across items using raw or standardized Cronbach's alpha.".to_owned()
     } else {
         "This method is registered but not yet implemented.".to_owned()
     };
@@ -467,6 +476,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
             categorical_slot("rows", "Baris", "Rows"),
             categorical_slot("columns", "Kolom", "Columns"),
         ]
+    } else if is_cronbach_alpha {
+        vec![numeric_slot("items", "Item", "Items", 2, 64)]
     } else if is_partial_corr {
         vec![
             numeric_slot("variables", "Variabel", "Variables", 2, 2),
@@ -513,6 +524,25 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 advanced: false,
                 label_id: "Hipotesis alternatif".to_owned(),
                 label_en: "Alternative hypothesis".to_owned(),
+            },
+            MethodOptionDescriptor {
+                key: "na_action".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("fail".to_owned()),
+                advanced: false,
+                label_id: "Penanganan nilai hilang".to_owned(),
+                label_en: "Missing-value action".to_owned(),
+            },
+        ]
+    } else if is_cronbach_alpha {
+        vec![
+            MethodOptionDescriptor {
+                key: "standardized".to_owned(),
+                kind: MethodOptionKind::Boolean,
+                default: MethodOptionValue::Boolean(false),
+                advanced: false,
+                label_id: "Alfa terstandar".to_owned(),
+                label_en: "Standardized alpha".to_owned(),
             },
             MethodOptionDescriptor {
                 key: "na_action".to_owned(),
@@ -888,6 +918,16 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
                 why_en: "Reference for analysis of variance as a method for comparing group means.".to_owned(),
                 verified: false,
             }]
+        } else if is_cronbach_alpha {
+            vec![MethodReferenceDescriptor {
+                id: "cronbach-1951".to_owned(),
+                citation_text: "Cronbach, L. J. (1951). Coefficient alpha and the internal structure of tests. Psychometrika, 16, 297–334.".to_owned(),
+                doi: None,
+                url: None,
+                why_id: "Rujukan definisi alfa sebagai ukuran konsistensi internal item.".to_owned(),
+                why_en: "Reference for coefficient alpha as a measure of internal consistency.".to_owned(),
+                verified: false,
+            }]
         } else if is_partial_corr {
             vec![MethodReferenceDescriptor {
                 id: "partial-correlation-2003".to_owned(),
@@ -1213,6 +1253,18 @@ mod tests {
         assert_eq!(descriptor.slots[0].min, 2);
         assert_eq!(descriptor.slots[0].max, 2);
         assert_eq!(descriptor.options.len(), 3);
+        assert_eq!(descriptor.references.len(), 1);
+    }
+
+    #[test]
+    fn cronbach_alpha_catalog_descriptor_exposes_item_role_and_options() {
+        let descriptor = method_descriptor(CRONBACH_ALPHA_ID).unwrap();
+        assert_eq!(descriptor.status, MethodStatus::Implemented);
+        assert_eq!(descriptor.slots.len(), 1);
+        assert_eq!(descriptor.slots[0].key, "items");
+        assert_eq!(descriptor.slots[0].min, 2);
+        assert_eq!(descriptor.slots[0].max, 64);
+        assert_eq!(descriptor.options.len(), 2);
         assert_eq!(descriptor.references.len(), 1);
     }
 
