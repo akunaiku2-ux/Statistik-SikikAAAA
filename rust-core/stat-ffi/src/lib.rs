@@ -11215,6 +11215,35 @@ mod tests {
     }
 
     #[test]
+    fn xlsx_facade_round_trip_preserves_dataset_shape_and_atomic_response() {
+        let session = new_session();
+        session.register_dataset(demo_dataset()).unwrap();
+        let path = temp_file_path("xlsx");
+
+        let saved = parse_json(
+            &session
+                .dataset_save("d1", path.to_string_lossy().as_ref(), "xlsx")
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(saved.get("format").and_then(JsonValue::as_str), Some("xlsx"));
+        assert!(saved
+            .get("bytes_written")
+            .and_then(JsonValue::as_u64)
+            .is_some_and(|bytes| bytes > 0));
+
+        let opened = parse_json(
+            &session
+                .dataset_open(path.to_string_lossy().as_ref(), "xlsx", "{}")
+                .unwrap(),
+        )
+        .unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(opened.get("n_rows").and_then(JsonValue::as_u64), Some(4));
+        assert_eq!(opened.get("n_cols").and_then(JsonValue::as_u64), Some(3));
+    }
+
+    #[test]
     fn unfinished_codecs_transformations_and_samples_return_explicit_errors() {
         let session = new_session();
         session.register_dataset(demo_dataset()).unwrap();

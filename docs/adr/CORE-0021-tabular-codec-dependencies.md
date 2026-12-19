@@ -1,7 +1,7 @@
 # ADR CORE-0021 — Dependencies for Parquet and XLSX codecs
 
 - **Date:** 2026-12-19 (UTC)
-- **Status:** accepted for implementation; Android and transitive-license gates remain required
+- **Status:** accepted for XLSX; Parquet dependency remains under evaluation
 - **Owner:** CORE
 
 ## Context
@@ -28,7 +28,7 @@ the exact graph.
    without copied test internals, external-file compatibility fixtures, and the
    complete hosted gate. Until that succeeds, the production facade continues
    returning `E_METHOD_NOT_IMPLEMENTED` for Parquet.
-2. Use `calamine` **0.40.0** for XLSX import with its `chrono` feature only.
+2. Use `calamine` **0.40.0** for XLSX import with default features disabled.
    Upstream release `v0.40.0` was published 2026-12-07. Its manifest declares
    MIT, Pure Rust spreadsheet reading, edition 2021, and MSRV 1.89. Image
    extraction stays disabled.
