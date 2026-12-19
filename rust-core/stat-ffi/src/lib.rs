@@ -4685,6 +4685,26 @@ mod tests {
     }
 
     #[test]
+    fn engine_info_git_sha_matches_the_checked_out_commit() {
+        let info = parse_json(&engine_info()).unwrap();
+        let reported_sha = info
+            .get("git_sha")
+            .and_then(JsonValue::as_str)
+            .expect("engine_info.git_sha is a string");
+        assert_eq!(reported_sha, option_env!("GIT_SHA").unwrap_or("unknown"));
+
+        let output = std::process::Command::new("git")
+            .args(["rev-parse", "--verify", "HEAD^{commit}"])
+            .output();
+        if let Ok(output) = output {
+            if output.status.success() {
+                let checkout_sha = String::from_utf8(output.stdout).unwrap();
+                assert_eq!(reported_sha, checkout_sha.trim());
+            }
+        }
+    }
+
+    #[test]
     fn embedded_samples_are_loaded_and_every_versioned_template_is_executable() {
         let catalog = parse_json(&list_sample_datasets()).unwrap();
         let samples = catalog.as_array().unwrap();
