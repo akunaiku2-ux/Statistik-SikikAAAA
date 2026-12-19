@@ -346,13 +346,8 @@ mod tests {
             ColumnData::I64(vec![Some(1), Some(2), Some(1), Some(1)]),
         )
         .unwrap();
-        let weighted = Dataset::new(
-            "lilliefors.weighted",
-            "Weighted",
-            4,
-            vec![values, weights],
-        )
-        .unwrap();
+        let weighted =
+            Dataset::new("lilliefors.weighted", "Weighted", 4, vec![values, weights]).unwrap();
         let mut history = DatasetHistory::new(weighted);
         history
             .apply(DatasetOperation::SetWeightColumn {
