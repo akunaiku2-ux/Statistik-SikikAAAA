@@ -37,7 +37,7 @@ def summarize_progress(text):
         excerpt = paragraphs[0]
         if len(excerpt) > 500:
             excerpt = excerpt[:497].rsplit(' ', 1)[0] + '...'
-        return ['Ringkasan terbaru dari entri bertanggal (maks. 500 karakter): ' + excerpt]
+        return ['Ringkasan terbaru dari entri bertanggal (up to 500 characters): ' + excerpt]
     counts = {state: sum(row[2] == state for row in rows) for state in statuses}
     labels = {'DONE': 'DONE', 'IN_PROGRESS': 'IN_PROGRESS',
               'BLOCKED_EXTERNAL': 'BLOCKED_EXTERNAL', 'TODO': 'belum dimulai'}
