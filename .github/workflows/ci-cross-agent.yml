@@ -97,6 +97,8 @@ jobs:
           java -version
       - name: Configure Gradle cache
         uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Detect candidate native bridge inputs
         id: native
         run: |
@@ -112,6 +114,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         if: steps.native.outputs.enabled == 'true'
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             candidate/rust-core
             candidate/qa/bridge-bindgen
@@ -182,6 +185,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Detect candidate native bridge inputs
         id: native
         run: |
@@ -197,6 +202,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         if: steps.native.outputs.enabled == 'true'
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             candidate/rust-core
             candidate/qa/bridge-bindgen
@@ -358,6 +364,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Detect candidate native bridge inputs
         id: native
         run: |
@@ -373,6 +381,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         if: steps.native.outputs.enabled == 'true'
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             candidate/rust-core
             candidate/qa/bridge-bindgen
@@ -427,6 +436,7 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: candidate/rust-core
       - name: Run Rust format, clippy and workspace tests
         working-directory: candidate/rust-core
@@ -478,6 +488,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: candidate/rust-core
       - name: Install contract validator
         run: python3 -m pip install 'jsonschema==4.23.0'

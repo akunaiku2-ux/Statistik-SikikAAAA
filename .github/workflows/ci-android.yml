@@ -40,6 +40,8 @@ jobs:
       - name: Configure Gradle cache
         if: steps.project.outputs.present == 'true'
         uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Detect native bridge inputs
         id: native
         run: |
@@ -56,6 +58,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         if: steps.native.outputs.enabled == 'true'
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             rust-core
             qa/bridge-bindgen
@@ -97,6 +100,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Audit resolved release runtime POM metadata
         run: scripts/audit_gradle_licenses.sh "$RUNNER_TEMP/gradle-license-audit"
       - name: Upload audit evidence

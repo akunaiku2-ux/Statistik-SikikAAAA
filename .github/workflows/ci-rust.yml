@@ -42,6 +42,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         if: steps.workspace.outputs.present == 'true'
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: rust-core
       - name: Check formatting
         if: steps.workspace.outputs.present == 'true'

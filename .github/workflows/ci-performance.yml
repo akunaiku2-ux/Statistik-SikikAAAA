@@ -3,9 +3,6 @@ on:
   push:
     branches: [main]
     paths: ['rust-core/**', 'qa/perf/**', 'qa/engine-probe/**', '.github/workflows/ci-performance.yml']
-  pull_request:
-    branches: [main]
-    paths: ['rust-core/**', 'qa/perf/**', 'qa/engine-probe/**', '.github/workflows/ci-performance.yml']
   workflow_dispatch:
     inputs:
       baseline_sha:
@@ -24,10 +21,14 @@ jobs:
     outputs:
       regressions: ${{ steps.measure.outputs.regressions }}
     env:
-      BASE_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.baseline_sha || github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before || '' }}
+      BASE_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.baseline_sha || github.event.before || '' }}
     steps:
       - name: Validate and identify performance revisions
         run: |
+          if [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' && "$GITHUB_REF" != 'refs/heads/main' ]]; then
+            echo '::error::Manual performance dispatch is restricted to main.'
+            exit 1
+          fi
           if [[ "${{ github.event_name }}" == 'workflow_dispatch' && "$BASE_SHA" == '0000000000000000000000000000000000000000' ]]; then
             echo '::error::An all-zero baseline is not a commit; leave it empty for no comparison.'
             exit 1
@@ -57,6 +58,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: qa/engine-probe
       - name: Build release-mode probe
         run: |
