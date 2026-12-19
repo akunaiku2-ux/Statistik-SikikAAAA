@@ -582,6 +582,16 @@ fn execute(root: &Path, output: &Path, markdown: &Path) -> Res<bool> {
             Ok((state, diffs)) => (state, diffs, None),
             Err(err) => ("fail".to_owned(), Vec::new(), Some(err.to_string())),
         };
+        if state == "fail" {
+            if let Some(error) = &error {
+                eprintln!("{relative}: {error}");
+            } else {
+                eprintln!(
+                    "{relative}: numerical differences {}",
+                    J::array_from(differences.clone()).to_json()
+                );
+            }
+        }
         *per_method
             .entry(method.to_owned())
             .or_default()
