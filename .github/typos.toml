@@ -1,3 +1,15 @@
-# Canonical method IDs use the abbreviation `ttest`, not the English word "test".
+# Canonical IDs and Indonesian user-facing messages use repository terms that
+# the English spell checker flags as misspellings; mirror the established
+# stat-ffi dictionary while keeping the checker enabled for all changed files.
 [default.extend-words]
+analisis = "analisis"
+blok = "blok"
+caf = "caf"
+grup = "grup"
+respons = "respons"
+sav = "sav"
+sintaks = "sintaks"
+tabel = "tabel"
+tipe = "tipe"
 ttest = "ttest"
+variabel = "variabel"
