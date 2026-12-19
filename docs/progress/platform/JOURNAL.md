@@ -135,3 +135,9 @@
 
 - Further mapped Charter A.7.3 result shapes to regression tests for all four defined block types (table, chart band, text, model_result), warning and reference metadata, nullable chart bounds, invalid table format/bound values/reference booleans. Focused schema suite 12/12 and full contract suite 59/59 pass locally.
 - Opened targeted CORE issue #246 (label `for:core`, `contract`) with hosted reproduction, exact SHA/run, no-false-implementation rule, and acceptance criteria; linked existing reconciliation evidence at #197. The real catalog check remains failing by 162 of 283 Charter IDs. No cross-owned code touched and no check weakened.
+
+
+## 2026-12-19 — P-008 dataset/error enum coverage
+
+- Extended requirement-level schema tests for all six Charter DatasetInfo dtypes, invalid dtype/measure, and all 13 fixed A.7.6 error codes while retaining acceptance of additive error codes. Focused schema 12/12 and full contract suite 59/59 pass locally.
+- Hosted exact-head evidence on `2f3f4e248241778fe02094b72a14b9f4952a3bb4`: Guard/actionlint/ownership/repository-quality run `50469227960`, Rust `50469227964`, script-contract `50469227953` passed; schema self-test passed, but real engine catalog step failed with same 162 missing A.8 IDs (`50469227953`). Detailed peer follow-up in issue #246.

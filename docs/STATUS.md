@@ -30,7 +30,7 @@ Ringkasan terbaru dari entri bertanggal (up to 500 characters): Initial audit: e
 Rincian ledger agen:
 - Tugas: DONE: 6; IN_PROGRESS: 1; BLOCKED_EXTERNAL: 1; belum dimulai: 24; total: 32.
 - Aktif/terblokir: P-003 Pengaturan repo, label, templat, berkas akar [BLOCKED_EXTERNAL]; P-008 Skema kontrak [IN_PROGRESS]
-Entri terbaru: 2026-12-19 — P-008 result-shape coverage and CORE follow-up
+Entri terbaru: 2026-12-19 — P-008 dataset/error enum coverage
 
 ## Katalog
 

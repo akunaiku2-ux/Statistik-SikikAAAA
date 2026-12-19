@@ -36,6 +36,12 @@ class SchemaTests(unittest.TestCase):
                    'can_undo': False, 'can_redo': False, 'filter_active': False, 'weight_col': None,
                    'split_cols': [], 'columns': [column]}
         self.assertTrue(valid('dataset-info', dataset))
+        for dtype in ('f64', 'i64', 'str', 'bool', 'date', 'datetime'):
+            typed_column = {**column, 'dtype': dtype}
+            typed_column['measure'] = 'nominal'
+            self.assertTrue(valid('dataset-info', {**dataset, 'columns': [typed_column]}))
+        self.assertFalse(valid('dataset-info', {**dataset, 'columns': [{**column, 'dtype': 'float'}]}))
+        self.assertFalse(valid('dataset-info', {**dataset, 'columns': [{**column, 'measure': 'ratio'}]}))
         self.assertFalse(valid('dataset-info', {**dataset, 'n_rows': -1}))
         window = {'dataset_id': 'd', 'revision': 0, 'offset': 0, 'row_count': 2,
                   'columns': [{'index': 0, 'name': 'score', 'values': [1.5, None],
@@ -64,7 +70,13 @@ class SchemaTests(unittest.TestCase):
         error = {'code': 'E_FUTURE_ADDITIVE', 'message_id': 'galat', 'message_en': 'error',
                  'suggested_actions': [], 'details': {}, 'technical': 'internal only'}
         self.assertTrue(valid('error', error))
+        standard_codes = ('E_INVALID_REQUEST', 'E_UNKNOWN_METHOD', 'E_METHOD_NOT_IMPLEMENTED', 'E_DATASET_NOT_FOUND',
+                          'E_FILE_FORMAT_UNSUPPORTED', 'E_FILE_IO', 'E_TYPE_MISMATCH', 'E_ZERO_VARIANCE',
+                          'E_SINGULAR_MATRIX', 'E_NOT_ENOUGH_OBS', 'E_NO_CONVERGENCE', 'E_CANCELLED', 'E_INTERNAL')
+        for code in standard_codes:
+            self.assertTrue(valid('error', {**error, 'code': code}), code)
         self.assertFalse(valid('error', {**error, 'message_en': 3}))
+        self.assertFalse(valid('error', {key: value for key, value in error.items() if key != 'technical'}))
 
     def test_model_request_matches_sem_contract_shape(self):
         request = {'contract': '1.0', 'method_id': 'sem.pls.pls_sem', 'dataset_id': 'd', 'profile': 'smartpls',
