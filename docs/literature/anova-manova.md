@@ -59,3 +59,11 @@ Official Scopus Preview source profile (copyable URL): JASA Source 12094 `https:
 ## Article-record lookup attempt (2026-12-19)
 
 A Scopus Preview document search was attempted separately for each reference DOI: `10.1093/biomet/24.3-4.471`, `10.1214/aoms/1177728599`, and `10.1080/01621459.1974.10480224`. All three requests redirected to the Elsevier sign-in page before showing document results or an EID. This is an access limitation, not evidence that the records are absent; no individual Scopus indexing status is verified here. The source finder query `https://www.scopus.com/sources?issn=00034851` returned zero results for the Annals of Mathematical Statistics ISSN; that also does not resolve article-record status.
+
+| DOI | Citation identity | Official Scopus source/year observation | Direct article record |
+|---|---|---|---|
+| `10.1093/biomet/24.3-4.471` | Wilks (1932), *Biometrika* | Source 15049 coverage listing does not include 1932 | Search redirected to sign-in; no result/EID |
+| `10.1214/aoms/1177728599` | Pillai (1955), *The Annals of Mathematical Statistics* | Source finder query for ISSN 0003-4851 returned zero source rows | Search redirected to sign-in; no result/EID |
+| `10.1080/01621459.1974.10480224` | Olson (1974), *Journal of the American Statistical Association* | Source 12094 coverage 1922–2026 includes 1974 | Search redirected to sign-in; no result/EID |
+
+Interpretation: Olson is a source-year candidate only; journal coverage does not prove an individual Scopus record. The Biometrika coverage gap and zero-row source search for the Annals ISSN are not proof that an individual historical document is absent. All three article-level statuses remain unverified.
