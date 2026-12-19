@@ -5604,11 +5604,7 @@ mod tests {
             Some(false)
         );
         for error in [
-            session.ffi_dataset_save(
-                "d1".to_owned(),
-                "out.sav".to_owned(),
-                "sav".to_owned(),
-            ),
+            session.ffi_dataset_save("d1".to_owned(), "out.sav".to_owned(), "sav".to_owned()),
             session.ffi_model_import("model.wf1".to_owned(), "wf1".to_owned()),
         ] {
             assert_eq!(
