@@ -1,0 +1,80 @@
+name: Developer Rust checks
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Cargo package to check
+        type: choice
+        required: true
+        default: workspace
+        options:
+          - workspace
+          - stat-linalg
+          - stat-data
+          - stat-engine
+          - stat-lang
+          - stat-ffi
+      test_filter:
+        description: Optional exact Cargo test-name filter
+        type: string
+        required: false
+      features:
+        description: Optional comma-separated Cargo feature names
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  dev-rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          workspaces: rust-core
+      - name: Validate inputs and test selected package
+        env:
+          PACKAGE: ${{ inputs.package }}
+          TEST_FILTER: ${{ inputs.test_filter }}
+          FEATURES: ${{ inputs.features }}
+        run: |
+          set -euo pipefail
+          case "$PACKAGE" in
+            workspace|stat-linalg|stat-data|stat-engine|stat-lang|stat-ffi) ;;
+            *) echo '::error::Package is not an allowed workspace package.'; exit 2 ;;
+          esac
+          if [[ ! "$FEATURES" =~ ^[A-Za-z0-9_-]+(,[A-Za-z0-9_-]+)*$ && -n "$FEATURES" ]]; then
+            echo '::error::Features must be comma-separated Cargo feature identifiers.'
+            exit 2
+          fi
+          if (( ${#TEST_FILTER} > 128 )) || [[ "$TEST_FILTER" == *$'\n'* || "$TEST_FILTER" == *$'\r'* ]]; then
+            echo '::error::Test filter is too long or contains a line break.'
+            exit 2
+          fi
+          args=()
+          if [[ -n "$FEATURES" ]]; then args+=(--features "$FEATURES"); fi
+          if [[ -n "$TEST_FILTER" ]]; then args+=("$TEST_FILTER"); fi
+          cargo fmt --all -- --check
+          if [[ "$PACKAGE" == workspace ]]; then
+            cargo test --workspace "${args[@]}"
+          else
+            cargo test --package "$PACKAGE" "${args[@]}"
+          fi
+          {
+            echo '## Developer Rust checks'
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Ref: $GITHUB_REF"
+            echo "- Package: $PACKAGE"
+            echo "- Test filter: ${TEST_FILTER:-all tests}"
+            echo "- Features: ${FEATURES:-default}"
+          } >> "$GITHUB_STEP_SUMMARY"
