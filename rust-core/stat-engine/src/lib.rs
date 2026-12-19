@@ -19,7 +19,8 @@ pub use registry::{
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
     MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID,
     CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, KENDALL_ID,
-    LEVENE_ID, OLS_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID, TTEST_INDEPENDENT_ID,
+    LEVENE_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID,
+    TTEST_INDEPENDENT_ID,
     TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
 };
 
@@ -3981,7 +3982,9 @@ fn correlation_from_weighted_residuals(
         }
         let weight = weights[index];
         let next_count = count.checked_add(weight).ok_or_else(|| {
-            EngineError::InvalidRequest("effective partial-correlation sample size overflow".to_owned())
+            EngineError::InvalidRequest(
+                "effective partial-correlation sample size overflow".to_owned(),
+            )
         })?;
         let weight_f = weight as f64;
         let next_count_f = next_count as f64;
@@ -4031,7 +4034,9 @@ fn run_partial_correlation(
         ));
     }
     for control in controls {
-        if variables.contains(control) || controls.iter().filter(|name| *name == control).count() > 1 {
+        if variables.contains(control)
+            || controls.iter().filter(|name| *name == control).count() > 1
+        {
             return Err(EngineError::InvalidRequest(
                 "variables and controls must contain distinct column names".to_owned(),
             ));
@@ -4188,7 +4193,11 @@ fn run_partial_correlation(
     let predictors = Matrix::new(response_x.len(), control_count, design_values)?;
     let weighted_fit = frequency_weights.is_some();
     let fit_x = if weighted_fit {
-        let weights = complete_weights.iter().copied().map(Some).collect::<Vec<_>>();
+        let weights = complete_weights
+            .iter()
+            .copied()
+            .map(Some)
+            .collect::<Vec<_>>();
         match cancelled {
             Some(flag) => fit_frequency_weighted_ols_cancellable(
                 &predictors,
@@ -4206,7 +4215,11 @@ fn run_partial_correlation(
         }
     };
     let fit_y = if weighted_fit {
-        let weights = complete_weights.iter().copied().map(Some).collect::<Vec<_>>();
+        let weights = complete_weights
+            .iter()
+            .copied()
+            .map(Some)
+            .collect::<Vec<_>>();
         match cancelled {
             Some(flag) => fit_frequency_weighted_ols_cancellable(
                 &predictors,
@@ -4241,7 +4254,8 @@ fn run_partial_correlation(
     })?;
     let statistic = if correlation.abs() >= 1.0 {
         return Err(EngineError::InvalidRequest(
-            "partial-correlation t statistic is undefined for a perfect residual correlation".to_owned(),
+            "partial-correlation t statistic is undefined for a perfect residual correlation"
+                .to_owned(),
         ));
     } else {
         correlation * (residual_df as f64 / (1.0 - correlation * correlation)).sqrt()
@@ -4260,8 +4274,12 @@ fn run_partial_correlation(
     let warnings = if missing_rows > 0 {
         vec![ResultWarning {
             code: "W_LISTWISE_DELETION".to_owned(),
-            message_id: format!("{missing_rows} baris tidak lengkap dikeluarkan dari korelasi parsial."),
-            message_en: format!("{missing_rows} incomplete rows were omitted from the partial correlation."),
+            message_id: format!(
+                "{missing_rows} baris tidak lengkap dikeluarkan dari korelasi parsial."
+            ),
+            message_en: format!(
+                "{missing_rows} incomplete rows were omitted from the partial correlation."
+            ),
         }]
     } else {
         Vec::new()
@@ -7537,7 +7555,9 @@ mod tests {
         let controls = [1.0, 3.0, 2.0, 5.0, 4.0, 6.0, 5.0, 8.0, 7.0, 10.0, 9.0, 11.0];
         let x_noise = [-1.0, 0.5, 0.0, 0.5];
         let y_noise = [1.0, -1.0, 0.25, -0.25];
-        let trend = [0.0, 1.0, -1.0, 0.0, 2.0, -2.0, 1.0, 0.0, -1.0, 2.0, -2.0, 1.0];
+        let trend = [
+            0.0, 1.0, -1.0, 0.0, 2.0, -2.0, 1.0, 0.0, -1.0, 2.0, -2.0, 1.0,
+        ];
         let expected = [
             (0.5954415304248786, 2.223459799103052, 0.05326242662658053),
             (0.5899996401690042, 2.1922110854686183, 0.056047867151928096),
