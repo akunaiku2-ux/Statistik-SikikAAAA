@@ -1,7 +1,7 @@
 # ADR CORE-0021 — Dependencies for Parquet and XLSX codecs
 
 - **Date:** 2026-12-19 (UTC)
-- **Status:** accepted for XLSX; Parquet dependency remains under evaluation
+- **Status:** accepted
 - **Owner:** CORE
 
 ## Context
@@ -21,13 +21,14 @@ the exact graph.
 
 ## Decision
 
-1. No Parquet facade is accepted yet. Apache Arrow Rust 60.2.0 and arrow2
-   0.17.0 both failed mandatory hosted gates described below. The next bounded
-   candidate is direct `parquet2` 0.17.1 with default features disabled and
-   Snappy only; adoption requires a maintained-code assessment, a small adapter
-   without copied test internals, external-file compatibility fixtures, and the
-   complete hosted gate. Until that succeeds, the production facade continues
-   returning `E_METHOD_NOT_IMPLEMENTED` for Parquet.
+1. Use `parquet2` **0.17.1** directly with default features disabled and only
+   its Pure Rust Snappy feature enabled. The adapter is deliberately flat and
+   narrow: optional primitive columns, plain pages, Snappy output, UTF-8 byte
+   arrays, and standard string/date/millisecond-timestamp logical annotations.
+   It preserves all six StatForge storage types and row count in standard
+   key-value metadata, rejects nested or unsupported encodings explicitly, and
+   does not copy the upstream test-only array abstraction. Apache Arrow Rust
+   60.2.0 and arrow2 0.17.0 both failed mandatory hosted gates described below.
 2. Use `calamine` **0.40.0** for XLSX import with default features disabled.
    Upstream release `v0.40.0` was published 2026-12-07. Its manifest declares
    MIT, Pure Rust spreadsheet reading, edition 2021, and MSRV 1.89. Image
@@ -62,7 +63,12 @@ Acceptance requires all of the following on one immutable source commit:
   dates around the Unix epoch, non-ASCII strings, malformed input, unsupported
   spreadsheet values, atomic replacement, and import/export round trips.
 
-Passing host tests alone is not Android/JNI or distribution approval.
+The exact accepted lock graph and final implementation passed hosted Rust run
+`50469381807`, Android run `50469381820`, compile-test run `50469381816`, and
+native-prerequisites run `50469381815`. The Rust gate reconciled 105 Cargo
+archives with zero unverified archives and passed `cargo-deny`. These checks
+establish source, build, and test evidence; they are not by themselves final
+distribution approval.
 
 ## Alternatives rejected
 
