@@ -1208,6 +1208,256 @@ impl Matrix {
     }
 }
 
+/// Thin singular value decomposition of a general real matrix.
+///
+/// `A = U diag(singular_values) Vᵀ`, where `left_vectors` is `m x k` and
+/// `right_vectors` is `n x k`, both with orthonormal columns and
+/// `k = min(m, n)`. Singular values are sorted in descending order. Columns of
+/// `U` beyond the estimated numerical rank are completed from the canonical
+/// basis so that `U` stays orthonormal: for rank-deficient input the
+/// reconstruction holds up to the rank tolerance rather than exactly.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SvdDecomposition {
+    pub singular_values: Vec<f64>,
+    pub left_vectors: Matrix,
+    pub right_vectors: Matrix,
+}
+
+impl Matrix {
+    /// Computes the thin SVD with the one-sided Jacobi (Hestenes) method.
+    ///
+    /// Rotations are applied to pairs of columns until they are orthogonal; the
+    /// final column norms are the singular values and the accumulated product
+    /// of rotations spans the right singular subspace. The method keeps the
+    /// computed vectors orthonormal by construction and resolves small
+    /// singular values to high relative accuracy, which neither power iteration
+    /// nor an explicit `AᵀA` Gram matrix can promise: squaring the matrix
+    /// squares its condition number.
+    ///
+    /// A wide input (`m < n`) is decomposed through its transpose and the two
+    /// vector sets are exchanged afterwards, so the swept columns always live in
+    /// the longer space. Convergence fails with
+    /// [`LinalgError::NotConverged`] instead of returning a partial basis.
+    pub fn svd(&self) -> Result<SvdDecomposition, LinalgError> {
+        self.svd_inner(None)
+    }
+
+    /// Cancellable version of [`svd`](Self::svd). The flag is observed between
+    /// column pairs, so cancellation costs at most one sweep of work.
+    pub fn svd_cancellable(&self, cancelled: &AtomicBool) -> Result<SvdDecomposition, LinalgError> {
+        self.svd_inner(Some(cancelled))
+    }
+
+    fn svd_inner(&self, cancelled: Option<&AtomicBool>) -> Result<SvdDecomposition, LinalgError> {
+        check_cancellation(cancelled)?;
+        self.validate_finite(cancelled)?;
+        let rows = self.rows;
+        let cols = self.cols;
+        let order = rows.min(cols);
+        if order == 0 {
+            return Ok(SvdDecomposition {
+                singular_values: Vec::new(),
+                left_vectors: Self::zeros_cancellable(rows, 0, cancelled)?,
+                right_vectors: Self::zeros_cancellable(cols, 0, cancelled)?,
+            });
+        }
+        let transposed = rows < cols;
+        let work_rows = rows.max(cols);
+        let mut working = Self::zeros_cancellable(work_rows, order, cancelled)?;
+        for row in 0..rows {
+            for col in 0..cols {
+                if col & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
+                let value = self.data[row * cols + col];
+                let target = if transposed {
+                    col * order + row
+                } else {
+                    row * order + col
+                };
+                working.data[target] = value;
+            }
+        }
+        let mut rotations = Self::identity(order)?;
+        // A pair counts as orthogonal once the normalized inner product has
+        // decayed to a few ulp; rotating further would only recycle rounding
+        // noise into the factors and never terminate.
+        let orthogonality_tolerance = 8.0 * f64::EPSILON;
+        let max_sweeps = 64usize;
+        let mut converged = false;
+        for _ in 0..max_sweeps {
+            check_cancellation(cancelled)?;
+            let mut rotated = false;
+            for pivot in 0..order {
+                for other in (pivot + 1)..order {
+                    let mut first_norm = 0.0_f64;
+                    let mut second_norm = 0.0_f64;
+                    let mut cross = 0.0_f64;
+                    for index in 0..work_rows {
+                        if index & 1023 == 0 {
+                            check_cancellation(cancelled)?;
+                        }
+                        let left = working.data[index * order + pivot];
+                        let right = working.data[index * order + other];
+                        first_norm += left * left;
+                        second_norm += right * right;
+                        cross += left * right;
+                    }
+                    if first_norm <= 0.0 || second_norm <= 0.0 {
+                        continue;
+                    }
+                    let correlation = cross.abs() / (first_norm * second_norm).sqrt();
+                    if !correlation.is_finite() || correlation <= orthogonality_tolerance {
+                        continue;
+                    }
+                    rotated = true;
+                    let zeta = (second_norm - first_norm) / (2.0 * cross);
+                    let sign = if zeta >= 0.0 { 1.0 } else { -1.0 };
+                    let tangent = sign / (zeta.abs().hypot(1.0) + zeta.abs());
+                    let cosine = 1.0 / (tangent * tangent + 1.0).sqrt();
+                    let sine = tangent * cosine;
+                    for index in 0..work_rows {
+                        if index & 1023 == 0 {
+                            check_cancellation(cancelled)?;
+                        }
+                        let left = working.data[index * order + pivot];
+                        let right = working.data[index * order + other];
+                        working.data[index * order + pivot] = cosine * left - sine * right;
+                        working.data[index * order + other] = sine * left + cosine * right;
+                    }
+                    for index in 0..order {
+                        let left = rotations.data[index * order + pivot];
+                        let right = rotations.data[index * order + other];
+                        rotations.data[index * order + pivot] = cosine * left - sine * right;
+                        rotations.data[index * order + other] = sine * left + cosine * right;
+                    }
+                }
+            }
+            if !rotated {
+                converged = true;
+                break;
+            }
+        }
+        if !converged {
+            return Err(LinalgError::NotConverged { sweeps: max_sweeps });
+        }
+        let mut norms = Vec::new();
+        norms
+            .try_reserve_exact(order)
+            .map_err(|_| LinalgError::AllocationFailed)?;
+        for column in 0..order {
+            let mut norm = 0.0_f64;
+            for index in 0..work_rows {
+                if index & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
+                norm = norm.hypot(working.data[index * order + column]);
+            }
+            if !norm.is_finite() {
+                return Err(LinalgError::NonFiniteIntermediate {
+                    row: 0,
+                    col: column,
+                });
+            }
+            norms.push(norm);
+        }
+        let largest = norms.iter().copied().fold(0.0_f64, f64::max);
+        let rank_tolerance = f64::EPSILON * work_rows as f64 * largest;
+        let rank = norms
+            .iter()
+            .filter(|value| **value > rank_tolerance)
+            .count();
+        let mut indices = (0..order).collect::<Vec<_>>();
+        indices.sort_by(|left, right| {
+            let left_value = norms[*left];
+            let right_value = norms[*right];
+            right_value
+                .partial_cmp(&left_value)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(left.cmp(right))
+        });
+        let mut left_vectors = Self::zeros_cancellable(work_rows, order, cancelled)?;
+        let mut right_vectors = Self::zeros_cancellable(order, order, cancelled)?;
+        for (target, source) in indices.iter().enumerate() {
+            for row in 0..order {
+                if row & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
+                right_vectors.data[row * order + target] = rotations.data[row * order + *source];
+            }
+        }
+        for target in 0..rank {
+            let source = indices[target];
+            let norm = norms[source];
+            for row in 0..work_rows {
+                if row & 1023 == 0 {
+                    check_cancellation(cancelled)?;
+                }
+                left_vectors.data[row * order + target] = working.data[row * order + source] / norm;
+            }
+        }
+        for target in rank..order {
+            check_cancellation(cancelled)?;
+            let mut basis_index = 0usize;
+            let mut completed = false;
+            while basis_index < work_rows {
+                check_cancellation(cancelled)?;
+                let mut candidate = zero_vector(work_rows, cancelled)?;
+                candidate[basis_index] = 1.0;
+                basis_index += 1;
+                for column in 0..target {
+                    let mut projection = 0.0_f64;
+                    for row in 0..work_rows {
+                        if row & 1023 == 0 {
+                            check_cancellation(cancelled)?;
+                        }
+                        projection += candidate[row] * left_vectors.data[row * order + column];
+                    }
+                    for row in 0..work_rows {
+                        candidate[row] -= projection * left_vectors.data[row * order + column];
+                    }
+                }
+                let mut candidate_norm = 0.0_f64;
+                for value in candidate.iter() {
+                    candidate_norm = candidate_norm.hypot(*value);
+                }
+                // Half the unit length is the floor for a usable direction; a
+                // smaller residual means the candidate duplicates a placed
+                // column, so the next canonical vector is tried instead.
+                if candidate_norm <= 0.5 {
+                    continue;
+                }
+                for row in 0..work_rows {
+                    left_vectors.data[row * order + target] = candidate[row] / candidate_norm;
+                }
+                completed = true;
+                break;
+            }
+            if !completed {
+                // Placed columns are orthonormal up to the sweep tolerance, so
+                // the canonical basis always supplies enough directions. A
+                // shortfall means the sweeps lost orthonormality.
+                return Err(LinalgError::NotConverged { sweeps: max_sweeps });
+            }
+        }
+        let singular_values = indices
+            .iter()
+            .map(|index| norms[*index])
+            .collect::<Vec<f64>>();
+        check_cancellation(cancelled)?;
+        let (left_vectors, right_vectors) = if transposed {
+            (right_vectors, left_vectors)
+        } else {
+            (left_vectors, right_vectors)
+        };
+        Ok(SvdDecomposition {
+            singular_values,
+            left_vectors,
+            right_vectors,
+        })
+    }
+}
+
 fn zero_vector(length: usize, cancelled: Option<&AtomicBool>) -> Result<Vec<f64>, LinalgError> {
     check_cancellation(cancelled)?;
     let mut values = Vec::new();
@@ -1231,7 +1481,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{EigenDecomposition, LinalgError, Matrix};
+    use super::{EigenDecomposition, LinalgError, Matrix, SvdDecomposition};
 
     fn assert_close(actual: f64, expected: f64, tolerance: f64) {
         assert!(
@@ -1740,6 +1990,209 @@ mod tests {
                     prop_assert!(
                         difference.abs() <= tolerance,
                         "eigen residual {difference} at ({row}, {index})"
+                    );
+                }
+            }
+        }
+    }
+
+    fn assert_orthonormal_columns(matrix: &Matrix, tolerance: f64) {
+        let gram = matrix.transpose().unwrap().multiply(matrix).unwrap();
+        for row in 0..gram.rows() {
+            for col in 0..gram.cols() {
+                let expected = if row == col { 1.0 } else { 0.0 };
+                assert_close(gram.get(row, col).unwrap(), expected, tolerance);
+            }
+        }
+    }
+
+    fn assert_svd_reconstruction(matrix: &Matrix, svd: &SvdDecomposition, tolerance: f64) {
+        let order = svd.singular_values.len();
+        for row in 0..matrix.rows() {
+            for col in 0..matrix.cols() {
+                let mut sum = 0.0_f64;
+                for index in 0..order {
+                    sum += svd.left_vectors.get(row, index).unwrap()
+                        * svd.singular_values[index]
+                        * svd.right_vectors.get(col, index).unwrap();
+                }
+                let expected = matrix.get(row, col).unwrap();
+                let difference = (sum - expected).abs();
+                assert!(
+                    difference <= tolerance,
+                    "svd reconstruction differs by {difference} at ({row}, {col})"
+                );
+            }
+        }
+        assert_orthonormal_columns(&svd.left_vectors, tolerance);
+        assert_orthonormal_columns(&svd.right_vectors, tolerance);
+    }
+
+    #[test]
+    fn svd_recovers_singular_values_of_a_diagonal_matrix() {
+        // Orthogonal columns need no rotation, so the factors stay exact.
+        let matrix = Matrix::new(2, 2, vec![3.0, 0.0, 0.0, -2.0]).unwrap();
+        let svd = matrix.svd().unwrap();
+        assert_eq!(svd.singular_values.len(), 2);
+        assert_close(svd.singular_values[0], 3.0, 0.0);
+        assert_close(svd.singular_values[1], 2.0, 0.0);
+        assert_eq!(svd.left_vectors.rows(), 2);
+        assert_eq!(svd.left_vectors.cols(), 2);
+        assert_eq!(svd.right_vectors.rows(), 2);
+        assert_eq!(svd.right_vectors.cols(), 2);
+        assert_svd_reconstruction(&matrix, &svd, 0.0);
+    }
+
+    #[test]
+    fn svd_matches_the_closed_form_of_a_wide_matrix() {
+        // The singular values of [[1, 2, 3], [4, 5, 6]] are the square roots of
+        // the eigenvalues (91 ± √8065) / 2 of A Aᵀ.
+        let matrix = Matrix::new(2, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
+        let svd = matrix.svd().unwrap();
+        assert_eq!(svd.singular_values.len(), 2);
+        assert_close(svd.singular_values[0], 9.508032000695724, 1.0e-12);
+        assert_close(svd.singular_values[1], 0.7728696356734833, 1.0e-12);
+        assert_eq!(svd.left_vectors.rows(), 2);
+        assert_eq!(svd.left_vectors.cols(), 2);
+        assert_eq!(svd.right_vectors.rows(), 3);
+        assert_eq!(svd.right_vectors.cols(), 2);
+        assert_svd_reconstruction(&matrix, &svd, 1.0e-12);
+    }
+
+    #[test]
+    fn svd_squares_to_the_eigenvalues_of_the_gram_matrix() {
+        let values = vec![1.0, 2.0, 0.5, 2.0, 3.0, 0.25, 0.5, 0.25, 1.5, 1.5, 1.0, 2.5];
+        let design = Matrix::new(4, 3, values).unwrap();
+        let gram = design.transpose().unwrap().multiply(&design).unwrap();
+        let eigen = gram.eigen_symmetric().unwrap();
+        let svd = design.svd().unwrap();
+        assert_eq!(svd.singular_values.len(), 3);
+        for (index, value) in eigen.values.iter().enumerate() {
+            let expected = value.max(0.0).sqrt();
+            assert_close(svd.singular_values[index], expected, 1.0e-10);
+        }
+        assert_svd_reconstruction(&design, &svd, 1.0e-12);
+    }
+
+    #[test]
+    fn svd_marks_duplicated_columns_as_a_zero_singular_value() {
+        // The two columns are identical, so one rotation annihilates the
+        // second: rank one reported through an exactly zero singular value.
+        let matrix = Matrix::new(3, 2, vec![1.0, 1.0, 2.0, 2.0, 3.0, 3.0]).unwrap();
+        let svd = matrix.svd().unwrap();
+        assert_close(svd.singular_values[0], 28.0_f64.sqrt(), 1.0e-13);
+        assert_close(svd.singular_values[1], 0.0, 1.0e-15);
+        assert_svd_reconstruction(&matrix, &svd, 1.0e-13);
+    }
+
+    #[test]
+    fn svd_completes_an_orthonormal_basis_for_a_zero_matrix() {
+        // Every singular value is zero, so the whole left basis must come from
+        // the canonical completion while both factors stay orthonormal.
+        let matrix = Matrix::zeros(3, 2).unwrap();
+        let svd = matrix.svd().unwrap();
+        assert_eq!(svd.singular_values, vec![0.0, 0.0]);
+        assert_eq!(svd.left_vectors.rows(), 3);
+        assert_eq!(svd.left_vectors.cols(), 2);
+        assert_svd_reconstruction(&matrix, &svd, 0.0);
+    }
+
+    #[test]
+    fn svd_of_a_matrix_without_columns_returns_empty_factors() {
+        let matrix = Matrix::zeros(0, 3).unwrap();
+        let svd = matrix.svd().unwrap();
+        assert!(svd.singular_values.is_empty());
+        assert_eq!(svd.left_vectors.rows(), 0);
+        assert_eq!(svd.left_vectors.cols(), 0);
+        assert_eq!(svd.right_vectors.rows(), 3);
+        assert_eq!(svd.right_vectors.cols(), 0);
+    }
+
+    #[test]
+    fn svd_rejects_non_finite_entries_and_reports_cancellation() {
+        let matrix = Matrix::new(2, 2, vec![0.0, f64::NAN, 1.0, 0.0]).unwrap();
+        assert!(matches!(
+            matrix.svd(),
+            Err(LinalgError::NonFiniteInput { row: 0, col: 1 })
+        ));
+        let finite = Matrix::new(2, 2, vec![2.0, 0.0, 0.0, 1.0]).unwrap();
+        let flag = AtomicBool::new(true);
+        assert!(matches!(
+            finite.svd_cancellable(&flag),
+            Err(LinalgError::Cancelled)
+        ));
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            cases: 48,
+            failure_persistence: None,
+            rng_seed: proptest::test_runner::RngSeed::Fixed(20_261_221),
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn svd_reconstructs_random_matrices_with_orthonormal_vectors(
+            rows in 1usize..5,
+            cols in 1usize..5,
+            entries in prop::collection::vec(-3.0f64..3.0, 16)
+        ) {
+            let mut data = vec![0.0_f64; rows * cols];
+            for (index, value) in data.iter_mut().enumerate() {
+                *value = entries[index];
+            }
+            let matrix = Matrix::new(rows, cols, data).unwrap();
+            let svd = matrix.svd().unwrap();
+            let order = rows.min(cols);
+            prop_assert_eq!(svd.singular_values.len(), order);
+            prop_assert_eq!(svd.left_vectors.rows(), rows);
+            prop_assert_eq!(svd.left_vectors.cols(), order);
+            prop_assert_eq!(svd.right_vectors.rows(), cols);
+            prop_assert_eq!(svd.right_vectors.cols(), order);
+            for index in 1..order {
+                prop_assert!(
+                    svd.singular_values[index - 1] >= svd.singular_values[index],
+                    "singular values are not sorted at {index}"
+                );
+            }
+            let tolerance = 1e-11 * (1.0 + matrix.frobenius_norm());
+            for row in 0..rows {
+                for col in 0..cols {
+                    let mut sum = 0.0_f64;
+                    for index in 0..order {
+                        sum += svd.left_vectors.get(row, index).unwrap()
+                            * svd.singular_values[index]
+                            * svd.right_vectors.get(col, index).unwrap();
+                    }
+                    let expected = matrix.get(row, col).unwrap();
+                    prop_assert!(
+                        (sum - expected).abs() <= tolerance,
+                        "svd reconstruction differs at ({row}, {col})"
+                    );
+                }
+            }
+            let left_gram = svd
+                .left_vectors
+                .transpose()
+                .unwrap()
+                .multiply(&svd.left_vectors)
+                .unwrap();
+            let right_gram = svd
+                .right_vectors
+                .transpose()
+                .unwrap()
+                .multiply(&svd.right_vectors)
+                .unwrap();
+            for row in 0..order {
+                for col in 0..order {
+                    let expected = if row == col { 1.0 } else { 0.0 };
+                    prop_assert!(
+                        (left_gram.get(row, col).unwrap() - expected).abs() <= 1e-12,
+                        "left vectors are not orthonormal at ({row}, {col})"
+                    );
+                    prop_assert!(
+                        (right_gram.get(row, col).unwrap() - expected).abs() <= 1e-12,
+                        "right vectors are not orthonormal at ({row}, {col})"
                     );
                 }
             }
