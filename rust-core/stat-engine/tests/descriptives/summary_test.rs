@@ -37,7 +37,11 @@ fn assert_asset_matches(generated: &[Option<f64>], asset: &str) {
             (true, None) => {}
             (false, Some(expected)) => {
                 let actual = record.parse::<f64>().unwrap();
-                assert!((actual - expected).abs() <= 1e-12, "DGP mismatch at row {}", index + 1);
+                assert!(
+                    (actual - expected).abs() <= 1e-12,
+                    "DGP mismatch at row {}",
+                    index + 1
+                );
             }
             _ => panic!("saved summary DGP missingness differs at row {}", index + 1),
         }

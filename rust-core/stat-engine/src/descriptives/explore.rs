@@ -5,12 +5,13 @@ use std::sync::atomic::AtomicBool;
 
 use stat_data::{Dataset, MAX_FREQUENCY_WEIGHT_TOTAL};
 
-use super::summary::run_summary;
 use super::super::{
     check_cancelled, dataset_frequency_weights, frequency_order_statistic,
-    frequency_quantile_type7, numeric_value_at, sort_frequency_values_cancellable, ChartAxis,
-    ChartBlock, ChartSeries, EngineError, MethodOptionValue, MethodRequest, ResultBlock,
+    frequency_quantile_type7, inverse_standard_normal, numeric_value_at,
+    sort_frequency_values_cancellable, ChartAxis, ChartBlock, ChartSeries, EngineError,
+    MethodOptionValue, MethodRequest, ResultBlock,
 };
+use super::summary::run_summary;
 
 const MAX_EXPLORE_CHART_POINTS: usize = 512;
 
