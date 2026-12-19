@@ -17,9 +17,8 @@ mod registry;
 pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
-    MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID,
-    CROSSTABS_ASSOCIATION_ID, CRONBACH_ALPHA_ID, DESCRIPTIVES_EXPLORE_ID,
-    DESCRIPTIVES_SUMMARY_ID, KENDALL_ID,
+    MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID, CRONBACH_ALPHA_ID,
+    CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, KENDALL_ID,
     LEVENE_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID,
     TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
 };
@@ -2184,9 +2183,7 @@ fn run_method_inner(
         PARTIAL_CORR_ID => {
             run_partial_correlation(dataset, request, &options_effective, cancelled)?
         }
-        CRONBACH_ALPHA_ID => {
-            run_cronbach_alpha(dataset, request, &options_effective, cancelled)?
-        }
+        CRONBACH_ALPHA_ID => run_cronbach_alpha(dataset, request, &options_effective, cancelled)?,
         SHAPIRO_WILK_ID => run_shapiro_wilk(dataset, request, &options_effective, cancelled)?,
         LEVENE_ID => run_levene(dataset, request, &options_effective, cancelled)?,
         BARTLETT_ID => run_bartlett(dataset, request, &options_effective, cancelled)?,
@@ -3978,9 +3975,10 @@ fn run_cronbach_alpha(
     options_effective: &BTreeMap<String, MethodOptionValue>,
     cancelled: Option<&AtomicBool>,
 ) -> Result<(Vec<ResultBlock>, Vec<ResultWarning>), EngineError> {
-    let item_names = request.roles.get("items").ok_or_else(|| {
-        EngineError::InvalidRequest("required role items is missing".to_owned())
-    })?;
+    let item_names = request
+        .roles
+        .get("items")
+        .ok_or_else(|| EngineError::InvalidRequest("required role items is missing".to_owned()))?;
     if !(2..=64).contains(&item_names.len()) {
         return Err(EngineError::InvalidRequest(
             "Cronbach's alpha requires between 2 and 64 items".to_owned(),
@@ -4119,9 +4117,8 @@ fn run_cronbach_alpha(
             for left in 0..item_count {
                 let delta_left = row_values[left] - means[left];
                 for right in left..item_count {
-                    covariance[left * item_count + right] += weight_f
-                        * delta_left
-                        * (row_values[right] - next_means[right]);
+                    covariance[left * item_count + right] +=
+                        weight_f * delta_left * (row_values[right] - next_means[right]);
                 }
             }
         }
@@ -4153,7 +4150,10 @@ fn run_cronbach_alpha(
         ));
     }
     let alpha = if standardized {
-        if item_variances.iter().any(|variance| !variance.is_finite() || *variance <= 0.0) {
+        if item_variances
+            .iter()
+            .any(|variance| !variance.is_finite() || *variance <= 0.0)
+        {
             return Err(EngineError::InvalidRequest(
                 "standardized Cronbach's alpha is undefined for a constant item".to_owned(),
             ));
@@ -4167,12 +4167,10 @@ fn run_cronbach_alpha(
         }
         let pair_count = (item_count * (item_count - 1) / 2) as f64;
         let mean_correlation = correlation_sum / pair_count;
-        item_count as f64 * mean_correlation
-            / (1.0 + (item_count - 1) as f64 * mean_correlation)
+        item_count as f64 * mean_correlation / (1.0 + (item_count - 1) as f64 * mean_correlation)
     } else {
         let item_variance_sum = item_variances.iter().sum::<f64>();
-        item_count as f64 / (item_count - 1) as f64
-            * (1.0 - item_variance_sum / total_variance)
+        item_count as f64 / (item_count - 1) as f64 * (1.0 - item_variance_sum / total_variance)
     };
     if !alpha.is_finite() {
         return Err(EngineError::NonFiniteIntermediate { index: 0 });
