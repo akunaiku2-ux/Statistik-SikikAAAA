@@ -7635,8 +7635,8 @@ mod tests {
             "Weighted partial-correlation data",
             x.len(),
             vec![
-                    Column::new("x", ColumnData::F64(x.iter().copied().map(Some).collect())).unwrap(),
-                    Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect())).unwrap(),
+                Column::new("x", ColumnData::F64(x.iter().copied().map(Some).collect())).unwrap(),
+                Column::new("y", ColumnData::F64(y.iter().copied().map(Some).collect())).unwrap(),
                 Column::new(
                     "control",
                     ColumnData::F64(control.iter().copied().map(Some).collect()),
