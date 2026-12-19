@@ -41,8 +41,8 @@ The slope-homogeneity diagnostic tests all group-by-covariate terms jointly agai
 
 ## References
 
-- Cochran, W. G. (1957). Analysis of covariance: Its nature and uses. *Biometrics*, 13(3), 261–281. <https://doi.org/10.2307/2527916>
-- Miller, G. A., & Chapman, J. P. (2001). Misunderstanding analysis of covariance. *Journal of Abnormal Psychology*, 110(1), 40–48. <https://doi.org/10.1037/0021-843X.110.1.40>
+- Cochran, W. G. (1957). Analysis of covariance: Its nature and uses. *Biometrics*, 13(3), 261–281. <DOI: 10.2307/2527916>
+- Miller, G. A., & Chapman, J. P. (2001). Misunderstanding analysis of covariance. *Journal of Abnormal Psychology*, 110(1), 40–48. <DOI: 10.1037/0021-843X.110.1.40>
 
 ## Scopus coverage verification (2026-12-18)
 
@@ -50,4 +50,4 @@ The slope-homogeneity diagnostic tests all group-by-covariate terms jointly agai
 - The official Scopus source record for *Journal of Abnormal Psychology* (Source ID 15370; ISSN 0021-843X) lists coverage through 2021, which includes the cited Miller and Chapman (2001) publication year, and identifies coverage as discontinued. This is historical coverage, not a claim of current indexing.
 - Important boundary: Scopus lists *Biometrics* coverage as 1946–1951 and 1965–2026, so the 1957 Cochran paper falls in a coverage gap; this paper is not used as the Scopus-indexed reference.
 
-Evidence links: [Scopus Source 28110](https://www.scopus.com/sourceid/28110), [Springer Nature article record](https://link.springer.com/article/10.1186/s12874-024-02375-3), [Scopus Source 15370](https://www.scopus.com/sourceid/15370), and [Scopus Source 28861](https://www.scopus.com/sourceid/28861). The source records were viewed directly; this check is at journal/source coverage level, not article-record level.
+Official Scopus Preview source profiles (copyable URLs): Source 28110 `https://www.scopus.com/sourceid/28110`, Source 15370 `https://www.scopus.com/sourceid/15370`, and Biometrics Source 28861 `https://www.scopus.com/sourceid/28861`. Publisher article record: [Gao et al. (2024)](https://link.springer.com/article/10.1186/s12874-024-02375-3). Source records were viewed directly; this check is at journal/source coverage level, not article-record level.
