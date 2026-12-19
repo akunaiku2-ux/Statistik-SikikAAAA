@@ -15,6 +15,7 @@
 //! deterministic group snapshot at a time for analysis. Frequency weights are
 //! a reversible session setting and never expand or mutate stored cases.
 
+mod parquet;
 mod xlsx;
 
 use std::cmp::Ordering;
