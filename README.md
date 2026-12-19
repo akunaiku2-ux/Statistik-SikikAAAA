@@ -10,7 +10,7 @@ produksi.
 Tiga peran mengerjakannya secara paralel: CORE membangun mesin, APP membangun
 antarmuka, dan PLATFORM mengerjakan infrastruktur, pengujian independen, serta
 rilis. Kesepakatan bersama ada di [Charter](docs/CHARTER.md); instruksi lengkap
-PLATFORM tersimpan di [master prompt](docs/progress/platform-master-prompt.md).
+PLATFORM tersimpan di [master prompt](docs/agents/platform/MASTER_PROMPT.md).
 Lihat [status terkini](docs/STATUS.md), [progres PLATFORM](docs/progress/platform.md)
 dan [hambatan](docs/blockers/platform.md) untuk bukti dan hal yang belum lulus.
 
@@ -56,6 +56,12 @@ dan [hambatan](docs/blockers/platform.md) untuk bukti dan hal yang belum lulus.
 
 Pemeriksa ELF memeriksa segmen `LOAD`, termasuk keselarasan 16 KiB dan
 kesesuaian offset/alamat; pemeriksaan alignment entri ZIP menggunakan
-`zipalign` secara terpisah. Petunjuk CI, batas pengujian, dan cache dijelaskan
+`zipalign` secara terpisah. Snapshot status lokal dapat dibuat dengan
+`scripts/status.sh`; gunakan `--github-issues` untuk mengambil issue terbuka
+(membutuhkan `gh` terautentikasi), `--catalog`/`--oracle-report` untuk masukan
+mesin aktual, atau `--oracle-evidence` untuk run/annotasi hosted yang sudah
+diverifikasi. Ringkasan workflow tidak disamakan dengan laporan coverage per
+metode. Katalog dan laporan oracle tidak diambil dari fixture contoh.
+Petunjuk CI, batas pengujian, dan cache dijelaskan
 di [docs/ci](docs/ci/README.md); persyaratan signing serta lisensi distribusi
 ada di [docs/release](docs/release/README.md).
