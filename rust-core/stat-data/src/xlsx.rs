@@ -20,6 +20,12 @@ enum InferredType {
     Str,
 }
 
+#[derive(Debug)]
+struct XlsxMetadata {
+    row_count: usize,
+    column_types: Vec<InferredType>,
+}
+
 impl Dataset {
     /// Reads the first worksheet from an Office Open XML workbook.
     pub fn from_xlsx_file(
@@ -35,11 +41,11 @@ impl Dataset {
             .find(|name| name.as_str() != METADATA_SHEET)
             .cloned()
             .ok_or(DataError::NoTabularColumns { format: "xlsx" })?;
-        let metadata_row_count = if sheet_names.iter().any(|name| name == METADATA_SHEET) {
-            let metadata = workbook
+        let metadata = if sheet_names.iter().any(|name| name == METADATA_SHEET) {
+            let range = workbook
                 .worksheet_range(METADATA_SHEET)
                 .map_err(xlsx_read_error)?;
-            xlsx_metadata_row_count(&metadata)?
+            Some(xlsx_metadata(&range)?)
         } else {
             None
         };
@@ -59,7 +65,9 @@ impl Dataset {
             .map(|index| xlsx_column_name(rows.first(), index, has_header))
             .collect::<Vec<_>>();
         let observed_row_count = rows.len().saturating_sub(data_start);
-        let row_count = metadata_row_count
+        let row_count = metadata
+            .as_ref()
+            .map(|metadata| metadata.row_count)
             .unwrap_or(observed_row_count)
             .max(observed_row_count);
         let columns = names
@@ -73,7 +81,11 @@ impl Dataset {
                             .unwrap_or(&EMPTY_CELL)
                     })
                     .collect::<Vec<_>>();
-                xlsx_column(name, &cells)
+                let type_hint = metadata
+                    .as_ref()
+                    .and_then(|metadata| metadata.column_types.get(index))
+                    .copied();
+                xlsx_column(name, &cells, type_hint)
             })
             .collect::<Result<Vec<_>, _>>()?;
         Self::new(dataset_id, name, row_count, columns)
@@ -177,6 +189,12 @@ impl Dataset {
         metadata
             .write_number(1, 0, self.row_count() as f64)
             .map_err(xlsx_write_error)?;
+        for (index, column) in self.columns().iter().enumerate() {
+            let column_index = u16::try_from(index).map_err(|_| DataError::TooManyColumns)?;
+            metadata
+                .write_string(2, column_index, xlsx_type_name(column.data()))
+                .map_err(xlsx_write_error)?;
+        }
         let mut bytes = Vec::new();
         workbook
             .save_to_writer(&mut bytes)
@@ -185,7 +203,7 @@ impl Dataset {
     }
 }
 
-fn xlsx_metadata_row_count(range: &calamine::Range<Data>) -> Result<Option<usize>, DataError> {
+fn xlsx_metadata(range: &calamine::Range<Data>) -> Result<XlsxMetadata, DataError> {
     let rows = range.rows().collect::<Vec<_>>();
     if !matches!(
         rows.first().and_then(|row| row.first()),
@@ -196,20 +214,41 @@ fn xlsx_metadata_row_count(range: &calamine::Range<Data>) -> Result<Option<usize
             reason: "reserved metadata worksheet has an invalid marker".to_owned(),
         });
     }
-    match rows.get(1).and_then(|row| row.first()) {
+    let row_count = match rows.get(1).and_then(|row| row.first()) {
         Some(Data::Int(value)) => usize::try_from(*value)
-            .map(Some)
-            .map_err(|_| invalid_xlsx_row_count(*value as f64)),
+            .map_err(|_| invalid_xlsx_row_count(*value as f64))?,
         Some(Data::Float(value))
-            if value.is_finite() && *value >= 0.0 && value.fract() == 0.0 =>
+            if value.is_finite()
+                && *value >= 0.0
+                && *value <= usize::MAX as f64
+                && value.fract() == 0.0 =>
         {
-            usize::try_from(*value as u64)
-                .map(Some)
-                .map_err(|_| invalid_xlsx_row_count(*value))
+            *value as usize
         }
-        Some(value) => Err(unexpected_xlsx_cell(value, "non-negative metadata row count")),
-        None => Ok(None),
-    }
+        Some(value) => {
+            return Err(unexpected_xlsx_cell(
+                value,
+                "non-negative metadata row count",
+            ));
+        }
+        None => 0,
+    };
+    let column_types = rows
+        .get(2)
+        .map(|row| {
+            row.iter()
+                .map(|cell| match cell {
+                    Data::String(value) => parse_xlsx_type(value),
+                    _ => Err(unexpected_xlsx_cell(cell, "metadata column type")),
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .transpose()?
+        .unwrap_or_default();
+    Ok(XlsxMetadata {
+        row_count,
+        column_types,
+    })
 }
 
 fn invalid_xlsx_row_count(value: f64) -> DataError {
@@ -230,10 +269,43 @@ fn xlsx_column_name(first_row: Option<&&[Data]>, index: usize, has_header: bool)
     format!("column_{}", index + 1)
 }
 
-fn xlsx_column(name: String, cells: &[&Data]) -> Result<Column, DataError> {
-    let inferred = cells.iter().try_fold(InferredType::Empty, |kind, cell| {
-        Ok::<_, DataError>(merge_xlsx_types(kind, xlsx_cell_type(cell)?))
-    })?;
+fn xlsx_type_name(data: &ColumnData) -> &'static str {
+    match data {
+        ColumnData::F64(_) => "f64",
+        ColumnData::I64(_) => "i64",
+        ColumnData::Str(_) => "str",
+        ColumnData::Bool(_) => "bool",
+        ColumnData::Date(_) => "date",
+        ColumnData::DateTime(_) => "datetime",
+    }
+}
+
+fn parse_xlsx_type(value: &str) -> Result<InferredType, DataError> {
+    match value {
+        "f64" => Ok(InferredType::F64),
+        "i64" => Ok(InferredType::I64),
+        "str" => Ok(InferredType::Str),
+        "bool" => Ok(InferredType::Bool),
+        "date" => Ok(InferredType::Date),
+        "datetime" => Ok(InferredType::DateTime),
+        _ => Err(DataError::TabularCodec {
+            format: "xlsx",
+            reason: format!("unknown metadata column type: {value}"),
+        }),
+    }
+}
+
+fn xlsx_column(
+    name: String,
+    cells: &[&Data],
+    type_hint: Option<InferredType>,
+) -> Result<Column, DataError> {
+    let inferred = type_hint.unwrap_or(cells.iter().try_fold(
+        InferredType::Empty,
+        |kind, cell| {
+            Ok::<_, DataError>(merge_xlsx_types(kind, xlsx_cell_type(cell)?))
+        },
+    )?);
     let data = match inferred {
         InferredType::Empty | InferredType::Str => ColumnData::Str(
             cells
@@ -247,6 +319,14 @@ fn xlsx_column(name: String, cells: &[&Data]) -> Result<Column, DataError> {
                 .map(|cell| match cell {
                     Data::Empty => Ok(None),
                     Data::Int(value) => Ok(Some(*value)),
+                    Data::Float(value)
+                        if value.is_finite()
+                            && value.fract() == 0.0
+                            && *value >= i64::MIN as f64
+                            && *value <= i64::MAX as f64 =>
+                    {
+                        Ok(Some(*value as i64))
+                    }
                     _ => Err(unexpected_xlsx_cell(cell, "integer")),
                 })
                 .collect::<Result<Vec<_>, _>>()?,
