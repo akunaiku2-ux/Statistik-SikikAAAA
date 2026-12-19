@@ -1,0 +1,4 @@
+# Canonical shorthand in method IDs (for example `general.ttest.one_sample`)
+# is not prose and should not be rewritten as the English word "test".
+[default.extend-words]
+ttest = "ttest"

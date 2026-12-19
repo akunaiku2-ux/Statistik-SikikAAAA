@@ -348,7 +348,7 @@ class WorkflowValidationTest(unittest.TestCase):
         for name in ('Compare summary job against R fixtures',
                      'Check direct CORE summary boundary behavior',
                      'Check direct CORE OLS boundary behavior',
-                     'Require coverage for every implemented CORE method'):
+                     'Require real-engine R oracle coverage for every implemented CORE method'):
             self.assertIn("steps.oracle-probe.outcome == 'success'", steps[name]['if'])
             self.assertIn('!cancelled()', steps[name]['if'])
         build = steps['Build real-engine oracle probe']['run']

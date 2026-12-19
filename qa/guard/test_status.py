@@ -74,12 +74,10 @@ class StatusTest(unittest.TestCase):
             self.assertIn('a' * 40, output)
             with self.assertRaises(ValueError): status.render(Path(tmp), source_sha='HEAD')
 
-    def test_static_registry_count_is_labelled_as_non_runtime_fallback(self):
+    def test_static_registry_fallback_fails_closed_when_classification_changes(self):
         root = Path(__file__).resolve().parents[2]
-        implemented, planned, total, fingerprint = status.registry_source_counts(
-            root / 'rust-core/stat-engine/src/registry.rs')
-        self.assertEqual((implemented, planned, total), (3, 118, 121))
-        self.assertEqual(len(fingerprint), 64)
+        with self.assertRaisesRegex(ValueError, 'registry implementation classification changed; runtime catalog required'):
+            status.registry_source_counts(root / 'rust-core/stat-engine/src/registry.rs')
 
     def test_oracle_run_annotation_is_reported_without_overclaiming_per_method_results(self):
         evidence = {'run_id': 50448937574, 'head_sha': '3968ec85a75c912048dcfbf7437881395d0602b1',

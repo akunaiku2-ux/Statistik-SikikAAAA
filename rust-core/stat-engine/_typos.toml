@@ -1,4 +1,0 @@
-# `ttest` is the repository's canonical shorthand in method IDs such as
-# `general.ttest.one_sample`, not a prose spelling error.
-[default.extend-words]
-ttest = "ttest"
