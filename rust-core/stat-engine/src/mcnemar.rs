@@ -424,7 +424,10 @@ mod tests {
         assert_eq!(test.rows[0][2], TableCell::Integer(6));
         assert_eq!(test.rows[0][3], TableCell::Number(Some(1.0)));
         assert_eq!(test.rows[0][4], TableCell::Number(None));
-        assert_eq!(test.rows[0][5], TableCell::Number(Some(0.21875)));
+        assert!(matches!(
+            &test.rows[0][5],
+            TableCell::Number(Some(value)) if (*value - 0.21875).abs() < 1.0e-12
+        ));
     }
 
     #[test]

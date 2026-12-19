@@ -271,7 +271,7 @@ mod tests {
         assert!(lilliefors_p_value(0.20, 30).unwrap() < p);
         assert!(lilliefors_p_value(0.10, 30).unwrap() > p);
         assert_eq!(lilliefors_p_value(0.0, 30).unwrap(), 0.99);
-        assert_eq!(lilliefors_p_value(1.0, 30).unwrap(), 0.001);
+        assert!((lilliefors_p_value(1.0, 30).unwrap() - 0.001).abs() < 1.0e-12);
     }
 
     #[test]

@@ -5,7 +5,8 @@ use stat_data::{Column, Dataset, Measure, Value, MAX_FREQUENCY_WEIGHT_TOTAL};
 
 use super::{
     category_at, category_cmp, category_label, check_cancelled, dataset_frequency_weights, gamma_q,
-    EngineError, MethodOptionValue, MethodRequest, ResultBlock, ResultWarning, TableBlock, TableCell,
+    EngineError, MethodOptionValue, MethodRequest, ResultBlock, ResultWarning, TableBlock,
+    TableCell,
 };
 
 const MIN_CONDITIONS: usize = 3;
@@ -75,7 +76,9 @@ pub(super) fn run_cochran_q(
             check_cancelled(cancelled)?;
         }
         let weight_is_usable = match weights.as_ref() {
-            Some(weights) => matches!(weights.get(row).copied().flatten(), Some(weight) if weight > 0),
+            Some(weights) => {
+                matches!(weights.get(row).copied().flatten(), Some(weight) if weight > 0)
+            }
             None => true,
         };
         if !weight_is_usable {
@@ -162,19 +165,24 @@ pub(super) fn run_cochran_q(
         effective_n = effective_n
             .checked_add(weight)
             .filter(|count| *count <= MAX_FREQUENCY_WEIGHT_TOTAL)
-            .ok_or_else(|| EngineError::InvalidRequest("effective N exceeds supported count".to_owned()))?;
+            .ok_or_else(|| {
+                EngineError::InvalidRequest("effective N exceeds supported count".to_owned())
+            })?;
         let successes = states.iter().filter(|state| **state == 1).count();
         if successes > 0 && successes < columns.len() {
-            discordant_effective_n = discordant_effective_n
-                .checked_add(weight)
-                .ok_or_else(|| EngineError::InvalidRequest("discordant subject count overflow".to_owned()))?;
+            discordant_effective_n =
+                discordant_effective_n.checked_add(weight).ok_or_else(|| {
+                    EngineError::InvalidRequest("discordant subject count overflow".to_owned())
+                })?;
         }
         for (condition, state) in states.iter().enumerate() {
             if *state == 1 {
                 condition_successes[condition] = condition_successes[condition]
                     .checked_add(weight)
                     .filter(|count| *count <= MAX_FREQUENCY_WEIGHT_TOTAL)
-                    .ok_or_else(|| EngineError::InvalidRequest("condition success count overflow".to_owned()))?;
+                    .ok_or_else(|| {
+                        EngineError::InvalidRequest("condition success count overflow".to_owned())
+                    })?;
             }
         }
         let row_successes = successes as f64;
@@ -214,12 +222,16 @@ pub(super) fn run_cochran_q(
     }
     let statistic = (columns.len() - 1) as f64 * numerator_base / sum_row_variance;
     if !statistic.is_finite() || statistic < 0.0 {
-        return Err(EngineError::NonFiniteIntermediate { index: columns.len() });
+        return Err(EngineError::NonFiniteIntermediate {
+            index: columns.len(),
+        });
     }
     let degrees_freedom = columns.len() - 1;
     let p_value = gamma_q(degrees_freedom as f64 * 0.5, statistic * 0.5)
         .filter(|value| value.is_finite())
-        .ok_or(EngineError::NonFiniteIntermediate { index: degrees_freedom })?;
+        .ok_or(EngineError::NonFiniteIntermediate {
+            index: degrees_freedom,
+        })?;
 
     let condition_rows = columns
         .iter()
