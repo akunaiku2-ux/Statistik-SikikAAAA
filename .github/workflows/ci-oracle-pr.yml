@@ -77,10 +77,15 @@ jobs:
       - name: Verify quick-subset coverage fails closed
         if: ${{ always() && !cancelled() }}
         run: |
-          python3 qa/engine-probe/check_coverage.py \
+          if ! python3 qa/engine-probe/check_coverage.py \
             "$RUNNER_TEMP/oracle-catalog.json" tools/oracle_r/fixtures "$RUNNER_TEMP" \
             --pr-subset --output "$RUNNER_TEMP/coverage-report.json" \
-            --markdown "$RUNNER_TEMP/coverage-report.md"
+            --markdown "$RUNNER_TEMP/coverage-report.md" > "$RUNNER_TEMP/coverage-check.log" 2>&1; then
+            cat "$RUNNER_TEMP/coverage-check.log"
+            python3 scripts/annotate_failure.py "$RUNNER_TEMP/coverage-check.log" CORE-quick-oracle-coverage
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/coverage-check.log"
       - name: Record quick-subset evidence boundary
         if: ${{ always() && !cancelled() }}
         run: |
