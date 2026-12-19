@@ -24,6 +24,7 @@ mod lilliefors;
 mod lilliefors_critical_values;
 mod mantel_haenszel;
 mod mcnemar;
+mod posthoc;
 mod registry;
 
 use anderson_darling::run_anderson_darling;
@@ -45,8 +46,8 @@ pub use registry::{
     COCHRAN_Q_ID, COHENS_KAPPA_ID, CRONBACH_ALPHA_ID, CROSSTABS_ASSOCIATION_ID,
     DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_FREQUENCIES_ID, DESCRIPTIVES_SUMMARY_ID, KENDALL_ID,
     LEVENE_ID, LILLIEFORS_ID, MANN_WHITNEY_ID, MANTEL_HAENSZEL_ID, MCNEMAR_ID, OLS_ID,
-    PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID, TTEST_INDEPENDENT_ID,
-    TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID, WILCOXON_ID,
+    PARTIAL_CORR_ID, PEARSON_ID, POSTHOC_BONFERRONI_ID, POSTHOC_TUKEY_ID, SHAPIRO_WILK_ID,
+    SPEARMAN_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID, WILCOXON_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -2236,6 +2237,12 @@ fn run_method_inner(
         ANOVA_TWOWAY_ID => run_twoway_anova(dataset, request, &options_effective, cancelled)?,
         ANOVA_ANCOVA_ID => run_ancova(dataset, request, &options_effective, cancelled)?,
         ANOVA_MANOVA_ID => run_manova(dataset, request, &options_effective, cancelled)?,
+        registry::POSTHOC_TUKEY_ID => {
+            posthoc::run(dataset, request, &options_effective, cancelled, true)?
+        }
+        registry::POSTHOC_BONFERRONI_ID => {
+            posthoc::run(dataset, request, &options_effective, cancelled, false)?
+        }
         OLS_ID => run_ols(dataset, request, &options_effective, cancelled)?,
         _ => return Err(EngineError::MethodNotImplemented(request.method_id.clone())),
     };
@@ -2712,6 +2719,19 @@ fn validate_method_request(
                         return Err(EngineError::InvalidRequest(
                             "na_action must be either fail or omit".to_owned(),
                         ));
+                    }
+                }
+            }
+            if (request.method_id == registry::POSTHOC_TUKEY_ID
+                || request.method_id == registry::POSTHOC_BONFERRONI_ID)
+                && option.key == "na_action"
+            {
+                match value {
+                    MethodOptionValue::String(action) if action == "fail" || action == "omit" => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "na_action must be either fail or omit".to_owned(),
+                        ))
                     }
                 }
             }

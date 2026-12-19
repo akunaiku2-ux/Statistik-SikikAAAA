@@ -426,4 +426,39 @@ write_case('general.anova.manova', 'manova_01',
                 df_error = unname(manova_stats[['den Df']]),
                 p_value = unname(manova_stats[['Pr(>F)']]), n = nrow(manova_data)))
 
-cat('Generated 229 base-R fixtures in', out, '\n')
+# One exact, balanced two-group design gives a single family comparison for
+# each post-hoc method. All expected values are calculated with base R; no
+# engine output or stored constants are used as the oracle source.
+posthoc_group <- factor(rep(c('A', 'B'), each = 3L), levels = c('A', 'B'))
+posthoc_outcome <- c(1, 2, 3, 3, 4, 5)
+posthoc_data <- data.frame(group = posthoc_group, outcome = posthoc_outcome)
+posthoc_fit <- aov(outcome ~ group, data = posthoc_data)
+posthoc_df <- df.residual(posthoc_fit)
+posthoc_mse <- sum(residuals(posthoc_fit)^2) / posthoc_df
+posthoc_n <- as.numeric(table(posthoc_group))
+posthoc_difference <- mean(posthoc_outcome[posthoc_group == 'A']) -
+  mean(posthoc_outcome[posthoc_group == 'B'])
+posthoc_m <- choose(nlevels(posthoc_group), 2L)
+posthoc_tukey_se <- sqrt((posthoc_mse / 2) * (1 / posthoc_n[1] + 1 / posthoc_n[2]))
+posthoc_tukey_stat <- abs(posthoc_difference) / posthoc_tukey_se
+write_case('general.posthoc.tukey', 'tukey_01',
+           list(group = as.character(posthoc_group), outcome = posthoc_outcome),
+           list(dependent = I('outcome'), group = I('group')),
+           list(alpha = 0.05, na_action = 'fail'),
+           list(difference = posthoc_difference, se = posthoc_tukey_se,
+                statistic = posthoc_tukey_stat))
+
+posthoc_bonf_se <- sqrt(posthoc_mse * (1 / posthoc_n[1] + 1 / posthoc_n[2]))
+posthoc_bonf_stat <- abs(posthoc_difference) / posthoc_bonf_se
+posthoc_bonf_p <- min(1, posthoc_m * 2 * pt(-posthoc_bonf_stat, df = posthoc_df))
+posthoc_bonf_critical <- qt(1 - 0.05 / (2 * posthoc_m), df = posthoc_df)
+write_case('general.posthoc.bonferroni', 'bonferroni_01',
+           list(group = as.character(posthoc_group), outcome = posthoc_outcome),
+           list(dependent = I('outcome'), group = I('group')),
+           list(alpha = 0.05, na_action = 'fail'),
+           list(difference = posthoc_difference, se = posthoc_bonf_se,
+                lower = posthoc_difference - posthoc_bonf_critical * posthoc_bonf_se,
+                upper = posthoc_difference + posthoc_bonf_critical * posthoc_bonf_se,
+                statistic = posthoc_bonf_stat, p_adjusted = posthoc_bonf_p))
+
+cat('Generated 231 base-R fixtures in', out, '\n')

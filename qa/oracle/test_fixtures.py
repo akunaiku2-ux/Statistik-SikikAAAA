@@ -8,8 +8,8 @@ from pathlib import Path
 
 def validate(root):
     files = sorted(Path(root).glob('*/*.json'))
-    if len(files) != 229:
-        raise ValueError(f'expected 229 fixtures, got {len(files)}')
+    if len(files) != 231:
+        raise ValueError(f'expected 231 fixtures, got {len(files)}')
     counts = {}
     for path in files:
         fixture = json.loads(path.read_text(), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
@@ -280,6 +280,27 @@ def validate(root):
         elif mid == 'general.anova.twoway':
             assert set(expected) == {'factor_a_f', 'factor_b_f', 'interaction_f'}
             assert all(value >= 0 for value in expected.values())
+        elif mid in ('general.posthoc.tukey', 'general.posthoc.bonferroni'):
+            groups, outcome = columns['group'], columns['outcome']
+            labels = sorted(set(groups))
+            assert labels == ['A', 'B'] and len(groups) == len(outcome) == 6
+            samples = [[y for label, y in zip(groups, outcome) if label == level] for level in labels]
+            means = [sum(sample) / len(sample) for sample in samples]
+            df = len(outcome) - len(labels)
+            mse = sum(sum((y - mean) ** 2 for y in sample) for sample, mean in zip(samples, means)) / df
+            difference = means[0] - means[1]
+            multiplier = 0.5 if mid == 'general.posthoc.tukey' else 1.0
+            se = math.sqrt(multiplier * mse * sum(1 / len(sample) for sample in samples))
+            statistic = abs(difference) / se
+            assert math.isclose(expected['difference'], difference, abs_tol=1e-10, rel_tol=0)
+            assert math.isclose(expected['se'], se, abs_tol=1e-10, rel_tol=0)
+            assert math.isclose(expected['statistic'], statistic, abs_tol=1e-10, rel_tol=0)
+            assert 0 <= expected.get('p_adjusted', 0) <= 1
+            if mid == 'general.posthoc.tukey':
+                assert set(expected) == {'difference', 'se', 'statistic'}
+            else:
+                assert set(expected) == {'difference', 'se', 'lower', 'upper', 'statistic', 'p_adjusted'}
+                assert expected['lower'] <= difference <= expected['upper']
         else:
             raise ValueError(f'unexpected method {mid}')
         counts[mid] = counts.get(mid, 0) + 1
@@ -289,14 +310,16 @@ def validate(root):
         'general.assumptions.levene', 'general.crosstabs.association',
         'general.crosstabs.cochran_q', 'general.crosstabs.cohens_kappa',
         'general.crosstabs.mantel_haenszel', 'general.crosstabs.mcnemar',
-        'general.anova.twoway', 'general.anova.ancova', 'general.anova.manova'})
+        'general.anova.twoway', 'general.anova.ancova', 'general.anova.manova',
+        'general.posthoc.tukey', 'general.posthoc.bonferroni'})
     assert all(counts.get(method) == 1 for method in {
         'general.descriptives.frequencies', 'general.assumptions.anderson_darling',
         'general.assumptions.brown_forsythe', 'general.assumptions.ks_lilliefors',
         'general.assumptions.levene', 'general.crosstabs.association',
         'general.crosstabs.cochran_q', 'general.crosstabs.cohens_kappa',
         'general.crosstabs.mantel_haenszel', 'general.crosstabs.mcnemar',
-        'general.anova.twoway', 'general.anova.ancova', 'general.anova.manova'})
+        'general.anova.twoway', 'general.anova.ancova', 'general.anova.manova',
+        'general.posthoc.tukey', 'general.posthoc.bonferroni'})
     print(f'Validated {len(files)} fixtures: {counts}')
 
 

@@ -1,0 +1,56 @@
+{
+  "baseline": {
+    "n_by_group": {
+      "1": 4,
+      "2": 4,
+      "3": 4
+    },
+    "mean_by_group": {
+      "1": 2.5,
+      "2": 4.5,
+      "3": 7.5
+    }
+  },
+  "heterogeneous_nonlinear": {
+    "n_by_group": {
+      "1": 4,
+      "2": 4,
+      "3": 4
+    },
+    "mean_by_group": {
+      "1": 3.75,
+      "2": 7.5,
+      "3": 7.5
+    }
+  },
+  "heavy_tailed_heteroskedastic": {
+    "n_by_group": {
+      "1": 4,
+      "2": 4,
+      "3": 4
+    },
+    "mean_by_group": {
+      "1": 0.0,
+      "2": 0.0,
+      "3": 0.0
+    }
+  },
+  "edge_missing": {
+    "n_by_group": {
+      "1": 3,
+      "2": 4,
+      "3": 4
+    },
+    "mean_by_group": {
+      "1": 2.0,
+      "2": 3.5,
+      "3": 6.5
+    }
+  },
+  "scenario_notes": {
+    "baseline": "balanced groups with equal variance and separated means",
+    "heterogeneous_nonlinear": "unbalanced group means generated from nonlinear pattern with deliberately different spreads; execution stress case, not validation of equal-variance assumptions",
+    "heavy_tailed_heteroskedastic": "deterministic tail-heavy observations with group-specific spread; execution stress case, not validation of equal-variance assumptions",
+    "edge_missing": "one outcome missing and unequal valid group sizes; collinearity is not applicable because the methods fit a one-factor means model without predictors/covariates"
+  }
+}
