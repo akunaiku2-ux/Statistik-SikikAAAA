@@ -107,6 +107,95 @@ pub fn descriptive_values(scenario: Scenario) -> Vec<Option<f64>> {
         .collect()
 }
 
+/// Seeded ordinal category values for one-way frequency distributions.
+#[allow(dead_code)]
+pub fn frequency_values(scenario: Scenario) -> Vec<Option<i64>> {
+    let (seed, rows) = match scenario {
+        Scenario::Baseline => (0xF1_2026_0001, 1_000),
+        Scenario::Heterogeneous => (0xF1_2026_0002, 1_000),
+        Scenario::HeavyTailed => (0xF1_2026_0003, 1_000),
+        Scenario::EdgeMissing => (0xF1_2026_0004, 500),
+    };
+    let mut rng = Rng::new(seed);
+    (0..rows)
+        .map(|index| match scenario {
+            Scenario::Baseline => Some((index % 3) as i64),
+            Scenario::Heterogeneous => {
+                let draw = rng.uniform_open();
+                Some(if draw < 0.76 {
+                    0
+                } else if draw < 0.95 {
+                    1
+                } else {
+                    2
+                })
+            }
+            Scenario::HeavyTailed => {
+                let cluster = index / 25;
+                let cluster_share = ((cluster * 37 % 101) as f64) / 100.0;
+                let rare_probability = 0.015 + cluster_share * 0.14;
+                let draw = rng.uniform_open();
+                Some(if draw < 0.55 - rare_probability {
+                    0
+                } else if draw < 0.90 {
+                    1
+                } else if draw < 0.99 {
+                    2
+                } else {
+                    3
+                })
+            }
+            Scenario::EdgeMissing => {
+                if index >= 492 {
+                    Some(((index - 492) % 3) as i64)
+                } else {
+                    None
+                }
+            }
+        })
+        .collect()
+}
+
+/// Deterministic contingency-table DGPs; each listed cell count is a truth.
+#[allow(dead_code)]
+pub fn association_rows(scenario: Scenario) -> Vec<(Option<i64>, Option<i64>)> {
+    let (seed, cells): (u64, &[(i64, i64, usize)]) = match scenario {
+        Scenario::Baseline => (
+            0xA5_2026_0001,
+            &[(0, 0, 250), (0, 1, 250), (1, 0, 250), (1, 1, 250)],
+        ),
+        Scenario::Heterogeneous => (
+            0xA5_2026_0002,
+            &[
+                (0, 0, 240), (0, 1, 20), (0, 2, 70),
+                (1, 0, 20), (1, 1, 300), (1, 2, 20),
+                (2, 0, 70), (2, 1, 20), (2, 2, 240),
+            ],
+        ),
+        Scenario::HeavyTailed => (
+            0xA5_2026_0003,
+            &[(0, 0, 760), (0, 1, 40), (1, 0, 80), (1, 1, 120)],
+        ),
+        Scenario::EdgeMissing => (
+            0xA5_2026_0004,
+            &[(0, 0, 2), (0, 1, 1), (1, 0, 1), (1, 1, 4)],
+        ),
+    };
+    let mut rows = Vec::new();
+    if matches!(scenario, Scenario::EdgeMissing) {
+        rows.resize(492, (None, None));
+    }
+    for (row, column, count) in cells {
+        rows.extend(std::iter::repeat_n((Some(*row), Some(*column)), *count));
+    }
+    let mut rng = Rng::new(seed);
+    for index in (1..rows.len()).rev() {
+        let swap = (rng.next_u64() as usize) % (index + 1);
+        rows.swap(index, swap);
+    }
+    rows
+}
+
 /// Returns (group code, value) rows for location-robust variance testing.
 #[allow(dead_code)]
 pub fn brown_forsythe_rows(scenario: Scenario) -> Vec<(i64, Option<f64>)> {

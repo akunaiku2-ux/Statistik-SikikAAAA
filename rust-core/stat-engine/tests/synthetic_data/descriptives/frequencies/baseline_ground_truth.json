@@ -1,0 +1,11 @@
+{
+  "category_counts": {
+    "0": 334,
+    "1": 333,
+    "2": 333
+  },
+  "measure": "ordinal",
+  "missing_n": 0,
+  "stored_rows": 1000,
+  "valid_n": 1000
+}

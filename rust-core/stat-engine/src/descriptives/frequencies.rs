@@ -3,15 +3,15 @@ use std::sync::atomic::AtomicBool;
 
 use stat_data::{Column, ColumnData, Dataset, Measure, Value};
 
-use super::{
+use super::super::{
     check_cancelled, dataset_frequency_weights, EngineError, MethodRequest, ResultBlock,
-    ResultWarning, TableBlock, TableCell,
+    ResultWarning, TableBlock, TableCell, TableColumn,
 };
 
 const MAX_FREQUENCY_VARIABLES: usize = 64;
 
 /// Computes a separate one-way frequency table for each requested variable.
-pub(super) fn run_frequencies(
+pub(crate) fn run_frequencies(
     dataset: &Dataset,
     request: &MethodRequest,
     cancelled: Option<&AtomicBool>,
@@ -170,11 +170,11 @@ fn build_frequency_table(
     Ok((
         FrequencyTable {
             columns: vec![
-                super::table_column("value", "Value", "text", 0),
-                super::table_column("frequency", "Frequency", "int", 0),
-                super::table_column("percent", "Percent", "num", 6),
-                super::table_column("valid_percent", "Valid percent", "num", 6),
-                super::table_column("cumulative_valid_percent", "Cumulative valid percent", "num", 6),
+                super::super::table_column("value", "Value", "text", 0),
+                super::super::table_column("frequency", "Frequency", "int", 0),
+                super::super::table_column("percent", "Percent", "num", 6),
+                super::super::table_column("valid_percent", "Valid percent", "num", 6),
+                super::super::table_column("cumulative_valid_percent", "Cumulative valid percent", "num", 6),
             ],
             rows,
             notes: vec![
@@ -192,7 +192,7 @@ fn build_frequency_table(
 }
 
 struct FrequencyTable {
-    columns: Vec<super::TableColumn>,
+    columns: Vec<TableColumn>,
     rows: Vec<Vec<TableCell>>,
     notes: Vec<String>,
 }

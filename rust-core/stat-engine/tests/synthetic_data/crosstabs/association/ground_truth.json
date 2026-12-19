@@ -1,0 +1,21 @@
+{
+  "method_id": "general.crosstabs.association",
+  "scenarios": {
+    "baseline": {
+      "dataset": "baseline.csv",
+      "truth": "baseline_ground_truth.json"
+    },
+    "edge_missing": {
+      "dataset": "edge_missing.csv",
+      "truth": "edge_missing_ground_truth.json"
+    },
+    "heavy_tailed": {
+      "dataset": "heavy_tailed.csv",
+      "truth": "heavy_tailed_ground_truth.json"
+    },
+    "heterogeneous": {
+      "dataset": "heterogeneous.csv",
+      "truth": "heterogeneous_ground_truth.json"
+    }
+  }
+}

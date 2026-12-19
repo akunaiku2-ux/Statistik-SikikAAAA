@@ -6,3 +6,5 @@ mod summary_test;
 
 #[path = "descriptives/explore_test.rs"]
 mod explore_test;
+#[path = "descriptives/frequencies_test.rs"]
+mod frequencies_test;

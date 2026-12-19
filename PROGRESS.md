@@ -14,22 +14,22 @@ Belum ada. `[x]`: **0 metode**.
 
 ## Bagian 2 — Dua ID pada Batch Saat Ini
 
-Dipilih sebagai dua ID `[ ]` pertama dalam urutan canonical:
+Dipilih dari bagian **NEXT** terakhir; tepat dua ID untuk sesi ini:
 
-- [ ] `general.descriptives.summary` — implementasi engine dipisahkan ke `rust-core/stat-engine/src/descriptives/summary.rs`; tes terisolasi `rust-core/stat-engine/tests/descriptives/summary_test.rs`; aset `rust-core/stat-engine/tests/synthetic_data/descriptives/summary/`; referensi kuantil Hyndman–Fan (1996) dan koreksi bentuk Joanes–Gill (1998), indexing Scopus belum diverifikasi.
-- [ ] `general.descriptives.explore` — implementasi engine dipisahkan ke `rust-core/stat-engine/src/descriptives/explore.rs`; tes terisolasi `rust-core/stat-engine/tests/descriptives/explore_test.rs`; aset `rust-core/stat-engine/tests/synthetic_data/descriptives/explore/`; referensi plot probabilitas Wilk–Gnanadesikan (1968), indexing Scopus belum diverifikasi.
+- [ ] `general.descriptives.frequencies` — implementasi terisolasi `rust-core/stat-engine/src/descriptives/frequencies.rs`; tes `rust-core/stat-engine/tests/descriptives/frequencies_test.rs`; aset dan truth `rust-core/stat-engine/tests/synthetic_data/descriptives/frequencies/`; konvensi frekuensi/proporsi dicatat pada sumber dokumentasi OpenStax dan IBM, bukan klaim jurnal Scopus.
+- [ ] `general.crosstabs.association` — implementasi terisolasi `rust-core/stat-engine/src/crosstabs/association.rs`; tes `rust-core/stat-engine/tests/crosstabs/association_test.rs`; aset dan truth `rust-core/stat-engine/tests/synthetic_data/crosstabs/association/`; formula Pearson/Fisher/Gamma/Somers mengacu pada Cochran (1954), Fisher (1935), dan Goodman–Kruskal (1954), tetapi indeks Scopus belum diverifikasi.
 
-Kode sebelumnya untuk dua ID tersebut sudah ada inline dalam `lib.rs`; sesi ini memindahkan jalur eksekusi ke modul khusus dan menambahkan DGP/asset/test terisolasi, tanpa mengubah rumus ataupun output kontrak. Hosted Rust format, Clippy, workspace tests, core-contract, dan real-engine oracle coverage lulus pada run `50461365855`; reproducibility dan fixture harness lulus pada run `50461365863`. Hasil tersebut belum memenuhi syarat PR merged.
+Batch ini memisahkan jalur engine yang sebelumnya berada pada `lib.rs` (asosiasi) atau root-level method module (frekuensi), mempertahankan kontrak output yang ada, dan menambahkan empat skenario DGP per metode. Status `[ ]` dipertahankan sampai hosted tests terbaru, verifikasi literatur yang diminta, merge PR, dan kriteria SOP lain benar-benar terpenuhi.
 
 ## Bagian 3 — Antrean Mendatang
 
-- [ ] `general.descriptives.frequencies` — **NEXT 1**.
-- [ ] `general.crosstabs.association` — **NEXT 2**.
+- [ ] `general.assumptions.shapiro_wilk` — **NEXT 1**.
+- [ ] `general.assumptions.ks_lilliefors` — **NEXT 2**.
 
-## Status batch QA terdahulu (belum dihitung selesai)
+## Status batch sebelumnya (belum dihitung selesai)
 
-- [ ] `general.assumptions.anderson_darling` — engine/test/data terpisah telah ada di branch; coverage hosted melewati gate terbaru, tetapi belum merged.
-- [ ] `general.assumptions.brown_forsythe` — engine/test/data terpisah telah ada di branch; coverage hosted melewati gate terbaru, tetapi belum merged.
+- [ ] `general.descriptives.summary` dan `general.descriptives.explore` — modul, tes empat skenario, serta dataset terpisah tersedia; hosted validation lulus pada run `50461537321` dan `50461537373`, tetapi tetap belum merged dan indeks Scopus belum diverifikasi.
+- [ ] `general.assumptions.anderson_darling` dan `general.assumptions.brown_forsythe` — modul, tes, dataset, serta coverage hosted ada di branch; belum merged.
 
 ## Daftar canonical A.8 (status `[x]` hanya bila seluruh SOP 100% terpenuhi)
 
@@ -37,8 +37,8 @@ Legenda: `[x]` selesai 100%; `[ ]` belum memenuhi seluruh acceptance criteria. C
 
 - [ ] `general.descriptives.summary` — [legacy engine path; 100% SOP audit pending]
 - [ ] `general.descriptives.explore` — [legacy engine path; 100% SOP audit pending]
-- [ ] `general.descriptives.frequencies` — [legacy engine path; 100% SOP audit pending]
-- [ ] `general.crosstabs.association` — [legacy engine path; 100% SOP audit pending]
+- [ ] `general.descriptives.frequencies` — [batch current; full SOP pending]
+- [ ] `general.crosstabs.association` — [batch current; full SOP pending]
 - [ ] `general.assumptions.shapiro_wilk` — [legacy engine path; 100% SOP audit pending]
 - [ ] `general.assumptions.ks_lilliefors` — [legacy engine path; 100% SOP audit pending]
 - [ ] `general.assumptions.levene` — [legacy engine path; 100% SOP audit pending]
