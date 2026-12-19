@@ -48,4 +48,9 @@ The upper-tail probability is evaluated as the regularized incomplete beta funct
 - Olson, C. L. (1974). Comparative robustness of six tests in multivariate analysis of variance. *Journal of the American Statistical Association*, 69(348), 894–908. https://doi.org/10.1080/01621459.1974.10480224
 - R Core Team. `summary.manova` documentation, R `stats` package. https://stat.ethz.ch/R-manual/R-devel/library/stats/html/summary.manova.html
 
-The journal citations and DOI records were verified from publisher/journal records. This session did not query Scopus itself; `verified` records citation/DOI verification, not independent proof of Scopus indexing.
+## Scopus coverage verification (2026-12-18)
+
+- The official Scopus Preview source record for the *Journal of the American Statistical Association* (Source ID 12094; ISSN 0162-1459, E-ISSN 1537-274X) lists coverage from 1922 through 2026. The publisher record confirms Olson's cited MANOVA robustness article (DOI 10.1080/01621459.1974.10480224) appeared in volume 69 (1974), which is within the Scopus source coverage. This verifies journal-level coverage for the cited publication year, not a separate article-level Scopus EID.
+- The classic Pillai and Wilks references remain cited for their statistical foundations, but are not used as the Scopus-indexed reference in this evidence: the journals' historical source coverage requires checking the individual publication years and should not be inferred from their current status.
+
+Evidence links: [Scopus Source 12094](https://www.scopus.com/sourceid/12094) and [Taylor & Francis publisher article record](https://www.tandfonline.com/doi/abs/10.1080/01621459.1974.10480224). The official source record was viewed directly; this check is at journal/source coverage level, not article-record level.
