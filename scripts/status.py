@@ -99,7 +99,7 @@ def oracle_summary(oracle):
 def render(root, catalog=None, oracle=None, issues=None, source_sha=None, oracle_evidence=None):
     if source_sha is not None and (not isinstance(source_sha, str) or not re.fullmatch(r'[0-9a-f]{40}', source_sha)):
         raise ValueError('source SHA must be a full lowercase commit SHA')
-    output = ['# Status StatForge', '', 'Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.', '']
+    output = ['# Status StatForge', '', 'Status dibuat dari sumber local; "tidak tersedia" bukan berarti lulus.', '']
     if source_sha:
         output.extend([f'SHA sumber yang diberikan pemanggil: `{source_sha}`; verifikasi asal input dan konteks run CI.', ''])
     for agent in ('core', 'app', 'platform'):
