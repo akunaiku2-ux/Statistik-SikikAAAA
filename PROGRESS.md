@@ -7,19 +7,19 @@
 - **Selesai 100% terverifikasi: 0 / 283.** Belum ada metode yang memenuhi dan memiliki bukti lengkap pada tracker ketat ini.
 - **Jalur implementasi engine yang terdaftar: 29 / 283.** Keberadaan kode tidak dipromosikan menjadi selesai 100% tanpa bukti SOP.
 - **Batch aktif (tepat 2 ID):** `general.anova.ancova` dan `general.anova.manova`.
-- **Branch aktif:** `arena/b4574895-statistik-sikikaaaa` (branch dikunci oleh Arena). **PR #208:** OPEN, belum merge.
+- **Branch aktif:** `arena/b4574895-statistik-sikikaaaa` (branch dikunci oleh Arena). **Status PR:** tindak lanjut oracle ANCOVA/MANOVA menunggu hosted checks.
 - Repository memakai `rust-core/stat-engine` sebagai crate metode; tidak ada direktori `stat-methods`. Struktur modul, test, dan data per-metode sudah dipisahkan di crate yang ada.
 
 ## 1. Metode selesai 100%
 
 Belum ada entri yang boleh dicentang `[x]` pada standar ketat ini. Sebanyak 29 checkmark historis di checklist CORE hanya mencatat keberadaan jalur implementasi, bukan completion. Audit independen per metode belum membuktikan seluruh syarat literatur Scopus, multi-DGP, dan penutupan CI/PR.
 
-## 2. Batch aktif pada sesi ini — belum selesai
+## 2. Batch aktif pada sesi ini — belum selesai; oracle hosted menunggu verifikasi
 
 | ID | Implementasi | Test / dataset | Literatur | CI / PR |
 |---|---|---|---|---|
-| `general.anova.ancova` | `rust-core/stat-engine/src/anova/ancova.rs` | `rust-core/stat-engine/tests/anova/ancova_test.rs`; `rust-core/stat-engine/tests/synthetic_data/anova/ancova/` (4 DGP + ground truth) | DOI sitasi diperiksa; indeks Scopus **belum diverifikasi** | Rust checks pass; quick oracle masih meminta fixture R di luar CORE scope; PR #208 OPEN |
-| `general.anova.manova` | `rust-core/stat-engine/src/anova/manova.rs` | `rust-core/stat-engine/tests/anova/manova_test.rs`; `rust-core/stat-engine/tests/synthetic_data/anova/manova/` (4 DGP + ground truth) | DOI sitasi diperiksa; indeks Scopus **belum diverifikasi** | Rust checks pass; quick oracle masih meminta fixture R di luar CORE scope; PR #208 OPEN |
+| `general.anova.ancova` | `rust-core/stat-engine/src/anova/ancova.rs` | `rust-core/stat-engine/tests/anova/ancova_test.rs`; `rust-core/stat-engine/tests/synthetic_data/anova/ancova/` (4 DGP + ground truth) | DOI sitasi diperiksa; indeks Scopus **belum diverifikasi** | Fixture oracle dan extractor ditambahkan; menunggu hasil hosted CI. |
+| `general.anova.manova` | `rust-core/stat-engine/src/anova/manova.rs` | `rust-core/stat-engine/tests/anova/manova_test.rs`; `rust-core/stat-engine/tests/synthetic_data/anova/manova/` (4 DGP + ground truth) | DOI sitasi diperiksa; indeks Scopus **belum diverifikasi** | Fixture oracle dan extractor ditambahkan; menunggu hasil hosted CI. |
 
 Kedua ID telah memiliki dispatch, registry descriptors, dataset deterministik multi-DGP (baseline, heterogen/nonlinier, heavy-tailed, edge/missing), dan pengujian integrasi. Jangan ubah status menjadi `[x]` sampai semua check wajib hijau, isu fixture/cross-agent terselesaikan oleh pemilik jalurnya, dan PR merge selesai.
 
