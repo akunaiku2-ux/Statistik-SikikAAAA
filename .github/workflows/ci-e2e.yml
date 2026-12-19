@@ -37,6 +37,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Detect native bridge inputs
         id: native
         run: |
@@ -55,6 +57,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         if: steps.native.outputs.enabled == 'true'
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             rust-core
             qa/bridge-bindgen
@@ -117,10 +120,13 @@ jobs:
           java-version: '21'
       - uses: Swatinem/rust-cache@v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             rust-core
             qa/bridge-bindgen
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --version 4.1.2 --locked
       - name: Install independent instrumented smoke test

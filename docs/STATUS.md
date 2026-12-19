@@ -2,7 +2,7 @@
 
 Status dibuat dari sumber lokal; "tidak tersedia" bukan berarti lulus.
 
-SHA sumber yang diberikan pemanggil: `71acecf312cb170cb00d51a24831620be018f73a`; verifikasi asal input dan konteks run CI.
+SHA sumber yang diberikan pemanggil: `16aa486f4e78c7ff0229bb0fc8cb4c8c8c184ce5`; verifikasi asal input dan konteks run CI.
 
 ## CORE
 
@@ -26,10 +26,10 @@ SHA sumber yang diberikan pemanggil: `71acecf312cb170cb00d51a24831620be018f73a`;
 
 [Progres lengkap](progress/platform.md)
 
-- The exact-main E2E dispatch previously listed in this progress, `50310674756` on `e292202223edaef95c247659254650a8a5b45448`, has now completed SUCCESS. Native APK/test compilation, x86_64 engine and emulator selection checks, real native bridge test, and required-result verifier all passed; `compile-test` was skipped by dispatch design. The annotation step was skipped and downloadable logs were not retrieved, so no XML count or emulator mode is asserted. This remains emulator-only, not physical ARM64.
-- Exact APP instrumentation run `50308823074` at APP #99 immutable head `2552d0f` is still IN_PROGRESS at the x86_64 emulator test step. Its target preflight, APP integration, debug release-flow and package audit completed SUCCESS; CORE jobs skipped by target selection. Issue #209 comment `7842419312` records the rerun. No XML has been emitted/observed; do not claim pass, failure, diagnosis or fix.
-- Main code did not change between tested `e292202` and docs-only `71acecf`; nevertheless all numerical results above remain attributed to their exact run SHA. Current source pointer refreshed to `71acecf`. PR #208 remains blocked by the real-engine adapter gap in quick subset.
-- Current PLATFORM branch remains `arena/25da5e00-statistik-sikikaaaa`; next follow-up is the terminal APP instrumentation result. Remaining #87/#191/#22/#158 and global CORE/APP acceptance persist.
+- PR #217 branch was rebased onto main; merge status became MERGEABLE/CLEAN. Added required `for:platform` role label after first Guard ownership failure caused by a missing label. On the subsequent synchronize check head `41f2041`, actionlint, Guard ownership and guard, Rust, compile-test, CORE contract/integration and target preflight passed; some APP PR-event and native-engine jobs skipped by event design; APP integration was pending at last rollup. Do not call all PR checks terminal until remaining check reaches a conclusion.
+- GitHub issue #87 is now closed (closed event by repository owner at 2026-12-18T14:12:52Z). Record the state as closed, but do not infer from that alone that a production APK has been signed, distributed, or physically inspected. Remaining tracked cross-agent issues include #22, #158, #191 and #197; APP #209 remains open.
+B.2 workflows/caching/paths remain in `.github/workflows/**` and `docs/ci/README.md`; current PR actionlint and guard passes validate syntax/invariants, but this does not prove every future release event. B.3 maps to `.github/ownership.yml`, `scripts/check_ownership.py`, and `qa/guard`; the previous owner-label failure was corrected operationally, then ownership passed on the subsequent labeled head; no intentional violating GitHub PR or external protected-ruleset evidence is added. B.4 maps to engine-bridge/readiness/ELF/E2E; exact-main x86_64 bridge E2E succeeded, while issue #22 and physical ARM64 acceptance remain. B.5 maps to R generator, harness, and probe; current coverage count is 36 numerical / 180 not implemented, not full registry/profile coverage. B.6 maps to schemas, E2E, performance, license/release gates; current smoke and runtime checks pass, but 5,000 bootstrap remains unmeasured and issue #87 closure is not itself signed-artifact evidence. B.7 docs/status are refreshed below; cross-agent snapshots still don't establish peer DoD. B.8/B.9 fallbacks/P7 monitoring continue. B.10.3/4/5/6/7 are not wholly met.
+Rechecked exact current-main run SHA for Oracle, performance, and E2E; confirmed exact-target APP native smoke versus selected SAF UI failure and full-suite timeouts are separate run modes. Oracle regression reporters were skipped, performance had no baseline and no bootstrap trial, E2E has no XML count and is not physical ARM64. Rechecked PR #217 checks by exact head; the role label is present and ownership passed, but APP integration was still pending. Closed #87 is not upgraded into independent APK/legal/signing verification. Peer issues #22/#158/#191/#197 and APP #209 remain open; no CORE/APP source changed. Therefore both review passes confirm the global Definition of Done is NOT met; this is an interim audit, not a final completion certificate.
 
 ## Katalog
 
@@ -51,6 +51,5 @@ Laporan pembanding mesin aktual tidak tersedia.
 - for:app: 2 (maksimum 100 issue terbaru diperiksa)
   - [\[APP\] Exact-head instrumentation run times out before reporting results](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/209)
   - [\[AMEND\] Document additive dataset_info UniFFI surface](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/191)
-- for:platform: 2 (maksimum 100 issue terbaru diperiksa)
+- for:platform: 1 (maksimum 100 issue terbaru diperiksa)
   - [\[AMEND\] Document additive dataset_info UniFFI surface](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/191)
-  - [\[PLATFORM\] Complete APK third-party notices and distribution licensing review](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/issues/87)

@@ -20,6 +20,11 @@ on:
         type: boolean
         required: false
         default: false
+      instrumentation_filter:
+        description: 'Optional AndroidJUnitRunner class or class#method filter for APP diagnostics; leave blank for the full suite'
+        type: string
+        required: false
+        default: ''
       software_emulation:
         description: 'Diagnostic only: try slow software emulation if KVM is unavailable'
         type: boolean
@@ -37,7 +42,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.target || 'pr' }}-${{ inputs.commit_sha || 'head' }}-${{ inputs.instrumentation && 'instrumented' || 'normal' }}-${{ inputs.nist_polynomial && 'nist-polynomial' || 'standard' }}-${{ inputs.software_emulation && 'software' || 'kvm' }}-${{ inputs.native_smoke && 'native-smoke' || 'app-suite' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.target || 'pr' }}-${{ inputs.commit_sha || 'head' }}-${{ inputs.instrumentation && 'instrumented' || 'normal' }}-${{ inputs.nist_polynomial && 'nist-polynomial' || 'standard' }}-${{ inputs.software_emulation && 'software' || 'kvm' }}-${{ inputs.native_smoke && 'native-smoke' || 'app-suite' }}-${{ inputs.instrumentation_filter || 'all-tests' }}
   cancel-in-progress: true
 jobs:
   validate-target:
@@ -92,6 +97,8 @@ jobs:
           java -version
       - name: Configure Gradle cache
         uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Detect candidate native bridge inputs
         id: native
         run: |
@@ -107,6 +114,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         if: steps.native.outputs.enabled == 'true'
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             candidate/rust-core
             candidate/qa/bridge-bindgen
@@ -177,6 +185,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Detect candidate native bridge inputs
         id: native
         run: |
@@ -192,6 +202,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         if: steps.native.outputs.enabled == 'true'
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             candidate/rust-core
             candidate/qa/bridge-bindgen
@@ -247,6 +258,8 @@ jobs:
           echo "Emulator acceleration mode: $EMULATOR_MODE (device result still required)." >> "$GITHUB_STEP_SUMMARY"
       - name: Run instrumentation on x86_64 emulator
         uses: ReactiveCircus/android-emulator-runner@v2
+        env:
+          ANDROID_TEST_FILTER: ${{ inputs.instrumentation_filter }}
         with:
           api-level: 35
           arch: x86_64
@@ -351,6 +364,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Detect candidate native bridge inputs
         id: native
         run: |
@@ -366,6 +381,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         if: steps.native.outputs.enabled == 'true'
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             candidate/rust-core
             candidate/qa/bridge-bindgen
@@ -420,6 +436,7 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: candidate/rust-core
       - name: Run Rust format, clippy and workspace tests
         working-directory: candidate/rust-core
@@ -471,6 +488,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: candidate/rust-core
       - name: Install contract validator
         run: python3 -m pip install 'jsonschema==4.23.0'

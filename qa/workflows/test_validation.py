@@ -13,6 +13,35 @@ class WorkflowValidationTest(unittest.TestCase):
         for path in (Path(__file__).resolve().parents[2] / '.github/workflows').glob('*.yml'):
             module.validate(path)
 
+    def test_performance_is_not_triggered_by_pull_requests(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/ci-performance.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        self.assertNotIn('pull_request', data['on'])
+        self.assertEqual(data['on']['push']['branches'], ['main'])
+        validate = next(step for step in data['jobs']['performance']['steps']
+                        if step.get('name') == 'Validate and identify performance revisions')
+        self.assertIn('"$GITHUB_REF" != \'refs/heads/main\'', validate['run'])
+
+    def test_rust_and_gradle_caches_are_trusted_only_on_main(self):
+        root = Path(__file__).resolve().parents[2] / '.github/workflows'
+        for path in root.glob('*.yml'):
+            data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+            for job in (data.get('jobs') or {}).values():
+                for step in job.get('steps', []):
+                    action = step.get('uses', '')
+                    if action.startswith('Swatinem/rust-cache@'):
+                        self.assertEqual(step.get('with', {}).get('save-if'), "${{ github.ref == 'refs/heads/main' }}", path.name)
+                    if action == 'gradle/actions/setup-gradle@v5' and path.name != 'release.yml':
+                        self.assertEqual(step.get('with', {}).get('cache-read-only'), "${{ github.ref != 'refs/heads/main' }}", path.name)
+
+    def test_release_job_does_not_restore_build_caches(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/release.yml'
+        data = module.yaml.load(path.read_text(), Loader=module.yaml.BaseLoader)
+        steps = data['jobs']['release']['steps']
+        self.assertFalse(any(step.get('uses', '').startswith('Swatinem/rust-cache@') for step in steps))
+        gradle = next(step for step in steps if step.get('uses') == 'gradle/actions/setup-gradle@v5')
+        self.assertEqual(gradle.get('with', {}).get('cache-disabled'), 'true')
+
     def test_duplicate_push_and_bad_yaml_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'ci.yml'
