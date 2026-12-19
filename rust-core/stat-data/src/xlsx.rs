@@ -72,6 +72,7 @@ impl Dataset {
             .add_worksheet()
             .set_name("Data")
             .map_err(xlsx_write_error)?;
+        let missing_format = Format::new();
         let date_format = Format::new().set_num_format("yyyy-mm-dd");
         let datetime_format = Format::new().set_num_format("yyyy-mm-dd hh:mm:ss.000");
         for (column_index, column) in self.columns().iter().enumerate() {
@@ -83,6 +84,9 @@ impl Dataset {
             for row in 0..self.row_count() {
                 let target_row = u32::try_from(row + 1).map_err(|_| DataError::LimitTooLarge)?;
                 let Some(value) = column.data().value_at(row) else {
+                    worksheet
+                        .write_blank(target_row, column_index, &missing_format)
+                        .map_err(xlsx_write_error)?;
                     continue;
                 };
                 match value {
