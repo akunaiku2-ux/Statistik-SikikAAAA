@@ -86,3 +86,8 @@
 ## 2026-12-19 — P-007 hosted policy failure diagnosed
 
 - PR #234 exact head `2f1ab71be4dde0caa213eeb02e99ae48b57123e0`: ownership, Guard, actionlint, and Rust passed; repository-quality failed in its changed-path/marker step. Hosted raw logs returned EOF; annotation alone was generic. Reproduced with the exact base/head and PR title using `scripts/check_repo_quality.py`: generated `docs/STATUS.md` rendered task-state count label `TODO`, which is itself caught as an unreferenced TODO marker on three agent summaries. Changed only display label to `belum dimulai` while retaining correct source LEDGER state, and added a regression assertion. Await exact-head hosted rerun.
+
+
+## 2026-12-19 — P-007 spelling-check failure isolation
+
+- Exact head `ac79392378f9556e48842de3617c398aa001e228` passed Guard/actionlint/ownership/Rust, but repository-quality failed at the spell-check step (exit 2); GitHub annotations did not contain the tool output and raw log retrieval returned EOF. Local binary install is blocked by the sandbox certificate chain; do not infer a specific typo. Added a bounded failure annotation in `ci-guard` that surfaces the captured typos output and a workflow regression assertion. Next hosted rerun will expose exact dictionary findings; task remains IN_PROGRESS.
