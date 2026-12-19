@@ -43,10 +43,10 @@ The upper-tail probability is evaluated as the regularized incomplete beta funct
 
 ## References
 
-- Wilks, S. S. (1932). Certain generalizations in the analysis of variance. *Biometrika*, 24(3–4), 471–494. https://doi.org/10.1093/biomet/24.3-4.471
-- Pillai, K. C. S. (1955). Some new test criteria in multivariate analysis. *The Annals of Mathematical Statistics*, 26(1), 117–121. https://doi.org/10.1214/aoms/1177728599
-- Olson, C. L. (1974). Comparative robustness of six tests in multivariate analysis of variance. *Journal of the American Statistical Association*, 69(348), 894–908. https://doi.org/10.1080/01621459.1974.10480224
-- R Core Team. `summary.manova` documentation, R `stats` package. https://stat.ethz.ch/R-manual/R-devel/library/stats/html/summary.manova.html
+- Wilks, S. S. (1932). Certain generalizations in the analysis of variance. *Biometrika*, 24(3–4), 471–494. <https://doi.org/10.1093/biomet/24.3-4.471>
+- Pillai, K. C. S. (1955). Some new test criteria in multivariate analysis. *The Annals of Mathematical Statistics*, 26(1), 117–121. <https://doi.org/10.1214/aoms/1177728599>
+- Olson, C. L. (1974). Comparative robustness of six tests in multivariate analysis of variance. *Journal of the American Statistical Association*, 69(348), 894–908. <https://doi.org/10.1080/01621459.1974.10480224>
+- R Core Team. `summary.manova` documentation, R `stats` package. <https://stat.ethz.ch/R-manual/R-devel/library/stats/html/summary.manova.html>
 
 ## Scopus coverage verification (2026-12-18)
 

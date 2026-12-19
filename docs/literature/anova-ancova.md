@@ -41,8 +41,8 @@ The slope-homogeneity diagnostic tests all group-by-covariate terms jointly agai
 
 ## References
 
-- Cochran, W. G. (1957). Analysis of covariance: Its nature and uses. *Biometrics*, 13(3), 261–281. https://doi.org/10.2307/2527916
-- Miller, G. A., & Chapman, J. P. (2001). Misunderstanding analysis of covariance. *Journal of Abnormal Psychology*, 110(1), 40–48. https://doi.org/10.1037/0021-843X.110.1.40
+- Cochran, W. G. (1957). Analysis of covariance: Its nature and uses. *Biometrics*, 13(3), 261–281. <https://doi.org/10.2307/2527916>
+- Miller, G. A., & Chapman, J. P. (2001). Misunderstanding analysis of covariance. *Journal of Abnormal Psychology*, 110(1), 40–48. <https://doi.org/10.1037/0021-843X.110.1.40>
 
 ## Scopus coverage verification (2026-12-18)
 
