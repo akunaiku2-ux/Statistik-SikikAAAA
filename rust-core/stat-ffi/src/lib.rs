@@ -5468,7 +5468,7 @@ mod tests {
         assert_eq!(p1, 122);
         assert_eq!(p2, 161);
         assert_eq!(implemented, 25);
-        assert_eq!(planned, 260);
+        assert_eq!(planned, 258);
     }
 
     #[test]

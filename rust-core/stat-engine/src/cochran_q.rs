@@ -290,11 +290,15 @@ pub(super) fn run_cochran_q(
     if dropped_rows > 0 {
         warnings.push(ResultWarning {
             code: "W_LISTWISE_DELETION".to_owned(),
-            message_id: format!("{dropped_rows} baris tidak lengkap dikeluarkan dari uji Cochran Q."),
+            message_id: format!(
+                "{dropped_rows} baris tidak lengkap dikeluarkan dari uji Cochran Q."
+            ),
             message_en: format!("{dropped_rows} incomplete rows were omitted from Cochran's Q."),
         });
     }
-    if discordant_effective_n < 4 || discordant_effective_n.saturating_mul(columns.len() as u64) < 24 {
+    if discordant_effective_n < 4
+        || discordant_effective_n.saturating_mul(columns.len() as u64) < 24
+    {
         warnings.push(ResultWarning {
             code: "W_SMALL_SAMPLE_Q_APPROXIMATION".to_owned(),
             message_id: format!("Hanya {discordant_effective_n} subjek efektif bervariasi; pendekatan chi-kuadrat Cochran Q mungkin kurang akurat."),
@@ -303,7 +307,10 @@ pub(super) fn run_cochran_q(
     }
     check_cancelled(cancelled)?;
     Ok((
-        vec![ResultBlock::Table(condition_table), ResultBlock::Table(result_table)],
+        vec![
+            ResultBlock::Table(condition_table),
+            ResultBlock::Table(result_table),
+        ],
         warnings,
     ))
 }
@@ -312,12 +319,16 @@ fn binary_index(levels: &[Value], value: &Value) -> Result<usize, EngineError> {
     levels
         .iter()
         .position(|level| category_cmp(level, value).is_eq())
-        .ok_or_else(|| EngineError::InvalidRequest("binary category lookup failed".to_owned()))
+        .ok_or_else(|| {
+            EngineError::InvalidRequest("binary category lookup failed".to_owned())
+        })
 }
 
 fn count_as_usize(value: u64) -> Result<usize, EngineError> {
     usize::try_from(value).map_err(|_| {
-        EngineError::InvalidRequest("matched count exceeds this platform's integer range".to_owned())
+        EngineError::InvalidRequest(
+            "matched count exceeds this platform's integer range".to_owned(),
+        )
     })
 }
 
@@ -335,9 +346,21 @@ mod tests {
             "Matched binary conditions",
             patterns.len(),
             vec![
-                Column::new("A", ColumnData::Bool(patterns.iter().map(|row| Some(row.0)).collect())).unwrap(),
-                Column::new("B", ColumnData::Bool(patterns.iter().map(|row| Some(row.1)).collect())).unwrap(),
-                Column::new("C", ColumnData::Bool(patterns.iter().map(|row| Some(row.2)).collect())).unwrap(),
+                Column::new(
+                    "A",
+                    ColumnData::Bool(patterns.iter().map(|row| Some(row.0)).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "B",
+                    ColumnData::Bool(patterns.iter().map(|row| Some(row.1)).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "C",
+                    ColumnData::Bool(patterns.iter().map(|row| Some(row.2)).collect()),
+                )
+                .unwrap(),
             ],
         )
         .unwrap()
@@ -381,9 +404,21 @@ mod tests {
             "Published Cochran Q example",
             patterns.len(),
             vec![
-                Column::new("A", ColumnData::Bool(patterns.iter().map(|row| Some(row.0)).collect())).unwrap(),
-                Column::new("B", ColumnData::Bool(patterns.iter().map(|row| Some(row.1)).collect())).unwrap(),
-                Column::new("C", ColumnData::Bool(patterns.iter().map(|row| Some(row.2)).collect())).unwrap(),
+                Column::new(
+                    "A",
+                    ColumnData::Bool(patterns.iter().map(|row| Some(row.0)).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "B",
+                    ColumnData::Bool(patterns.iter().map(|row| Some(row.1)).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "C",
+                    ColumnData::Bool(patterns.iter().map(|row| Some(row.2)).collect()),
+                )
+                .unwrap(),
                 Column::new("freq", ColumnData::I64(frequencies.iter().copied().map(Some).collect())).unwrap(),
             ],
         )
