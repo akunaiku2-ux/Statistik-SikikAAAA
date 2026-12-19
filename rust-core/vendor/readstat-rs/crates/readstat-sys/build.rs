@@ -5,6 +5,7 @@ use std::path::PathBuf;
 fn main() {
     let target = env::var("TARGET").unwrap();
     let is_emscripten = target.contains("emscripten");
+    let is_android = target.contains("android");
 
     let project_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
 
@@ -39,6 +40,9 @@ fn main() {
         .file(src.join("readstat_value.c"))
         .file(src.join("readstat_variable.c"))
         .file(src.join("readstat_writer.c"));
+    if is_android {
+        cc.file(src.join("readstat_android_iconv.c"));
+    }
 
     // SAS format support (always needed)
     cc.file(sas.join("ieee.c"))
