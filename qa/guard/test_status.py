@@ -12,7 +12,7 @@ class StatusTest(unittest.TestCase):
     def test_missing_sources_reported_not_passed(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = status.render(Path(tmp))
-        self.assertIn('Progres belum tersedia', output)
+        self.assertIn('Progress belum tersedia', output)
         self.assertIn('Katalog mesin aktual tidak tersedia', output)
         self.assertIn('Laporan pembanding mesin aktual tidak tersedia', output)
 

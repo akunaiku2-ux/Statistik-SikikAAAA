@@ -106,9 +106,9 @@ def render(root, catalog=None, oracle=None, issues=None, source_sha=None, oracle
         path = root / 'docs/progress' / f'{agent}.md'
         output.extend([f'## {agent.upper()}', ''])
         if not path.exists():
-            output.append('Progres belum tersedia.')
+            output.append('Progress belum tersedia.')
         else:
-            output.append(f'[Progres lengkap](progress/{agent}.md)')
+            output.append(f'[Progress lengkap](progress/{agent}.md)')
             output.extend([''] + summarize_progress(path.read_text(encoding='utf-8')))
             ledger_path = root / 'docs/progress' / agent / 'LEDGER.md'
             if ledger_path.is_file():
