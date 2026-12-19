@@ -482,3 +482,100 @@ fn parquet_error(error: impl std::fmt::Display) -> DataError {
         reason: error.to_string(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use super::*;
+
+    fn temporary_parquet_path(test_name: &str) -> String {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir()
+            .join(format!(
+                "statforge-{test_name}-{}-{nonce}.parquet",
+                std::process::id()
+            ))
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    #[test]
+    fn parquet_round_trip_preserves_all_storage_types_and_missing_values() {
+        let source = Dataset::new(
+            "source",
+            "Parquet types",
+            3,
+            vec![
+                Column::new(
+                    "real",
+                    ColumnData::F64(vec![Some(1.25), None, Some(-3.5)]),
+                )
+                .unwrap(),
+                Column::new("integer", ColumnData::I64(vec![Some(-7), None, Some(9)]))
+                    .unwrap(),
+                Column::new(
+                    "text",
+                    ColumnData::Str(vec![Some("Aceh β".to_owned()), None, Some(String::new())]),
+                )
+                .unwrap(),
+                Column::new(
+                    "flag",
+                    ColumnData::Bool(vec![Some(true), None, Some(false)]),
+                )
+                .unwrap(),
+                Column::new(
+                    "date",
+                    ColumnData::Date(vec![Some(-1), None, Some(20_000)]),
+                )
+                .unwrap(),
+                Column::new(
+                    "instant",
+                    ColumnData::DateTime(vec![Some(1_735_689_600_123), None, Some(-1)]),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let path = temporary_parquet_path("round-trip");
+        fs::write(&path, source.to_parquet_bytes().unwrap()).unwrap();
+
+        let restored = Dataset::from_parquet_file("restored", "Restored", &path).unwrap();
+        fs::remove_file(path).unwrap();
+
+        assert_eq!(restored.row_count(), source.row_count());
+        assert_eq!(restored.columns().len(), source.columns().len());
+        for (actual, expected) in restored.columns().iter().zip(source.columns()) {
+            assert_eq!(actual.name(), expected.name());
+            assert_eq!(actual.data(), expected.data());
+        }
+    }
+
+    #[test]
+    fn malformed_parquet_is_reported_as_a_codec_error() {
+        let path = temporary_parquet_path("malformed");
+        fs::write(&path, b"not a parquet file").unwrap();
+        let result = Dataset::from_parquet_file("broken", "Broken", &path);
+        fs::remove_file(path).unwrap();
+        assert!(matches!(
+            result,
+            Err(DataError::TabularCodec {
+                format: "parquet",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn parquet_rejects_an_empty_schema() {
+        let dataset = Dataset::new("empty", "Empty", 0, Vec::new()).unwrap();
+        assert_eq!(
+            dataset.to_parquet_bytes(),
+            Err(DataError::NoTabularColumns { format: "parquet" })
+        );
+    }
+}
