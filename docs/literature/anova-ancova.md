@@ -54,12 +54,14 @@ Official Scopus Preview source profiles (copyable URLs): Source 28110 `https://w
 
 ## Article-record lookup attempt (2026-12-19)
 
-A Scopus Preview document search was attempted separately for each reference DOI: `10.2307/2527916`, `10.1037/0021-843X.110.1.40`, and `10.1186/s12874-024-02375-3`. All three requests redirected to the Elsevier sign-in page before showing document results or an EID. This is an access limitation, not evidence that the records are absent; no individual Scopus indexing status is verified here.
+A Scopus Preview document search was attempted separately for each reference DOI: `10.2307/2527916`, `10.1037/0021-843X.110.1.40`, and `10.1186/s12874-024-02375-3`. All three Scopus Preview DOI searches redirected to the Elsevier sign-in page before showing document results or an EID. A subsequent DOI-exact lookup in OUCI surfaced the matching article metadata and OUCI’s own Scopus-indexing field for all three; that secondary aggregator evidence is recorded below, not represented as an EID or first-party Scopus result.
 
-| DOI | Citation identity | Official Scopus source/year observation | Direct article record |
-|---|---|---|---|
-| `10.2307/2527916` | Cochran (1957), *Biometrics* | Source 28861 coverage has a gap at 1957 | Search redirected to sign-in; no result/EID |
-| `10.1037/0021-843X.110.1.40` | Miller & Chapman (2001), *Journal of Abnormal Psychology* | Source 15370 coverage through 2021 includes 2001; source is discontinued | Search redirected to sign-in; no result/EID |
-| `10.1186/s12874-024-02375-3` | Gao et al. (2024), *BMC Medical Research Methodology* | Source 28110 coverage 2001–2026 includes 2024 | Search redirected to sign-in; no result/EID |
+| DOI | Citation identity | Official Scopus source/year observation | OUCI article-level field | Direct Scopus Preview lookup |
+|---|---|---|---|---|
+| `10.2307/2527916` | Cochran (1957), *Biometrics* | Source 28861 coverage has a gap at 1957 | OUCI reports “Indexed in Scopus: Yes” (record URL: `https://ouci.dntb.gov.ua/en/works/98dLyDr9/`); title, author, DOI, journal, and year match | Redirected to sign-in; no result/EID |
+| `10.1037/0021-843X.110.1.40` | Miller & Chapman (2001), *Journal of Abnormal Psychology* | Source 15370 coverage through 2021 includes 2001; source is discontinued | OUCI reports “Indexed in Scopus: Yes” (record URL: `https://ouci.dntb.gov.ua/en/works/4zGA8QEl/`); title, authors, DOI, journal, and year match | Redirected to sign-in; no result/EID |
+| `10.1186/s12874-024-02375-3` | Gao et al. (2024), *BMC Medical Research Methodology* | Source 28110 coverage 2001–2026 includes 2024 | OUCI reports “Indexed in Scopus: Yes” (record URL: `https://ouci.dntb.gov.ua/en/works/962vrvr9/`); title, authors, DOI, journal, and year match | Redirected to sign-in; no result/EID |
 
-Interpretation: the two source-year matches identify candidates only; they do not prove Scopus has an individual record for either DOI. The two source-level negative observations likewise do not prove that an individual record is absent. All three article-level statuses remain unverified.
+Interpretation: OUCI presents article-specific metadata with exact DOI/citation identity and reports “Yes” for all three Scopus-indexing fields. This is useful secondary evidence, including for Cochran despite the source-coverage gap, but OUCI is not Scopus and no first-party Scopus document page/EID was accessible to corroborate it. Record direct Scopus status as **secondary evidence: 3 reported yes; first-party EID verified: 0/3**. Do not treat source/year coverage alone as proof, or the login redirect as evidence of absence.
+
+OUCI record URLs are shown as copyable code because the hosted repository link checker received HTTP 403 responses for all six OUCI pages; the records were fetched and reviewed manually. This access behavior does not change the recorded metadata or its secondary-source status.
