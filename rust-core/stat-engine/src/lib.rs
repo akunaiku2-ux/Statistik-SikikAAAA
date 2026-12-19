@@ -9730,16 +9730,38 @@ mod tests {
             ],
         )
         .unwrap();
-        let mut mcnemar = MethodRequest::new(MCNEMAR_ID, dataset.dataset_id(), CompatibilityProfile::Neutral);
-        mcnemar.roles.insert("first".to_owned(), vec!["before".to_owned()]);
-        mcnemar.roles.insert("second".to_owned(), vec!["after".to_owned()]);
+        let mut mcnemar = MethodRequest::new(
+            MCNEMAR_ID,
+            dataset.dataset_id(),
+            CompatibilityProfile::Neutral,
+        );
+        mcnemar
+            .roles
+            .insert("first".to_owned(), vec!["before".to_owned()]);
+        mcnemar
+            .roles
+            .insert("second".to_owned(), vec!["after".to_owned()]);
         let mcnemar_result = run_method(&dataset, &mcnemar).unwrap();
         assert_eq!(mcnemar_result.blocks.len(), 2);
         assert_eq!(mcnemar_result.method_id, MCNEMAR_ID);
-        assert_eq!(mcnemar_result.options_effective.get("continuity"), Some(&MethodOptionValue::Boolean(true)));
+        assert_eq!(
+            mcnemar_result.options_effective.get("continuity"),
+            Some(&MethodOptionValue::Boolean(true))
+        );
 
-        let mut cochran = MethodRequest::new(COCHRAN_Q_ID, dataset.dataset_id(), CompatibilityProfile::Neutral);
-        cochran.roles.insert("variables".to_owned(), vec!["before".to_owned(), "after".to_owned(), "followup".to_owned()]);
+        let mut cochran = MethodRequest::new(
+            COCHRAN_Q_ID,
+            dataset.dataset_id(),
+            CompatibilityProfile::Neutral,
+        );
+        cochran.roles.insert(
+            "variables".to_owned(),
+            vec![
+                "before".to_owned(),
+                "after".to_owned(),
+                "followup".to_owned(),
+            ],
+        );
         let cochran_result = run_method(&dataset, &cochran).unwrap();
         assert_eq!(cochran_result.blocks.len(), 2);
         assert_eq!(cochran_result.method_id, COCHRAN_Q_ID);
@@ -9748,7 +9770,13 @@ mod tests {
     #[test]
     fn mantel_haenszel_matches_published_r_reference_example() {
         // Agresti's penicillin/rabbits table reproduced in R's stats::mantelhaen.test docs.
-        let strata = [(0, 6, 0, 5), (3, 3, 0, 6), (6, 0, 2, 4), (5, 1, 6, 0), (2, 0, 5, 0)];
+        let strata = [
+            (0, 6, 0, 5),
+            (3, 3, 0, 6),
+            (6, 0, 2, 4),
+            (5, 1, 6, 0),
+            (2, 0, 5, 0),
+        ];
         let (mut rows, mut columns, mut groups) = (Vec::new(), Vec::new(), Vec::new());
         for (group, (a, b, c, d)) in strata.into_iter().enumerate() {
             for (r, col, count) in [(0, 0, a), (0, 1, b), (1, 0, c), (1, 1, d)] {
@@ -9764,12 +9792,23 @@ mod tests {
             "Mantel-Haenszel reference",
             rows.len(),
             vec![
-                Column::new("exposure", ColumnData::I64(rows)).unwrap().with_measure(stat_data::Measure::Nominal),
-                Column::new("outcome", ColumnData::I64(columns)).unwrap().with_measure(stat_data::Measure::Nominal),
-                Column::new("site", ColumnData::I64(groups)).unwrap().with_measure(stat_data::Measure::Nominal),
+                Column::new("exposure", ColumnData::I64(rows))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Nominal),
+                Column::new("outcome", ColumnData::I64(columns))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Nominal),
+                Column::new("site", ColumnData::I64(groups))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Nominal),
             ],
-        ).unwrap();
-        let mut request = MethodRequest::new(MANTEL_HAENSZEL_ID, dataset.dataset_id(), CompatibilityProfile::Neutral);
+        )
+        .unwrap();
+        let mut request = MethodRequest::new(
+            MANTEL_HAENSZEL_ID,
+            dataset.dataset_id(),
+            CompatibilityProfile::Neutral,
+        );
         request.roles.insert("rows".into(), vec!["exposure".into()]);
         request.roles.insert("columns".into(), vec!["outcome".into()]);
         request.roles.insert("strata".into(), vec!["site".into()]);
@@ -9781,7 +9820,9 @@ mod tests {
         assert_close(number_cell(&summary.rows[0][5]), 0.0474722551429182, 1.0e-10);
         assert_close(number_cell(&summary.rows[0][6]), 7.0, 1.0e-12);
 
-        request.options.insert("continuity".into(), MethodOptionValue::Boolean(false));
+        request
+            .options
+            .insert("continuity".into(), MethodOptionValue::Boolean(false));
         let uncorrected = run_method(&dataset, &request).unwrap();
         let ResultBlock::Table(summary) = &uncorrected.blocks[1] else { panic!("summary table expected") };
         assert_close(number_cell(&summary.rows[0][3]), 5.6571428571428575, 1.0e-12);
