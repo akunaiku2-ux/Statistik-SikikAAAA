@@ -367,12 +367,18 @@ fn extract(method: &str, poll: &J, extended_summary: bool) -> Res<BTreeMap<Strin
                 let cells = array(row)?;
                 values.insert(
                     format!("frequency_{}", index + 1),
-                    number(cells.get(frequency_column).ok_or("frequency row truncated")?)?,
+                    number(
+                        cells
+                            .get(frequency_column)
+                            .ok_or("frequency row truncated")?,
+                    )?,
                 );
             }
         } else if method == "general.crosstabs.association" {
             let stats = table_rows(table(result, "crosstabs.association")?, "statistic")?;
-            let pearson = stats.get("Pearson chi-square").ok_or("Pearson chi-square row missing")?;
+            let pearson = stats
+                .get("Pearson chi-square")
+                .ok_or("Pearson chi-square row missing")?;
             for (target, source) in [
                 ("pearson_statistic", "value"),
                 ("pearson_df", "df"),
