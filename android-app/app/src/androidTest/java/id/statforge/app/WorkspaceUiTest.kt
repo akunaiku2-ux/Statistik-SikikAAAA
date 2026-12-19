@@ -108,6 +108,12 @@ class WorkspaceUiTest {
             .edit().clear().commit()
     }
 
+    private fun clearCanvasDraftPreferences() {
+        InstrumentationRegistry.getInstrumentation().targetContext
+            .getSharedPreferences("statforge_canvas_draft", android.content.Context.MODE_PRIVATE)
+            .edit().clear().commit()
+    }
+
     @Before fun isolateVariableDraftBeforeTest() = clearVariableDraftPreferences()
     @After fun isolateVariableDraftAfterTest() = clearVariableDraftPreferences()
 
@@ -1032,6 +1038,8 @@ class WorkspaceUiTest {
     }
 
     @Test fun sampleToResultAndAllWorkspaces() {
+        clearCanvasDraftPreferences()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
         val fake = FakeEngineGateway()
         val gateway = object : EngineGateway by fake {
             override fun listSampleDatasets() = """[{"id":"sample.test","title_id":"Contoh","title_en":"Example","description_id":"Test","description_en":"Test","suitable_for":["general.example.summary"],"quick_templates":[{"sample_id":"sample.test","template_id":"sample.test.summary.v1","template_version":1,"method_id":"general.example.summary","profile":"neutral","roles":{"variables":["score"]},"options":{}}]}]"""
@@ -1045,24 +1053,66 @@ class WorkspaceUiTest {
             compose.runOnIdle { controller.start() }
             compose.waitUntil(10_000) { controller.state.value.connection == Connection.Ready && !controller.state.value.busy }
 
-            // Verify the four top-level destinations before navigating into the analysis flow.
-            listOf(Workspace.Canvas, Workspace.Output, Workspace.Analyze, Workspace.Data).forEach { workspace ->
+            // Each destination must render its own functional surface, not only a selected nav item.
+            listOf(Workspace.Data, Workspace.Analyze, Workspace.Canvas, Workspace.Output).forEach { workspace ->
                 compose.onNodeWithTag("workspace_${workspace.name}").performClick()
                 compose.waitUntil(5_000) { controller.state.value.workspace == workspace }
+                when (workspace) {
+                    Workspace.Data -> compose.onNodeWithTag("sample_sample.test").assertExists()
+                    Workspace.Analyze -> compose.onNodeWithText(context.getString(R.string.select_data_first)).assertExists()
+                    Workspace.Canvas -> {
+                        compose.onNodeWithTag("construct_name_input").performTextInput("Outcome")
+                        compose.onNodeWithTag("add_construct").performClick()
+                        compose.onNodeWithText("1. Outcome").performScrollTo().assertExists()
+                        compose.onNodeWithTag("sketch_node_0").assertExists()
+                        compose.onNodeWithTag("sketch_diagram").assertExists()
+                    }
+                    Workspace.Output -> compose.onNodeWithText(context.getString(R.string.no_output)).assertExists()
+                }
             }
+
+            compose.onNodeWithTag("workspace_Data").performClick()
             compose.onNodeWithTag("sample_sample.test").performClick()
-            compose.waitUntil(10_000) { controller.state.value.dataset != null && !controller.state.value.busy }
+            compose.waitUntil(10_000) {
+                controller.state.value.dataset != null && controller.state.value.rows != null && !controller.state.value.busy
+            }
+
+            // A loaded dataset enables the real method catalog and typed sample template.
+            compose.onNodeWithTag("workspace_Analyze").performClick()
+            compose.onNodeWithTag("method_search").assertExists()
+            compose.onNodeWithTag("method_general.example.summary").performScrollTo().assertExists()
+            compose.onNodeWithTag("workspace_Data").performClick()
             compose.onNodeWithTag("sample_method_general.example.summary").performScrollTo()
                 .assertTextContains("prefill for review", substring = true).performClick()
             compose.waitUntil(10_000) { controller.state.value.validation?.ok == true && !controller.state.value.validating }
             compose.runOnIdle { assertEquals(listOf("score"), controller.state.value.form?.roles?.get("variables")) }
-            // One tap loads the sample, one selects its reviewed template, one runs it.
+
+            // One tap loads the sample, one selects its reviewable template, one explicitly runs it.
             compose.onNodeWithTag("analysis_actions").performScrollTo()
             compose.onNodeWithTag("run_analysis").performScrollTo().assertIsEnabled().performClick()
             compose.waitUntil(10_000) { controller.state.value.workspace == Workspace.Output && controller.state.value.result != null && !controller.state.value.busy }
             compose.runOnIdle { assertEquals(1, fake.session.runCount) }
-            compose.onNodeWithTag("result_block_summary").assertExists()
-            compose.onNodeWithTag("result_table_content_summary").assertExists()
+
+            // Verify real, retained content in Data, Analyze, Canvas and Output after the fake run.
+            listOf(Workspace.Data, Workspace.Analyze, Workspace.Canvas, Workspace.Output).forEach { workspace ->
+                compose.onNodeWithTag("workspace_${workspace.name}").performClick()
+                compose.waitUntil(5_000) { controller.state.value.workspace == workspace }
+                when (workspace) {
+                    Workspace.Data -> {
+                        compose.onNodeWithTag("data_list").performScrollToNode(hasTestTag("data_cell_0_0"))
+                        compose.onNodeWithTag("data_cell_0_0").assertExists()
+                    }
+                    Workspace.Analyze -> compose.onNodeWithTag("run_analysis").assertExists()
+                    Workspace.Canvas -> {
+                        compose.onNodeWithTag("sketch_node_0").assertTextContains("Outcome")
+                        compose.onNodeWithTag("sketch_diagram").assertExists()
+                    }
+                    Workspace.Output -> {
+                        compose.onNodeWithTag("result_block_summary").assertExists()
+                        compose.onNodeWithTag("result_table_content_summary").assertExists()
+                    }
+                }
+            }
             compose.onNodeWithTag("result_toggle_summary").performClick()
             compose.onNodeWithTag("result_table_content_summary").assertDoesNotExist()
             compose.onNodeWithTag("result_toggle_summary").performClick()
@@ -1070,6 +1120,7 @@ class WorkspaceUiTest {
         } finally {
             compose.runOnIdle { controller.close() }
             compose.waitUntil(10_000) { fake.session.closed }
+            clearCanvasDraftPreferences()
         }
     }
 
