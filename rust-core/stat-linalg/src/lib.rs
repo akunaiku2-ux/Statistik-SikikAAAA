@@ -49,6 +49,9 @@ pub enum LinalgError {
     NotPositiveDefinite {
         pivot: usize,
     },
+    NotConverged {
+        sweeps: usize,
+    },
     NonFiniteInput {
         row: usize,
         col: usize,
@@ -109,6 +112,12 @@ impl Display for LinalgError {
                 f,
                 "matrix is not positive definite: pivot {pivot} is not strictly positive"
             ),
+            Self::NotConverged { sweeps } => {
+                write!(
+                    f,
+                    "iterative decomposition did not converge in {sweeps} sweeps"
+                )
+            }
             Self::NonFiniteInput { row, col } => {
                 write!(f, "matrix input at ({row}, {col}) is not finite")
             }
@@ -1035,6 +1044,170 @@ impl Matrix {
     }
 }
 
+/// Eigenvalues and eigenvectors of a real symmetric matrix.
+///
+/// `values` is sorted in descending order and `vectors` holds the matching
+/// eigenvectors as columns, so `A v_k = λ_k v_k` and `V` is orthonormal.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EigenDecomposition {
+    pub values: Vec<f64>,
+    pub vectors: Matrix,
+}
+
+impl Matrix {
+    /// Diagonalizes a real symmetric matrix with the cyclic Jacobi method.
+    ///
+    /// Jacobi keeps the accumulated eigenvector matrix orthonormal and reduces
+    /// the off-diagonal mass quadratically, so the residual `‖Av − λv‖∞` stays
+    /// small even for clustered eigenvalues, where power iteration and
+    /// deflation lose orthogonality. Eigenvalues are returned in descending
+    /// order with their eigenvectors as matching columns.
+    ///
+    /// Symmetry is required up to the same scale-aware tolerance as
+    /// [`cholesky_decompose`](Self::cholesky_decompose), and the input is then
+    /// symmetrized exactly so a one-sided rounding difference cannot grow.
+    pub fn eigen_symmetric(&self) -> Result<EigenDecomposition, LinalgError> {
+        self.eigen_symmetric_inner(None)
+    }
+
+    /// Cancellable version of [`eigen_symmetric`](Self::eigen_symmetric). The
+    /// flag is observed between rotations, so cancellation is bounded by one
+    /// sweep of `O(n²)` work rather than by the whole decomposition.
+    pub fn eigen_symmetric_cancellable(
+        &self,
+        cancelled: &AtomicBool,
+    ) -> Result<EigenDecomposition, LinalgError> {
+        self.eigen_symmetric_inner(Some(cancelled))
+    }
+
+    fn eigen_symmetric_inner(
+        &self,
+        cancelled: Option<&AtomicBool>,
+    ) -> Result<EigenDecomposition, LinalgError> {
+        check_cancellation(cancelled)?;
+        if self.rows != self.cols {
+            return Err(LinalgError::NotSquare {
+                rows: self.rows,
+                cols: self.cols,
+            });
+        }
+        self.validate_finite(cancelled)?;
+        let order = self.rows;
+        let mut scale = 0.0_f64;
+        for (index, value) in self.data.iter().enumerate() {
+            if index & 1023 == 0 {
+                check_cancellation(cancelled)?;
+            }
+            scale = scale.max(value.abs());
+        }
+        let symmetry_tolerance = 64.0 * f64::EPSILON * scale.max(1.0) * order as f64;
+        for row in 0..order {
+            for col in (row + 1)..order {
+                let difference = self.data[row * order + col] - self.data[col * order + row];
+                if difference.abs() > symmetry_tolerance {
+                    return Err(LinalgError::NotSymmetric { row, col });
+                }
+            }
+        }
+        let mut working = self.data.clone();
+        for row in 0..order {
+            for col in (row + 1)..order {
+                let mean = 0.5 * (working[row * order + col] + working[col * order + row]);
+                working[row * order + col] = mean;
+                working[col * order + row] = mean;
+            }
+        }
+        let mut vectors = Self::identity(order)?;
+        // A rotation is skipped once the off-diagonal entry has reached the
+        // resolution of the largest entry; sweeping further would only recycle
+        // rounding noise into the factors.
+        let threshold = f64::EPSILON * scale.max(1.0);
+        let max_sweeps = 64usize;
+        let mut sweeps_used = 0usize;
+        for sweep in 0..max_sweeps {
+            check_cancellation(cancelled)?;
+            sweeps_used = sweep + 1;
+            let mut rotated = false;
+            for pivot in 0..order {
+                for other in (pivot + 1)..order {
+                    let off_diagonal = working[pivot * order + other];
+                    if off_diagonal.abs() <= threshold {
+                        continue;
+                    }
+                    rotated = true;
+                    let gap = working[other * order + other] - working[pivot * order + pivot];
+                    let theta = gap / (2.0 * off_diagonal);
+                    let sign = if theta >= 0.0 { 1.0 } else { -1.0 };
+                    let tangent = sign / (theta.abs().hypot(1.0) + theta.abs());
+                    let cosine = 1.0 / (tangent * tangent + 1.0).sqrt();
+                    let sine = tangent * cosine;
+                    for index in 0..order {
+                        if index == pivot || index == other {
+                            continue;
+                        }
+                        if index & 1023 == 0 {
+                            check_cancellation(cancelled)?;
+                        }
+                        let left = working[index * order + pivot];
+                        let right = working[index * order + other];
+                        working[index * order + pivot] = cosine * left - sine * right;
+                        working[pivot * order + index] = working[index * order + pivot];
+                        working[index * order + other] = sine * left + cosine * right;
+                        working[other * order + index] = working[index * order + other];
+                    }
+                    working[pivot * order + pivot] -= tangent * off_diagonal;
+                    working[other * order + other] += tangent * off_diagonal;
+                    working[pivot * order + other] = 0.0;
+                    working[other * order + pivot] = 0.0;
+                    for index in 0..order {
+                        let left = vectors.data[index * order + pivot];
+                        let right = vectors.data[index * order + other];
+                        vectors.data[index * order + pivot] = cosine * left - sine * right;
+                        vectors.data[index * order + other] = sine * left + cosine * right;
+                    }
+                }
+            }
+            if !rotated {
+                break;
+            }
+        }
+        let mut largest_remaining = 0.0_f64;
+        for row in 0..order {
+            for col in (row + 1)..order {
+                largest_remaining = largest_remaining.max(working[row * order + col].abs());
+            }
+        }
+        if largest_remaining > threshold {
+            return Err(LinalgError::NotConverged {
+                sweeps: sweeps_used,
+            });
+        }
+        let mut indices = (0..order).collect::<Vec<_>>();
+        indices.sort_by(|left, right| {
+            let left_value = working[*left * order + *left];
+            let right_value = working[*right * order + *right];
+            right_value
+                .partial_cmp(&left_value)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(left.cmp(right))
+        });
+        let mut values = Vec::with_capacity(order);
+        let mut sorted_vectors = Self::zeros(order, order)?;
+        for (target, source) in indices.iter().enumerate() {
+            let source = *source;
+            values.push(working[source * order + source]);
+            for row in 0..order {
+                sorted_vectors.data[row * order + target] = vectors.data[row * order + source];
+            }
+        }
+        check_cancellation(cancelled)?;
+        Ok(EigenDecomposition {
+            values,
+            vectors: sorted_vectors,
+        })
+    }
+}
+
 fn zero_vector(length: usize, cancelled: Option<&AtomicBool>) -> Result<Vec<f64>, LinalgError> {
     check_cancellation(cancelled)?;
     let mut values = Vec::new();
@@ -1058,7 +1231,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{LinalgError, Matrix};
+    use super::{EigenDecomposition, LinalgError, Matrix};
 
     fn assert_close(actual: f64, expected: f64, tolerance: f64) {
         assert!(
@@ -1436,6 +1609,139 @@ mod tests {
                     (product - expected).abs() <= 1e-9 * (1.0 + expected.abs()),
                     "Cholesky solve differs at row {row}: {product} versus {expected}"
                 );
+            }
+        }
+    }
+
+    fn assert_symmetric_eigen_residual(
+        matrix: &Matrix,
+        eigen: &EigenDecomposition,
+        tolerance: f64,
+    ) {
+        let order = matrix.rows();
+        for (index, value) in eigen.values.iter().enumerate() {
+            for row in 0..order {
+                let mut product = 0.0_f64;
+                for col in 0..order {
+                    let loading = eigen.vectors.get(col, index).unwrap();
+                    product += matrix.get(row, col).unwrap() * loading;
+                }
+                let expected = value * eigen.vectors.get(row, index).unwrap();
+                let difference = (product - expected).abs();
+                assert!(
+                    difference <= tolerance,
+                    "eigen residual {difference} at ({row}, {index}) exceeds {tolerance}"
+                );
+            }
+        }
+        let gram = eigen
+            .vectors
+            .transpose()
+            .unwrap()
+            .multiply(&eigen.vectors)
+            .unwrap();
+        for row in 0..order {
+            for col in 0..order {
+                let expected = if row == col { 1.0 } else { 0.0 };
+                assert_close(gram.get(row, col).unwrap(), expected, tolerance.max(1e-15));
+            }
+        }
+    }
+
+    #[test]
+    fn eigen_symmetric_diagonalizes_a_two_by_two_matrix() {
+        // [[2, 1], [1, 2]] has eigenvalues 3 and 1 with eigenvectors along
+        // (1, 1) and (1, -1); the residual checks the sign-independent claim.
+        let matrix = Matrix::new(2, 2, vec![2.0, 1.0, 1.0, 2.0]).unwrap();
+        let eigen = matrix.eigen_symmetric().unwrap();
+        assert_close(eigen.values[0], 3.0, 1e-14);
+        assert_close(eigen.values[1], 1.0, 1e-14);
+        assert_symmetric_eigen_residual(&matrix, &eigen, 1e-12);
+    }
+
+    #[test]
+    fn eigen_symmetric_sorts_diagonal_entries_descending() {
+        let values = vec![5.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 3.0];
+        let matrix = Matrix::new(3, 3, values).unwrap();
+        let eigen = matrix.eigen_symmetric().unwrap();
+        assert_eq!(eigen.values.len(), 3);
+        assert_close(eigen.values[0], 5.0, 0.0);
+        assert_close(eigen.values[1], 3.0, 0.0);
+        assert_close(eigen.values[2], 1.0, 0.0);
+        assert_symmetric_eigen_residual(&matrix, &eigen, 0.0);
+    }
+
+    #[test]
+    fn eigen_symmetric_keeps_residual_and_trace_on_a_gram_matrix() {
+        // Gram of a fixed 4x3 design: symmetric positive semidefinite, so the
+        // eigenvalues must stay non-negative and sum to the trace.
+        let values = vec![1.0, 2.0, 0.5, 2.0, 3.0, 0.25, 0.5, 0.25, 1.5, 1.5, 1.0, 2.5];
+        let design = Matrix::new(4, 3, values).unwrap();
+        let gram = design.transpose().unwrap().multiply(&design).unwrap();
+        let eigen = gram.eigen_symmetric().unwrap();
+        assert_symmetric_eigen_residual(&gram, &eigen, 1e-10);
+        let trace = gram.get(0, 0).unwrap() + gram.get(1, 1).unwrap() + gram.get(2, 2).unwrap();
+        let total: f64 = eigen.values.iter().sum();
+        assert_close(total, trace, 1e-10);
+        assert!(
+            eigen.values[2] >= -1e-12,
+            "positive semidefinite Gram went negative"
+        );
+    }
+
+    #[test]
+    fn eigen_symmetric_rejects_rectangular_and_asymmetric_matrices() {
+        let rectangular = Matrix::new(2, 3, vec![0.0_f64; 6]).unwrap();
+        assert!(matches!(
+            rectangular.eigen_symmetric(),
+            Err(LinalgError::NotSquare { rows: 2, cols: 3 })
+        ));
+        let asymmetric = Matrix::new(2, 2, vec![4.0, 1.0, 2.0, 3.0]).unwrap();
+        assert!(matches!(
+            asymmetric.eigen_symmetric(),
+            Err(LinalgError::NotSymmetric { row: 0, col: 1 })
+        ));
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            cases: 64,
+            failure_persistence: None,
+            rng_seed: proptest::test_runner::RngSeed::Fixed(20_261_220),
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn eigen_symmetric_residuals_stay_small_for_random_symmetric_matrices(
+            entries in prop::collection::vec(-5.0f64..5.0, 9)
+        ) {
+            // Symmetrize arbitrary draws so every generated case is admissible.
+            let order = 3;
+            let mut data = vec![0.0_f64; order * order];
+            for row in 0..order {
+                for col in 0..order {
+                    let forward = entries[row * order + col];
+                    let backward = entries[col * order + row];
+                    data[row * order + col] = 0.5 * (forward + backward);
+                }
+            }
+            let matrix = Matrix::new(order, order, data).unwrap();
+            let eigen = matrix.eigen_symmetric().unwrap();
+            let tolerance = 1e-10 * (1.0 + matrix.frobenius_norm());
+            for (index, value) in eigen.values.iter().enumerate() {
+                for row in 0..order {
+                    let mut product = 0.0_f64;
+                    for col in 0..order {
+                        let loading = eigen.vectors.get(col, index).unwrap();
+                        product += matrix.get(row, col).unwrap() * loading;
+                    }
+                    let expected = value * eigen.vectors.get(row, index).unwrap();
+                    let difference = product - expected;
+                    prop_assert!(
+                        difference.abs() <= tolerance,
+                        "eigen residual {difference} at ({row}, {index})"
+                    );
+                }
             }
         }
     }
