@@ -1,0 +1,29 @@
+# Rust / Cargo
+/target/
+**/target/
+
+# Gradle / Android
+.gradle/
+**/.gradle/
+**/build/
+local.properties
+*.iml
+
+# R / renv
+.Rhistory
+.RData
+.Ruserdata
+renv/library/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Local IDE and operating-system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
