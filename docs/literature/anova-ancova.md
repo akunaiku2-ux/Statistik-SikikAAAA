@@ -43,6 +43,7 @@ The slope-homogeneity diagnostic tests all group-by-covariate terms jointly agai
 
 - Cochran, W. G. (1957). Analysis of covariance: Its nature and uses. *Biometrics*, 13(3), 261–281. https://doi.org/10.2307/2527916
 - Miller, G. A., & Chapman, J. P. (2001). Misunderstanding analysis of covariance. *Journal of Abnormal Psychology*, 110(1), 40–48. https://doi.org/10.1037/0021-843X.110.1.40
+
 ## Scopus coverage verification (2026-12-18)
 
 - The official Scopus Preview source record for *BMC Medical Research Methodology* (Source ID 28110; ISSN 1471-2288) lists coverage from 2001 through 2026. The cited Gao, Liu, and Matsouaka (2024) article's publisher record confirms the journal, publication date, and DOI 10.1186/s12874-024-02375-3; 2024 falls within the Scopus source coverage. This verifies journal-level coverage for the cited publication year, not a separate article-level Scopus EID.
