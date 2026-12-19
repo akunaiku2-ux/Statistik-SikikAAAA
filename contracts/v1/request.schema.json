@@ -167,6 +167,30 @@
         "moderations",
         "layout"
       ]
+    },
+    "spatial": {
+      "type": "object",
+      "properties": {
+        "weights": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "contiguity",
+                "knn",
+                "distance",
+                "matrix"
+              ]
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      },
+      "required": [
+        "weights"
+      ]
     }
   },
   "required": [

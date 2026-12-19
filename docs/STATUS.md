@@ -8,9 +8,9 @@ Status dibuat dari sumber local; "tidak tersedia" bukan berarti lulus.
 
 Ringkasan terbaru dari entri bertanggal (up to 500 characters): Melanjutkan secara berurutan setelah summary: `general.descriptives.explore` sekarang memiliki dispatch engine neutral, role numerik `variables`, tabel summary, histogram equal-width dengan opsi `histogram_bins` tervalidasi (1–64, default 8), serta chart normal Q-Q dengan referensi garis kuartil. Chart block v1 kini menjadi bagian `ResultBlock` dan diserialisasi oleh FFI; output grafik menolak nilai antara non-finite, memvalidasi jumlah bin histogram hingga 64 dan membatasi plot Q-Q hingga...
 Rincian ledger agen:
-- Tugas: DONE: 6; IN_PROGRESS: 0; BLOCKED_EXTERNAL: 31; belum dimulai: 16; total: 53.
+- Tugas: DONE: 7; IN_PROGRESS: 0; BLOCKED_EXTERNAL: 31; belum dimulai: 15; total: 53.
 - Aktif/terblokir: C-002.1 Entri katalog P2 (±161 ID) [BLOCKED_EXTERNAL]; C-006.1 Operasi `impute*` (P2) [BLOCKED_EXTERNAL]; C-008 Metode P1: deskriptif, asumsi, crosstabs [BLOCKED_EXTERNAL]; C-009 Metode P1: t-test & nonparametrik [BLOCKED_EXTERNAL]
-Entri terbaru: 2026-12-19 — Batas tugas: sinkronisasi `main` dan antrean baru
+Entri terbaru: 2026-12-19 — C-003.2 eigen simetris selesai; format trailer commit di gate baru
 
 ## APP
 
@@ -18,19 +18,19 @@ Entri terbaru: 2026-12-19 — Batas tugas: sinkronisasi `main` dan antrean baru
 
 Ringkasan terbaru dari entri bertanggal (up to 500 characters): - Fase aktif: A2 Data Studio, satu kebutuhan pada satu waktu. Subbagian grid paging untuk dataset sintetis 100.001×30 diperiksa: `jumpToLargeDatasetRowShowsRequestedRowWithBoundedWindow` mencari baris 99.999 dengan request terbatas 50 baris × 10 kolom; `WindowPagingTest.largeWideDatasetRequestsOnlyBoundedRowAndColumnWindows` menguji batas dan halaman. Exact target code `981b45a` menjalankan full instrumentation 50289710643 (97/0/0/0 XML records, x86_64 hardware-KVM); nama test paging tidak...
 Rincian ledger agen:
-- Tugas: DONE: 12; IN_PROGRESS: 1; BLOCKED_EXTERNAL: 0; belum dimulai: 27; total: 40.
-- Aktif/terblokir: A-013 Shell aplikasi [IN_PROGRESS]
-Entri terbaru: 2026-12-16 — A-013 hosted verification and policy mismatch
+- Tugas: DONE: 14; IN_PROGRESS: 1; BLOCKED_EXTERNAL: 0; belum dimulai: 25; total: 40.
+- Aktif/terblokir: A-015 Data Studio: grid [IN_PROGRESS]
+Entri terbaru: 2026-12-16 — A-013 closed; A-014 started
 
 ## PLATFORM
 
 [Progress lengkap](progress/platform.md)
 
-Ringkasan terbaru dari entri bertanggal (up to 500 characters): PR #234 exact tested head `1908955cbb1a38f254f47deb8e93102d9a2d744f` passed hosted Guard/actionlint/ownership/repository-quality (`50451059192`) and Rust (`50451059206`). Charter regression confirms byte equality with all three persisted agent prompts. README stale master-prompt link fixed; build/security caveats reviewed. `scripts/status.py` now parses all three role ledgers/Journals and reports source-derived registry counts (3 implemented/118 planned/121 total, `registry.rs` SHA-256...
+Ringkasan terbaru dari entri bertanggal (up to 500 characters): Initial audit: eight Draft 2020-12 schemas cover catalog, dataset-info, errors, job-poll, request, result, rows-window, and validation response. Existing self-tests validate schema structure but only four broad payload behaviors; P-008 will map the Charter A.7.3–A.7.6 requirements to regression coverage before any schema edits.
 Rincian ledger agen:
-- Tugas: DONE: 6; IN_PROGRESS: 0; BLOCKED_EXTERNAL: 1; belum dimulai: 25; total: 32.
-- Aktif/terblokir: P-003 Pengaturan repo, label, templat, berkas akar [BLOCKED_EXTERNAL]
-Entri terbaru: 2026-12-19 — P-007 acceptance
+- Tugas: DONE: 6; IN_PROGRESS: 1; BLOCKED_EXTERNAL: 1; belum dimulai: 24; total: 32.
+- Aktif/terblokir: P-003 Pengaturan repo, label, templat, berkas akar [BLOCKED_EXTERNAL]; P-008 Skema kontrak [IN_PROGRESS]
+Entri terbaru: 2026-12-19 — P-008 schema test-first audit
 
 ## Katalog
 

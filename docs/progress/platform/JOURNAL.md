@@ -103,3 +103,17 @@
 - PR #234 exact tested head `1908955cbb1a38f254f47deb8e93102d9a2d744f`: hosted Guard/actionlint/ownership/repository-quality run `50451059192` and Rust `50451059206` all passed. The spelling diagnostics uncovered and fixed `Progres`/`progres`, `maks`, `lokal`, and `statis` Indonesian-string false positives; final spell-check is green. Earlier repository-quality failure on `TODO` display was also fixed and regression-tested.
 - README path/build guidance and product/JNI claims reviewed; relative links pass. Charter exact-byte equality verified across all three agent prompts. Status now summarizes three available agent ledgers and Journals, current issue labels, oracle evidence, and canonical catalog counts. Direct runtime catalog/coverage artifact remained unavailable via Actions artifact EOF; static count fallback is explicit and fail-closed against exact source logic, not represented as runtime evidence.
 - P-007 marked DONE on these acceptance results. PR #234 remains open for merge. At the task boundary, issue #220 was re-read and remains OPEN. Repository settings API re-read hit REST rate limit HTTP 403, so prior read-only settings values remain last-known rather than freshly confirmed; settings writes and GPL relicensing authority remain externally blocked. P-008 is now the sole active task per serial ledger.
+
+
+## 2026-12-19 — P-007 merged; P-008 started
+
+- PR #234 merged by squash at `f09b808345cf81a1dc21304f0f7ca769677a75fe` after final PR head `e3f33baeb27922bf9644ef187630eea63b85315d` passed Guard/actionlint/ownership/repository-quality run `50451196103` and Rust run `50451196135`. P-007 is DONE.
+- Revisited P-003: issue #220 still OPEN. Repository settings REST read is rate-limited (HTTP 403), so previous successful read remains last-known, not freshly confirmed; no write was attempted. GPL relicensing authority remains unavailable.
+- Began P-008 serially. Initial audit found eight existing Draft 2020-12 schemas and four broad self-validation test methods; next test-first step is requirement-level mapping to Charter A.7.3–A.7.6 and comprehensive valid/invalid regression cases.
+
+
+## 2026-12-19 — P-008 schema test-first audit
+
+- Read Charter A.7.3–A.7.6 and mapped the eight existing schema files to the data catalog, request/model/spatial, result blocks, validation issues, error envelope, and job poll. Existing self-validation had only four broad behavioral tests.
+- Added failing regressions before schema edits: unknown result block (Charter says ignore/fallback) incorrectly failed; arbitrary `request.spatial.weights.type` and wrong weights type incorrectly passed; chart `y` string incorrectly passed despite numeric-or-null contract. Updated schemas: typed four spatial weight kinds while retaining extension fields; unknown result block fallback branch; chart `y/lo/hi` restricted to number-or-null. Updated schema README and expanded self-validation to schema inventory/unique IDs, dataset/window nulls/ranges, SEM request shape, validation issue and fix, and additive error codes.
+- Verification: focused schema tests 10/10; full `qa/contract-tests` 57/57. These are local only; exact hosted PR checks remain required. No CORE/APP implementation files or fixtures changed.
