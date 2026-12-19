@@ -1061,7 +1061,10 @@ class WorkspaceUiTest {
                     Workspace.Data -> compose.onNodeWithTag("sample_sample.test").assertExists()
                     Workspace.Analyze -> compose.onNodeWithText(context.getString(R.string.select_data_first)).assertExists()
                     Workspace.Canvas -> {
-                        compose.onNodeWithTag("construct_name_input").assertExists()
+                        compose.onNodeWithTag("construct_name_input").performTextInput("Outcome")
+                        compose.onNodeWithTag("add_construct").performClick()
+                        compose.onNodeWithText("1. Outcome").performScrollTo().assertExists()
+                        compose.onNodeWithTag("sketch_node_0").assertExists()
                         compose.onNodeWithTag("sketch_diagram").assertExists()
                     }
                     Workspace.Output -> compose.onNodeWithText(context.getString(R.string.no_output)).assertExists()
@@ -1101,7 +1104,7 @@ class WorkspaceUiTest {
                     }
                     Workspace.Analyze -> compose.onNodeWithTag("run_analysis").assertExists()
                     Workspace.Canvas -> {
-                        compose.onNodeWithTag("add_construct").assertExists()
+                        compose.onNodeWithTag("sketch_node_0").assertTextContains("Outcome")
                         compose.onNodeWithTag("sketch_diagram").assertExists()
                     }
                     Workspace.Output -> {
