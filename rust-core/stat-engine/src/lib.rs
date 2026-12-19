@@ -9810,23 +9810,41 @@ mod tests {
             CompatibilityProfile::Neutral,
         );
         request.roles.insert("rows".into(), vec!["exposure".into()]);
-        request.roles.insert("columns".into(), vec!["outcome".into()]);
+        request
+            .roles
+            .insert("columns".into(), vec!["outcome".into()]);
         request.roles.insert("strata".into(), vec!["site".into()]);
         let result = run_method(&dataset, &request).unwrap();
         assert_eq!(result.blocks.len(), 2);
-        let ResultBlock::Table(summary) = &result.blocks[1] else { panic!("summary table expected") };
+        let ResultBlock::Table(summary) = &result.blocks[1] else {
+            panic!("summary table expected")
+        };
         assert_eq!(summary.rows[0][0], super::TableCell::Integer(54));
         assert_close(number_cell(&summary.rows[0][3]), 3.928571428571429, 1.0e-12);
-        assert_close(number_cell(&summary.rows[0][5]), 0.0474722551429182, 1.0e-10);
+        assert_close(
+            number_cell(&summary.rows[0][5]),
+            0.0474722551429182,
+            1.0e-10,
+        );
         assert_close(number_cell(&summary.rows[0][6]), 7.0, 1.0e-12);
 
         request
             .options
             .insert("continuity".into(), MethodOptionValue::Boolean(false));
         let uncorrected = run_method(&dataset, &request).unwrap();
-        let ResultBlock::Table(summary) = &uncorrected.blocks[1] else { panic!("summary table expected") };
-        assert_close(number_cell(&summary.rows[0][3]), 5.6571428571428575, 1.0e-12);
-        assert_close(number_cell(&summary.rows[0][5]), 0.017384420352066183, 1.0e-10);
+        let ResultBlock::Table(summary) = &uncorrected.blocks[1] else {
+            panic!("summary table expected")
+        };
+        assert_close(
+            number_cell(&summary.rows[0][3]),
+            5.6571428571428575,
+            1.0e-12,
+        );
+        assert_close(
+            number_cell(&summary.rows[0][5]),
+            0.017384420352066183,
+            1.0e-10,
+        );
     }
 
     #[test]
@@ -9846,38 +9864,73 @@ mod tests {
             "Nominal ratings",
             first.len(),
             vec![
-                Column::new("rater_a", ColumnData::I64(first.clone())).unwrap().with_measure(stat_data::Measure::Nominal),
-                Column::new("rater_b", ColumnData::I64(second.clone())).unwrap().with_measure(stat_data::Measure::Nominal),
+                Column::new("rater_a", ColumnData::I64(first.clone()))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Nominal),
+                Column::new("rater_b", ColumnData::I64(second.clone()))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Nominal),
             ],
-        ).unwrap();
-        let mut request = MethodRequest::new(COHENS_KAPPA_ID, nominal_dataset.dataset_id(), CompatibilityProfile::Neutral);
+        )
+        .unwrap();
+        let mut request = MethodRequest::new(
+            COHENS_KAPPA_ID,
+            nominal_dataset.dataset_id(),
+            CompatibilityProfile::Neutral,
+        );
         request.roles.insert("first".into(), vec!["rater_a".into()]);
-        request.roles.insert("second".into(), vec!["rater_b".into()]);
+        request
+            .roles
+            .insert("second".into(), vec!["rater_b".into()]);
         let result = run_method(&nominal_dataset, &request).unwrap();
         assert_eq!(result.blocks.len(), 2);
-        let ResultBlock::Table(summary) = &result.blocks[1] else { panic!("kappa summary expected") };
+        let ResultBlock::Table(summary) = &result.blocks[1] else {
+            panic!("kappa summary expected")
+        };
         assert_eq!(summary.rows[0][0], super::TableCell::Integer(100));
         assert_close(number_cell(&summary.rows[0][1]), 0.85, 1.0e-12);
         assert_close(number_cell(&summary.rows[0][2]), 0.50, 1.0e-12);
         assert_close(number_cell(&summary.rows[0][3]), 0.70, 1.0e-12);
-        request.options.insert("weighting".into(), MethodOptionValue::String("linear".into()));
-        assert!(matches!(run_method(&nominal_dataset, &request), Err(EngineError::InvalidRequest(_))));
+        request
+            .options
+            .insert("weighting".into(), MethodOptionValue::String("linear".into()));
+        assert!(matches!(
+            run_method(&nominal_dataset, &request),
+            Err(EngineError::InvalidRequest(_))
+        ));
 
         let ordinal_dataset = Dataset::new(
             "kappa.ordinal",
             "Ordinal ratings",
             first.len(),
             vec![
-                Column::new("rater_a", ColumnData::I64(first)).unwrap().with_measure(stat_data::Measure::Ordinal),
-                Column::new("rater_b", ColumnData::I64(second)).unwrap().with_measure(stat_data::Measure::Ordinal),
+                Column::new("rater_a", ColumnData::I64(first))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Ordinal),
+                Column::new("rater_b", ColumnData::I64(second))
+                    .unwrap()
+                    .with_measure(stat_data::Measure::Ordinal),
             ],
-        ).unwrap();
-        let mut ordinal_request = MethodRequest::new(COHENS_KAPPA_ID, ordinal_dataset.dataset_id(), CompatibilityProfile::Neutral);
-        ordinal_request.roles.insert("first".into(), vec!["rater_a".into()]);
-        ordinal_request.roles.insert("second".into(), vec!["rater_b".into()]);
-        ordinal_request.options.insert("weighting".into(), MethodOptionValue::String("quadratic".into()));
+        )
+        .unwrap();
+        let mut ordinal_request = MethodRequest::new(
+            COHENS_KAPPA_ID,
+            ordinal_dataset.dataset_id(),
+            CompatibilityProfile::Neutral,
+        );
+        ordinal_request
+            .roles
+            .insert("first".into(), vec!["rater_a".into()]);
+        ordinal_request
+            .roles
+            .insert("second".into(), vec!["rater_b".into()]);
+        ordinal_request
+            .options
+            .insert("weighting".into(), MethodOptionValue::String("quadratic".into()));
         let weighted = run_method(&ordinal_dataset, &ordinal_request).unwrap();
-        let ResultBlock::Table(summary) = &weighted.blocks[1] else { panic!("weighted kappa summary expected") };
+        let ResultBlock::Table(summary) = &weighted.blocks[1] else {
+            panic!("weighted kappa summary expected")
+        };
         assert_close(number_cell(&summary.rows[0][3]), 0.70, 1.0e-12);
         assert_eq!(summary.rows[0][4], super::TableCell::Text("quadratic".into()));
     }
