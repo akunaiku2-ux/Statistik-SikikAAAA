@@ -1,8 +1,16 @@
 //! Engine execution for `general.descriptives.summary`.
 
-use super::*;
+use std::sync::atomic::AtomicBool;
 
-pub(super) fn run_summary(
+use stat_data::Dataset;
+
+use super::super::{
+    check_cancelled, dataset_frequency_weights, summarize_column_frequency_weighted_inner,
+    summarize_column_inner, table_column, EngineError, MethodRequest, ResultBlock, TableBlock,
+    TableCell,
+};
+
+pub(crate) fn run_summary(
     dataset: &Dataset,
     request: &MethodRequest,
     cancelled: Option<&AtomicBool>,

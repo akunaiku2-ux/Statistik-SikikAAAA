@@ -1,6 +1,7 @@
 use stat_data::{Column, ColumnData, Dataset};
 use stat_engine::{
-    run_method, CompatibilityProfile, MethodRequest, ResultBlock, TableCell, DESCRIPTIVES_SUMMARY_ID,
+    run_method, CompatibilityProfile, MethodRequest, ResultBlock, TableCell,
+    DESCRIPTIVES_SUMMARY_ID,
 };
 
 use crate::realistic_dgp::{descriptive_values, Scenario};

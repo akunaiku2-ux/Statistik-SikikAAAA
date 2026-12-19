@@ -1,10 +1,20 @@
 //! Engine execution for `general.descriptives.explore`.
 
-use super::*;
+use std::collections::BTreeMap;
+use std::sync::atomic::AtomicBool;
+
+use stat_data::{Dataset, MAX_FREQUENCY_WEIGHT_TOTAL};
+
+use super::summary::run_summary;
+use super::super::{
+    check_cancelled, dataset_frequency_weights, frequency_order_statistic,
+    frequency_quantile_type7, numeric_value_at, sort_frequency_values_cancellable, ChartAxis,
+    ChartBlock, ChartSeries, EngineError, MethodOptionValue, MethodRequest, ResultBlock,
+};
 
 const MAX_EXPLORE_CHART_POINTS: usize = 512;
 
-pub(super) fn run_explore(
+pub(crate) fn run_explore(
     dataset: &Dataset,
     request: &MethodRequest,
     options_effective: &BTreeMap<String, MethodOptionValue>,

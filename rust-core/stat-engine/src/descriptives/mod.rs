@@ -3,5 +3,5 @@
 mod explore;
 mod summary;
 
-pub(super) use explore::run_explore;
-pub(super) use summary::run_summary;
+pub(crate) use explore::run_explore;
+pub(crate) use summary::run_summary;

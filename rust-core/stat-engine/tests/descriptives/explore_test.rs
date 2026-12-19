@@ -26,10 +26,9 @@ fn analyze(data: &Dataset) -> stat_engine::MethodResult {
     request
         .roles
         .insert("variables".to_owned(), vec!["value".to_owned()]);
-    request.options.insert(
-        "histogram_bins".to_owned(),
-        MethodOptionValue::Integer(8),
-    );
+    request
+        .options
+        .insert("histogram_bins".to_owned(), MethodOptionValue::Integer(8));
     run_method(data, &request).unwrap()
 }
 
@@ -41,9 +40,16 @@ fn assert_asset_matches(generated: &[Option<f64>], asset: &str) {
             (true, None) => {}
             (false, Some(expected)) => {
                 let actual = record.parse::<f64>().unwrap();
-                assert!((actual - expected).abs() <= 1e-12, "DGP mismatch at row {}", index + 1);
+                assert!(
+                    (actual - expected).abs() <= 1e-12,
+                    "DGP mismatch at row {}",
+                    index + 1
+                );
             }
-            _ => panic!("saved exploratory DGP missingness differs at row {}", index + 1),
+            _ => panic!(
+                "saved exploratory DGP missingness differs at row {}",
+                index + 1
+            ),
         }
     }
 }
@@ -89,7 +95,10 @@ fn four_seeded_dgps_produce_finite_histograms_and_normal_qq_diagnostics() {
         assert_eq!(histogram.series.len(), 1);
         assert_eq!(histogram.series[0].x.len(), 8);
         assert_eq!(histogram.series[0].y.len(), 8);
-        assert!(histogram.series[0].y.iter().all(|count| count.is_finite() && *count >= 0.0));
+        assert!(histogram.series[0]
+            .y
+            .iter()
+            .all(|count| count.is_finite() && *count >= 0.0));
         let total: f64 = histogram.series[0].y.iter().sum();
         assert!((total - expected_n as f64).abs() < 1e-9);
 
@@ -100,7 +109,11 @@ fn four_seeded_dgps_produce_finite_histograms_and_normal_qq_diagnostics() {
         assert_eq!(qq.series.len(), 2);
         assert_eq!(qq.series[0].x.len(), expected_n.min(512));
         assert_eq!(qq.series[0].y.len(), expected_n.min(512));
-        assert!(qq.series.iter().flat_map(|series| series.x.iter().chain(&series.y)).all(|v| v.is_finite()));
+        assert!(qq
+            .series
+            .iter()
+            .flat_map(|series| series.x.iter().chain(&series.y))
+            .all(|v| v.is_finite()));
     }
 }
 
@@ -115,9 +128,8 @@ fn explore_rejects_invalid_histogram_bin_count() {
     request
         .roles
         .insert("variables".to_owned(), vec!["value".to_owned()]);
-    request.options.insert(
-        "histogram_bins".to_owned(),
-        MethodOptionValue::Integer(65),
-    );
+    request
+        .options
+        .insert("histogram_bins".to_owned(), MethodOptionValue::Integer(65));
     assert!(run_method(&data, &request).is_err());
 }
