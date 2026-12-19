@@ -51,6 +51,11 @@ The upper-tail probability is evaluated as the regularized incomplete beta funct
 ## Scopus coverage verification (2026-12-18)
 
 - The official Scopus Preview source record for the *Journal of the American Statistical Association* (Source ID 12094; ISSN 0162-1459, E-ISSN 1537-274X) lists coverage from 1922 through 2026. The publisher record confirms Olson's cited MANOVA robustness article (DOI 10.1080/01621459.1974.10480224) appeared in volume 69 (1974), which is within the Scopus source coverage. This verifies journal-level coverage for the cited publication year, not a separate article-level Scopus EID.
-- The classic Pillai and Wilks references remain cited for their statistical foundations, but are not used as the Scopus-indexed reference in this evidence: the journals' historical source coverage requires checking the individual publication years and should not be inferred from their current status.
+- The official Scopus Preview profile for *Biometrika* (Source ID 15049) did not list 1932 in its source-coverage years; accordingly, the Wilks (1932) reference is not treated as covered by that source-year evidence.
+- Pillai (1955) appeared in *The Annals of Mathematical Statistics* (ISSN 0003-4851). The official Scopus Sources search by that ISSN returned zero source rows in the query checked; this source-list result does not establish whether an individual historical document record exists. Neither legacy paper is counted as a Scopus-indexed method reference on the evidence available.
 
 Official Scopus Preview source profile (copyable URL): JASA Source 12094 `https://www.scopus.com/sourceid/12094`. Publisher article record was checked by DOI 10.1080/01621459.1974.10480224. The source record was viewed directly; this check is at journal/source coverage level, not article-record level.
+
+## Article-record lookup attempt (2026-12-19)
+
+A Scopus Preview document search was attempted separately for each reference DOI: `10.1093/biomet/24.3-4.471`, `10.1214/aoms/1177728599`, and `10.1080/01621459.1974.10480224`. All three requests redirected to the Elsevier sign-in page before showing document results or an EID. This is an access limitation, not evidence that the records are absent; no individual Scopus indexing status is verified here. The source finder query `https://www.scopus.com/sources?issn=00034851` returned zero results for the Annals of Mathematical Statistics ISSN; that also does not resolve article-record status.

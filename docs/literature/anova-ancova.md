@@ -51,3 +51,7 @@ The slope-homogeneity diagnostic tests all group-by-covariate terms jointly agai
 - Important boundary: Scopus lists *Biometrics* coverage as 1946–1951 and 1965–2026, so the 1957 Cochran paper falls in a coverage gap; this paper is not used as the Scopus-indexed reference.
 
 Official Scopus Preview source profiles (copyable URLs): Source 28110 `https://www.scopus.com/sourceid/28110`, Source 15370 `https://www.scopus.com/sourceid/15370`, and Biometrics Source 28861 `https://www.scopus.com/sourceid/28861`. Publisher article record: [Gao et al. (2024)](https://link.springer.com/article/10.1186/s12874-024-02375-3). Source records were viewed directly; this check is at journal/source coverage level, not article-record level.
+
+## Article-record lookup attempt (2026-12-19)
+
+A Scopus Preview document search was attempted separately for each reference DOI: `10.2307/2527916`, `10.1037/0021-843X.110.1.40`, and `10.1186/s12874-024-02375-3`. All three requests redirected to the Elsevier sign-in page before showing document results or an EID. This is an access limitation, not evidence that the records are absent; no individual Scopus indexing status is verified here.
