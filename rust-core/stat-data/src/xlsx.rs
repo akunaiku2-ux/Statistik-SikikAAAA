@@ -215,8 +215,9 @@ fn xlsx_metadata(range: &calamine::Range<Data>) -> Result<XlsxMetadata, DataErro
         });
     }
     let row_count = match rows.get(1).and_then(|row| row.first()) {
-        Some(Data::Int(value)) => usize::try_from(*value)
-            .map_err(|_| invalid_xlsx_row_count(*value as f64))?,
+        Some(Data::Int(value)) => {
+            usize::try_from(*value).map_err(|_| invalid_xlsx_row_count(*value as f64))?
+        }
         Some(Data::Float(value))
             if value.is_finite()
                 && *value >= 0.0
@@ -300,12 +301,10 @@ fn xlsx_column(
     cells: &[&Data],
     type_hint: Option<InferredType>,
 ) -> Result<Column, DataError> {
-    let inferred = type_hint.unwrap_or(cells.iter().try_fold(
-        InferredType::Empty,
-        |kind, cell| {
+    let inferred =
+        type_hint.unwrap_or(cells.iter().try_fold(InferredType::Empty, |kind, cell| {
             Ok::<_, DataError>(merge_xlsx_types(kind, xlsx_cell_type(cell)?))
-        },
-    )?);
+        })?);
     let data = match inferred {
         InferredType::Empty | InferredType::Str => ColumnData::Str(
             cells
