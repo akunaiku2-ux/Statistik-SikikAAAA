@@ -19,7 +19,7 @@ Dipilih sebagai dua ID `[ ]` pertama dalam urutan canonical:
 - [ ] `general.descriptives.summary` — implementasi engine dipisahkan ke `rust-core/stat-engine/src/descriptives/summary.rs`; tes terisolasi `rust-core/stat-engine/tests/descriptives/summary_test.rs`; aset `rust-core/stat-engine/tests/synthetic_data/descriptives/summary/`; referensi kuantil Hyndman–Fan (1996) dan koreksi bentuk Joanes–Gill (1998), indexing Scopus belum diverifikasi.
 - [ ] `general.descriptives.explore` — implementasi engine dipisahkan ke `rust-core/stat-engine/src/descriptives/explore.rs`; tes terisolasi `rust-core/stat-engine/tests/descriptives/explore_test.rs`; aset `rust-core/stat-engine/tests/synthetic_data/descriptives/explore/`; referensi plot probabilitas Wilk–Gnanadesikan (1968), indexing Scopus belum diverifikasi.
 
-Kode sebelumnya untuk dua ID tersebut sudah ada inline dalam `lib.rs`; sesi ini memindahkan jalur eksekusi ke modul khusus dan menambahkan DGP/asset/test terisolasi, tanpa mengubah rumus ataupun output kontrak.
+Kode sebelumnya untuk dua ID tersebut sudah ada inline dalam `lib.rs`; sesi ini memindahkan jalur eksekusi ke modul khusus dan menambahkan DGP/asset/test terisolasi, tanpa mengubah rumus ataupun output kontrak. Hosted Rust format, Clippy, workspace tests, core-contract, dan real-engine oracle coverage lulus pada run `50461365855`; reproducibility dan fixture harness lulus pada run `50461365863`. Hasil tersebut belum memenuhi syarat PR merged.
 
 ## Bagian 3 — Antrean Mendatang
 
