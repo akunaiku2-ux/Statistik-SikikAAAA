@@ -956,6 +956,7 @@ private fun DataScreen(state: WorkspaceState, controller: WorkspaceController, i
                 }
             }
             }
+            }
         }
         if (splitPane) {
             VerticalDivider(Modifier.fillMaxHeight())
