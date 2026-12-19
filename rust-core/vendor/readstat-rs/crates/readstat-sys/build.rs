@@ -203,6 +203,11 @@ fn main() {
         None
     } else if target_os == "windows" && target_env == "gnu" {
         Some(bindings_dir.join(format!("bindings_windows_gnu_{target_arch}.rs")))
+    } else if target_os == "android" {
+        // Android's NDK uses the Linux AArch64 C ABI for ReadStat's fixed-width,
+        // pointer, enum, and long fields. Reuse the reviewed Linux bindings so
+        // consumers do not need libclang during an Android cross-build.
+        Some(bindings_dir.join(format!("bindings_linux_{target_arch}.rs")))
     } else {
         Some(bindings_dir.join(format!("bindings_{target_os}_{target_arch}.rs")))
     };
