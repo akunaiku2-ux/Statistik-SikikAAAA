@@ -40,7 +40,10 @@ fn assert_asset_matches(generated: &[Option<i64>], asset: &str) {
         match (record.is_empty(), expected) {
             (true, None) => {}
             (false, Some(expected)) => assert_eq!(record.parse::<i64>().unwrap(), *expected),
-            _ => panic!("frequency DGP asset missingness differs at row {}", index + 1),
+            _ => panic!(
+                "frequency DGP asset missingness differs at row {}",
+                index + 1
+            ),
         }
     }
 }
@@ -78,10 +81,13 @@ fn four_seeded_categorical_dgps_match_counts_percentages_and_missing_totals() {
     for (scenario, asset) in scenarios {
         let values = frequency_values(scenario);
         assert_asset_matches(&values, asset);
-        let counts = values.iter().flatten().fold(BTreeMap::new(), |mut counts, value| {
-            *counts.entry(*value).or_insert(0usize) += 1;
-            counts
-        });
+        let counts = values
+            .iter()
+            .flatten()
+            .fold(BTreeMap::new(), |mut counts, value| {
+                *counts.entry(*value).or_insert(0usize) += 1;
+                counts
+            });
         let missing = values.iter().filter(|value| value.is_none()).count();
         let total_rows = values.len();
         let result = analyze(&dataset(values, Measure::Ordinal));
@@ -125,7 +131,10 @@ fn four_seeded_categorical_dgps_match_counts_percentages_and_missing_totals() {
         } else {
             assert!(result.warnings.is_empty());
         }
-        assert!(result.references.iter().all(|reference| !reference.citation_text.is_empty()));
+        assert!(result
+            .references
+            .iter()
+            .all(|reference| !reference.citation_text.is_empty()));
     }
 }
 

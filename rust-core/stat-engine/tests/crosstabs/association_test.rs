@@ -129,7 +129,10 @@ fn four_seeded_contingency_dgps_match_cell_truth_and_association_inference() {
         let rows = association_rows(scenario);
         assert_eq!(rows.len(), expected_rows);
         assert_asset_matches(&rows, asset);
-        let valid_n = rows.iter().filter(|(row, column)| row.is_some() && column.is_some()).count();
+        let valid_n = rows
+            .iter()
+            .filter(|(row, column)| row.is_some() && column.is_some())
+            .count();
         let result = analyze(&dataset(rows.clone()));
         assert_eq!(result.blocks.len(), 3);
         let counts = counts_table(&result);
@@ -155,7 +158,10 @@ fn four_seeded_contingency_dgps_match_cell_truth_and_association_inference() {
                 assert_eq!(number(&counts.rows[row_index][column_index + 1]), *expected);
             }
         }
-        let row_totals = observed.iter().map(|row| row.iter().sum::<f64>()).collect::<Vec<_>>();
+        let row_totals = observed
+            .iter()
+            .map(|row| row.iter().sum::<f64>())
+            .collect::<Vec<_>>();
         let column_totals = (0..category_count)
             .map(|column| observed.iter().map(|row| row[column]).sum::<f64>())
             .collect::<Vec<_>>();
@@ -213,6 +219,9 @@ fn four_seeded_contingency_dgps_match_cell_truth_and_association_inference() {
                 assert!(pearson.is_finite() && p_value.is_finite());
             }
         }
-        assert!(result.references.iter().all(|reference| !reference.citation_text.is_empty()));
+        assert!(result
+            .references
+            .iter()
+            .all(|reference| !reference.citation_text.is_empty()));
     }
 }

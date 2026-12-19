@@ -356,7 +356,7 @@ fn fisher_2x2(
             - log_gamma((column_total - x) as f64 + 1.0)
             + log_gamma((n - column_total) as f64 + 1.0)
             - log_gamma((row_total - x) as f64 + 1.0)
-            - log_gamma((n - column_total - row_total + x) as f64 + 1.0)
+            - log_gamma((n - column_total - (row_total - x)) as f64 + 1.0)
             - log_gamma(n as f64 + 1.0)
             + log_gamma(row_total as f64 + 1.0)
             + log_gamma((n - row_total) as f64 + 1.0)
