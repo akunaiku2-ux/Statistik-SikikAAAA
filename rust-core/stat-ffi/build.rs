@@ -35,12 +35,14 @@ fn resolve_git_path(repository: &Path, path: &str) -> PathBuf {
 }
 
 fn watch_git_metadata(repository: &Path) {
-    let Some(git_directory) = git_output(repository, &["rev-parse", "--absolute-git-dir"])
-    else {
+    let Some(git_directory) = git_output(repository, &["rev-parse", "--absolute-git-dir"]) else {
         return;
     };
     let git_directory = PathBuf::from(git_directory);
-    println!("cargo:rerun-if-changed={}", git_directory.join("HEAD").display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        git_directory.join("HEAD").display()
+    );
 
     let common_directory = git_output(repository, &["rev-parse", "--git-common-dir"])
         .map(|path| resolve_git_path(repository, &path))
@@ -62,8 +64,8 @@ fn main() {
     let manifest_directory = PathBuf::from(
         env::var_os("CARGO_MANIFEST_DIR").expect("Cargo sets CARGO_MANIFEST_DIR for build scripts"),
     );
-    let repository = git_output(&manifest_directory, &["rev-parse", "--show-toplevel"])
-        .map(PathBuf::from);
+    let repository =
+        git_output(&manifest_directory, &["rev-parse", "--show-toplevel"]).map(PathBuf::from);
 
     let commit_sha = repository
         .as_deref()
