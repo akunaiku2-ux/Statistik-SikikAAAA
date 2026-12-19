@@ -1,11 +1,15 @@
-# Orion Store
+# Orion Store — jangkar bahasa visual A0
 
-Sumber: https://github.com/RookieEnough/Orion-Store, commit `2f6ad989af397c4a2e35b23c5997043a2259fe51`; lisensi repositori GPL-3.0. README dan `ui/Root.kt`, `ui/Palettes.kt` diperiksa sebagian lewat API GitHub. Root menampilkan NavigationRail adaptif, perhitungan insets dan animasi; palet memisahkan light/dark/OLED. Adopsi hanya gagasan hierarki, rail, serta mode hitam yang dapat dipilih; **tidak menyalin kode atau aset**. Perilaku HP, animasi lengkap, dan semua state belum diaudit.
+- **Sumber:** [RookieEnough/Orion-Store](https://github.com/RookieEnough/Orion-Store), commit `2f6ad989af397c4a2e35b23c5997043a2259fe51`; README, repo metadata dan file SPDX menyatakan GPL-3.0.
+- **Dibaca:** `README.md`; `app/src/main/java/com/orion/store/ui/{Root.kt,Palettes.kt,Theme.kt,Common.kt,StoreScreen.kt,Gate.kt}`.
 
-Pemeriksaan tambahan `ui/Common.kt` menunjukkan modifier respons tekan berbasis spring dan komponen ber-bentuk bulat. Ini menguatkan arah umpan balik taktil; kode GPL tidak disalin.
+## Temuan per aspek
 
-Telaah tambahan `StoreScreen.kt` pada commit yang sama: daftar beralih ke grid adaptif sesuai lebar, membatasi lebar konten dan mempertahankan posisi scroll yang terpisah untuk konteks berbeda. Implikasi desain StatForge: state scroll per workspace dan batas lebar bacaan perlu direncanakan; implementasi APP belum memenuhi pola tersebut sepenuhnya. Inspirasi perilaku saja; kode GPL tidak disalin.
+- **README/karakter:** proyek mendeskripsikan native Kotlin/Compose Material 3 Expressive, hierarki storefront, sumber metadata yang dapat ditelusuri, spring motion dan shape morphing. StatForge mengambil *jangkar* berupa karakter kuat tetapi tetap memakai bahasa statistik editorial, bukan storefront, ikon atau brand Orion.
+- **Palet/tema/tipografi/bentuk:** `Palettes.kt` memisahkan skema light/dark/dusk/OLED; `Theme.kt` mendukung dynamic color, pilihan palet, tipografi editorial dan mode hitam. `Common.kt` menyediakan bentuk dan `springClick`; `Root.kt` memakai rail/dock adaptif dengan insets. Menunjukkan bahwa skema dark/OLED dan peran aksen dapat diperlakukan sebagai pilihan eksplisit, tetapi skema Orion tidak disalin.
+- **Navigasi dan adaptasi:** `Root.kt` memilih dock rail/top/bottom, mengelola system bars/insets dan menyimpan state antar-tab. `StoreScreen.kt` mengubah grid menurut lebar, membatasi lebar konten dan mempertahankan state scroll home/search secara terpisah. Ini mendukung batas lebar bacaan dan state per workspace pada StatForge; implementasi StatForge belum memenuhi semua hal tersebut.
+- **Komponen, motion, empty/loading:** `Common.kt` memakai spring press dengan haptic/focus ring; `StoreScreen.kt` membedakan skeleton loading, empty, daftar dan grid; `Gate.kt` menampilkan status, teks, progress bernilai hanya jika ada, serta aksi retry/continue berbeda per state. Prinsip yang diadopsi: aksi/status terlihat, state kosong/loading memiliki narasi, gerak merespons kontrol. Status ini bukan bukti semua jalur Orion telah diaudit.
 
-Telaah `ui/Theme.kt` pada commit yang sama menemukan cabang warna dinamis, tipografi terskala dan pilihan motion instan ketika animasi dinonaktifkan. Keputusan StatForge: pengurangan gerak harus menjadi persyaratan eksplisit dan konten/status tidak bergantung pada animasi. Ini belum bukti pengaturan reduced-motion StatForge berfungsi; kode dan font Orion tidak disalin.
+## Lisensi, batas dan anti-copy
 
-Telaah `ui/Gate.kt` pada commit yang sama menemukan state yang memisahkan judul, penjelasan, indikator dan aksi berbeda serta persentase hanya saat progress tersedia. Implikasi untuk StatForge: state bridge/job perlu teks dan tindakan sesuai status, dengan pembatalan/retry hanya jika benar-benar dapat dilakukan. Tidak ada kode/aset GPL disalin; seluruh cabang state Orion belum diaudit.
+GPL-3.0 tidak kompatibel untuk menyalin kode/aset ke APK StatForge. Tidak menyalin file, ikon, teks, font, bentuk atau kode; hanya prinsip desain tingkat tinggi dicatat. File pilihan merupakan inspeksi sebagian pada commit tersebut, bukan audit seluruh repo dan bukan hasil uji StatForge.

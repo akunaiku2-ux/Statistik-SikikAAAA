@@ -1,5 +1,7 @@
 # CORE — Traceability dan audit progres interim
 
+> Catatan jalur: matriks ini adalah riwayat jalur v1. Matriks kanonik sejak 2026-12-19 ada di `docs/progress/core/TRACEABILITY.md`.
+
 ## Addendum traceability — descriptive explore increment (2026-12-18 UTC)
 
 | Persyaratan | Pewujud | Tes/bukti saat ini |

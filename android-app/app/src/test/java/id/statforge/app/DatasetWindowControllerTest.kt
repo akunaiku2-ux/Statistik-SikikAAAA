@@ -340,6 +340,95 @@ class DatasetWindowControllerTest {
         }
     }
 
+    @Test fun measureChangeUndoRedoRehydratesVerifiedDatasetAndRows() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val fake = FakeEngineGateway()
+        var revision = 1
+        var measure = "scale"
+        var canUndo = false
+        var canRedo = false
+        var undoCalls = 0
+        var redoCalls = 0
+        fun datasetJson(): String = fake.session.loadSampleDataset("sample.test")
+            .replace("\"revision\":1", "\"revision\":$revision")
+            .replace("\"measure\":\"scale\"", "\"measure\":\"$measure\"")
+            .replace("\"can_undo\":false", "\"can_undo\":$canUndo")
+            .replace("\"can_redo\":false", "\"can_redo\":$canRedo")
+        val session = object : EngineSession by fake.session {
+            override fun loadSampleDataset(sampleId: String) = datasetJson()
+            override fun datasetApply(datasetId: String, opJson: String): String {
+                val operation = Json.parseToJsonElement(opJson).jsonObject
+                assertEquals("set_measure", operation.getValue("op").jsonPrimitive.content)
+                measure = operation.getValue("measure").jsonPrimitive.content
+                revision++
+                canUndo = true
+                canRedo = false
+                return datasetJson()
+            }
+            override fun datasetUndo(datasetId: String): String {
+                undoCalls++
+                assertEquals("test-dataset", datasetId)
+                check(canUndo)
+                measure = "scale"
+                revision++
+                canUndo = false
+                canRedo = true
+                return datasetJson()
+            }
+            override fun datasetRedo(datasetId: String): String {
+                redoCalls++
+                assertEquals("test-dataset", datasetId)
+                check(canRedo)
+                measure = "ordinal"
+                revision++
+                canUndo = true
+                canRedo = false
+                return datasetJson()
+            }
+            override fun datasetRows(datasetId: String, offset: Long, limit: Int, cols: IntArray): String =
+                fake.session.datasetRows(datasetId, offset, limit, cols)
+                    .replace("\"revision\":1", "\"revision\":$revision")
+        }
+        val gateway = object : EngineGateway by fake { override fun newSession() = session }
+        val c = WorkspaceController(false, dispatcher) { gateway }
+        try {
+            withContext(dispatcher) { c.start() }
+            withTimeout(5000) { c.state.first { it.connection == Connection.Ready && !it.busy } }
+            withContext(dispatcher) { c.loadSample("sample.test") }
+            val initial = withTimeout(5000) { c.state.first { it.dataset?.revision == 1L && it.rows != null && !it.busy } }
+            assertEquals("scale", initial.dataset?.columns?.single()?.measure)
+            assertFalse(initial.dataset!!.canUndo)
+            assertFalse(initial.dataset!!.canRedo)
+
+            withContext(dispatcher) { c.changeMeasure("test-dataset", 1, "score", "ordinal") }
+            val changed = withTimeout(5000) { c.state.first { it.dataset?.revision == 2L && it.rows != null && !it.busy } }
+            assertEquals("ordinal", changed.dataset?.columns?.single()?.measure)
+            assertTrue(changed.dataset!!.canUndo)
+            assertFalse(changed.dataset!!.canRedo)
+            assertEquals(changed.dataset?.revision, changed.rows?.revision)
+
+            withContext(dispatcher) { c.undo() }
+            val undone = withTimeout(5000) { c.state.first { it.dataset?.revision == 3L && it.rows != null && !it.busy } }
+            assertEquals("scale", undone.dataset?.columns?.single()?.measure)
+            assertFalse(undone.dataset!!.canUndo)
+            assertTrue(undone.dataset!!.canRedo)
+            assertEquals(undone.dataset?.revision, undone.rows?.revision)
+            assertEquals(1, undoCalls)
+
+            withContext(dispatcher) { c.redo() }
+            val redone = withTimeout(5000) { c.state.first { it.dataset?.revision == 4L && it.rows != null && !it.busy } }
+            assertEquals("ordinal", redone.dataset?.columns?.single()?.measure)
+            assertTrue(redone.dataset!!.canUndo)
+            assertFalse(redone.dataset!!.canRedo)
+            assertEquals(redone.dataset?.revision, redone.rows?.revision)
+            assertEquals(1, redoCalls)
+        } finally {
+            withContext(dispatcher) { c.close() }
+            withTimeout(5000) { while (!fake.session.closed) delay(10) }
+            dispatcher.close()
+        }
+    }
+
     @Test fun historyRejectsForeignOrNonAdvancingDatasetResponses() = runBlocking {
         for (redo in listOf(false, true)) for (foreign in listOf(false, true)) {
             val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()

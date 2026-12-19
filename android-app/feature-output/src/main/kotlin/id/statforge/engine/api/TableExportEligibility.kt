@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /** Reject nested cells and bound the number and size of labels and cells sent for export. */
 fun canExportResultTable(block: JsonObject): Boolean {
+    if (id.statforge.output.hasSplitGroupMetadata(block)) return false
     val columns = block["columns"] as? JsonArray ?: return false
     val rows = block["rows"] as? JsonArray ?: return false
     if (columns.size > 200 || rows.size > 20_000 || columns.size.toLong() * rows.size > 100_000) return false
