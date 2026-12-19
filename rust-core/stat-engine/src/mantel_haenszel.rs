@@ -3,9 +3,8 @@ use std::sync::atomic::AtomicBool;
 use stat_data::{Column, Dataset, Measure, Value, MAX_FREQUENCY_WEIGHT_TOTAL};
 
 use super::{
-    category_at, category_cmp, category_label, check_cancelled, dataset_frequency_weights,
-    gamma_q, EngineError, MethodOptionValue, MethodRequest, ResultBlock, ResultWarning, TableBlock,
-    TableCell,
+    category_at, category_cmp, category_label, check_cancelled, dataset_frequency_weights, gamma_q,
+    EngineError, MethodOptionValue, MethodRequest, ResultBlock, ResultWarning, TableBlock, TableCell,
 };
 
 /// Classical Cochran–Mantel–Haenszel test for a series of stratified 2×2 tables.
@@ -29,11 +28,21 @@ pub(super) fn run_mantel_haenszel(
     let strata_column = get_categorical(dataset, strata_name, "stratum")?;
     let continuity = match options.get("continuity") {
         Some(MethodOptionValue::Boolean(value)) => *value,
-        _ => return Err(EngineError::InvalidRequest("continuity option must be boolean".to_owned())),
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "continuity option must be boolean".to_owned(),
+            ));
+        }
     };
     let na_action = match options.get("na_action") {
-        Some(MethodOptionValue::String(action)) if action == "fail" || action == "omit" => action.as_str(),
-        _ => return Err(EngineError::InvalidRequest("na_action must be either fail or omit".to_owned())),
+        Some(MethodOptionValue::String(action)) if action == "fail" || action == "omit" => {
+            action.as_str()
+        }
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "na_action must be either fail or omit".to_owned(),
+            ));
+        }
     };
     let weights = dataset_frequency_weights(dataset, cancelled)?;
     let mut row_levels = Vec::<Value>::new();
@@ -41,9 +50,20 @@ pub(super) fn run_mantel_haenszel(
     let mut strata_levels = Vec::<Value>::new();
     let mut dropped = 0usize;
     for i in 0..dataset.row_count() {
-        if i & 1023 == 0 { check_cancelled(cancelled)?; }
-        if matches!(weights.as_ref(), Some(w) if !matches!(w.get(i).copied().flatten(), Some(n) if n > 0)) { continue; }
-        let (Some(r), Some(c), Some(s)) = (category_at(row_column, i), category_at(col_column, i), category_at(strata_column, i)) else { continue; };
+        if i & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        if matches!(weights.as_ref(), Some(w) if !matches!(w.get(i).copied().flatten(), Some(n) if n > 0))
+        {
+            continue;
+        }
+        let (Some(r), Some(c), Some(s)) = (
+            category_at(row_column, i),
+            category_at(col_column, i),
+            category_at(strata_column, i),
+        ) else {
+            continue;
+        };
         add_level(&mut row_levels, r, 2)?;
         add_level(&mut col_levels, c, 2)?;
         add_level(&mut strata_levels, s, 64)?;
@@ -53,7 +73,8 @@ pub(super) fn run_mantel_haenszel(
     strata_levels.sort_by(category_cmp);
     if row_levels.len() != 2 || col_levels.len() != 2 {
         return Err(EngineError::InvalidRequest(
-            "Mantel–Haenszel requires exactly two observed categories in both rows and columns".to_owned(),
+            "Mantel–Haenszel requires exactly two observed categories in both rows and columns"
+                .to_owned(),
         ));
     }
     if strata_levels.len() < 2 {
