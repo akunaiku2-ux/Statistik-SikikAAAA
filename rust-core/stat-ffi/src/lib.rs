@@ -43,6 +43,18 @@ pub use json::{
     parse_json as parse_json_value, JsonError as BridgeJsonError, JsonValue as BridgeJsonValue,
 };
 
+/// Source commit recorded by `build.rs` while this crate was compiled.
+///
+/// The build script prefers an explicit `GIT_SHA` that is a full commit hash,
+/// then the `HEAD` of the repository containing the workspace, and falls back
+/// to `unknown` for a source archive without Git metadata or a machine without
+/// the `git` binary. ADR `CORE-0020` records the precedence, the intentional
+/// `unknown` case, and how a caller verifies the reported value.
+pub const SOURCE_SHA: &str = env!("STATFORGE_GIT_SHA");
+
+/// Which rule produced [`SOURCE_SHA`]: `environment`, `git`, or `unknown`.
+pub const SOURCE_SHA_ORIGIN: &str = env!("STATFORGE_GIT_SHA_ORIGIN");
+
 /// Stable Rust-side error value used by host probes and the JSON facade.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeError {
@@ -329,10 +341,7 @@ pub fn engine_info() -> String {
     object(vec![
         ("engine_version", JsonValue::string(ENGINE_VERSION)),
         ("contract_version", JsonValue::string("1.0")),
-        (
-            "git_sha",
-            JsonValue::string(option_env!("GIT_SHA").unwrap_or("unknown")),
-        ),
+        ("git_sha", JsonValue::string(SOURCE_SHA)),
         ("methods_implemented", JsonValue::Array(implemented)),
         ("methods_planned", JsonValue::Array(planned)),
         (
@@ -4964,6 +4973,40 @@ mod tests {
             samples,
             parse_json(include_str!("../tests/fixtures/sample-catalog-v1.json")).unwrap()
         );
+    }
+
+    fn is_full_commit(value: &str) -> bool {
+        value.len() == 40 && value.chars().all(|character| character.is_ascii_hexdigit())
+    }
+
+    #[test]
+    fn engine_info_reports_the_source_commit_recorded_at_build_time() {
+        let info = parse_json(&engine_info()).unwrap();
+        let reported = info.get("git_sha").and_then(JsonValue::as_str).unwrap();
+        assert_eq!(reported, super::SOURCE_SHA);
+        match super::SOURCE_SHA_ORIGIN {
+            "environment" | "git" => assert!(
+                is_full_commit(reported),
+                "origin {} must carry a full commit hash, found {reported}",
+                super::SOURCE_SHA_ORIGIN
+            ),
+            "unknown" => assert_eq!(reported, "unknown"),
+            other => panic!("unexpected provenance origin {other}"),
+        }
+    }
+
+    #[test]
+    fn a_checked_out_build_records_a_commit_instead_of_the_placeholder() {
+        // CI builds from a checkout and a packaged source archive has no `.git`,
+        // so the checkout case must resolve a real commit while the archive case
+        // may legitimately report `unknown`.
+        if std::path::Path::new("../../.git").exists() {
+            assert!(
+                super::SOURCE_SHA_ORIGIN != "unknown",
+                "a checkout must not fall back to the placeholder"
+            );
+            assert!(is_full_commit(super::SOURCE_SHA));
+        }
     }
 
     #[test]
