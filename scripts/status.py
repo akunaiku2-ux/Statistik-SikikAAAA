@@ -159,7 +159,7 @@ def render(root, catalog=None, oracle=None, issues=None, source_sha=None, oracle
                 output.append(f'Hitungan dari sumber registri juga tidak tersedia: {exc}.')
             else:
                 output.append(f'Sumber registri: {total} metode; implemented: {implemented}; planned: {planned}.')
-                output.append(f'Fallback statis, bukan hasil probe runtime; SHA-256 sumber `registry.rs`: `{fingerprint}`.')
+                output.append(f'Static fallback, not runtime-probe evidence; source SHA-256 `registry.rs`: `{fingerprint}`.')
     else:
         implemented, planned, total = catalog_counts(catalog)
         output.append(f'Metode implemented: {implemented}; planned: {planned}; total: {total}.')
