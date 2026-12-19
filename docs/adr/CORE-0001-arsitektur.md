@@ -34,3 +34,29 @@
 - 121 ID A.8 terpetakan; metode neutral yang tersedia saat ini adalah numeric summary, descriptive explore (summary + bounded histogram/normal Q-Q charts), dan OLS termasuk classical homoskedastic coefficient standard errors. Explore tidak mengklaim uji normalitas/inferensi. OLS p-value, interval kepercayaan, kovarians robust, dan profil statistik tidak diklaim; seluruh metode lainnya tetap planned.
 - C1 belum selesai sampai seluruh entrypoint dibuktikan, Cargo.lock/dependency license/cargo-deny exact-head tersedia, UniFFI/Kotlin/Android terhubung, gerbang B.8 dijalankan, cancellation/alignment divalidasi dan semua temuan diperbaiki. C2–C7 tidak boleh dinyatakan selesai sebelum urutannya tercapai.
 - Keputusan lisensi, dependency registry, linker/NDK dan status build harus dicatat lagi setelah bukti nyata tersedia; rincian hambatan aktif ada di `docs/blockers/core.md`.
+
+## Addendum C-001 — verifikasi ulang pilihan toolchain, dependensi, dan Android (2026-12-18 UTC)
+
+This addendum resolves the initial C-001 decision record; it does not claim C1 completion or XLSX support.
+
+### Environment and CI capability
+
+- In this workspace, `gh` and `git` are available; `gh auth status` reports authenticated as `akunaiku2-ux` through `GH_TOKEN`. Push to the session branch, PR read/check queries, Actions inspection, and labeled Issue creation succeeded. PR merge permission was not exercised and is not claimed.
+- Local `cargo`, `rustc`, `rustfmt`, `cargo-ndk`, and `ndk-build` are absent. Rust validation therefore uses GitHub Actions. `ci-bridge.yml` pins `cargo-ndk 4.1.2` and applies `-Wl,-z,max-page-size=16384` for `aarch64-linux-android`; `.cargo/config.toml` also carries the 16-KB linker arg.
+- On exact PR head `d6a601b1cbfbf0d2049b3e2067afcb276d3fa5cd`, hosted Rust run [`50437425616`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50437425616) passed; Android run [`50437425642`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50437425642) passed; native prerequisite run [`50437425635`](https://github.com/akunaiku2-ux/Statistik-SikikAAAA/actions/runs/50437425635) passed the listed ARM64 Android build with 16-KB alignment, Kotlin binding generation, host gateway checks and APK audit. `native-engine` was skipped elsewhere; these results do not establish JNI/device execution or distribution license approval. Guard/ownership and quick-subset were independently failing on documentation/coverage issues at this head.
+
+### Dependency choices and non-adoption decisions
+
+- **Linear algebra:** no third-party linear algebra crate selected. `stat-linalg` is the project-owned implementation and the workspace does not list `nalgebra`, `faer`, or similar. This avoids native/runtime dependency uncertainty; it is not a claim that all requested linear algebra (SVD/eigen/Cholesky) is implemented. NIST/property-test scope is tracked in the existing CORE progress and blockers.
+- **Polars:** explicitly not selected for `stat-data`. The checked source at upstream `pola-rs/polars` commit `4d5208aa6e71725ce542d64366d66b5ba4a79b12` reports workspace version `0.55.1`, edition 2024 and MIT; its main crate composes many workspace crates and optional IO/query features. The current stat-data model is a small typed, row-oriented custom engine contract, and no Polars package is present in `Cargo.lock`. No Polars Android build was run or is implied. Revisit only if a measured C2 requirement justifies the dependency.
+- **XLSX:** no reader/writer crate selected or present in `Cargo.lock`; XLSX remains a C-004 deliverable, not supported functionality. Candidate source inspection: Calamine tag `v0.40.0` at commit `a1c1191b671a4373c8a4d316f17119b4be789b57`, package MIT, Rust 1.89, reader-only; `rust_xlsxwriter` commit `cc2f38855438267220a7c9835e838d9b6faa8c00`, version `0.106.0`, `MIT OR Apache-2.0`, Rust 1.88, writer-only. Neither candidate was added, resolved into our lockfile, or built for Android. Their ZIP/XML/type/date and transitive-license implications need a bounded C-004 review before adoption.
+- **UniFFI:** selected and exactly pinned at `=0.33.0` in the stat-ffi manifest and lockfile; source package metadata says MPL-2.0. The exact-head hosted build above generated Kotlin and built the ARM64 bridge with 16-KB alignment. This is build evidence only, not device-loaded JNI or APK distribution approval.
+- **Lockfile state:** `rust-core/Cargo.lock` is checked in; current workspace selection contains 60 packages and no Polars/Calamine/rust_xlsxwriter packages. Existing dependency license/Cargo-deny evidence is recorded in `docs/blockers/core.md`; remaining full source-license and distribution review stays open.
+
+### Source references reviewed
+
+- Polars repository metadata and workspace manifest: [repository](https://github.com/pola-rs/polars), [Cargo.toml at audited commit](https://github.com/pola-rs/polars/blob/4d5208aa6e71725ce542d64366d66b5ba4a79b12/Cargo.toml), [main crate manifest](https://github.com/pola-rs/polars/blob/4d5208aa6e71725ce542d64366d66b5ba4a79b12/crates/polars/Cargo.toml).
+- Calamine source: [v0.40.0 manifest](https://github.com/tafia/calamine/blob/a1c1191b671a4373c8a4d316f17119b4be789b57/Cargo.toml).
+- XLSX writer source: [manifest at audited commit](https://github.com/jmcnamara/rust_xlsxwriter/blob/cc2f38855438267220a7c9835e838d9b6faa8c00/Cargo.toml).
+
+**Decision:** C-001 is complete as an environment/architecture/dependency-selection audit: chosen implementation and deliberate non-adoption are explicit, upstream version/license metadata is pinned to inspected source, and current chosen bridge dependencies have exact-head Android build evidence. C-004 still owns actual XLSX codec design/implementation; this addendum makes no XLSX support claim.
