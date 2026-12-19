@@ -3553,8 +3553,8 @@ fn run_mann_whitney(
         start = end;
     }
     let n_f = n as f64;
-    let variance = n_a as f64 * n_b as f64 / 12.0
-        * ((n_f + 1.0) - tie_correction / (n_f * (n_f - 1.0)));
+    let variance =
+        n_a as f64 * n_b as f64 / 12.0 * ((n_f + 1.0) - tie_correction / (n_f * (n_f - 1.0)));
     if !rank_sum_a.is_finite() || !variance.is_finite() || variance <= 0.0 {
         return Err(EngineError::InvalidRequest(
             "Mann–Whitney normal approximation is undefined for these samples".to_owned(),
@@ -3582,7 +3582,9 @@ fn run_mann_whitney(
         vec![ResultWarning {
             code: "W_LISTWISE_DELETION".to_owned(),
             message_id: format!("{missing_total} nilai hilang dikeluarkan dari uji Mann–Whitney."),
-            message_en: format!("{missing_total} missing values were omitted from the Mann–Whitney test."),
+            message_en: format!(
+                "{missing_total} missing values were omitted from the Mann–Whitney test."
+            ),
         }]
     } else {
         Vec::new()
