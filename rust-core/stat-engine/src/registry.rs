@@ -397,7 +397,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else if is_partial_corr {
         "Korelasi Pearson antara residual dua variabel setelah masing-masing diregresikan pada satu atau lebih variabel kontrol.".to_owned()
     } else if is_cronbach_alpha {
-        "Mengukur konsistensi internal beberapa item dengan alfa Cronbach mentah atau terstandar.".to_owned()
+        "Mengukur konsistensi internal beberapa item dengan alfa Cronbach mentah atau terstandar."
+            .to_owned()
     } else {
         "Metode tercatat dalam registri dan belum tersedia.".to_owned()
     };
@@ -434,7 +435,8 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else if is_partial_corr {
         "Pearson correlation between two variables after linearly controlling for one or more covariates.".to_owned()
     } else if is_cronbach_alpha {
-        "Measures internal consistency across items using raw or standardized Cronbach's alpha.".to_owned()
+        "Measures internal consistency across items using raw or standardized Cronbach's alpha."
+            .to_owned()
     } else {
         "This method is registered but not yet implemented.".to_owned()
     };
@@ -1061,10 +1063,9 @@ fn humanize(value: &str) -> String {
 mod tests {
     use super::{
         method_catalog, method_descriptor, method_ids, MethodStatus, ANOVA_ONEWAY_ID,
-        ANOVA_TWOWAY_ID, BARTLETT_ID, CROSSTABS_ASSOCIATION_ID, CRONBACH_ALPHA_ID,
+        ANOVA_TWOWAY_ID, BARTLETT_ID, CRONBACH_ALPHA_ID, CROSSTABS_ASSOCIATION_ID,
         DESCRIPTIVES_EXPLORE_ID, KENDALL_ID, LEVENE_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID,
-        SHAPIRO_WILK_ID, SPEARMAN_ID,
-        TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
+        SHAPIRO_WILK_ID, SPEARMAN_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
     };
 
     #[test]
