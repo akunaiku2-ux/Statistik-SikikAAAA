@@ -106,6 +106,6 @@ jobs:
           {
             echo '## Developer Android build'
             echo "- Commit: $GITHUB_SHA"
-            echo '- Ref: `refs/heads/main`'
+            echo '- Ref: refs/heads/main'
             echo '- Variant: release; workflow does not sign or publish an artifact.'
           } >> "$GITHUB_STEP_SUMMARY"
