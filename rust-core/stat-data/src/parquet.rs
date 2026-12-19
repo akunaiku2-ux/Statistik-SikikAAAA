@@ -511,13 +511,8 @@ mod tests {
             "Parquet types",
             3,
             vec![
-                Column::new(
-                    "real",
-                    ColumnData::F64(vec![Some(1.25), None, Some(-3.5)]),
-                )
-                .unwrap(),
-                Column::new("integer", ColumnData::I64(vec![Some(-7), None, Some(9)]))
-                    .unwrap(),
+                Column::new("real", ColumnData::F64(vec![Some(1.25), None, Some(-3.5)])).unwrap(),
+                Column::new("integer", ColumnData::I64(vec![Some(-7), None, Some(9)])).unwrap(),
                 Column::new(
                     "text",
                     ColumnData::Str(vec![Some("Aceh β".to_owned()), None, Some(String::new())]),
@@ -528,11 +523,7 @@ mod tests {
                     ColumnData::Bool(vec![Some(true), None, Some(false)]),
                 )
                 .unwrap(),
-                Column::new(
-                    "date",
-                    ColumnData::Date(vec![Some(-1), None, Some(20_000)]),
-                )
-                .unwrap(),
+                Column::new("date", ColumnData::Date(vec![Some(-1), None, Some(20_000)])).unwrap(),
                 Column::new(
                     "instant",
                     ColumnData::DateTime(vec![Some(1_735_689_600_123), None, Some(-1)]),
