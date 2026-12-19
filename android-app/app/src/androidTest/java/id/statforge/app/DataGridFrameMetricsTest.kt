@@ -43,9 +43,12 @@ class DataGridFrameMetricsTest {
             metrics.getMetric(FrameMetrics.TOTAL_DURATION)
                 .takeIf { it > 0L }
                 ?.let(frameDurationsNanos::add)
-            metrics.getMetric(FrameMetrics.TIMESTAMP)
-                .takeIf { it > 0L }
-                ?.let(frameTimestampsNanos::add)
+            val frameTimestampNanos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP).takeIf { it > 0L } ?: System.nanoTime()
+            } else {
+                System.nanoTime()
+            }
+            frameTimestampsNanos.add(frameTimestampNanos)
             if (droppedReports > 0) droppedFrameReports.addAndGet(droppedReports)
         }
         val controller = WorkspaceController(false) { null }
@@ -119,11 +122,12 @@ class DataGridFrameMetricsTest {
             } else {
                 activity.windowManager.defaultDisplay.refreshRate
             }
+            val frameTimestampSource = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "vsync" else "callback"
             val javaHeapAfter = runtime.totalMemory() - runtime.freeMemory()
             val nativeHeapAfter = Debug.getNativeHeapAllocatedSize()
             println(
                 "STATFORGE_GRID_FRAME_METRICS samples=${sortedDurations.size} " +
-                    "configured_refresh_hz=$configuredRefreshHz " +
+                    "configured_refresh_hz=$configuredRefreshHz frame_timestamp_source=$frameTimestampSource " +
                     "estimated_median_frame_hz=$estimatedMedianHz " +
                     "frame_interval_p95_ms=$intervalP95Millis " +
                     "total_duration_p50_ms=$durationP50Millis total_duration_p95_ms=$durationP95Millis " +
