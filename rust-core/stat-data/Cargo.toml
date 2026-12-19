@@ -7,6 +7,8 @@ license = "GPL-3.0-only"
 [dependencies]
 calamine = { version = "=0.40.0", default-features = false }
 parquet2 = { version = "=0.17.1", default-features = false, features = ["snappy"] }
+mksigma-dta = { version = "=0.2.0", default-features = false }
+mksigma-sav = { version = "=0.2.0", default-features = false }
 rust_xlsxwriter = { version = "=0.106.0", default-features = false }
 
 [dev-dependencies]
