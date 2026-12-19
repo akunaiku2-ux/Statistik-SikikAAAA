@@ -75,6 +75,19 @@ class QuickPrSubsetTest(unittest.TestCase):
         (reports / 'explore-report.json').write_text(json.dumps({'explore_01.json': {'status': 'pass'}}))
         self.assertEqual(coverage.validate(catalog, fixtures, reports, subset=coverage.PR_SUBSET_CASES), [])
 
+    def test_frequency_and_association_are_covered_by_the_explicit_subset(self):
+        reports = Path(self.temp.name)
+        for name, fixture in (('frequency-report.json', 'frequency_01.json'),
+                              ('association-report.json', 'association_01.json')):
+            (reports / name).write_text(json.dumps({fixture: {'status': 'pass'}}))
+        catalog = {'methods': [
+            {'id': 'general.descriptives.frequencies', 'status': 'implemented'},
+            {'id': 'general.crosstabs.association', 'status': 'implemented'},
+        ]}
+        errors = coverage.validate(catalog, ROOT / 'tools/oracle_r/fixtures', reports,
+                                   subset=coverage.PR_SUBSET_CASES)
+        self.assertEqual(errors, [])
+
     def test_subset_rejects_new_implemented_method_and_missing_fixture(self):
         with tempfile.TemporaryDirectory() as tmp:
             reports = Path(tmp)

@@ -110,7 +110,7 @@ jobs:
             esac
           done
           if ((${#spellcheck[@]})); then
-            qa/repository-quality/node_modules/.bin/typos "${spellcheck[@]}" 2>&1 | tee "$RUNNER_TEMP/typos.log"
+            qa/repository-quality/node_modules/.bin/typos --config .github/typos.toml "${spellcheck[@]}" 2>&1 | tee "$RUNNER_TEMP/typos.log"
           fi
       - name: Surface spelling diagnostics
         if: always() && steps.typos.outcome == 'failure'

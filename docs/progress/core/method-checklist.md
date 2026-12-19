@@ -1,0 +1,294 @@
+# A.8 method implementation checklist
+
+Source of truth: A.8 in `docs/agents/core/MASTER_PROMPT.md`; IDs and priorities are cross-checked against the Rust registry. `[x]` means an executable engine path is registered and implementation code exists, **not** that SOP completion or latest Rust verification is established. McNemar, Cochran Q, Mantel–Haenszel, and Cohen kappa have engine code and tests authored; Rust formatting/build/tests must run in GitHub Actions, not locally.
+
+**Progress: 29/283 implementation paths present; 254/283 planned.** Priorities: 122 P1, 161 P2. `[x]` here still denotes an engine/catalog path exists, not 100% SOP verification; root `PROGRESS.md` is the strict completion tracker. C-002 remains `IN_PROGRESS`.
+
+## P1
+
+- [x] `general.descriptives.summary` — engine/catalog implementation present.
+- [x] `general.descriptives.explore` — engine/catalog implementation present.
+- [x] `general.descriptives.frequencies` — code + unit tests written; compile/test pending.
+- [x] `general.crosstabs.association` — engine/catalog implementation present.
+- [x] `general.assumptions.shapiro_wilk` — engine/catalog implementation present.
+- [x] `general.assumptions.ks_lilliefors` — code + unit tests written; compile/test pending.
+- [x] `general.assumptions.levene` — engine/catalog implementation present.
+- [x] `general.assumptions.bartlett` — engine/catalog implementation present.
+- [x] `general.ttest.one_sample` — engine/catalog implementation present.
+- [x] `general.ttest.independent` — engine/catalog implementation present.
+- [x] `general.ttest.paired` — engine/catalog implementation present.
+- [x] `general.anova.oneway` — engine/catalog implementation present.
+- [x] `general.anova.twoway` — engine/catalog implementation present.
+- [x] `general.anova.ancova` — dedicated engine module, dispatch/registry, multi-DGP tests, synthetic datasets, and literature note present; strict acceptance/PR closure pending.
+- [x] `general.anova.manova` — dedicated engine module, dispatch/registry, multi-DGP tests, synthetic datasets, and literature note present; strict acceptance/PR closure pending.
+- [ ] `general.posthoc.tukey` — planned.
+- [ ] `general.posthoc.bonferroni` — planned.
+- [ ] `general.posthoc.games_howell` — planned.
+- [x] `general.nonpar.mann_whitney` — engine/catalog implementation present.
+- [x] `general.nonpar.wilcoxon` — engine/catalog implementation present.
+- [ ] `general.nonpar.kruskal_wallis` — planned.
+- [ ] `general.nonpar.friedman` — planned.
+- [x] `general.corr.pearson` — engine/catalog implementation present.
+- [x] `general.corr.spearman` — engine/catalog implementation present.
+- [x] `general.corr.kendall_tau_b` — engine/catalog implementation present.
+- [x] `general.corr.partial` — engine/catalog implementation present.
+- [x] `general.reliability.cronbach_alpha` — engine/catalog implementation present.
+- [ ] `general.reliability.mcdonald_omega` — planned.
+- [ ] `general.dimred.efa` — planned.
+- [ ] `general.dimred.pca` — planned.
+- [ ] `general.cluster.kmeans` — planned.
+- [ ] `general.cluster.hierarchical` — planned.
+- [ ] `general.discriminant.lda` — planned.
+- [x] `general.reg.ols` — engine/catalog implementation present.
+- [ ] `general.reg.logit_binary` — planned.
+- [ ] `general.reg.logit_multinomial` — planned.
+- [ ] `general.reg.ordinal` — planned.
+- [ ] `general.glm.poisson` — planned.
+- [ ] `general.glm.negbin` — planned.
+- [ ] `general.mixed.lmm` — planned.
+- [ ] `general.survival.kaplan_meier` — planned.
+- [ ] `general.survival.cox` — planned.
+- [ ] `general.diag.roc_auc` — planned.
+- [ ] `econ.ts.unitroot_adf` — planned.
+- [ ] `econ.ts.unitroot_pp` — planned.
+- [ ] `econ.ts.unitroot_kpss` — planned.
+- [ ] `econ.ts.unitroot_zivot_andrews` — planned.
+- [ ] `econ.ts.filter_hp` — planned.
+- [ ] `econ.ts.stl` — planned.
+- [ ] `econ.ts.lag_selection` — planned.
+- [ ] `econ.ts.arima` — planned.
+- [ ] `econ.ts.sarimax` — planned.
+- [ ] `econ.ts.ardl_bounds` — planned.
+- [ ] `econ.ts.coint_engle_granger` — planned.
+- [ ] `econ.ts.coint_johansen` — planned.
+- [ ] `econ.ts.var` — planned.
+- [ ] `econ.ts.svar` — planned.
+- [ ] `econ.ts.vecm` — planned.
+- [ ] `econ.ts.granger` — planned.
+- [ ] `econ.ts.garch` — planned.
+- [ ] `econ.ts.egarch` — planned.
+- [ ] `econ.ts.gjr_garch` — planned.
+- [ ] `econ.ts.forecast_eval` — planned.
+- [ ] `econ.diag.breusch_godfrey` — planned.
+- [ ] `econ.diag.arch_lm` — planned.
+- [ ] `econ.diag.jarque_bera` — planned.
+- [ ] `econ.diag.chow` — planned.
+- [ ] `econ.diag.quandt_andrews` — planned.
+- [ ] `econ.diag.bai_perron` — planned.
+- [ ] `econ.diag.cusum` — planned.
+- [ ] `econ.diag.cusumsq` — planned.
+- [ ] `econ.panel.pooled_ols` — planned.
+- [ ] `econ.panel.fixed_effects` — planned.
+- [ ] `econ.panel.random_effects` — planned.
+- [ ] `econ.panel.first_difference` — planned.
+- [ ] `econ.panel.specification_tests` — planned.
+- [ ] `econ.panel.hdfe` — planned.
+- [ ] `econ.panel.iv_2sls` — planned.
+- [ ] `econ.panel.gmm_ab_diff` — planned.
+- [ ] `econ.panel.gmm_ab_sys` — planned.
+- [ ] `econ.micro.margins` — planned.
+- [ ] `econ.micro.tobit` — planned.
+- [ ] `econ.micro.heckman_two_step` — planned.
+- [ ] `econ.micro.quantile_regression` — planned.
+- [ ] `econ.post.wald_test` — planned.
+- [ ] `econ.post.lincom` — planned.
+- [ ] `econ.post.nlcom` — planned.
+- [ ] `causal.did.callaway_santanna` — planned.
+- [ ] `causal.did.sun_abraham` — planned.
+- [ ] `causal.did.imputation_borusyak` — planned.
+- [ ] `causal.did.lp_did` — planned.
+- [ ] `causal.did.honest_did` — planned.
+- [ ] `causal.did.event_study` — planned.
+- [ ] `causal.sdid.synthetic_did` — planned.
+- [ ] `causal.matching.psm` — planned.
+- [ ] `causal.matching.aipw` — planned.
+- [ ] `causal.rdd.sharp` — planned.
+- [ ] `causal.rdd.fuzzy` — planned.
+- [ ] `causal.dml.dml` — planned.
+- [ ] `sem.pls.pls_sem` — planned.
+- [ ] `sem.pls.plsc` — planned.
+- [ ] `sem.pls.bootstrap` — planned.
+- [ ] `sem.pls.mediation` — planned.
+- [ ] `sem.pls.moderation` — planned.
+- [ ] `sem.pls.quadratic` — planned.
+- [ ] `sem.pls.higher_order` — planned.
+- [ ] `sem.pls.mga` — planned.
+- [ ] `sem.pls.micom` — planned.
+- [ ] `sem.pls.fimix` — planned.
+- [ ] `sem.pls.copula_endogeneity` — planned.
+- [ ] `sem.pls.plspredict` — planned.
+- [ ] `sem.pls.cvpat` — planned.
+- [ ] `sem.pls.ipma` — planned.
+- [ ] `sem.pls.nca` — planned.
+- [ ] `sem.eval.htmt` — planned.
+- [ ] `sem.eval.fornell_larcker` — planned.
+- [ ] `sem.eval.blindfolding_q2` — planned.
+- [ ] `sem.cb.cbsem_ml` — planned.
+- [ ] `sem.cb.cbsem_mlm` — planned.
+- [ ] `script.run.stata` — planned.
+- [ ] `script.run.spss` — planned.
+- [ ] `script.run.eviews` — planned.
+
+## P2
+
+- [x] `general.crosstabs.mcnemar` — engine and unit tests written; compile/test pending.
+- [x] `general.crosstabs.cochran_q` — engine and unit tests written; compile/test pending.
+- [x] `general.crosstabs.mantel_haenszel` — engine, descriptor, CMH dispatch, and known-answer unit test authored; Rust compile/test pending.
+- [x] `general.crosstabs.cohens_kappa` — nominal Cohen kappa, optional ordinal linear/quadratic weighting, descriptor, dispatch, and tests authored; GitHub verification pending.
+- [x] `general.assumptions.anderson_darling` — dedicated engine module, Stephens normality statistic/p-value approximation, public dispatch, descriptor, multi-DGP integration test, and deterministic saved datasets added; hosted validation pending.
+- [x] `general.assumptions.brown_forsythe` — dedicated method module using the existing median-centered Levene engine path, public dispatch, descriptor, multi-DGP integration test, and deterministic saved datasets added; hosted validation pending.
+- [ ] `general.assumptions.mauchly_sphericity` — planned.
+- [ ] `general.assumptions.box_m` — planned.
+- [ ] `general.assumptions.mahalanobis_outliers` — planned.
+- [ ] `general.assumptions.little_mcar` — planned.
+- [ ] `general.anova.welch_oneway` — planned.
+- [ ] `general.anova.repeated_measures` — planned.
+- [ ] `general.anova.mixed_design` — planned.
+- [ ] `general.posthoc.scheffe` — planned.
+- [ ] `general.posthoc.dunnett` — planned.
+- [ ] `general.posthoc.dunn` — planned.
+- [ ] `general.posthoc.holm` — planned.
+- [ ] `general.posthoc.benjamini_hochberg` — planned.
+- [ ] `general.effect_size.cohens_d` — planned.
+- [ ] `general.effect_size.hedges_g` — planned.
+- [ ] `general.effect_size.eta_squared` — planned.
+- [ ] `general.effect_size.omega_squared` — planned.
+- [ ] `general.power.sample_size` — planned.
+- [ ] `general.power.power_analysis` — planned.
+- [ ] `general.nonpar.sign_test` — planned.
+- [ ] `general.nonpar.mood_median` — planned.
+- [ ] `general.nonpar.jonckheere_terpstra` — planned.
+- [ ] `general.nonpar.runs_test` — planned.
+- [ ] `general.nonpar.ks_two_sample` — planned.
+- [ ] `general.corr.semipartial` — planned.
+- [ ] `general.corr.polychoric` — planned.
+- [ ] `general.corr.tetrachoric` — planned.
+- [ ] `general.corr.point_biserial` — planned.
+- [ ] `general.corr.icc` — planned.
+- [ ] `general.corr.bland_altman` — planned.
+- [ ] `general.reliability.split_half` — planned.
+- [ ] `general.reliability.item_analysis` — planned.
+- [ ] `general.dimred.cca` — planned.
+- [ ] `general.dimred.correspondence` — planned.
+- [ ] `general.dimred.mds` — planned.
+- [ ] `general.cluster.gmm` — planned.
+- [ ] `general.cluster.dbscan` — planned.
+- [ ] `general.discriminant.qda` — planned.
+- [ ] `general.irt.rasch` — planned.
+- [ ] `general.irt.two_pl` — planned.
+- [ ] `general.irt.graded_response` — planned.
+- [ ] `general.lca.latent_class` — planned.
+- [ ] `general.reg.probit` — planned.
+- [ ] `general.reg.cloglog` — planned.
+- [ ] `general.reg.ridge` — planned.
+- [ ] `general.reg.lasso` — planned.
+- [ ] `general.reg.elastic_net` — planned.
+- [ ] `general.reg.robust_mm` — planned.
+- [ ] `general.reg.wls` — planned.
+- [ ] `general.reg.gls_ar1` — planned.
+- [ ] `general.reg.beta` — planned.
+- [ ] `general.reg.stepwise` — planned.
+- [ ] `general.glm.zip` — planned.
+- [ ] `general.glm.zinb` — planned.
+- [ ] `general.glm.hurdle` — planned.
+- [ ] `general.glm.gamma` — planned.
+- [ ] `general.glm.quasi` — planned.
+- [ ] `general.mixed.glmm` — planned.
+- [ ] `general.mixed.gee` — planned.
+- [ ] `general.survival.log_rank` — planned.
+- [ ] `general.survival.cox_time_varying` — planned.
+- [ ] `general.survival.aft_weibull` — planned.
+- [ ] `general.survival.fine_gray` — planned.
+- [ ] `general.diag.calibration` — planned.
+- [ ] `general.diag.hosmer_lemeshow` — planned.
+- [ ] `general.missing.mice` — planned.
+- [ ] `general.missing.em` — planned.
+- [ ] `general.meta.random_effects` — planned.
+- [ ] `general.meta.meta_regression` — planned.
+- [ ] `general.meta.publication_bias` — planned.
+- [ ] `general.resampling.bootstrap_ci` — planned.
+- [ ] `general.resampling.permutation_test` — planned.
+- [ ] `general.mediation.process_models` — planned.
+- [ ] `econ.ts.unitroot_dfgls` — planned.
+- [ ] `econ.ts.unitroot_lee_strazicich` — planned.
+- [ ] `econ.ts.filter_hamilton` — planned.
+- [ ] `econ.ts.filter_baxter_king` — planned.
+- [ ] `econ.ts.filter_christiano_fitzgerald` — planned.
+- [ ] `econ.ts.ets` — planned.
+- [ ] `econ.ts.holt_winters` — planned.
+- [ ] `econ.ts.structural_kalman` — planned.
+- [ ] `econ.ts.nardl` — planned.
+- [ ] `econ.ts.coint_gregory_hansen` — planned.
+- [ ] `econ.ts.bvar_minnesota` — planned.
+- [ ] `econ.ts.toda_yamamoto` — planned.
+- [ ] `econ.ts.local_projections` — planned.
+- [ ] `econ.ts.garch_m` — planned.
+- [ ] `econ.ts.dcc_garch` — planned.
+- [ ] `econ.ts.markov_switching` — planned.
+- [ ] `econ.ts.threshold_setar` — planned.
+- [ ] `econ.ts.diebold_mariano` — planned.
+- [ ] `econ.diag.ramsey_reset` — planned.
+- [ ] `econ.diag.white_heteroskedasticity` — planned.
+- [ ] `econ.panel.between` — planned.
+- [ ] `econ.panel.hausman_taylor` — planned.
+- [ ] `econ.panel.fgls_ar1` — planned.
+- [ ] `econ.panel.driscoll_kraay` — planned.
+- [ ] `econ.panel.ppml` — planned.
+- [ ] `econ.panel.unitroot_llc` — planned.
+- [ ] `econ.panel.unitroot_ips` — planned.
+- [ ] `econ.panel.unitroot_fisher` — planned.
+- [ ] `econ.panel.unitroot_cips` — planned.
+- [ ] `econ.panel.coint_pedroni` — planned.
+- [ ] `econ.panel.coint_kao` — planned.
+- [ ] `econ.panel.coint_westerlund` — planned.
+- [ ] `econ.panel.pmg_mg` — planned.
+- [ ] `econ.panel.ccemg` — planned.
+- [ ] `econ.panel.dumitrescu_hurlin` — planned.
+- [ ] `econ.micro.conditional_logit` — planned.
+- [ ] `econ.micro.ivprobit` — planned.
+- [ ] `econ.micro.oaxaca_blinder` — planned.
+- [ ] `econ.micro.sfa` — planned.
+- [ ] `econ.micro.dea` — planned.
+- [ ] `econ.spatial.weights_builder` — planned.
+- [ ] `econ.spatial.moran_i` — planned.
+- [ ] `econ.spatial.lisa` — planned.
+- [ ] `econ.spatial.sar` — planned.
+- [ ] `econ.spatial.sem_error` — planned.
+- [ ] `econ.spatial.sdm` — planned.
+- [ ] `econ.spatial.spatial_panel` — planned.
+- [ ] `econ.regional.location_quotient` — planned.
+- [ ] `econ.regional.klassen_typology` — planned.
+- [ ] `econ.regional.williamson_index` — planned.
+- [ ] `econ.regional.gini_theil_atkinson` — planned.
+- [ ] `econ.regional.shift_share` — planned.
+- [ ] `econ.regional.convergence_sigma_beta` — planned.
+- [ ] `econ.regional.inequality_decomposition` — planned.
+- [ ] `causal.did.continuous_cgs` — planned.
+- [ ] `causal.did.dechaisemartin_dhaultfoeuille` — planned.
+- [ ] `causal.did.etwfe_wooldridge` — planned.
+- [ ] `causal.did.gardner_did2s` — planned.
+- [ ] `causal.did.bacon_decomposition` — planned.
+- [ ] `causal.did.triple_diff` — planned.
+- [ ] `causal.synth.synthetic_control` — planned.
+- [ ] `causal.synth.augmented_synth` — planned.
+- [ ] `causal.synth.conformal_synth` — planned.
+- [ ] `causal.matching.ipw` — planned.
+- [ ] `causal.matching.cem` — planned.
+- [ ] `causal.matching.entropy_balancing` — planned.
+- [ ] `causal.matching.overlap_diagnostics` — planned.
+- [ ] `causal.rdd.density_test` — planned.
+- [ ] `causal.rdd.kink` — planned.
+- [ ] `causal.iv.late` — planned.
+- [ ] `causal.iv.anderson_rubin` — planned.
+- [ ] `causal.dml.causal_forest` — planned.
+- [ ] `causal.sensitivity.oster` — planned.
+- [ ] `causal.sensitivity.e_value` — planned.
+- [ ] `causal.sensitivity.cinelli_hazlett` — planned.
+- [ ] `sem.pls.pls_pos` — planned.
+- [ ] `sem.pls.cta_pls` — planned.
+- [ ] `sem.pls.model_comparison_bic` — planned.
+- [ ] `sem.cb.cfa` — planned.
+- [ ] `sem.cb.cbsem_wlsmv` — planned.
+- [ ] `sem.cb.mg_cfa_invariance` — planned.
+- [ ] `sem.cb.path_analysis` — planned.
+- [ ] `sem.cb.latent_growth` — planned.

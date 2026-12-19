@@ -1,0 +1,23 @@
+{
+  "measure": "ordinal",
+  "missing_n": 0,
+  "row_column_cell_counts": [
+    [
+      240,
+      20,
+      70
+    ],
+    [
+      20,
+      300,
+      20
+    ],
+    [
+      70,
+      20,
+      240
+    ]
+  ],
+  "stored_rows": 1000,
+  "valid_n": 1000
+}

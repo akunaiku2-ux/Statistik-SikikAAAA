@@ -1,0 +1,16 @@
+{
+  "measure": "ordinal",
+  "missing_n": 0,
+  "row_column_cell_counts": [
+    [
+      760,
+      40
+    ],
+    [
+      80,
+      120
+    ]
+  ],
+  "stored_rows": 1000,
+  "valid_n": 1000
+}

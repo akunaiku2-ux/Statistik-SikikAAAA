@@ -11,6 +11,8 @@ ADAPTERS = {
     'general.reg.ols': ('ols_*.json', 'ols-report.json'),
     'general.descriptives.summary': ('summary_*.json', 'summary-report.json'),
     'general.descriptives.explore': ('explore_*.json', 'explore-report.json'),
+    'general.descriptives.frequencies': ('frequency_*.json', 'frequency-report.json'),
+    'general.crosstabs.association': ('association_*.json', 'association-report.json'),
 }
 
 # The quick PR workflow deliberately executes exactly one fixture per adapter.
@@ -19,6 +21,8 @@ PR_SUBSET_CASES = {
     'general.reg.ols': frozenset({'ols_01.json'}),
     'general.descriptives.summary': frozenset({'summary_01.json'}),
     'general.descriptives.explore': frozenset({'explore_01.json'}),
+    'general.descriptives.frequencies': frozenset({'frequency_01.json'}),
+    'general.crosstabs.association': frozenset({'association_01.json'}),
 }
 
 
@@ -123,7 +127,7 @@ def main():
         subset = PR_SUBSET_CASES if args.pr_subset else None
         errors = validate(catalog, args.fixtures, args.reports, subset=subset)
         if isinstance(catalog, dict) and isinstance(catalog.get('methods'), list):
-            scope = ('Quick PR subset only: ols_01.json, summary_01.json, and explore_01.json when explore is implemented; full oracle, remaining fixtures, NIST, and edge cases NOT RUN'
+            scope = ('Quick PR subset only: ols_01.json, summary_01.json, explore_01.json, frequency_01.json, and association_01.json when implemented; full oracle, remaining fixtures, NIST, and edge cases NOT RUN'
                      if args.pr_subset else
                      'Available real-engine oracle fixtures; planned status is from the catalog, not a numerical pass')
             summary = summarize(catalog, errors, scope=scope)

@@ -28,6 +28,7 @@
     "scripts/**",
     "deny.toml",
     "README.md",
+    "PROGRESS.md",
     "LICENSE",
     "CONTRIBUTING.md",
     "android-app/engine-bridge/**",

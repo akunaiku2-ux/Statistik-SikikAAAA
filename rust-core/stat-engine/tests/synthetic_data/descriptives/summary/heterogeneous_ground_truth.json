@@ -1,0 +1,7 @@
+{
+  "description": "8% contamination multiplier of 4 applied to a lognormal exp(0.45 Z) sample",
+  "missing_n": 0,
+  "population_mean": 1.3721260244173843,
+  "population_variance": 1.4157356732414312,
+  "valid_n": 1000
+}

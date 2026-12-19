@@ -1,0 +1,7 @@
+{
+  "description": "paired integer support levels from -4 through 4; 482 system-missing values",
+  "missing_n": 482,
+  "population_mean": 0.0,
+  "stored_rows": 500,
+  "valid_n": 18
+}

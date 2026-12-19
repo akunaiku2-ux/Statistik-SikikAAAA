@@ -56,12 +56,13 @@ langsung membaca katalog bila `--catalog` tidak diberikan, dan pemeriksaan
 boundary juga menguji null/degenerate CI serta momen pada ukuran sampel kecil.
 CI pada SHA terkait harus diperiksa untuk bukti hasil nyata.
 
-Quick PR menggunakan opsi eksplisit `--cases ols_01.json`,
-`--cases summary_01.json`, dan `--cases explore_01.json` ketika catalog nyata
-menandai explore sebagai implemented; tanpa opsi, comparator tetap menjalankan
-seluruh fixture. `check_coverage.py --pr-subset` hanya menerima laporan yang
-tepat untuk subset tersebut dan menolak metode `implemented` di luar subset.
-Full oracle, fixture lain, NIST, dan edge cases pada quick PR adalah **NOT RUN**.
+Quick PR tetap menjalankan satu kasus eksplisit untuk OLS, summary, explore,
+frequencies, dan crosstab association sebagai pemeriksaan terarah, lalu
+menjalankan `qa/oracle-harness` atas seluruh fixture JSON yang dikomit.
+`verify_rust_report.py` mencocokkan hasil aktual engine dengan daftar fixture
+dan katalog; setiap metode `implemented` harus memiliki seluruh perbandingan
+fixture yang lulus. Referensi tersimpan dipakai apa adanya—fresh R generation,
+NIST facade suites, dan sejumlah boundary probes terpisah adalah **NOT RUN**.
 `check_explore.py --catalog` hanya memperbolehkan skip ketika status catalog
 nyata adalah `planned`; catalog invalid atau status implemented tanpa laporan
 tetap gagal.

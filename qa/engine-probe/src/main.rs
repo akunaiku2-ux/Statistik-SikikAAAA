@@ -612,6 +612,82 @@ fn project_archive_smoke(dir: &str, generator: &str) -> Result<(), Box<dyn Error
     Ok(())
 }
 
+fn fixture_column(
+    name: &str,
+    values: &[statforge::BridgeJsonValue],
+) -> Result<Column, Box<dyn Error>> {
+    #[derive(Clone, Copy)]
+    enum Kind {
+        Number,
+        Text,
+        Boolean,
+    }
+
+    let kind = values
+        .iter()
+        .find(|value| !matches!(value, statforge::BridgeJsonValue::Null))
+        .map(|value| {
+            if value.as_f64().is_some() {
+                Kind::Number
+            } else if value.as_str().is_some() {
+                Kind::Text
+            } else if value.as_bool().is_some() {
+                Kind::Boolean
+            } else {
+                Kind::Number
+            }
+        })
+        .unwrap_or(Kind::Number);
+    let data = match kind {
+        Kind::Number => ColumnData::F64(
+            values
+                .iter()
+                .map(|value| {
+                    if matches!(value, statforge::BridgeJsonValue::Null) {
+                        Ok(None)
+                    } else {
+                        value
+                            .as_f64()
+                            .map(Some)
+                            .ok_or("mixed or unsupported fixture column types")
+                    }
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+        Kind::Text => ColumnData::Str(
+            values
+                .iter()
+                .map(|value| {
+                    if matches!(value, statforge::BridgeJsonValue::Null) {
+                        Ok(None)
+                    } else {
+                        value
+                            .as_str()
+                            .map(|text| Some(text.to_owned()))
+                            .ok_or("mixed or unsupported fixture column types")
+                    }
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+        Kind::Boolean => ColumnData::Bool(
+            values
+                .iter()
+                .map(|value| {
+                    if matches!(value, statforge::BridgeJsonValue::Null) {
+                        Ok(None)
+                    } else {
+                        value
+                            .as_bool()
+                            .map(Some)
+                            .ok_or("mixed or unsupported fixture column types")
+                    }
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+    };
+    Ok(Column::new(name.to_owned(), data)?)
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = env::args().collect();
     if args.len() == 1 {
@@ -647,12 +723,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         if let Some(expected) = row_count {
             if expected != values.len() { return Err("inconsistent row count".into()); }
         } else { row_count = Some(values.len()); }
-        let mut numeric = Vec::with_capacity(values.len());
-        for value in values {
-            if matches!(value, statforge::BridgeJsonValue::Null) { numeric.push(None); }
-            else { numeric.push(Some(value.as_f64().ok_or("non-numeric data")?)); }
-        }
-        built.push(Column::new(name, ColumnData::F64(numeric))?);
+        built.push(fixture_column(name, values)?);
     }
     let dataset = Dataset::new("fixture", "Oracle fixture", row_count.ok_or("empty dataset")?, built)?;
     let session = new_session();

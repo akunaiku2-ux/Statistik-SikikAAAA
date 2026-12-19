@@ -219,7 +219,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           qa/engine-probe/target/debug/statforge-catalog-probe > "$RUNNER_TEMP/oracle-catalog.json"
-          python3 qa/engine-probe/check_coverage.py "$RUNNER_TEMP/oracle-catalog.json" tools/oracle_r/fixtures "$RUNNER_TEMP" --output "$RUNNER_TEMP/coverage-report.json" --markdown "$RUNNER_TEMP/coverage-report.md"
+          python3 qa/oracle-harness/verify_rust_report.py tools/oracle_r/fixtures "$RUNNER_TEMP/oracle-catalog.json" "$RUNNER_TEMP/rust-oracle-report.json" \
+            --coverage-report "$RUNNER_TEMP/coverage-report.json" --markdown "$RUNNER_TEMP/coverage-report.md"
       - name: Generate status snapshot from engine evidence
         if: ${{ !cancelled() }}
         run: |
