@@ -30,7 +30,7 @@ Ringkasan terbaru dari entri bertanggal (up to 500 characters): Initial audit: e
 Rincian ledger agen:
 - Tugas: DONE: 6; IN_PROGRESS: 1; BLOCKED_EXTERNAL: 2; belum dimulai: 23; total: 32.
 - Aktif/terblokir: P-003 Pengaturan repo, label, templat, berkas akar [BLOCKED_EXTERNAL]; P-008 Skema kontrak [BLOCKED_EXTERNAL]; P-009 Modul engine-bridge [IN_PROGRESS]
-Entri terbaru: 2026-12-19 — P-009 bridge audit and no-Rust fallback CI
+Entri terbaru: 2026-12-19 — P-009 exact hosted bridge acceptance evidence
 
 ## Katalog
 

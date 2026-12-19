@@ -155,3 +155,9 @@
 - Read P-009/B.7 and A.7.1; mapped bridge Gradle setup, API interface, NativeEngineGateway mappings, generated UniFFI generator pin, and current `ci-bridge.yml`. Existing native-enabled path is tested by hosted bridge workflow, but it did not compile Android fallback without `rust-core/` as B.7 requires. Gateway source is under `src/native`; Gradle only adds it when workspace+lock both exist; app depends on bridge conditionally.
 - Added an isolated no-Rust verification step to `ci-bridge.yml`: archive only `android-app/` into runner temp, assert `rust-core/` absent, run `:engine-bridge:testDebugUnitTest :app:assembleDebug` before Rust toolchain setup, and clearly state that native gateway/JNI were not built/tested in this fallback step. Added workflow regression test to require that ordering and tasks.
 - Local workflow tests 33/33, contract tests 59/59, workflow validation and `git diff --check` passed. Exact hosted `ci-bridge` / Android verification for this change is pending; no bridge acceptance claimed.
+
+
+## 2026-12-19 — P-009 exact hosted bridge acceptance evidence
+
+- Exact PR head `e020349f4ec2f910727176e041878fb36e8b8176` Native bridge prerequisites run `50469673015` completed SUCCESS in 3m26s. The newly added `Build Android fallback without Rust workspace` step passed before Rust toolchain setup; later native steps built host cdylib/generator, generated Kotlin, passed host JNA gateway/API tests, installed cargo-ndk, built arm64 ELF with 16-KiB alignment, compiled bridge/JVM tests, and audited native APK/POM. This demonstrates both fallback and native-enabled build paths for P-009 on this exact PR head, not device JNI behavior.
+- P-009 remains `IN_PROGRESS` because PR #237 is unmerged: the P-008 separate CORE catalog check continues to fail. No merge bypass.
