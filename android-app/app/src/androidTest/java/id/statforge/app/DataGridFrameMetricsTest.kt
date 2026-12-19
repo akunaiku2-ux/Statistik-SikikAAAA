@@ -11,11 +11,23 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.Window
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import id.statforge.engine.api.DatasetColumn
@@ -65,6 +77,92 @@ class DataGridFrameMetricsTest {
         }
         send(MotionEvent.ACTION_UP, endY)
         SystemClock.sleep(150L)
+    }
+
+    @Test fun reportsFrameTimingForPlainTableControl() {
+        val durationsNanos = CopyOnWriteArrayList<Long>()
+        val timestampsNanos = CopyOnWriteArrayList<Long>()
+        val droppedReports = java.util.concurrent.atomic.AtomicInteger()
+        val handlerThread = HandlerThread("statforge-grid-control-metrics").apply { start() }
+        val activity = compose.activity
+        val listener = Window.OnFrameMetricsAvailableListener { _, metrics, dropped ->
+            metrics.getMetric(FrameMetrics.TOTAL_DURATION).takeIf { it > 0L }?.let(durationsNanos::add)
+            val timestamp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP).takeIf { it > 0L } ?: System.nanoTime()
+            } else {
+                System.nanoTime()
+            }
+            timestampsNanos.add(timestamp)
+            if (dropped > 0) droppedReports.addAndGet(dropped)
+        }
+        var listenerAttached = false
+        try {
+            val rows = (0 until 50).toList()
+            compose.setContent {
+                StatForgeTheme {
+                    val horizontal = rememberScrollState()
+                    LazyColumn(Modifier.fillMaxSize().testTag("data_list")) {
+                        items(rows) { index ->
+                            Row(Modifier.fillMaxWidth().height(48.dp).testTag("control_row_$index")) {
+                                Text((index + 1).toString(), Modifier.width(64.dp))
+                                Row(Modifier.weight(1f).horizontalScroll(horizontal)) {
+                                    repeat(10) { column -> Text("v$column:$index", Modifier.width(140.dp)) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            compose.onNodeWithTag("data_list").performScrollToNode(hasTestTag("control_row_49"))
+            compose.waitForIdle()
+            val runtime = Runtime.getRuntime()
+            val javaHeapBefore = runtime.totalMemory() - runtime.freeMemory()
+            val nativeHeapBefore = Debug.getNativeHeapAllocatedSize()
+            activity.window.addOnFrameMetricsAvailableListener(listener, Handler(handlerThread.looper))
+            listenerAttached = true
+            repeat(4) {
+                swipeGridInRealtime(activity, up = true)
+                swipeGridInRealtime(activity, up = false)
+            }
+            compose.waitForIdle()
+            Thread.sleep(250)
+
+            val sortedDurations = durationsNanos.sorted()
+            val sortedTimestamps = timestampsNanos.sorted()
+            val intervals = sortedTimestamps.zipWithNext { previous, next -> next - previous }
+                .filter { it > 0L }
+                .sorted()
+            assertTrue("Expected timing samples from the plain table control", sortedDurations.size >= 10)
+            assertTrue("Expected timestamp intervals from the plain table control", intervals.size >= 5)
+            val durationP50Millis = sortedDurations[sortedDurations.size / 2] / 1_000_000.0
+            val durationP95Millis = sortedDurations[((sortedDurations.size - 1) * 95) / 100] / 1_000_000.0
+            val durationMaxMillis = sortedDurations.last() / 1_000_000.0
+            val intervalP50Nanos = intervals[intervals.size / 2]
+            val intervalP95Millis = intervals[((intervals.size - 1) * 95) / 100] / 1_000_000.0
+            val estimatedMedianHz = 1_000_000_000.0 / intervalP50Nanos
+            @Suppress("DEPRECATION")
+            val configuredRefreshHz = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                activity.display?.refreshRate ?: 0f
+            } else {
+                activity.windowManager.defaultDisplay.refreshRate
+            }
+            val javaHeapAfter = runtime.totalMemory() - runtime.freeMemory()
+            val nativeHeapAfter = Debug.getNativeHeapAllocatedSize()
+            val metricsLine =
+                "STATFORGE_GRID_CONTROL_METRICS samples=${sortedDurations.size} " +
+                    "scroll_driver=ui_automation_30x16ms configured_refresh_hz=$configuredRefreshHz " +
+                    "estimated_median_frame_hz=$estimatedMedianHz frame_interval_p95_ms=$intervalP95Millis " +
+                    "total_duration_p50_ms=$durationP50Millis total_duration_p95_ms=$durationP95Millis " +
+                    "total_duration_max_ms=$durationMaxMillis dropped_frame_reports=${droppedReports.get()} " +
+                    "java_heap_delta_bytes=${javaHeapAfter - javaHeapBefore} " +
+                    "native_heap_delta_bytes=${nativeHeapAfter - nativeHeapBefore}"
+            Log.i("StatForgeGridMetrics", metricsLine)
+            println(metricsLine)
+        } finally {
+            if (listenerAttached) activity.window.removeOnFrameMetricsAvailableListener(listener)
+            handlerThread.quitSafely()
+            handlerThread.join(TimeUnit.SECONDS.toMillis(2))
+        }
     }
 
     @Test fun reportsFrameTimingForAWindowedGridScroll() {

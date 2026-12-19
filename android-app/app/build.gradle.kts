@@ -67,15 +67,20 @@ val reportGridFrameMetrics = tasks.register("reportGridFrameMetrics") {
             commandLine("adb", "logcat", "-d", "-s", "StatForgeGridMetrics:I")
             isIgnoreExitValue = true
         }
-        val metricsLine = adbResult.standardOutput.asText.get().lineSequence()
-            .lastOrNull { "STATFORGE_GRID_FRAME_METRICS " in it }
-            ?.substringAfter("STATFORGE_GRID_FRAME_METRICS ")
-            ?.let { "STATFORGE_GRID_FRAME_METRICS $it" }
-            .orEmpty()
-        if (adbResult.result.get().exitValue == 0 && metricsLine.isNotEmpty()) {
-            logger.lifecycle("::notice title=Data grid frame metrics::$metricsLine")
-            System.getenv("GITHUB_STEP_SUMMARY")?.let { summaryPath ->
-                File(summaryPath).appendText("### Data grid frame metrics\n\n`$metricsLine`\n\n")
+        val metricsLines = adbResult.standardOutput.asText.get().lineSequence()
+            .mapNotNull { rawLine ->
+                val marker = listOf("STATFORGE_GRID_FRAME_METRICS ", "STATFORGE_GRID_CONTROL_METRICS ")
+                    .firstOrNull { it in rawLine }
+                marker?.let { "$it${rawLine.substringAfter(it)}" }
+            }
+            .distinct()
+            .toList()
+        if (adbResult.result.get().exitValue == 0 && metricsLines.isNotEmpty()) {
+            metricsLines.forEach { metricsLine ->
+                logger.lifecycle("::notice title=Data grid frame metrics::$metricsLine")
+                System.getenv("GITHUB_STEP_SUMMARY")?.let { summaryPath ->
+                    File(summaryPath).appendText("### Data grid frame metrics\n\n`$metricsLine`\n\n")
+                }
             }
         } else {
             logger.lifecycle("::warning title=Data grid frame metrics::No metrics line was found in emulator logcat.")
