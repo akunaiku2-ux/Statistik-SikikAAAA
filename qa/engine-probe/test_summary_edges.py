@@ -22,6 +22,15 @@ class SummaryEdgesTest(unittest.TestCase):
             self.assertEqual(module.validate(case, success(case)), [])
         self.assertEqual(module.validate(module.CASES['all-missing'], {'state': 'failed', 'error': {'code': 'E_NOT_ENOUGH_OBS'}}), [])
 
+    def test_extended_moment_and_ci_boundaries(self):
+        for name in ('one-observation', 'constant'):
+            case = module.CASES[name]
+            self.assertEqual(module.validate(case, success(case), require_extended=True), [])
+            changed = copy.deepcopy(success(case))
+            changed['result']['blocks'][0]['columns'].pop()
+            changed['result']['blocks'][0]['rows'][0].pop()
+            self.assertTrue(module.validate(case, changed, require_extended=True))
+
     def test_wrong_null_or_count_rejected(self):
         case = module.CASES['one-observation']
         for index, value in ((1, True), (2, 1), (4, 0)):

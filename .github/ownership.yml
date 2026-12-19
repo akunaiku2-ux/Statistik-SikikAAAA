@@ -6,7 +6,9 @@
     "docs/progress/core*.md",
     "docs/blockers/core.md",
     "docs/blockers/core-method-registry.md",
-    "docs/requests/from-core/**"
+    "docs/requests/from-core/**",
+    "docs/agents/core/**",
+    "docs/progress/core/**"
   ],
   "agent-app/": [
     "android-app/**",
@@ -17,7 +19,9 @@
     "docs/master-prompts/02-AGEN-2-APP-android-ui.md",
     "docs/progress/app*.md",
     "docs/blockers/app.md",
-    "docs/requests/from-app/**"
+    "docs/requests/from-app/**",
+    "docs/agents/app/**",
+    "docs/progress/app/**"
   ],
   "agent-platform/": [
     ".github/**",
@@ -39,6 +43,11 @@
     "docs/master-prompts/03-AGEN-3-PLATFORM-ci-bridge-oracle.md",
     "docs/progress/platform*.md",
     "docs/blockers/platform.md",
-    "docs/requests/from-platform/**"
+    "docs/requests/from-platform/**",
+    ".editorconfig",
+    ".gitignore",
+    "SECURITY.md",
+    "docs/agents/platform/**",
+    "docs/progress/platform/**"
   ]
 }

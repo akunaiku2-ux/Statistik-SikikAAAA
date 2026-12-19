@@ -16,7 +16,7 @@ mod registry;
 pub use registry::{
     method_catalog, method_descriptor, method_ids, CompatibilityProfile, MethodDescriptor,
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
-    MethodSlot, MethodStatus, DESCRIPTIVES_SUMMARY_ID, OLS_ID,
+    MethodSlot, MethodStatus, DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, OLS_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -117,12 +117,268 @@ pub struct DescriptiveSummary {
     pub mean: f64,
     pub sample_std_dev: Option<f64>,
     pub standard_error_mean: Option<f64>,
+    /// Adjusted Fisher-Pearson sample skewness; undefined below n=3 or at zero variance.
+    pub skewness: Option<f64>,
+    /// Bias-corrected excess kurtosis; undefined below n=4 or at zero variance.
+    pub excess_kurtosis: Option<f64>,
+    /// Normal-theory standard errors for skewness and excess kurtosis.
+    pub standard_error_skewness: Option<f64>,
+    pub standard_error_excess_kurtosis: Option<f64>,
+    /// Two-sided 95% Student-t confidence interval for the population mean.
+    pub mean_ci_95: Option<(f64, f64)>,
     pub min: f64,
     pub q1: f64,
     pub median: f64,
     pub q3: f64,
     pub max: f64,
     pub iqr: f64,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct OnlineMoments {
+    n: f64,
+    mean: f64,
+    m2: f64,
+    m3: f64,
+    m4: f64,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct MomentDiagnostics {
+    skewness: Option<f64>,
+    excess_kurtosis: Option<f64>,
+    standard_error_skewness: Option<f64>,
+    standard_error_excess_kurtosis: Option<f64>,
+}
+
+impl OnlineMoments {
+    /// Merge `count` replicated copies of `value` into the central-moment
+    /// accumulator without materializing those copies in memory.
+    fn add_repeated(&mut self, value: f64, count: u64, index: usize) -> Result<(), EngineError> {
+        if count == 0 {
+            return Ok(());
+        }
+        if self.n == 0.0 {
+            self.n = count as f64;
+            self.mean = value;
+            return Ok(());
+        }
+
+        let n_a = self.n;
+        let n_b = count as f64;
+        let n = n_a + n_b;
+        let delta = value - self.mean;
+        let delta2 = delta * delta;
+        let delta3 = delta2 * delta;
+        let delta4 = delta2 * delta2;
+        let old_m2 = self.m2;
+        let old_m3 = self.m3;
+        let ratio = n_a * n_b / n;
+        let next_m2 = old_m2 + delta2 * ratio;
+        let next_m3 =
+            old_m3 + delta3 * n_a * n_b * (n_a - n_b) / (n * n) - 3.0 * delta * n_b * old_m2 / n;
+        let next_m4 = self.m4
+            + delta4 * n_a * n_b * (n_a * n_a - n_a * n_b + n_b * n_b) / (n * n * n)
+            + 6.0 * delta2 * n_b * n_b * old_m2 / (n * n)
+            - 4.0 * delta * n_b * old_m3 / n;
+        let next_mean = self.mean + delta * (n_b / n);
+        if !delta.is_finite()
+            || !next_mean.is_finite()
+            || !next_m2.is_finite()
+            || !next_m3.is_finite()
+            || !next_m4.is_finite()
+        {
+            return Err(EngineError::NonFiniteIntermediate { index });
+        }
+        self.n = n;
+        self.mean = next_mean;
+        self.m2 = next_m2.max(0.0);
+        self.m3 = next_m3;
+        self.m4 = next_m4.max(0.0);
+        Ok(())
+    }
+
+    fn sample_std_dev(self) -> Option<f64> {
+        (self.n > 1.0).then(|| (self.m2 / (self.n - 1.0)).sqrt())
+    }
+
+    fn diagnostics(self) -> Result<MomentDiagnostics, EngineError> {
+        if !self.n.is_finite()
+            || !self.m2.is_finite()
+            || !self.m3.is_finite()
+            || !self.m4.is_finite()
+        {
+            return Err(EngineError::NonFiniteIntermediate {
+                index: self.n as usize,
+            });
+        }
+        let n = self.n;
+        let (skewness, excess_kurtosis) = if self.m2 > 0.0 && n > 2.0 {
+            let variance = self.m2 / n;
+            let g1 = (self.m3 / n) / variance.sqrt().powi(3);
+            let skewness = (n * (n - 1.0)).sqrt() / (n - 2.0) * g1;
+            let excess_kurtosis = if n > 3.0 {
+                let g2 = (self.m4 / n) / (variance * variance) - 3.0;
+                Some((n - 1.0) / ((n - 2.0) * (n - 3.0)) * ((n + 1.0) * g2 + 6.0))
+            } else {
+                None
+            };
+            if !skewness.is_finite() || excess_kurtosis.is_some_and(|value| !value.is_finite()) {
+                return Err(EngineError::NonFiniteIntermediate { index: n as usize });
+            }
+            (Some(skewness), excess_kurtosis)
+        } else {
+            (None, None)
+        };
+        let standard_error_skewness =
+            (n > 2.0).then(|| (6.0 * n * (n - 1.0) / ((n - 2.0) * (n + 1.0) * (n + 3.0))).sqrt());
+        let standard_error_excess_kurtosis = (n > 3.0).then(|| {
+            (24.0 * n * (n - 1.0).powi(2) / ((n - 3.0) * (n - 2.0) * (n + 3.0) * (n + 5.0))).sqrt()
+        });
+        Ok(MomentDiagnostics {
+            skewness,
+            excess_kurtosis,
+            standard_error_skewness,
+            standard_error_excess_kurtosis,
+        })
+    }
+}
+
+fn mean_confidence_interval(
+    n: usize,
+    mean: f64,
+    sample_std_dev: Option<f64>,
+) -> Result<Option<(f64, f64)>, EngineError> {
+    let Some(std_dev) = sample_std_dev else {
+        return Ok(None);
+    };
+    if std_dev == 0.0 {
+        return Ok(Some((mean, mean)));
+    }
+    let critical = student_t_quantile(0.975, (n - 1) as f64);
+    let half_width = critical * std_dev / (n as f64).sqrt();
+    let lower = mean - half_width;
+    let upper = mean + half_width;
+    if !critical.is_finite() || !half_width.is_finite() || !lower.is_finite() || !upper.is_finite()
+    {
+        return Err(EngineError::NonFiniteIntermediate { index: n });
+    }
+    Ok(Some((lower, upper)))
+}
+
+fn student_t_quantile(probability: f64, degrees_freedom: f64) -> f64 {
+    let mut lower = 0.0;
+    let mut upper = 1.0;
+    while student_t_cdf(upper, degrees_freedom) < probability {
+        upper *= 2.0;
+    }
+    for _ in 0..100 {
+        let midpoint = lower + (upper - lower) * 0.5;
+        if student_t_cdf(midpoint, degrees_freedom) < probability {
+            lower = midpoint;
+        } else {
+            upper = midpoint;
+        }
+    }
+    lower + (upper - lower) * 0.5
+}
+
+fn student_t_cdf(value: f64, degrees_freedom: f64) -> f64 {
+    let x = degrees_freedom / (degrees_freedom + value * value);
+    let tail = 0.5 * regularized_incomplete_beta(x, degrees_freedom * 0.5, 0.5);
+    if value >= 0.0 {
+        1.0 - tail
+    } else {
+        tail
+    }
+}
+
+fn regularized_incomplete_beta(x: f64, a: f64, b: f64) -> f64 {
+    if x <= 0.0 {
+        return 0.0;
+    }
+    if x >= 1.0 {
+        return 1.0;
+    }
+    let front =
+        (log_gamma(a + b) - log_gamma(a) - log_gamma(b) + a * x.ln() + b * (-x).ln_1p()).exp();
+    if x < (a + 1.0) / (a + b + 2.0) {
+        front * beta_continued_fraction(a, b, x) / a
+    } else {
+        1.0 - front * beta_continued_fraction(b, a, 1.0 - x) / b
+    }
+}
+
+fn beta_continued_fraction(a: f64, b: f64, x: f64) -> f64 {
+    const MAX_ITERATIONS: usize = 300;
+    const EPSILON: f64 = 3.0e-14;
+    const FLOOR: f64 = 1.0e-300;
+    let qab = a + b;
+    let qap = a + 1.0;
+    let qam = a - 1.0;
+    let mut c = 1.0;
+    let mut d = 1.0 - qab * x / qap;
+    if d.abs() < FLOOR {
+        d = FLOOR;
+    }
+    d = 1.0 / d;
+    let mut h = d;
+    for m in 1..=MAX_ITERATIONS {
+        let m_f = m as f64;
+        let m2 = 2.0 * m_f;
+        let mut aa = m_f * (b - m_f) * x / ((qam + m2) * (a + m2));
+        d = 1.0 + aa * d;
+        if d.abs() < FLOOR {
+            d = FLOOR;
+        }
+        c = 1.0 + aa / c;
+        if c.abs() < FLOOR {
+            c = FLOOR;
+        }
+        d = 1.0 / d;
+        h *= d * c;
+        aa = -(a + m_f) * (qab + m_f) * x / ((a + m2) * (qap + m2));
+        d = 1.0 + aa * d;
+        if d.abs() < FLOOR {
+            d = FLOOR;
+        }
+        c = 1.0 + aa / c;
+        if c.abs() < FLOOR {
+            c = FLOOR;
+        }
+        d = 1.0 / d;
+        let delta = d * c;
+        h *= delta;
+        if (delta - 1.0).abs() <= EPSILON {
+            break;
+        }
+    }
+    h
+}
+
+fn log_gamma(value: f64) -> f64 {
+    const COEFFICIENTS: [f64; 8] = [
+        676.5203681218851,
+        -1259.1392167224028,
+        771.3234287776531,
+        -176.6150291621406,
+        12.507343278686905,
+        -0.13857109526572012,
+        9.984369578019572e-6,
+        1.5056327351493116e-7,
+    ];
+    if value < 0.5 {
+        return std::f64::consts::PI.ln()
+            - (std::f64::consts::PI * value).sin().ln()
+            - log_gamma(1.0 - value);
+    }
+    let z = value - 1.0;
+    let mut series = 0.9999999999998099;
+    for (index, coefficient) in COEFFICIENTS.iter().enumerate() {
+        series += coefficient / (z + index as f64 + 1.0);
+    }
+    let t = z + 7.5;
+    0.9189385332046727 + (z + 0.5) * t.ln() - t + series.ln()
 }
 
 /// Computes the numeric core of `general.descriptives.summary`.
@@ -169,20 +425,12 @@ fn summarize_numeric_inner(
         return Err(EngineError::EmptySample);
     }
 
-    let mut mean = 0.0_f64;
-    let mut sum_squared_deviations = 0.0_f64;
+    let mut moments = OnlineMoments::default();
     for (index, value) in observed.iter().enumerate() {
         if index & 1023 == 0 {
             check_cancelled(cancelled)?;
         }
-        let count = (index + 1) as f64;
-        let delta = *value - mean;
-        mean += delta / count;
-        let delta_after_update = *value - mean;
-        sum_squared_deviations += delta * delta_after_update;
-        if !mean.is_finite() || !sum_squared_deviations.is_finite() {
-            return Err(EngineError::NonFiniteIntermediate { index });
-        }
+        moments.add_repeated(*value, 1, index)?;
     }
 
     sort_f64_cancellable(&mut observed, cancelled)?;
@@ -198,21 +446,24 @@ fn summarize_numeric_inner(
         });
     }
 
-    let sample_std_dev = if observed.len() > 1 {
-        Some((sum_squared_deviations.max(0.0) / (observed.len() - 1) as f64).sqrt())
-    } else {
-        None
-    };
+    let sample_std_dev = moments.sample_std_dev();
+    let diagnostics = moments.diagnostics()?;
     let standard_error_mean =
         sample_std_dev.map(|std_dev| std_dev / (observed.len() as f64).sqrt());
+    let mean_ci_95 = mean_confidence_interval(observed.len(), moments.mean, sample_std_dev)?;
 
     check_cancelled(cancelled)?;
     Ok(DescriptiveSummary {
         n: observed.len(),
         missing,
-        mean,
+        mean: moments.mean,
         sample_std_dev,
         standard_error_mean,
+        skewness: diagnostics.skewness,
+        excess_kurtosis: diagnostics.excess_kurtosis,
+        standard_error_skewness: diagnostics.standard_error_skewness,
+        standard_error_excess_kurtosis: diagnostics.standard_error_excess_kurtosis,
+        mean_ci_95,
         min,
         q1,
         median,
@@ -293,8 +544,7 @@ fn summarize_column_frequency_weighted_inner(
         .map_err(|_| EngineError::AllocationFailed)?;
     let mut missing = 0_usize;
     let mut effective_n = 0_u64;
-    let mut mean = 0.0_f64;
-    let mut sum_squared_deviations = 0.0_f64;
+    let mut moments = OnlineMoments::default();
 
     for (row, weight) in weights.iter().enumerate() {
         if row & 1023 == 0 {
@@ -317,19 +567,7 @@ fn summarize_column_frequency_weighted_inner(
             .ok_or_else(|| {
                 EngineError::InvalidRequest("frequency-weight total exceeds 2^53".to_owned())
             })?;
-        let weight_f64 = weight as f64;
-        let delta = value - mean;
-        if !delta.is_finite() {
-            return Err(EngineError::NonFiniteIntermediate { index: row });
-        }
-        let next_mean = mean + delta * (weight_f64 / effective_n as f64);
-        let delta_after_update = value - next_mean;
-        let increment = weight_f64 * delta * delta_after_update;
-        sum_squared_deviations += increment;
-        if !next_mean.is_finite() || !increment.is_finite() || !sum_squared_deviations.is_finite() {
-            return Err(EngineError::NonFiniteIntermediate { index: row });
-        }
-        mean = next_mean;
+        moments.add_repeated(value, weight, row)?;
         observed.push((value, weight));
     }
     if effective_n == 0 {
@@ -356,19 +594,22 @@ fn summarize_column_frequency_weighted_inner(
             "effective frequency count exceeds this platform's range".to_owned(),
         )
     })?;
-    let sample_std_dev = if effective_n > 1 {
-        Some((sum_squared_deviations.max(0.0) / (effective_n - 1) as f64).sqrt())
-    } else {
-        None
-    };
+    let sample_std_dev = moments.sample_std_dev();
+    let diagnostics = moments.diagnostics()?;
     let standard_error_mean = sample_std_dev.map(|std_dev| std_dev / (effective_n as f64).sqrt());
+    let mean_ci_95 = mean_confidence_interval(n, moments.mean, sample_std_dev)?;
     check_cancelled(cancelled)?;
     Ok(DescriptiveSummary {
         n,
         missing,
-        mean,
+        mean: moments.mean,
         sample_std_dev,
         standard_error_mean,
+        skewness: diagnostics.skewness,
+        excess_kurtosis: diagnostics.excess_kurtosis,
+        standard_error_skewness: diagnostics.standard_error_skewness,
+        standard_error_excess_kurtosis: diagnostics.standard_error_excess_kurtosis,
+        mean_ci_95,
         min,
         q1,
         median,
@@ -1810,6 +2051,33 @@ pub struct ResultReference {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ResultBlock {
     Table(TableBlock),
+    Chart(ChartBlock),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChartBlock {
+    pub id: String,
+    pub chart_kind: String,
+    pub title: String,
+    pub x_axis: ChartAxis,
+    pub y_axis: ChartAxis,
+    pub series: Vec<ChartSeries>,
+    pub annotations: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChartAxis {
+    pub label: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChartSeries {
+    pub name: String,
+    pub kind: String,
+    pub x: Vec<f64>,
+    pub y: Vec<f64>,
+    pub lo: Vec<f64>,
+    pub hi: Vec<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1901,6 +2169,10 @@ fn run_method_inner(
 
     let (blocks, warnings) = match request.method_id.as_str() {
         DESCRIPTIVES_SUMMARY_ID => (run_summary(dataset, request, cancelled)?, Vec::new()),
+        DESCRIPTIVES_EXPLORE_ID => (
+            run_explore(dataset, request, &options_effective, cancelled)?,
+            Vec::new(),
+        ),
         OLS_ID => run_ols(dataset, request, &options_effective, cancelled)?,
         _ => return Err(EngineError::MethodNotImplemented(request.method_id.clone())),
     };
@@ -1915,7 +2187,19 @@ fn run_method_inner(
         options_effective,
         warnings,
         blocks,
-        references: Vec::new(),
+        references: descriptor
+            .references
+            .into_iter()
+            .map(|reference| ResultReference {
+                id: reference.id,
+                citation_text: reference.citation_text,
+                doi: reference.doi,
+                url: reference.url,
+                why_id: reference.why_id,
+                why_en: reference.why_en,
+                verified: reference.verified,
+            })
+            .collect(),
     })
 }
 
@@ -1984,6 +2268,16 @@ fn validate_method_request(
                     )));
                 }
             }
+            if request.method_id == DESCRIPTIVES_EXPLORE_ID && option.key == "histogram_bins" {
+                match value {
+                    MethodOptionValue::Integer(bins) if (1..=64).contains(bins) => {}
+                    _ => {
+                        return Err(EngineError::InvalidRequest(
+                            "histogram_bins must be an integer from 1 through 64".to_owned(),
+                        ));
+                    }
+                }
+            }
         }
     }
     Ok(())
@@ -2033,6 +2327,12 @@ fn run_summary(
             TableCell::Number(Some(summary.q3)),
             TableCell::Number(Some(summary.max)),
             TableCell::Number(Some(summary.iqr)),
+            TableCell::Number(summary.skewness),
+            TableCell::Number(summary.excess_kurtosis),
+            TableCell::Number(summary.standard_error_skewness),
+            TableCell::Number(summary.standard_error_excess_kurtosis),
+            TableCell::Number(summary.mean_ci_95.map(|interval| interval.0)),
+            TableCell::Number(summary.mean_ci_95.map(|interval| interval.1)),
         ]);
     }
     Ok(vec![ResultBlock::Table(TableBlock {
@@ -2051,19 +2351,369 @@ fn run_summary(
             table_column("q3", "Q3", "num", 6),
             table_column("max", "Maximum", "num", 6),
             table_column("iqr", "IQR", "num", 6),
+            table_column("skewness", "Skewness (adjusted)", "num", 6),
+            table_column("excess_kurtosis", "Excess kurtosis (adjusted)", "num", 6),
+            table_column(
+                "standard_error_skewness",
+                "SE skewness (normal theory)",
+                "num",
+                6,
+            ),
+            table_column(
+                "standard_error_excess_kurtosis",
+                "SE excess kurtosis (normal theory)",
+                "num",
+                6,
+            ),
+            table_column("mean_ci_95_lower", "Mean 95% CI lower", "num", 6),
+            table_column("mean_ci_95_upper", "Mean 95% CI upper", "num", 6),
         ],
         rows,
-        notes: if frequency_weights.is_some() {
-            vec![
-                "Frequency weights treat each positive integer weight as replicated cases; N is the contributing weight sum, sample variance uses N-1, and quartiles use Hyndman-Fan type 7 without expanding rows. Missing counts are raw excluded rows; zero weights are excluded but not missing.".to_owned(),
-            ]
-        } else {
-            vec![
-                "Standard deviation uses denominator n-1; quartiles use Hyndman-Fan type 7."
-                    .to_owned(),
-            ]
+        notes: {
+            let mut notes = vec![
+                "Standard deviation uses denominator n-1; quartiles use Hyndman-Fan type 7. Skewness is adjusted Fisher-Pearson G1; kurtosis is bias-corrected excess (normal = 0). Their standard errors are normal-theory null standard errors. Mean interval is two-sided 95% Student-t; shape moments are undefined for constant samples or insufficient n.".to_owned(),
+            ];
+            if frequency_weights.is_some() {
+                notes.push("Frequency weights treat each positive integer weight as replicated cases; N is the contributing weight sum, sample variance uses N-1, and quartiles use Hyndman-Fan type 7 without expanding rows. Missing counts are raw excluded rows; zero weights are excluded but not missing.".to_owned());
+            }
+            notes
         },
     })])
+}
+
+const MAX_EXPLORE_CHART_POINTS: usize = 512;
+
+fn run_explore(
+    dataset: &Dataset,
+    request: &MethodRequest,
+    options_effective: &BTreeMap<String, MethodOptionValue>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<Vec<ResultBlock>, EngineError> {
+    let variables = request.roles.get("variables").ok_or_else(|| {
+        EngineError::InvalidRequest("required role variables is missing".to_owned())
+    })?;
+    let mut blocks = run_summary(dataset, request, cancelled)?;
+    if let Some(ResultBlock::Table(summary_table)) = blocks.first_mut() {
+        summary_table.id = "descriptives.explore".to_owned();
+        summary_table.title = "Exploratory Descriptive Statistics".to_owned();
+        for column in &mut summary_table.columns {
+            column.key = match column.key.as_str() {
+                "excess_kurtosis" => "kurtosis".to_owned(),
+                "standard_error_skewness" => "skewness_standard_error".to_owned(),
+                "standard_error_excess_kurtosis" => "kurtosis_standard_error".to_owned(),
+                "mean_ci_95_lower" => "mean_ci95_low".to_owned(),
+                "mean_ci_95_upper" => "mean_ci95_high".to_owned(),
+                key => key.to_owned(),
+            };
+        }
+        summary_table.notes.push(
+            "Distribution graphics accompany this table: equal-width histogram and normal Q-Q plot for each selected variable."
+                .to_owned(),
+        );
+    }
+    let frequency_weights = dataset_frequency_weights(dataset, cancelled)?;
+    let bins = match options_effective.get("histogram_bins") {
+        Some(MethodOptionValue::Integer(bins)) => usize::try_from(*bins)
+            .map_err(|_| EngineError::InvalidRequest("invalid histogram_bins".to_owned()))?,
+        _ => {
+            return Err(EngineError::InvalidRequest(
+                "invalid histogram_bins".to_owned(),
+            ));
+        }
+    };
+    blocks
+        .try_reserve_exact(variables.len().saturating_mul(2))
+        .map_err(|_| EngineError::AllocationFailed)?;
+
+    for (index, name) in variables.iter().enumerate() {
+        check_cancelled(cancelled)?;
+        let column = dataset
+            .column(name)
+            .ok_or_else(|| EngineError::ColumnNotFound(name.clone()))?;
+        let mut values = Vec::new();
+        values
+            .try_reserve_exact(column.data().len())
+            .map_err(|_| EngineError::AllocationFailed)?;
+        let mut effective_n = 0_u64;
+        for row in 0..column.data().len() {
+            if row & 1023 == 0 {
+                check_cancelled(cancelled)?;
+            }
+            let weight = match frequency_weights.as_deref() {
+                Some(weights) => {
+                    let Some(weight) = weights[row] else {
+                        continue;
+                    };
+                    weight
+                }
+                None => 1,
+            };
+            if weight == 0 {
+                continue;
+            }
+            let Some(value) = numeric_value_at(column, row)? else {
+                continue;
+            };
+            effective_n = effective_n
+                .checked_add(weight)
+                .filter(|total| *total <= MAX_FREQUENCY_WEIGHT_TOTAL)
+                .ok_or_else(|| {
+                    EngineError::InvalidRequest("frequency-weight total exceeds 2^53".to_owned())
+                })?;
+            values.push((value, weight));
+        }
+        if effective_n == 0 {
+            return Err(EngineError::EmptySample);
+        }
+        sort_frequency_values_cancellable(&mut values, cancelled)?;
+        let minimum = values[0].0;
+        let maximum = values[values.len() - 1].0;
+        let q1 = frequency_quantile_type7(&values, effective_n, 0.25)
+            .ok_or_else(|| EngineError::InvalidRequest("invalid histogram quartile".to_owned()))?;
+        let median = frequency_quantile_type7(&values, effective_n, 0.5)
+            .ok_or_else(|| EngineError::InvalidRequest("invalid exploratory median".to_owned()))?;
+        let q3 = frequency_quantile_type7(&values, effective_n, 0.75)
+            .ok_or_else(|| EngineError::InvalidRequest("invalid histogram quartile".to_owned()))?;
+        let range = maximum - minimum;
+        if !range.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index });
+        }
+        let sample = ExploreVariable {
+            name,
+            index,
+            values: &values,
+            effective_n,
+            minimum,
+            maximum,
+            q1,
+            median,
+            q3,
+        };
+        let histogram = build_histogram_chart(&sample, bins, cancelled)?;
+        let qq = build_normal_qq_chart(&sample, cancelled)?;
+        blocks.push(ResultBlock::Chart(histogram));
+        blocks.push(ResultBlock::Chart(qq));
+    }
+    check_cancelled(cancelled)?;
+    Ok(blocks)
+}
+
+struct ExploreVariable<'a> {
+    name: &'a str,
+    index: usize,
+    values: &'a [(f64, u64)],
+    effective_n: u64,
+    minimum: f64,
+    maximum: f64,
+    q1: f64,
+    median: f64,
+    q3: f64,
+}
+
+fn build_histogram_chart(
+    sample: &ExploreVariable<'_>,
+    bins: usize,
+    cancelled: Option<&AtomicBool>,
+) -> Result<ChartBlock, EngineError> {
+    let mut counts = Vec::new();
+    counts
+        .try_reserve_exact(bins)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    counts.resize(bins, 0.0);
+    let range = sample.maximum - sample.minimum;
+    for (row, (value, weight)) in sample.values.iter().enumerate() {
+        if row & 1023 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let bin = if range == 0.0 {
+            0
+        } else if *value == sample.maximum {
+            bins - 1
+        } else {
+            (((*value - sample.minimum) / range * bins as f64).floor() as usize).min(bins - 1)
+        };
+        counts[bin] += *weight as f64;
+        if !counts[bin].is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: row });
+        }
+    }
+
+    let mut centers = Vec::new();
+    centers
+        .try_reserve_exact(bins)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for bin in 0..bins {
+        let center = if range == 0.0 {
+            sample.minimum
+        } else {
+            sample.minimum + range * ((bin as f64 + 0.5) / bins as f64)
+        };
+        if !center.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: bin });
+        }
+        centers.push(center);
+    }
+
+    Ok(ChartBlock {
+        id: format!("descriptives.explore.histogram.{}", sample.index),
+        chart_kind: "generic".to_owned(),
+        title: format!("Histogram — {}", sample.name),
+        x_axis: ChartAxis {
+            label: sample.name.to_owned(),
+        },
+        y_axis: ChartAxis {
+            label: "Frequency".to_owned(),
+        },
+        series: vec![ChartSeries {
+            name: sample.name.to_owned(),
+            kind: "bars".to_owned(),
+            x: centers,
+            y: counts,
+            lo: Vec::new(),
+            hi: Vec::new(),
+        }],
+        annotations: vec![format!(
+            "Equal-width histogram with {bins} bins; final bin includes the maximum. Frequency uses effective replicated-case N={}.",
+            sample.effective_n
+        )],
+    })
+}
+
+fn build_normal_qq_chart(
+    sample: &ExploreVariable<'_>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<ChartBlock, EngineError> {
+    let point_count = usize::try_from(sample.effective_n.min(MAX_EXPLORE_CHART_POINTS as u64))
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut theoretical = Vec::new();
+    theoretical
+        .try_reserve_exact(point_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    let mut observed = Vec::new();
+    observed
+        .try_reserve_exact(point_count)
+        .map_err(|_| EngineError::AllocationFailed)?;
+    for point in 0..point_count {
+        if point & 127 == 0 {
+            check_cancelled(cancelled)?;
+        }
+        let rank = if point_count == 1 {
+            0
+        } else {
+            ((point as f64 * (sample.effective_n - 1) as f64) / (point_count - 1) as f64).round()
+                as u64
+        };
+        let probability = ((rank as f64 + 0.5) / sample.effective_n as f64)
+            .clamp(f64::EPSILON, 1.0 - f64::EPSILON);
+        let expected = inverse_standard_normal(probability);
+        let actual = frequency_order_statistic(sample.values, rank)
+            .ok_or_else(|| EngineError::InvalidRequest("invalid Q-Q order statistic".to_owned()))?;
+        if !expected.is_finite() || !actual.is_finite() {
+            return Err(EngineError::NonFiniteIntermediate { index: point });
+        }
+        theoretical.push(expected);
+        observed.push(actual);
+    }
+
+    let slope = (sample.q3 - sample.q1) / 1.348_979_500_392_163_4;
+    if !slope.is_finite() {
+        return Err(EngineError::NonFiniteIntermediate {
+            index: sample.index,
+        });
+    }
+    let line_start = theoretical.first().copied().unwrap_or(0.0);
+    let line_end = theoretical.last().copied().unwrap_or(0.0);
+    let line_y = [
+        sample.median + slope * line_start,
+        sample.median + slope * line_end,
+    ];
+    if line_y.iter().any(|value| !value.is_finite()) {
+        return Err(EngineError::NonFiniteIntermediate {
+            index: sample.index,
+        });
+    }
+
+    Ok(ChartBlock {
+        id: format!("descriptives.qq.{}", sample.index),
+        chart_kind: "qq".to_owned(),
+        title: format!("Normal Q-Q plot — {}", sample.name),
+        x_axis: ChartAxis {
+            label: "Theoretical standard-normal quantile".to_owned(),
+        },
+        y_axis: ChartAxis {
+            label: format!("Observed quantile — {}", sample.name),
+        },
+        series: vec![
+            ChartSeries {
+                name: "Observed quantiles".to_owned(),
+                kind: "points".to_owned(),
+                x: theoretical.clone(),
+                y: observed,
+                lo: Vec::new(),
+                hi: Vec::new(),
+            },
+            ChartSeries {
+                name: "Quartile reference line".to_owned(),
+                kind: "line".to_owned(),
+                x: vec![line_start, line_end],
+                y: line_y.to_vec(),
+                lo: Vec::new(),
+                hi: Vec::new(),
+            },
+        ],
+        annotations: vec![format!(
+            "Deterministic normal Q-Q points; at most {MAX_EXPLORE_CHART_POINTS} plotted. Plotting positions are (rank+0.5)/N; line passes through the observed median and quartiles."
+        )],
+    })
+}
+
+fn inverse_standard_normal(probability: f64) -> f64 {
+    const A: [f64; 6] = [
+        -3.969_683_028_665_376e1,
+        2.209_460_984_245_205e2,
+        -2.759_285_104_469_687e2,
+        1.383_577_518_672_69e2,
+        -3.066_479_806_614_716e1,
+        2.506_628_277_459_239,
+    ];
+    const B: [f64; 5] = [
+        -5.447_609_879_822_406e1,
+        1.615_858_368_580_409e2,
+        -1.556_989_798_598_866e2,
+        6.680_131_188_771_972e1,
+        -1.328_068_155_288_572e1,
+    ];
+    const C: [f64; 6] = [
+        -7.784_894_002_430_293e-3,
+        -3.223_964_580_411_365e-1,
+        -2.400_758_277_161_838,
+        -2.549_732_539_343_734,
+        4.374_664_141_464_968,
+        2.938_163_982_698_783,
+    ];
+    const D: [f64; 4] = [
+        7.784_695_709_041_462e-3,
+        3.224_671_290_700_398e-1,
+        2.445_134_137_142_996,
+        3.754_408_661_907_416,
+    ];
+    const LOWER: f64 = 0.024_25;
+    const UPPER: f64 = 1.0 - LOWER;
+
+    if probability < LOWER {
+        let q = (-2.0 * probability.ln()).sqrt();
+        (((((C[0] * q + C[1]) * q + C[2]) * q + C[3]) * q + C[4]) * q + C[5])
+            / ((((D[0] * q + D[1]) * q + D[2]) * q + D[3]) * q + 1.0)
+    } else if probability <= UPPER {
+        let q = probability - 0.5;
+        let r = q * q;
+        (((((A[0] * r + A[1]) * r + A[2]) * r + A[3]) * r + A[4]) * r + A[5]) * q
+            / (((((B[0] * r + B[1]) * r + B[2]) * r + B[3]) * r + B[4]) * r + 1.0)
+    } else {
+        let q = (-2.0 * (1.0 - probability).ln()).sqrt();
+        -(((((C[0] * q + C[1]) * q + C[2]) * q + C[3]) * q + C[4]) * q + C[5])
+            / ((((D[0] * q + D[1]) * q + D[2]) * q + D[3]) * q + 1.0)
+    }
 }
 
 fn run_ols(
@@ -2340,6 +2990,108 @@ mod tests {
     }
 
     #[test]
+    fn summary_computes_adjusted_shape_moments_standard_errors_and_t_interval() {
+        let summary =
+            summarize_numeric(&[Some(1.0), Some(2.0), Some(3.0), Some(4.0), Some(5.0)]).unwrap();
+        assert_close(summary.mean, 3.0, 1.0e-14);
+        assert_close(summary.sample_std_dev.unwrap(), 2.5_f64.sqrt(), 1.0e-14);
+        assert_close(summary.skewness.unwrap(), 0.0, 1.0e-14);
+        assert_close(summary.excess_kurtosis.unwrap(), -1.2, 1.0e-13);
+        assert_close(
+            summary.standard_error_skewness.unwrap(),
+            (120.0_f64 / 144.0).sqrt(),
+            1.0e-14,
+        );
+        assert_close(
+            summary.standard_error_excess_kurtosis.unwrap(),
+            2.0,
+            1.0e-14,
+        );
+        let (lower, upper) = summary.mean_ci_95.unwrap();
+        let expected_half_width = 2.776_445_105_197_8 * (2.5_f64 / 5.0).sqrt();
+        assert_close(lower, 3.0 - expected_half_width, 2.0e-12);
+        assert_close(upper, 3.0 + expected_half_width, 2.0e-12);
+    }
+
+    #[test]
+    fn summary_shape_moments_are_bias_corrected_and_defined_by_sample_size() {
+        let three = summarize_numeric(&[Some(1.0), Some(2.0), Some(4.0)]).unwrap();
+        assert!(three.skewness.is_some());
+        assert!(three.excess_kurtosis.is_none());
+        assert!(three.standard_error_skewness.is_some());
+        assert!(three.standard_error_excess_kurtosis.is_none());
+
+        let constant = summarize_numeric(&[Some(7.0), Some(7.0), Some(7.0), Some(7.0)]).unwrap();
+        assert_eq!(constant.skewness, None);
+        assert_eq!(constant.excess_kurtosis, None);
+        assert_eq!(constant.mean_ci_95, Some((7.0, 7.0)));
+    }
+
+    #[test]
+    fn frequency_weighted_shape_moments_match_replicated_sample() {
+        let column = Column::new(
+            "x",
+            ColumnData::F64(vec![Some(-2.0), Some(0.5), Some(3.0), Some(8.0)]),
+        )
+        .unwrap();
+        let weighted =
+            summarize_column_frequency_weighted(&column, &[Some(3), Some(2), Some(4), Some(1)])
+                .unwrap();
+        let expanded = summarize_numeric(&[
+            Some(-2.0),
+            Some(-2.0),
+            Some(-2.0),
+            Some(0.5),
+            Some(0.5),
+            Some(3.0),
+            Some(3.0),
+            Some(3.0),
+            Some(3.0),
+            Some(8.0),
+        ])
+        .unwrap();
+        assert_close(
+            weighted.skewness.unwrap(),
+            expanded.skewness.unwrap(),
+            1.0e-13,
+        );
+        assert_close(
+            weighted.excess_kurtosis.unwrap(),
+            expanded.excess_kurtosis.unwrap(),
+            1.0e-13,
+        );
+        assert_close(
+            weighted.mean_ci_95.unwrap().0,
+            expanded.mean_ci_95.unwrap().0,
+            1.0e-12,
+        );
+        assert_close(
+            weighted.mean_ci_95.unwrap().1,
+            expanded.mean_ci_95.unwrap().1,
+            1.0e-12,
+        );
+    }
+
+    #[test]
+    fn student_t_quantile_handles_small_and_moderate_degrees_of_freedom() {
+        assert_close(
+            super::student_t_quantile(0.975, 1.0),
+            12.706_204_736_432,
+            5.0e-10,
+        );
+        assert_close(
+            super::student_t_quantile(0.975, 9.0),
+            2.262_157_162_741,
+            1.0e-10,
+        );
+        assert_close(
+            super::student_t_quantile(0.975, 30.0),
+            2.042_272_456_301,
+            2.0e-11,
+        );
+    }
+
+    #[test]
     fn odd_non_power_of_two_samples_produce_exact_type7_quantiles() {
         let values = [6.0, 1.0, 5.0, 2.0, 4.0, 3.0, 7.0]
             .into_iter()
@@ -2594,7 +3346,10 @@ mod tests {
         let weighted_summary = run_method(weighted_dataset, &weighted_summary_request).unwrap();
         let expanded_summary = run_method(&expanded_dataset, &expanded_summary_request).unwrap();
         let (ResultBlock::Table(weighted_summary), ResultBlock::Table(expanded_summary)) =
-            (&weighted_summary.blocks[0], &expanded_summary.blocks[0]);
+            (&weighted_summary.blocks[0], &expanded_summary.blocks[0])
+        else {
+            panic!("summary outputs must be tables");
+        };
         assert_eq!(weighted_summary.rows[0][1], expanded_summary.rows[0][1]);
         for column in [3_usize, 4, 5, 6, 7, 8, 9, 10, 11] {
             match (
@@ -2624,7 +3379,10 @@ mod tests {
         let weighted_ols = run_method(weighted_dataset, &weighted_ols_request).unwrap();
         let expanded_ols = run_method(&expanded_dataset, &expanded_ols_request).unwrap();
         let (ResultBlock::Table(weighted_coefficients), ResultBlock::Table(expanded_coefficients)) =
-            (&weighted_ols.blocks[0], &expanded_ols.blocks[0]);
+            (&weighted_ols.blocks[0], &expanded_ols.blocks[0])
+        else {
+            panic!("OLS coefficient outputs must be tables");
+        };
         for (weighted_row, expanded_row) in weighted_coefficients
             .rows
             .iter()
@@ -2643,7 +3401,10 @@ mod tests {
             }
         }
         let (ResultBlock::Table(weighted_fit), ResultBlock::Table(expanded_fit)) =
-            (&weighted_ols.blocks[1], &expanded_ols.blocks[1]);
+            (&weighted_ols.blocks[1], &expanded_ols.blocks[1])
+        else {
+            panic!("OLS fit outputs must be tables");
+        };
         assert_eq!(weighted_fit.rows[0][1], expanded_fit.rows[0][1]);
         assert_eq!(weighted_fit.rows[1][1], expanded_fit.rows[1][1]);
         for row in 2..weighted_fit.rows.len() {
@@ -2696,8 +3457,181 @@ mod tests {
                 assert_eq!(table.rows.len(), 1);
                 assert_eq!(table.rows[0][1], super::TableCell::Integer(3));
                 assert_eq!(table.rows[0][3], super::TableCell::Number(Some(2.0)));
+                assert_eq!(table.columns.len(), 18);
+                assert_eq!(table.rows[0].len(), table.columns.len());
+                assert_eq!(table.columns[12].key, "skewness");
+                assert_eq!(table.columns[13].key, "excess_kurtosis");
+                assert_eq!(table.columns[16].key, "mean_ci_95_lower");
+                assert_eq!(table.columns[17].key, "mean_ci_95_upper");
             }
+            ResultBlock::Chart(_) => panic!("summary dispatch returns a table"),
         }
+        assert_eq!(result.references.len(), 1);
+        assert!(!result.references[0].verified);
+    }
+
+    #[test]
+    fn explore_dispatch_returns_summary_histogram_and_normal_qq_chart() {
+        let column = Column::new(
+            "score",
+            ColumnData::F64(vec![
+                Some(1.0),
+                Some(2.0),
+                Some(3.0),
+                Some(4.0),
+                Some(5.0),
+                None,
+            ]),
+        )
+        .unwrap();
+        let dataset = Dataset::new("explore", "Explore demo", 6, vec![column]).unwrap();
+        let mut request = MethodRequest::new(
+            super::DESCRIPTIVES_EXPLORE_ID,
+            "explore",
+            CompatibilityProfile::Neutral,
+        );
+        request
+            .roles
+            .insert("variables".to_owned(), vec!["score".to_owned()]);
+
+        let result = run_method(&dataset, &request).unwrap();
+        assert_eq!(result.method_id, super::DESCRIPTIVES_EXPLORE_ID);
+        assert_eq!(result.blocks.len(), 3);
+        assert_eq!(
+            result.options_effective.get("histogram_bins"),
+            Some(&MethodOptionValue::Integer(8))
+        );
+        assert_eq!(result.references.len(), 1);
+        assert!(result
+            .references
+            .iter()
+            .all(|reference| !reference.verified));
+        match &result.blocks[0] {
+            ResultBlock::Table(table) => {
+                assert_eq!(table.id, "descriptives.explore");
+                assert_eq!(table.columns[13].key, "kurtosis");
+                assert_eq!(table.columns[14].key, "skewness_standard_error");
+                assert_eq!(table.columns[15].key, "kurtosis_standard_error");
+                assert_eq!(table.columns[16].key, "mean_ci95_low");
+                assert_eq!(table.columns[17].key, "mean_ci95_high");
+                assert_eq!(table.rows[0][1], super::TableCell::Integer(5));
+                assert_eq!(table.rows[0][2], super::TableCell::Integer(1));
+            }
+            ResultBlock::Chart(_) => panic!("explore starts with a summary table"),
+        }
+        match &result.blocks[1] {
+            ResultBlock::Chart(chart) => {
+                assert_eq!(chart.chart_kind, "generic");
+                assert_eq!(chart.id, "descriptives.explore.histogram.0");
+                assert_eq!(chart.series[0].kind, "bars");
+                assert_eq!(
+                    chart.series[0].y,
+                    vec![1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0]
+                );
+                assert_eq!(chart.series[0].x.len(), 8);
+                assert_eq!(chart.series[0].x.len(), chart.series[0].y.len());
+                assert_eq!(chart.series[0].lo.len(), 0);
+                assert_eq!(chart.series[0].hi.len(), 0);
+            }
+            ResultBlock::Table(_) => panic!("second explore block is a histogram chart"),
+        }
+        match &result.blocks[2] {
+            ResultBlock::Chart(chart) => {
+                assert_eq!(chart.chart_kind, "qq");
+                assert_eq!(chart.series.len(), 2);
+                assert_eq!(chart.series[0].kind, "points");
+                assert_eq!(chart.series[1].kind, "line");
+                assert_eq!(chart.series[0].x.len(), 5);
+                assert_eq!(chart.series[0].y, vec![1.0, 2.0, 3.0, 4.0, 5.0]);
+                assert!(chart.series[0].x.iter().all(|value| value.is_finite()));
+                assert_close(chart.series[0].x[0], -1.281_551_565_544_600_4, 2.0e-8);
+                assert_close(chart.series[0].x[4], 1.281_551_565_544_600_4, 2.0e-8);
+            }
+            ResultBlock::Table(_) => panic!("third explore block is a Q-Q chart"),
+        }
+
+        for bins in [0, 65] {
+            let mut invalid = request.clone();
+            invalid.options.insert(
+                "histogram_bins".to_owned(),
+                MethodOptionValue::Integer(bins),
+            );
+            assert!(matches!(
+                run_method(&dataset, &invalid),
+                Err(EngineError::InvalidRequest(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn explore_histogram_and_qq_respect_frequency_case_weights_without_expansion() {
+        let values = [1.0, 3.0, 5.0];
+        let weights = [2_i64, 1, 2];
+        let raw = Dataset::new(
+            "weighted.explore",
+            "Weighted explore",
+            values.len(),
+            vec![
+                Column::new(
+                    "x",
+                    ColumnData::F64(values.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(weights.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let mut history = DatasetHistory::new(raw);
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".to_owned()),
+            })
+            .unwrap();
+        let weighted_dataset = history.current_dataset();
+        let expanded_dataset = Dataset::new(
+            "expanded.explore",
+            "Expanded explore",
+            5,
+            vec![Column::new(
+                "x",
+                ColumnData::F64(vec![Some(1.0), Some(1.0), Some(3.0), Some(5.0), Some(5.0)]),
+            )
+            .unwrap()],
+        )
+        .unwrap();
+        let mut weighted_request = MethodRequest::new(
+            super::DESCRIPTIVES_EXPLORE_ID,
+            "weighted.explore",
+            CompatibilityProfile::Neutral,
+        );
+        weighted_request
+            .roles
+            .insert("variables".to_owned(), vec!["x".to_owned()]);
+        let mut expanded_request = weighted_request.clone();
+        expanded_request.dataset_id = "expanded.explore".to_owned();
+
+        let weighted = run_method(weighted_dataset, &weighted_request).unwrap();
+        let expanded = run_method(&expanded_dataset, &expanded_request).unwrap();
+        let (ResultBlock::Chart(weighted_histogram), ResultBlock::Chart(expanded_histogram)) =
+            (&weighted.blocks[1], &expanded.blocks[1])
+        else {
+            panic!("explore outputs a histogram chart at block 1");
+        };
+        assert_eq!(
+            weighted_histogram.series[0].y,
+            expanded_histogram.series[0].y
+        );
+        let (ResultBlock::Chart(weighted_qq), ResultBlock::Chart(expanded_qq)) =
+            (&weighted.blocks[2], &expanded.blocks[2])
+        else {
+            panic!("explore outputs a Q-Q chart at block 2");
+        };
+        assert_eq!(weighted_qq.series[0].x, expanded_qq.series[0].x);
+        assert_eq!(weighted_qq.series[0].y, expanded_qq.series[0].y);
     }
 
     #[test]
@@ -2748,6 +3682,7 @@ mod tests {
                     _ => panic!("intercept standard error should be numeric"),
                 }
             }
+            ResultBlock::Chart(_) => panic!("OLS coefficients are a table"),
         }
 
         let mut planned = MethodRequest::new(

@@ -36,6 +36,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         if: steps.engine.outputs.present == 'true'
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: rust-core
       - name: Validate real engine catalog
         if: steps.engine.outputs.present == 'true'
@@ -243,6 +244,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: rust-core
       - name: Check real script job result
         run: |

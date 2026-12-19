@@ -47,6 +47,30 @@ class SummaryComparatorTest(unittest.TestCase):
         fixture['expected']['missing'] = 99
         self.assertEqual(checker.compare(fixture, poll)['status'], 'fail')
 
+    def test_extended_reference_marker_requires_all_shape_moments(self):
+        fixture, poll = fixture_and_poll()
+        self.assertEqual(checker.compare(fixture, poll, require_extended=True)['status'], 'pass')
+        changed = copy.deepcopy(poll)
+        changed['result']['blocks'][0]['rows'][0][12] += 1e-5
+        self.assertEqual(checker.compare(fixture, changed, require_extended=True)['status'], 'fail')
+        changed = copy.deepcopy(poll)
+        changed['result']['blocks'][0]['columns'].pop()
+        changed['result']['blocks'][0]['rows'][0].pop()
+        self.assertEqual(checker.compare(fixture, changed, require_extended=True)['status'], 'fail')
+
+    def test_catalog_marker_is_fail_closed_and_detects_capability(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'catalog.json'
+            path.write_text(json.dumps({'methods': [{'id': 'general.descriptives.summary', 'references': []}]}))
+            self.assertFalse(checker.extended_reference_enabled(json.loads(path.read_text())))
+            path.write_text(json.dumps({'methods': [{'id': 'general.descriptives.summary', 'references': [{'id': checker.EXTENDED_REFERENCE_ID}]}]}))
+            self.assertTrue(checker.extended_reference_enabled(json.loads(path.read_text())))
+            path.write_text('{"methods": []}')
+            with self.assertRaises(ValueError):
+                checker.extended_reference_enabled(json.loads(path.read_text()))
+
     def test_bad_job_and_duplicate_table(self):
         fixture, poll = fixture_and_poll()
         self.assertEqual(checker.compare(fixture, {'state': 'failed'})['status'], 'fail')

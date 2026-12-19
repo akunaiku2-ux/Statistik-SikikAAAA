@@ -47,8 +47,14 @@ Ini tetap API Rust langsung, bukan JNI; perubahan belum terbukti sampai CI
 menjalankan probe terhadap SHA tertentu.
 
 `check_summary.py` membandingkan 12 fixture R deskriptif termasuk missing dan
-quartile type 7 terhadap tabel job engine; kondisi gagal/tidak lengkap tidak
-dihitung lulus. CI pada SHA terkait harus diperiksa untuk bukti hasil nyata.
+quartile type 7 terhadap tabel job engine. Fixture juga memuat skewness,
+excess kurtosis, galat baku momen, dan interval t 95%; pemeriksaan perluasannya
+wajib bila katalog engine memuat referensi `joanes-gill-1998`. Sebelum marker itu
+ada, hanya statistik dasar yang dibandingkan dan ringkasan menyatakan momen
+lanjutan belum diiklankan—bukan lulus palsu untuk fitur tersebut. Checker
+langsung membaca katalog bila `--catalog` tidak diberikan, dan pemeriksaan
+boundary juga menguji null/degenerate CI serta momen pada ukuran sampel kecil.
+CI pada SHA terkait harus diperiksa untuk bukti hasil nyata.
 
 Quick PR menggunakan opsi eksplisit `--cases ols_01.json`,
 `--cases summary_01.json`, dan `--cases explore_01.json` ketika catalog nyata
