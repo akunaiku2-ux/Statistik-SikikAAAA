@@ -878,8 +878,19 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
             categorical_slot("strata", "Strata", "Strata"),
         ]
     } else if is_cochran_q {
-        vec![categorical_variables_slot("variables", "Kondisi", "Conditions", 3, 64)]
-    } else if is_descriptives || is_explore || is_shapiro_wilk || is_lilliefors || is_ttest_one_sample {
+        vec![categorical_variables_slot(
+            "variables",
+            "Kondisi",
+            "Conditions",
+            3,
+            64,
+        )]
+    } else if is_descriptives
+        || is_explore
+        || is_shapiro_wilk
+        || is_lilliefors
+        || is_ttest_one_sample
+    {
         vec![numeric_slot("variables", "Variabel", "Variables", 1, 64)]
     } else if is_ttest_independent {
         vec![
@@ -999,14 +1010,20 @@ fn descriptor(method_id: &str) -> MethodDescriptor {
     } else if is_mantel_haenszel {
         vec![
             MethodOptionDescriptor {
-                key: "continuity".to_owned(), kind: MethodOptionKind::Boolean,
-                default: MethodOptionValue::Boolean(true), advanced: false,
-                label_id: "Koreksi kontinuitas".to_owned(), label_en: "Continuity correction".to_owned(),
+                key: "continuity".to_owned(),
+                kind: MethodOptionKind::Boolean,
+                default: MethodOptionValue::Boolean(true),
+                advanced: false,
+                label_id: "Koreksi kontinuitas".to_owned(),
+                label_en: "Continuity correction".to_owned(),
             },
             MethodOptionDescriptor {
-                key: "na_action".to_owned(), kind: MethodOptionKind::String,
-                default: MethodOptionValue::String("omit".to_owned()), advanced: false,
-                label_id: "Penanganan nilai hilang".to_owned(), label_en: "Missing-value action".to_owned(),
+                key: "na_action".to_owned(),
+                kind: MethodOptionKind::String,
+                default: MethodOptionValue::String("omit".to_owned()),
+                advanced: false,
+                label_id: "Penanganan nilai hilang".to_owned(),
+                label_en: "Missing-value action".to_owned(),
             },
         ]
     } else if is_cochran_q {
@@ -1809,11 +1826,11 @@ fn humanize(value: &str) -> String {
 mod tests {
     use super::{
         method_catalog, method_descriptor, method_ids, MethodPriority, MethodStatus,
-        ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID, CRONBACH_ALPHA_ID, CROSSTABS_ASSOCIATION_ID,
-        DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_FREQUENCIES_ID, KENDALL_ID, LEVENE_ID,
-        COCHRAN_Q_ID, COHENS_KAPPA_ID, LILLIEFORS_ID, MANTEL_HAENSZEL_ID, MANN_WHITNEY_ID, MCNEMAR_ID, OLS_ID, PARTIAL_CORR_ID,
-        PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID,
-        TTEST_PAIRED_ID, WILCOXON_ID,
+        ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID, COCHRAN_Q_ID, COHENS_KAPPA_ID,
+        CRONBACH_ALPHA_ID, CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID,
+        DESCRIPTIVES_FREQUENCIES_ID, KENDALL_ID, LEVENE_ID, LILLIEFORS_ID, MANTEL_HAENSZEL_ID,
+        MANN_WHITNEY_ID, MCNEMAR_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID,
+        SPEARMAN_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID, WILCOXON_ID,
     };
 
     #[test]
