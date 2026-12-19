@@ -289,7 +289,8 @@ fn extract_all_numeric_tables(result: &J) -> Res<BTreeMap<String, f64>> {
 
 fn extract(method: &str, poll: &J, extended_summary: bool) -> Res<BTreeMap<String, f64>> {
     if string(poll, "state")? != "succeeded" {
-        return Err("job did not succeed".into());
+        let detail = poll.get("error").map(J::to_json).unwrap_or_default();
+        return Err(format!("job did not succeed: {detail}").into());
     }
     let result = field(poll, "result")?;
     if string(result, "method_id")? != method {

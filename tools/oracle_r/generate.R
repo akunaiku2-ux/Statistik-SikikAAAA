@@ -268,7 +268,7 @@ for (i in seq_len(12L)) {
 frequency_x <- c('low', 'high', 'mid', 'low', 'mid', 'high', 'low', 'mid', 'high', 'high', 'low', 'mid')
 frequency_counts <- as.numeric(table(factor(frequency_x, levels = c('high', 'low', 'mid'))))
 write_case('general.descriptives.frequencies', 'frequency_01', list(x = frequency_x),
-           list(variables = I('x')), list(),
+           list(variables = I('x')), structure(list(), names = character()),
            list(frequency_1 = frequency_counts[1], frequency_2 = frequency_counts[2],
                 frequency_3 = frequency_counts[3]))
 
@@ -370,7 +370,7 @@ association_table <- table(row_factor, column_factor)
 association <- suppressWarnings(chisq.test(association_table, correct = FALSE))
 write_case('general.crosstabs.association', 'association_01',
            list(rows = row_factor, columns = column_factor),
-           list(rows = I('rows'), columns = I('columns')), list(),
+           list(rows = I('rows'), columns = I('columns')), structure(list(), names = character()),
            list(pearson_statistic = unname(association$statistic), pearson_df = unname(association$parameter),
                 pearson_p_value = association$p.value))
 
