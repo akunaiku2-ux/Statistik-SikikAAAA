@@ -19,8 +19,8 @@ pub use registry::{
     MethodOptionDescriptor, MethodOptionKind, MethodOptionValue, MethodReferenceDescriptor,
     MethodSlot, MethodStatus, ANOVA_ONEWAY_ID, ANOVA_TWOWAY_ID, BARTLETT_ID, CRONBACH_ALPHA_ID,
     CROSSTABS_ASSOCIATION_ID, DESCRIPTIVES_EXPLORE_ID, DESCRIPTIVES_SUMMARY_ID, KENDALL_ID,
-    LEVENE_ID, MANN_WHITNEY_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID,
-    SPEARMAN_ID, TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
+    LEVENE_ID, MANN_WHITNEY_ID, OLS_ID, PARTIAL_CORR_ID, PEARSON_ID, SHAPIRO_WILK_ID, SPEARMAN_ID,
+    TTEST_INDEPENDENT_ID, TTEST_ONE_SAMPLE_ID, TTEST_PAIRED_ID,
 };
 
 /// Human-readable English identifiers are kept separate from bridge JSON
@@ -3440,7 +3440,10 @@ fn run_mann_whitney(
             ));
         }
     };
-    if !matches!(options_effective.get("exact"), Some(MethodOptionValue::Boolean(false))) {
+    if !matches!(
+        options_effective.get("exact"),
+        Some(MethodOptionValue::Boolean(false))
+    ) {
         return Err(EngineError::InvalidRequest(
             "Mann–Whitney currently supports only the asymptotic exact=false option".to_owned(),
         ));
@@ -3477,16 +3480,28 @@ fn run_mann_whitney(
         .iter()
         .try_fold(0_u64, |total, (_, weight)| total.checked_add(*weight))
         .filter(|n| *n > 0 && *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
-        .ok_or_else(|| EngineError::InvalidRequest("Mann–Whitney group_a must have positive effective size".to_owned()))?;
+        .ok_or_else(|| {
+            EngineError::InvalidRequest(
+                "Mann–Whitney group_a must have positive effective size".to_owned(),
+            )
+        })?;
     let n_b = observations_b
         .iter()
         .try_fold(0_u64, |total, (_, weight)| total.checked_add(*weight))
         .filter(|n| *n > 0 && *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
-        .ok_or_else(|| EngineError::InvalidRequest("Mann–Whitney group_b must have positive effective size".to_owned()))?;
+        .ok_or_else(|| {
+            EngineError::InvalidRequest(
+                "Mann–Whitney group_b must have positive effective size".to_owned(),
+            )
+        })?;
     let n = n_a
         .checked_add(n_b)
         .filter(|n| *n <= MAX_FREQUENCY_WEIGHT_TOTAL)
-        .ok_or_else(|| EngineError::InvalidRequest("effective Mann–Whitney sample size exceeds supported count".to_owned()))?;
+        .ok_or_else(|| {
+            EngineError::InvalidRequest(
+                "effective Mann–Whitney sample size exceeds supported count".to_owned(),
+            )
+        })?;
 
     let mut pooled_values = Vec::new();
     let mut pooled_weights = Vec::new();
@@ -3528,9 +3543,9 @@ fn run_mann_whitney(
         let mut end = start + 1;
         let mut tied_weight = ordered[start].1;
         while end < ordered.len() && ordered[end].0 == ordered[start].0 {
-            tied_weight = tied_weight
-                .checked_add(ordered[end].1)
-                .ok_or_else(|| EngineError::InvalidRequest("Mann–Whitney tie frequency overflow".to_owned()))?;
+            tied_weight = tied_weight.checked_add(ordered[end].1).ok_or_else(|| {
+                EngineError::InvalidRequest("Mann–Whitney tie frequency overflow".to_owned())
+            })?;
             end += 1;
         }
         let tied = tied_weight as f64;
@@ -3538,7 +3553,7 @@ fn run_mann_whitney(
         start = end;
     }
     let n_f = n as f64;
-    let variance = (n_a as f64 * n_b as f64 / 12.0)
+    let variance = n_a as f64 * n_b as f64 / 12.0
         * ((n_f + 1.0) - tie_correction / (n_f * (n_f - 1.0)));
     if !rank_sum_a.is_finite() || !variance.is_finite() || variance <= 0.0 {
         return Err(EngineError::InvalidRequest(
