@@ -8,8 +8,8 @@ from pathlib import Path
 
 def validate(root):
     files = sorted(Path(root).glob('*/*.json'))
-    if len(files) != 227:
-        raise ValueError(f'expected 227 fixtures, got {len(files)}')
+    if len(files) != 229:
+        raise ValueError(f'expected 229 fixtures, got {len(files)}')
     counts = {}
     for path in files:
         fixture = json.loads(path.read_text(), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
@@ -158,6 +158,23 @@ def validate(root):
         elif mid == 'general.assumptions.shapiro_wilk':
             assert len(columns['x']) == 12
             assert 0 <= expected['statistic'] <= 1 and 0 <= expected['p_value'] <= 1
+        elif mid == 'general.anova.ancova':
+            assert set(columns) == {'group', 'x', 'outcome'}
+            assert len(columns['group']) == 8
+            assert expected['factor_df_effect'] == 1
+            assert expected['factor_df_error'] == 5
+            assert math.isclose(expected['factor_sum_squares'], 18.0, abs_tol=1e-12)
+            assert math.isclose(expected['factor_f_statistic'], 11.25, abs_tol=1e-12)
+            assert math.isclose(expected['partial_eta_squared'], 18/26, abs_tol=1e-12)
+            assert 0 <= expected['factor_p_value'] <= 1
+        elif mid == 'general.anova.manova':
+            assert set(columns) == {'group', 'first', 'second'}
+            assert len(columns['group']) == 8
+            assert expected['n'] == 8
+            assert math.isclose(expected['pillai_trace'], 5/6, abs_tol=1e-12)
+            assert math.isclose(expected['approx_f'], 12.5, abs_tol=1e-12)
+            assert expected['df_effect'] == 2 and expected['df_error'] == 5
+            assert math.isclose(expected['p_value'], (1/6)**2.5, abs_tol=1e-12)
         elif mid == 'general.anova.oneway':
             labels, values = columns['group'], columns['value']
             groups = {label: [v for label2, v in zip(labels, values) if label2 == label] for label in set(labels)}
@@ -272,14 +289,14 @@ def validate(root):
         'general.assumptions.levene', 'general.crosstabs.association',
         'general.crosstabs.cochran_q', 'general.crosstabs.cohens_kappa',
         'general.crosstabs.mantel_haenszel', 'general.crosstabs.mcnemar',
-        'general.anova.twoway'})
+        'general.anova.twoway', 'general.anova.ancova', 'general.anova.manova'})
     assert all(counts.get(method) == 1 for method in {
         'general.descriptives.frequencies', 'general.assumptions.anderson_darling',
         'general.assumptions.brown_forsythe', 'general.assumptions.ks_lilliefors',
         'general.assumptions.levene', 'general.crosstabs.association',
         'general.crosstabs.cochran_q', 'general.crosstabs.cohens_kappa',
         'general.crosstabs.mantel_haenszel', 'general.crosstabs.mcnemar',
-        'general.anova.twoway'})
+        'general.anova.twoway', 'general.anova.ancova', 'general.anova.manova'})
     print(f'Validated {len(files)} fixtures: {counts}')
 
 
