@@ -319,9 +319,7 @@ fn binary_index(levels: &[Value], value: &Value) -> Result<usize, EngineError> {
     levels
         .iter()
         .position(|level| category_cmp(level, value).is_eq())
-        .ok_or_else(|| {
-            EngineError::InvalidRequest("binary category lookup failed".to_owned())
-        })
+        .ok_or_else(|| EngineError::InvalidRequest("binary category lookup failed".to_owned()))
 }
 
 fn count_as_usize(value: u64) -> Result<usize, EngineError> {
@@ -419,36 +417,72 @@ mod tests {
                     ColumnData::Bool(patterns.iter().map(|row| Some(row.2)).collect()),
                 )
                 .unwrap(),
-                Column::new("freq", ColumnData::I64(frequencies.iter().copied().map(Some).collect())).unwrap(),
+                Column::new(
+                    "freq",
+                    ColumnData::I64(frequencies.iter().copied().map(Some).collect()),
+                )
+                .unwrap(),
             ],
         )
         .unwrap();
         let mut history = DatasetHistory::new(weighted);
-        history.apply(DatasetOperation::SetWeightColumn { column: Some("freq".to_owned()) }).unwrap();
+        history
+            .apply(DatasetOperation::SetWeightColumn {
+                column: Some("freq".to_owned()),
+            })
+            .unwrap();
         let weighted = history.current_dataset();
-        let (blocks, warnings) = run_cochran_q(weighted, &request(weighted), &options("fail"), None).unwrap();
+        let (blocks, warnings) =
+            run_cochran_q(weighted, &request(weighted), &options("fail"), None).unwrap();
         assert!(warnings.is_empty());
         let ResultBlock::Table(test) = &blocks[1] else {
             panic!("Cochran Q output must be a table");
         };
         assert_eq!(test.rows[0][0], TableCell::Integer(46));
         assert_eq!(test.rows[0][3], TableCell::Integer(3));
-        assert!(matches!(test.rows[0][4], TableCell::Number(Some(q)) if (q - 8.470588235294118).abs() < 1.0e-12));
+        assert!(matches!(
+            test.rows[0][4],
+            TableCell::Number(Some(q)) if (q - 8.470588235294118).abs() < 1.0e-12
+        ));
         assert_eq!(test.rows[0][5], TableCell::Integer(2));
-        assert!(matches!(test.rows[0][6], TableCell::Number(Some(p)) if (p - 0.014475552056282438).abs() < 1.0e-12));
+        assert!(matches!(
+            test.rows[0][6],
+            TableCell::Number(Some(p)) if (p - 0.014475552056282438).abs() < 1.0e-12
+        ));
 
-        let two = [(false, false, false), (true, true, false), (false, true, false), (true, false, false)];
+        let two = [
+            (false, false, false),
+            (true, true, false),
+            (false, true, false),
+            (true, false, false),
+        ];
         let two_dataset = Dataset::new(
             "cochran.two",
             "Two conditions",
             two.len(),
             vec![
-                Column::new("A", ColumnData::Bool(two.iter().map(|row| Some(row.0)).collect())).unwrap(),
-                Column::new("B", ColumnData::Bool(two.iter().map(|row| Some(row.1)).collect())).unwrap(),
+                Column::new(
+                    "A",
+                    ColumnData::Bool(two.iter().map(|row| Some(row.0)).collect()),
+                )
+                .unwrap(),
+                Column::new(
+                    "B",
+                    ColumnData::Bool(two.iter().map(|row| Some(row.1)).collect()),
+                )
+                .unwrap(),
             ],
-        ).unwrap();
-        let mut two_request = MethodRequest::new("general.crosstabs.cochran_q", two_dataset.dataset_id(), CompatibilityProfile::Neutral);
-        two_request.roles.insert("variables".to_owned(), vec!["A".to_owned(), "B".to_owned()]);
+        )
+        .unwrap();
+        let mut two_request = MethodRequest::new(
+            "general.crosstabs.cochran_q",
+            two_dataset.dataset_id(),
+            CompatibilityProfile::Neutral,
+        );
+        two_request.roles.insert(
+            "variables".to_owned(),
+            vec!["A".to_owned(), "B".to_owned()],
+        );
         assert!(run_cochran_q(&two_dataset, &two_request, &options("omit"), None).is_err());
     }
 
@@ -459,15 +493,34 @@ mod tests {
             "Missing paired data",
             6,
             vec![
-                Column::new("A", ColumnData::Bool(vec![Some(false), Some(true), Some(false), Some(true), Some(false), None])).unwrap(),
-                Column::new("B", ColumnData::Bool(vec![Some(false), Some(false), Some(true), Some(true), Some(true), Some(true)])).unwrap(),
-                Column::new("C", ColumnData::Bool(vec![Some(false), Some(true), Some(true), Some(false), Some(true), Some(false)])).unwrap(),
+                Column::new(
+                    "A",
+                    ColumnData::Bool(vec![Some(false), Some(true), Some(false), Some(true), Some(false), None]),
+                )
+                .unwrap(),
+                Column::new(
+                    "B",
+                    ColumnData::Bool(vec![Some(false), Some(false), Some(true), Some(true), Some(true), Some(true)]),
+                )
+                .unwrap(),
+                Column::new(
+                    "C",
+                    ColumnData::Bool(vec![Some(false), Some(true), Some(true), Some(false), Some(true), Some(false)]),
+                )
+                .unwrap(),
             ],
         )
         .unwrap();
-        let (blocks, warnings) = run_cochran_q(&dataset, &request(&dataset), &options("omit"), None).unwrap();
-        assert!(warnings.iter().any(|warning| warning.code == "W_LISTWISE_DELETION"));
-        assert!(warnings.iter().any(|warning| warning.code == "W_SMALL_SAMPLE_Q_APPROXIMATION"));
+        let (blocks, warnings) =
+            run_cochran_q(&dataset, &request(&dataset), &options("omit"), None).unwrap();
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.code == "W_LISTWISE_DELETION")
+        );
+        assert!(warnings
+            .iter()
+            .any(|warning| warning.code == "W_SMALL_SAMPLE_Q_APPROXIMATION"));
         let ResultBlock::Table(test) = &blocks[1] else {
             panic!("Cochran Q output must be a table");
         };
@@ -481,6 +534,12 @@ mod tests {
         let constant = dataset("cochran.constant", &[(false, false, false), (true, true, true)]);
         assert!(run_cochran_q(&constant, &request(&constant), &options("omit"), None).is_err());
         let cancelled = std::sync::atomic::AtomicBool::new(true);
-        assert!(run_cochran_q(&constant, &request(&constant), &options("omit"), Some(&cancelled)).is_err());
+        assert!(run_cochran_q(
+            &constant,
+            &request(&constant),
+            &options("omit"),
+            Some(&cancelled)
+        )
+        .is_err());
     }
 }
