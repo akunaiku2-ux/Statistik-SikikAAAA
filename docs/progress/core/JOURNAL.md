@@ -55,3 +55,8 @@ Entries are append-only. Timestamps and hosted evidence identify the observed sn
 - Source-audited all A.7.1 UniFFI wrappers in `stat-ffi/src/lib.rs` and recorded a bounded interface crosswalk in `TRACEABILITY.md`. All listed entrypoint wrappers exist; several are deliberately partial with explicit unsupported-format errors (CSV/TSV-only dataset I/O; bounded script/model/project subsets). This does not make C-002 or C1 complete.
 - Marked the original CORE-0001 body explicitly as a 2026-12-16 historical bootstrap snapshot so its superseded lockfile/Kotlin/Android statements cannot be mistaken for the current state; the 2026-12-18 C-001 addendum remains the current decision/evidence record.
 - C-001 stays `DONE` on its narrow audit acceptance; C-002 stays the only `IN_PROGRESS` ledger task. Issues #218/#219 remain open; no files outside CORE ownership changed. `git diff --check` is run before commit.
+
+## 2026-12-18 — correction to quick-coverage dispatch count
+
+- A source/test recount corrected the earlier notes: the engine dispatch/catalog regression asserts 19 implemented IDs in total (summary, explore, OLS plus 16 others), not 20/17. Corrected the traceability, blocker, and ledger notes. Updated PLATFORM Issue #218 and added a comment preserving the correction; the 16-method request list and fail-closed acceptance are unchanged.
+- This correction changes no Rust behavior and does not resolve quick-subset coverage. Latest exact-head run on `d9024167bdff59e72db58932203c20da8c47b16d`: Rust passed run 50438889340; quick-subset failed run 50438889335 at coverage validation; guard and ownership failed run 50438889411 due the CORE v2 path policy mismatch. Other checks were still in progress at the time of inspection.
