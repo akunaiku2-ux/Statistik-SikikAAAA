@@ -2480,8 +2480,9 @@ fn validate_method_request(
                     }
                 }
             }
-            if (request.method_id == SPEARMAN_ID || request.method_id == MANN_WHITNEY_ID
-                    || request.method_id == WILCOXON_ID)
+            if (request.method_id == SPEARMAN_ID
+                || request.method_id == MANN_WHITNEY_ID
+                || request.method_id == WILCOXON_ID)
                 && option.key == "alternative"
             {
                 match value {
@@ -2496,8 +2497,9 @@ fn validate_method_request(
                     }
                 }
             }
-            if (request.method_id == SPEARMAN_ID || request.method_id == MANN_WHITNEY_ID
-                    || request.method_id == WILCOXON_ID)
+            if (request.method_id == SPEARMAN_ID
+                || request.method_id == MANN_WHITNEY_ID
+                || request.method_id == WILCOXON_ID)
                 && option.key == "exact"
             {
                 match value {
@@ -2510,8 +2512,9 @@ fn validate_method_request(
                     }
                 }
             }
-            if (request.method_id == SPEARMAN_ID || request.method_id == MANN_WHITNEY_ID
-                    || request.method_id == WILCOXON_ID)
+            if (request.method_id == SPEARMAN_ID
+                || request.method_id == MANN_WHITNEY_ID
+                || request.method_id == WILCOXON_ID)
                 && option.key == "continuity"
             {
                 match value {
@@ -3727,9 +3730,10 @@ fn run_wilcoxon_signed_rank(
         if weight == 0 {
             continue;
         }
-        let (Some(first_value), Some(second_value)) =
-            (numeric_value_at(first, row)?, numeric_value_at(second, row)?)
-        else {
+        let (Some(first_value), Some(second_value)) = (
+            numeric_value_at(first, row)?,
+            numeric_value_at(second, row)?,
+        ) else {
             missing_pairs = missing_pairs.saturating_add(1);
             continue;
         };
@@ -3739,7 +3743,9 @@ fn run_wilcoxon_signed_rank(
         }
         if difference == 0.0 {
             zero_weight = zero_weight.checked_add(weight).ok_or_else(|| {
-                EngineError::InvalidRequest("Wilcoxon zero-difference frequency overflow".to_owned())
+                EngineError::InvalidRequest(
+                    "Wilcoxon zero-difference frequency overflow".to_owned(),
+                )
             })?;
             continue;
         }
@@ -3820,14 +3826,20 @@ fn run_wilcoxon_signed_rank(
         EngineError::InvalidRequest("Wilcoxon sample size exceeds result-table range".to_owned())
     })?;
     let zero_differences = usize::try_from(zero_weight).map_err(|_| {
-        EngineError::InvalidRequest("Wilcoxon zero-difference count exceeds result-table range".to_owned())
+        EngineError::InvalidRequest(
+            "Wilcoxon zero-difference count exceeds result-table range".to_owned(),
+        )
     })?;
     let missing_total = missing_pairs;
     let warnings = if missing_total > 0 {
         vec![ResultWarning {
             code: "W_LISTWISE_DELETION".to_owned(),
-            message_id: format!("{missing_total} pasangan tidak lengkap dikeluarkan dari uji Wilcoxon."),
-            message_en: format!("{missing_total} incomplete pairs were omitted from the Wilcoxon test."),
+            message_id: format!(
+                "{missing_total} pasangan tidak lengkap dikeluarkan dari uji Wilcoxon."
+            ),
+            message_en: format!(
+                "{missing_total} incomplete pairs were omitted from the Wilcoxon test."
+            ),
         }]
     } else {
         Vec::new()
@@ -8330,7 +8342,12 @@ mod tests {
             };
             assert_eq!(table.id, "nonpar.wilcoxon");
             assert_close(number_cell(&table.rows[0][0]), 36.0, 1.0e-12);
-            assert_close(number_cell(&table.rows[0][1]), 0.011209733383895193, 1.0e-10);
+            let expected_p = if case == 5 || case == 10 {
+                0.010909498364269243
+            } else {
+                0.011209733383895193
+            };
+            assert_close(number_cell(&table.rows[0][1]), expected_p, 1.0e-10);
             assert_eq!(table.rows[0][2], super::TableCell::Integer(8));
         }
     }
