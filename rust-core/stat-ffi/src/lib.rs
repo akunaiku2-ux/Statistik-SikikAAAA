@@ -11226,7 +11226,10 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(saved.get("format").and_then(JsonValue::as_str), Some("xlsx"));
+        assert_eq!(
+            saved.get("format").and_then(JsonValue::as_str),
+            Some("xlsx")
+        );
         assert!(saved
             .get("bytes_written")
             .and_then(JsonValue::as_u64)
